@@ -1,5 +1,7 @@
 #pragma once
 
+#include <array>
+#include <functional>
 #include <vector>
 
 #include "core/animation_mixer.h"
@@ -8,7 +10,8 @@
 class Editor;
 
 // Plays animations together as a game would: one after another with a crossfade, and on
-// several tracks at once. Read-only: it never changes the animations, so it needs no undo.
+// several tracks at once. Each mix is a tab saved with the project; changes to it are undoable.
+// It never changes the animations themselves.
 class PreviewPanel
 {
 public:
@@ -16,18 +19,34 @@ public:
 
    void draw(Editor& editor);
 
-   // Shows `tracks` paused at `seconds` and brings the panel to the front.
-   void show(const std::vector<MixTrack>& tracks, double seconds);
+   // Adds a mix of `tracks`, shows it paused at `seconds` and brings the panel to the front.
+   void show(Editor& editor, const std::vector<MixTrack>& tracks, double seconds);
 
 private:
-   void drawTransport(Editor& editor);
-   void drawStage(Editor& editor, float height);
-   void drawTracks(Editor& editor);
-   void drawTrack(Editor& editor, size_t index);
-   void addTrack(Editor& editor);
-   void advance(Editor& editor);
+   // The selected mix; while the project has none, a draft that plays the selected animation.
+   MixSetup shownMix(Editor& editor) const;
+   // The selected mix in the project, which keeps the draft once it is first changed.
+   MixSetup& storedMix(Editor& editor);
+   // Changes the shown mix in one undoable step.
+   void changeMix(Editor& editor, const char* label, const std::function<void(MixSetup&)>& change);
+   // Changes the shown mix from the last item (a drag or a text field): one undo step per gesture.
+   void dragMix(Editor& editor, bool isChanged, const char* label, const std::function<void(MixSetup&)>& change);
 
-   std::vector<MixTrack> _tracks;
+   void drawMixTabs(Editor& editor);
+   void drawMixMenu(Editor& editor, size_t index);
+   void addMix(Editor& editor, const MixSetup& mix);
+   void deleteMix(Editor& editor, size_t index);
+   void drawTransport(Editor& editor, const MixSetup& mix);
+   void drawStage(Editor& editor, const MixSetup& mix, float height);
+   void drawTracks(Editor& editor, const MixSetup& mix);
+   void drawTrack(Editor& editor, const MixTrack& track, size_t index);
+   void saveGif(Editor& editor, const MixSetup& mix);
+   void advance(Editor& editor, const MixSetup& mix);
+
+   size_t _selectedMix = 0;
+   bool _isTabSelectRequested = false;
+   bool _isDragRecorded = false;  // the current drag already has its undo step
+   std::array<char, 128> _nameText{};
    double _seconds = 0;
    bool _isPlaying = false;
    bool _isFocusRequested = false;

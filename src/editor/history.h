@@ -14,6 +14,7 @@ struct DocumentSnapshot
    Rig rig;
    std::vector<Animation> animations;
    std::vector<SavedPose> poses;
+   std::vector<MixSetup> mixSetups;
    std::string label;
 };
 
