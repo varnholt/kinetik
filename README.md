@@ -24,6 +24,8 @@ with 22 animations.
 
 👉 **[Your first animation](docs/first-animation.md)**: a jump in five steps.
 
+👉 **[Shaping motion with curves](docs/curves.md)**: ease, overshoot and hold between keys.
+
 ## What you need
 
 A rigged character: a [Spine](http://esotericsoftware.com/) JSON skeleton and its part images.
