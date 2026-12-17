@@ -56,8 +56,8 @@ void ExportDialog::draw(Editor& editor)
       _written = -1;
       _lastError.clear();
    }
-   const ImGuiViewport* vp = ImGui::GetMainViewport();
-   ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, {0.5f, 0.5f});
+   const ImGuiViewport* viewport = ImGui::GetMainViewport();
+   ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Appearing, {0.5f, 0.5f});
    ImGui::SetNextWindowSize({theme::px(dialogWidth), 0});
    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {theme::px(18), theme::px(14)});
    const bool open = ImGui::BeginPopupModal(popupName, nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings);

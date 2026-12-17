@@ -76,9 +76,9 @@ void CommandPalette::draw(Editor& editor)
       _selected = 0;
       _openRequested = false;
    }
-   const ImGuiViewport* vp = ImGui::GetMainViewport();
-   ImGui::SetNextWindowPos({vp->WorkPos.x + vp->WorkSize.x * 0.5f, vp->WorkPos.y + vp->WorkSize.y * paletteTop}, ImGuiCond_Always, {0.5f, 0});
-   ImGui::SetNextWindowSize({std::min(theme::px(paletteWidth), vp->WorkSize.x - theme::px(40)), 0});
+   const ImGuiViewport* viewport = ImGui::GetMainViewport();
+   ImGui::SetNextWindowPos({viewport->WorkPos.x + viewport->WorkSize.x * 0.5f, viewport->WorkPos.y + viewport->WorkSize.y * paletteTop}, ImGuiCond_Always, {0.5f, 0});
+   ImGui::SetNextWindowSize({std::min(theme::px(paletteWidth), viewport->WorkSize.x - theme::px(40)), 0});
    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {theme::px(8), theme::px(8)});
    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, theme::px(10));
    ImGui::PushStyleColor(ImGuiCol_PopupBg, theme::raisedBackground);

@@ -192,7 +192,7 @@ int PixelPanel::fittingZoom(const CellLayout& cell, int panes, ImVec2 area) cons
 
 void PixelPanel::drawPreview(Editor& editor, ImVec2 size)
 {
-   RenderedFrame& frame = editor.current();
+   RenderedFrame& frame = editor.currentFrame();
    const CellLayout cell = editor.cell();
    int referenceIndex = 0;
    Texture* reference = (_referenceMode == ReferenceMode::Hidden) ? nullptr : editor.referenceTexture(&referenceIndex);
@@ -290,7 +290,7 @@ void PixelPanel::drawPreview(Editor& editor, ImVec2 size)
 
 void PixelPanel::drawActualSize(Editor& editor, const CellLayout& cell)
 {
-   RenderedFrame& frame = editor.current();
+   RenderedFrame& frame = editor.currentFrame();
    ImDrawList* draw = ImGui::GetWindowDrawList();
    const ImU32 background = ImGui::ColorConvertFloat4ToU32(_background);
    const ImVec2 start = ImGui::GetCursorScreenPos();

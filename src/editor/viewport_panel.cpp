@@ -72,7 +72,7 @@ void ViewportPanel::draw(Editor& editor)
    ImGui::PopStyleColor();
    ImGui::PopStyleVar();
 
-   RenderedFrame& frame = editor.current();
+   RenderedFrame& frame = editor.currentFrame();
    _view = editor.project().canvasView(editor.cell());
    const ImVec2 size{static_cast<float>(frame.large.width), static_cast<float>(frame.large.height)};
    const ImVec2 available = ImGui::GetContentRegionAvail();
@@ -131,7 +131,7 @@ void ViewportPanel::fitWhenNeeded(Editor& editor, ImVec2 available, ImVec2 size)
 
 void ViewportPanel::drawCanvas(Editor& editor, ImDrawList* draw, ImVec2 size)
 {
-   RenderedFrame& frame = editor.current();
+   RenderedFrame& frame = editor.currentFrame();
    const CellLayout cell = editor.cell();
    const int scale = editor.project().settings.pixel.scale;
    const ImVec2 canvasMax{_canvasOrigin.x + size.x * _zoom, _canvasOrigin.y + size.y * _zoom};
@@ -315,7 +315,7 @@ void ViewportPanel::drawStateBadge(Editor& editor, ImVec2 areaMin, ImVec2 areaMa
       text = ICON_FA_TRIANGLE_EXCLAMATION "  Unkeyed changes: press K to key them";
       color = theme::warning;
    }
-   else if (editor.autoKey)
+   else if (editor.isAutoKeyOn)
    {
       text = ICON_FA_CIRCLE "  Auto key";
       color = theme::record;
