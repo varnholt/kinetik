@@ -19,7 +19,10 @@ uint32_t packed(Rgba c)
 }  // namespace
 
 Palette::Palette(std::vector<Rgba> colors, std::optional<int> ignoredIndex, int lineIndex)
-    : _colors(std::move(colors)), _ignoredIndex(ignoredIndex), _lineIndex(lineIndex), _lookup(std::make_shared<std::vector<uint8_t>>(colorCount, noColor))
+    : _colors(std::move(colors)),
+      _ignoredIndex(ignoredIndex),
+      _lineIndex(lineIndex),
+      _lookup(std::make_shared<std::vector<uint8_t>>(colorCount, noColor))
 {
 }
 

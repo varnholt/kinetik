@@ -98,8 +98,11 @@ void ViewportPanel::draw(Editor& editor)
    const ImVec2 areaMin = ImGui::GetCursorScreenPos();
    const ImVec2 areaMax{areaMin.x + available.x, areaMin.y + available.y};
    ImGui::SetNextItemAllowOverlap();
-   ImGui::InvisibleButton("canvas", {std::max(available.x, 1.0f), std::max(available.y, 1.0f)},
-                          ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight | ImGuiButtonFlags_MouseButtonMiddle);
+   ImGui::InvisibleButton(
+      "canvas",
+      {std::max(available.x, 1.0f), std::max(available.y, 1.0f)},
+      ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight | ImGuiButtonFlags_MouseButtonMiddle
+   );
    _canvasHovered = ImGui::IsItemHovered();
    _canvasOrigin = {areaMin.x + (available.x - size.x * _zoom) * 0.5f + _pan.x, areaMin.y + (available.y - size.y * _zoom) * 0.5f + _pan.y};
 
@@ -200,7 +203,9 @@ void ViewportPanel::drawReferenceGhost(Editor& editor, ImDrawList* draw)
    const float y = static_cast<float>(offset.y) * scale;
    const ImVec2 topLeft{_canvasOrigin.x + x * _zoom, _canvasOrigin.y + y * _zoom};
    const ImVec2 bottomRight{topLeft.x + texture->width() * scale * _zoom, topLeft.y + texture->height() * scale * _zoom};
-   draw->AddImage(texture->id(), topLeft, bottomRight, {0, 0}, {1, 1}, IM_COL32(255, 255, 255, static_cast<int>(editor.view.referenceOpacity * 255)));
+   draw->AddImage(
+      texture->id(), topLeft, bottomRight, {0, 0}, {1, 1}, IM_COL32(255, 255, 255, static_cast<int>(editor.view.referenceOpacity * 255))
+   );
 }
 
 // One cell per sprite pixel, left out when the cells would be too small to see.
@@ -228,8 +233,12 @@ void ViewportPanel::beginOverlayBox(const char* id)
    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, theme::px(overlayRounding));
    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {theme::px(overlayPadding), theme::px(overlayPadding)});
    ImGui::PushStyleColor(ImGuiCol_ChildBg, overlayBackground);
-   ImGui::BeginChild(id, {0, 0}, ImGuiChildFlags_AutoResizeX | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_Borders,
-                     ImGuiWindowFlags_NoScrollbar);
+   ImGui::BeginChild(
+      id,
+      {0, 0},
+      ImGuiChildFlags_AutoResizeX | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_Borders,
+      ImGuiWindowFlags_NoScrollbar
+   );
 }
 
 void ViewportPanel::endOverlayBox()
@@ -262,7 +271,9 @@ void ViewportPanel::drawViewToggles(Editor& editor, ImVec2 areaMin)
    ui::tooltip("Onion skin settings");
    drawOnionSettings(editor);
    ImGui::SameLine();
-   if (ui::toggleButton(ICON_FA_GHOST, v.showReferenceGhost, "Reference ghost: the game's own frame behind the puppet (pick it in Pixel preview)", "F"))
+   if (ui::toggleButton(
+          ICON_FA_GHOST, v.showReferenceGhost, "Reference ghost: the game's own frame behind the puppet (pick it in Pixel preview)", "F"
+       ))
    {
       v.showReferenceGhost = !v.showReferenceGhost;
    }
@@ -317,7 +328,9 @@ void ViewportPanel::drawZoomControls(ImVec2 areaMax)
    const float labelWidth = theme::px(zoomLabelWidth);
    // The box holds the label and the fit button, plus its padding and border on both sides.
    const float width = labelWidth + ImGui::GetFrameHeight() + theme::px(overlaySpacing) + theme::px(overlayPadding * 2) + overlayBorders;
-   ImGui::SetCursorScreenPos({areaMax.x - margin - width, areaMax.y - margin - ImGui::GetFrameHeight() - theme::px(overlayPadding * 2) - overlayBorders});
+   ImGui::SetCursorScreenPos(
+      {areaMax.x - margin - width, areaMax.y - margin - ImGui::GetFrameHeight() - theme::px(overlayPadding * 2) - overlayBorders}
+   );
    beginOverlayBox("zoom");
    ImGui::PushStyleColor(ImGuiCol_Button, {0, 0, 0, 0});
    ImGui::PushStyleColor(ImGuiCol_Text, theme::textDim);
@@ -393,7 +406,9 @@ void ViewportPanel::drawMotionPath(Editor& editor, ImDrawList* draw)
       const WorldPose world = solveWorld(rig, samplePose(rig, animation, f));
       const ImVec2 tip = toScreen(world.tip(selected, rig.bones[selected].length));
       const bool isCurrent = f == editor.frame();
-      draw->AddCircleFilled(tip, isCurrent ? motionPathCurrentDotRadius : motionPathDotRadius, IM_COL32(255, 220, 80, isCurrent ? 255 : 150));
+      draw->AddCircleFilled(
+         tip, isCurrent ? motionPathCurrentDotRadius : motionPathDotRadius, IM_COL32(255, 220, 80, isCurrent ? 255 : 150)
+      );
    }
 }
 

@@ -11,178 +11,198 @@ option(KINETIK_BUILD_EDITOR "Build the editor (needs OpenGL)" ON)
 include(FetchContent)
 set(FETCHCONTENT_QUIET ON)
 
-FetchContent_Declare(tinyik
-   GIT_REPOSITORY https://github.com/varnholt/tinyik.git
-   GIT_TAG main
-   GIT_SHALLOW TRUE)
+FetchContent_Declare(
+    tinyik
+    GIT_REPOSITORY https://github.com/varnholt/tinyik.git
+    GIT_TAG main
+    GIT_SHALLOW TRUE)
 FetchContent_Declare(nlohmann_json
-   URL https://github.com/nlohmann/json/releases/download/v3.11.3/json.tar.xz)
-FetchContent_Declare(glfw
-   GIT_REPOSITORY https://github.com/glfw/glfw.git
-   GIT_TAG 3.4
-   GIT_SHALLOW TRUE)
-FetchContent_Declare(imgui
-   GIT_REPOSITORY https://github.com/ocornut/imgui.git
-   GIT_TAG v1.91.9b-docking
-   GIT_SHALLOW TRUE)
-FetchContent_Declare(stb
-   GIT_REPOSITORY https://github.com/nothings/stb.git
-   GIT_TAG master
-   GIT_SHALLOW TRUE)
-FetchContent_Declare(gifh
-   GIT_REPOSITORY https://github.com/charlietangora/gif-h.git
-   GIT_TAG master
-   GIT_SHALLOW TRUE)
+                     URL https://github.com/nlohmann/json/releases/download/v3.11.3/json.tar.xz)
+FetchContent_Declare(
+    glfw
+    GIT_REPOSITORY https://github.com/glfw/glfw.git
+    GIT_TAG 3.4
+    GIT_SHALLOW TRUE)
+FetchContent_Declare(
+    imgui
+    GIT_REPOSITORY https://github.com/ocornut/imgui.git
+    GIT_TAG v1.91.9b-docking
+    GIT_SHALLOW TRUE)
+FetchContent_Declare(
+    stb
+    GIT_REPOSITORY https://github.com/nothings/stb.git
+    GIT_TAG master
+    GIT_SHALLOW TRUE)
+FetchContent_Declare(
+    gifh
+    GIT_REPOSITORY https://github.com/charlietangora/gif-h.git
+    GIT_TAG master
+    GIT_SHALLOW TRUE)
 
 # Editor fonts: Inter (SIL OFL 1.1) for text, Font Awesome 6 Free Solid (SIL OFL 1.1) for icons,
 # IconFontCppHeaders (zlib) for the icon code point names. The font files are embedded into the
 # editor, so it runs without them when copied elsewhere.
-FetchContent_Declare(inter_font
-   URL https://github.com/rsms/inter/releases/download/v4.1/Inter-4.1.zip
-   URL_HASH SHA256=9883fdd4a49d4fb66bd8177ba6625ef9a64aa45899767dde3d36aa425756b11e)
-FetchContent_Declare(icon_font
-   URL https://github.com/FortAwesome/Font-Awesome/raw/6.7.2/webfonts/fa-solid-900.ttf
-   URL_HASH SHA256=af19d135d3a935b3ebfbd80320716ffe1202052c5f68dc2c5f1abc57005ac605
-   DOWNLOAD_NO_EXTRACT TRUE)
-FetchContent_Declare(icon_font_headers
-   URL https://raw.githubusercontent.com/juliettef/IconFontCppHeaders/210b5a399a64270674560d633638952d1e8d804d/IconsFontAwesome6.h
-   URL_HASH SHA256=1986b023825b269fb8c60ccc2419c4594280249596e828e573d5c8ef309e265d
-   DOWNLOAD_NO_EXTRACT TRUE)
+FetchContent_Declare(
+    inter_font
+    URL https://github.com/rsms/inter/releases/download/v4.1/Inter-4.1.zip
+    URL_HASH SHA256=9883fdd4a49d4fb66bd8177ba6625ef9a64aa45899767dde3d36aa425756b11e)
+FetchContent_Declare(
+    icon_font
+    URL https://github.com/FortAwesome/Font-Awesome/raw/6.7.2/webfonts/fa-solid-900.ttf
+    URL_HASH SHA256=af19d135d3a935b3ebfbd80320716ffe1202052c5f68dc2c5f1abc57005ac605
+    DOWNLOAD_NO_EXTRACT TRUE)
+FetchContent_Declare(
+    icon_font_headers
+    URL https://raw.githubusercontent.com/juliettef/IconFontCppHeaders/210b5a399a64270674560d633638952d1e8d804d/IconsFontAwesome6.h
+    URL_HASH SHA256=1986b023825b269fb8c60ccc2419c4594280249596e828e573d5c8ef309e265d
+    DOWNLOAD_NO_EXTRACT TRUE)
 
-set(GLFW_BUILD_DOCS OFF CACHE BOOL "" FORCE)
-set(GLFW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
-set(GLFW_INSTALL OFF CACHE BOOL "" FORCE)
-set(JSON_BuildTests OFF CACHE BOOL "" FORCE)
+set(GLFW_BUILD_DOCS
+    OFF
+    CACHE BOOL "" FORCE)
+set(GLFW_BUILD_TESTS
+    OFF
+    CACHE BOOL "" FORCE)
+set(GLFW_BUILD_EXAMPLES
+    OFF
+    CACHE BOOL "" FORCE)
+set(GLFW_INSTALL
+    OFF
+    CACHE BOOL "" FORCE)
+set(JSON_BuildTests
+    OFF
+    CACHE BOOL "" FORCE)
 
 FetchContent_MakeAvailable(nlohmann_json tinyik stb gifh)
 
-# Core: rig, animation, IK, rendering, pixel conversion and exporters. No UI, so tests and
-# command line tools can use it.
-add_library(kinetik_core STATIC
-   src/core/affine.h
-   src/core/image.h
-   src/core/image.cpp
-   src/core/rig.h
-   src/core/rig.cpp
-   src/core/animation.h
-   src/core/animation.cpp
-   src/core/pose.h
-   src/core/pose.cpp
-   src/core/rasterizer.h
-   src/core/rasterizer.cpp
-   src/core/project.h
-   src/core/project.cpp
-   src/core/cycle_tools.h
-   src/core/cycle_tools.cpp
-   src/io/json_member.h
-   src/io/spine_json.h
-   src/io/spine_json.cpp
-   src/io/project_settings.h
-   src/io/project_settings.cpp
-   src/pixel/palette.h
-   src/pixel/palette.cpp
-   src/pixel/shrinker.h
-   src/pixel/shrinker.cpp
-   src/pixel/frame_renderer.h
-   src/pixel/frame_renderer.cpp
-   src/exporters/frame_strip.h
-   src/exporters/frame_strip.cpp
-   src/exporters/engine_spriteset.h
-   src/exporters/engine_spriteset.cpp
-   src/exporters/aseprite_sheet.h
-   src/exporters/aseprite_sheet.cpp
-   src/exporters/gif_export.h
-   src/exporters/gif_export.cpp
-   src/exporters/export_all.h
-   src/exporters/export_all.cpp
-   src/exporters/stb_impl.cpp
-)
-target_include_directories(kinetik_core PUBLIC
-   src
-   ${tinyik_SOURCE_DIR}/include
-   ${stb_SOURCE_DIR}
-   ${gifh_SOURCE_DIR})
+# Core: rig, animation, IK, rendering, pixel conversion and exporters. No UI, so tests and command
+# line tools can use it.
+add_library(
+    kinetik_core STATIC
+    src/core/affine.h
+    src/core/animation.cpp
+    src/core/animation.h
+    src/core/cycle_tools.cpp
+    src/core/cycle_tools.h
+    src/core/image.cpp
+    src/core/image.h
+    src/core/pose.cpp
+    src/core/pose.h
+    src/core/project.cpp
+    src/core/project.h
+    src/core/rasterizer.cpp
+    src/core/rasterizer.h
+    src/core/rig.cpp
+    src/core/rig.h
+    src/exporters/aseprite_sheet.cpp
+    src/exporters/aseprite_sheet.h
+    src/exporters/engine_spriteset.cpp
+    src/exporters/engine_spriteset.h
+    src/exporters/export_all.cpp
+    src/exporters/export_all.h
+    src/exporters/frame_strip.cpp
+    src/exporters/frame_strip.h
+    src/exporters/gif_export.cpp
+    src/exporters/gif_export.h
+    src/exporters/stb_impl.cpp
+    src/io/json_member.h
+    src/io/project_settings.cpp
+    src/io/project_settings.h
+    src/io/spine_json.cpp
+    src/io/spine_json.h
+    src/pixel/frame_renderer.cpp
+    src/pixel/frame_renderer.h
+    src/pixel/palette.cpp
+    src/pixel/palette.h
+    src/pixel/shrinker.cpp
+    src/pixel/shrinker.h)
+target_include_directories(kinetik_core PUBLIC src ${tinyik_SOURCE_DIR}/include ${stb_SOURCE_DIR}
+                                               ${gifh_SOURCE_DIR})
 target_link_libraries(kinetik_core PUBLIC nlohmann_json::nlohmann_json)
 if(MSVC)
-   target_compile_options(kinetik_core PUBLIC /W4 /permissive- /utf-8 /wd4100)
-   target_compile_definitions(kinetik_core PUBLIC _CRT_SECURE_NO_WARNINGS NOMINMAX)
+    target_compile_options(kinetik_core PUBLIC /W4 /permissive- /utf-8 /wd4100)
+    target_compile_definitions(kinetik_core PUBLIC _CRT_SECURE_NO_WARNINGS NOMINMAX)
 else()
-   target_compile_options(kinetik_core PUBLIC -Wall -Wextra)
+    target_compile_options(kinetik_core PUBLIC -Wall -Wextra)
 endif()
 
 if(KINETIK_BUILD_EDITOR)
-FetchContent_MakeAvailable(glfw imgui inter_font icon_font icon_font_headers)
-find_package(OpenGL REQUIRED)
+    FetchContent_MakeAvailable(glfw imgui inter_font icon_font icon_font_headers)
+    find_package(OpenGL REQUIRED)
 
-# Turns a font file into a generated source file holding its bytes (see cmake/embed_file.cmake).
-set(EMBEDDED_DIR ${CMAKE_BINARY_DIR}/embedded)
-function(embed_font input symbol)
-   set(output ${EMBEDDED_DIR}/${symbol}.cpp)
-   add_custom_command(OUTPUT ${output}
-      COMMAND ${CMAKE_COMMAND} -DINPUT=${input} -DOUTPUT=${output} -DSYMBOL=${symbol} -P ${CMAKE_SOURCE_DIR}/cmake/embed_file.cmake
-      DEPENDS ${input} ${CMAKE_SOURCE_DIR}/cmake/embed_file.cmake
-      COMMENT "Embedding ${symbol}")
-   set(EMBEDDED_FONT_SOURCES ${EMBEDDED_FONT_SOURCES} ${output} PARENT_SCOPE)
-endfunction()
-embed_font(${inter_font_SOURCE_DIR}/extras/ttf/Inter-Regular.ttf interRegularFont)
-embed_font(${inter_font_SOURCE_DIR}/extras/ttf/Inter-SemiBold.ttf interSemiBoldFont)
-embed_font(${icon_font_SOURCE_DIR}/fa-solid-900.ttf iconSolidFont)
+    # Turns a font file into a generated source file holding its bytes (see cmake/embed_file.cmake).
+    set(EMBEDDED_DIR ${CMAKE_BINARY_DIR}/embedded)
+    function(embed_font input symbol)
+        set(output ${EMBEDDED_DIR}/${symbol}.cpp)
+        add_custom_command(
+            OUTPUT ${output}
+            COMMAND ${CMAKE_COMMAND} -DINPUT=${input} -DOUTPUT=${output} -DSYMBOL=${symbol} -P
+                    ${CMAKE_SOURCE_DIR}/cmake/embed_file.cmake
+            DEPENDS ${input} ${CMAKE_SOURCE_DIR}/cmake/embed_file.cmake
+            COMMENT "Embedding ${symbol}")
+        set(EMBEDDED_FONT_SOURCES
+            ${EMBEDDED_FONT_SOURCES} ${output}
+            PARENT_SCOPE)
+    endfunction()
+    embed_font(${inter_font_SOURCE_DIR}/extras/ttf/Inter-Regular.ttf interRegularFont)
+    embed_font(${inter_font_SOURCE_DIR}/extras/ttf/Inter-SemiBold.ttf interSemiBoldFont)
+    embed_font(${icon_font_SOURCE_DIR}/fa-solid-900.ttf iconSolidFont)
 
-add_library(imgui_lib STATIC
-   ${imgui_SOURCE_DIR}/imgui.cpp
-   ${imgui_SOURCE_DIR}/imgui_draw.cpp
-   ${imgui_SOURCE_DIR}/imgui_tables.cpp
-   ${imgui_SOURCE_DIR}/imgui_widgets.cpp
-   ${imgui_SOURCE_DIR}/imgui_demo.cpp
-   ${imgui_SOURCE_DIR}/backends/imgui_impl_glfw.cpp
-   ${imgui_SOURCE_DIR}/backends/imgui_impl_opengl3.cpp)
-target_include_directories(imgui_lib PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends)
-target_link_libraries(imgui_lib PUBLIC glfw OpenGL::GL)
+    add_library(
+        imgui_lib STATIC
+        ${imgui_SOURCE_DIR}/imgui.cpp
+        ${imgui_SOURCE_DIR}/imgui_draw.cpp
+        ${imgui_SOURCE_DIR}/imgui_tables.cpp
+        ${imgui_SOURCE_DIR}/imgui_widgets.cpp
+        ${imgui_SOURCE_DIR}/imgui_demo.cpp
+        ${imgui_SOURCE_DIR}/backends/imgui_impl_glfw.cpp
+        ${imgui_SOURCE_DIR}/backends/imgui_impl_opengl3.cpp)
+    target_include_directories(imgui_lib PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends)
+    target_link_libraries(imgui_lib PUBLIC glfw OpenGL::GL)
 
-add_executable(kinetik WIN32
-   src/main.cpp
-   src/editor/editor.h
-   src/editor/editor.cpp
-   src/editor/editor_state.h
-   src/editor/history.h
-   src/editor/history.cpp
-   src/editor/opengl.h
-   src/editor/texture.h
-   src/editor/texture.cpp
-   src/editor/theme.h
-   src/editor/theme.cpp
-   src/editor/widgets.h
-   src/editor/widgets.cpp
-   src/editor/main_toolbar.h
-   src/editor/main_toolbar.cpp
-   src/editor/animations_panel.h
-   src/editor/animations_panel.cpp
-   src/editor/viewport_panel.h
-   src/editor/viewport_panel.cpp
-   src/editor/timeline_panel.h
-   src/editor/timeline_panel.cpp
-   src/editor/pixel_panel.h
-   src/editor/pixel_panel.cpp
-   src/editor/properties_panel.h
-   src/editor/properties_panel.cpp
-   src/editor/pose_library_panel.h
-   src/editor/pose_library_panel.cpp
-   src/editor/export_dialog.h
-   src/editor/export_dialog.cpp
-   src/editor/new_cycle_dialog.h
-   src/editor/new_cycle_dialog.cpp
-   src/editor/command_palette.h
-   src/editor/command_palette.cpp
-   src/editor/reference_sheet.h
-   src/editor/reference_sheet.cpp
-   ${EMBEDDED_FONT_SOURCES}
-)
-target_include_directories(kinetik PRIVATE ${icon_font_headers_SOURCE_DIR})
-target_link_libraries(kinetik PRIVATE kinetik_core imgui_lib)
-if(MSVC)
-   set_target_properties(kinetik PROPERTIES LINK_FLAGS "/ENTRY:mainCRTStartup")
-endif()
+    add_executable(
+        kinetik WIN32
+        ${EMBEDDED_FONT_SOURCES}
+        src/editor/animations_panel.cpp
+        src/editor/animations_panel.h
+        src/editor/command_palette.cpp
+        src/editor/command_palette.h
+        src/editor/editor.cpp
+        src/editor/editor.h
+        src/editor/editor_state.h
+        src/editor/export_dialog.cpp
+        src/editor/export_dialog.h
+        src/editor/history.cpp
+        src/editor/history.h
+        src/editor/main_toolbar.cpp
+        src/editor/main_toolbar.h
+        src/editor/new_cycle_dialog.cpp
+        src/editor/new_cycle_dialog.h
+        src/editor/opengl.h
+        src/editor/pixel_panel.cpp
+        src/editor/pixel_panel.h
+        src/editor/pose_library_panel.cpp
+        src/editor/pose_library_panel.h
+        src/editor/properties_panel.cpp
+        src/editor/properties_panel.h
+        src/editor/reference_sheet.cpp
+        src/editor/reference_sheet.h
+        src/editor/texture.cpp
+        src/editor/texture.h
+        src/editor/theme.cpp
+        src/editor/theme.h
+        src/editor/timeline_panel.cpp
+        src/editor/timeline_panel.h
+        src/editor/viewport_panel.cpp
+        src/editor/viewport_panel.h
+        src/editor/widgets.cpp
+        src/editor/widgets.h
+        src/main.cpp)
+    target_include_directories(kinetik PRIVATE ${icon_font_headers_SOURCE_DIR})
+    target_link_libraries(kinetik PRIVATE kinetik_core imgui_lib)
+    if(MSVC)
+        set_target_properties(kinetik PROPERTIES LINK_FLAGS "/ENTRY:mainCRTStartup")
+    endif()
 endif()
 
 # Command line exporter: renders and exports a project without opening a window.
@@ -190,8 +210,8 @@ add_executable(kinetik_cli src/cli.cpp)
 target_link_libraries(kinetik_cli PRIVATE kinetik_core)
 
 if(KINETIK_BUILD_TESTS)
-   enable_testing()
-   add_executable(kinetik_tests tests/test_main.cpp)
-   target_link_libraries(kinetik_tests PRIVATE kinetik_core)
-   add_test(NAME kinetik_tests COMMAND kinetik_tests)
+    enable_testing()
+    add_executable(kinetik_tests tests/test_main.cpp)
+    target_link_libraries(kinetik_tests PRIVATE kinetik_core)
+    add_test(NAME kinetik_tests COMMAND kinetik_tests)
 endif()

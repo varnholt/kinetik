@@ -33,7 +33,6 @@ constexpr float playbackSpeedMaximum = 2.0f;
 constexpr ImVec4 sheetBackground{0.094f, 0.098f, 0.110f, 1.0f};
 const ImU32 outlineColor = IM_COL32(0, 0, 0, 160);
 
-
 template <typename Value>
 void collectFrames(const Keys<Value>& keys, std::vector<int>& frames)
 {
@@ -149,7 +148,9 @@ ThumbnailCrop filmstripCrop(Editor& editor, int frameCount)
    maxY = std::min(height - 1, maxY + 1);
    const float w = static_cast<float>(width);
    const float h = static_cast<float>(height);
-   return {{minX / w, minY / h}, {(maxX + 1) / w, (maxY + 1) / h}, static_cast<float>(maxX - minX + 1) / static_cast<float>(maxY - minY + 1)};
+   return {
+      {minX / w, minY / h}, {(maxX + 1) / w, (maxY + 1) / h}, static_cast<float>(maxX - minX + 1) / static_cast<float>(maxY - minY + 1)
+   };
 }
 
 // Faint diagonal lines that mark the loop-end column as "not a real frame".
@@ -260,7 +261,9 @@ void TimelinePanel::drawTiming(Editor& editor, Animation& a)
 
    ImGui::SameLine();
    static constexpr const char* loopIcons[] = {ICON_FA_REPEAT, ICON_FA_RIGHT_LEFT, ICON_FA_ARROW_RIGHT_TO_BRACKET};
-   static constexpr const char* loopTips[] = {"Playback: loop (click for ping-pong)", "Playback: ping-pong (click for once)", "Playback: once (click for loop)"};
+   static constexpr const char* loopTips[] = {
+      "Playback: loop (click for ping-pong)", "Playback: ping-pong (click for once)", "Playback: once (click for loop)"
+   };
    const int loop = static_cast<int>(a.loopMode);
    if (ui::iconButton(loopIcons[loop], loopTips[loop]))
    {
@@ -271,8 +274,9 @@ void TimelinePanel::drawTiming(Editor& editor, Animation& a)
    {
       ImGui::SameLine();
       bool& repeat = editor.view.repeatPlayback;
-      if (ui::toggleButton(ICON_FA_INFINITY, repeat,
-                           repeat ? "Repeat in the editor: on (the export still plays once)" : "Repeat in the editor: off"))
+      if (ui::toggleButton(
+             ICON_FA_INFINITY, repeat, repeat ? "Repeat in the editor: on (the export still plays once)" : "Repeat in the editor: off"
+          ))
       {
          repeat = !repeat;
       }
@@ -281,12 +285,18 @@ void TimelinePanel::drawTiming(Editor& editor, Animation& a)
 
 void TimelinePanel::drawCycleTools(Editor& editor)
 {
-   commandButton(editor, ICON_FA_CLONE, "Build second half from first half (mirrored)",
-                 "Mirror first half into second: builds a walk or run from its first step");
+   commandButton(
+      editor,
+      ICON_FA_CLONE,
+      "Build second half from first half (mirrored)",
+      "Mirror first half into second: builds a walk or run from its first step"
+   );
    ImGui::SameLine();
    commandButton(editor, ICON_FA_LEFT_RIGHT, "Mirror pose (swap front and back limbs)", "Mirror this pose: swap front and back limbs");
    ImGui::SameLine();
-   commandButton(editor, ICON_FA_ARROWS_ROTATE, "Close the loop (key frame 0 at the end)", "Close the loop: key frame 0 again at the loop end");
+   commandButton(
+      editor, ICON_FA_ARROWS_ROTATE, "Close the loop (key frame 0 at the end)", "Close the loop: key frame 0 again at the loop end"
+   );
    ImGui::SameLine();
    commandButton(editor, ICON_FA_SQUARE_PLUS, "Insert a frame here", "Insert a frame here");
    ImGui::SameLine();
@@ -312,13 +322,15 @@ void TimelinePanel::drawViewControls()
    }
    ImGui::SameLine();
    ImGui::PushStyleColor(ImGuiCol_Text, theme::textDim);
-   ui::iconButton(ICON_FA_CIRCLE_QUESTION,
-                  "Click or drag on the frame strip to scrub.\n"
-                  "Click a row name to select that bone.\n"
-                  "Drag a key on \"All keys\" to retime the frame.\n"
-                  "Right-click a key for easing.\n"
-                  "The hatched last column is the loop end: it is never shown, the cycle blends into it.\n"
-                  "Ctrl+wheel zooms the frames, Shift+wheel scrolls sideways.");
+   ui::iconButton(
+      ICON_FA_CIRCLE_QUESTION,
+      "Click or drag on the frame strip to scrub.\n"
+      "Click a row name to select that bone.\n"
+      "Drag a key on \"All keys\" to retime the frame.\n"
+      "Right-click a key for easing.\n"
+      "The hatched last column is the loop end: it is never shown, the cycle blends into it.\n"
+      "Ctrl+wheel zooms the frames, Shift+wheel scrolls sideways."
+   );
    ImGui::PopStyleColor();
 }
 
@@ -334,7 +346,8 @@ TimelinePanel::SheetLayout TimelinePanel::computeLayout(Editor& editor, const An
    layout.rulerHeight = theme::px(rulerHeight);
    layout.rowHeight = theme::px(rowHeight);
    const float fitted = (layout.visible.x - layout.labelWidth) / static_cast<float>(a.frameCount + 1);
-   layout.cellWidth = (_cellWidth > 0) ? _cellWidth : std::clamp(std::floor(fitted), theme::px(minimumCellWidth), theme::px(fittedCellMaximum));
+   layout.cellWidth =
+      (_cellWidth > 0) ? _cellWidth : std::clamp(std::floor(fitted), theme::px(minimumCellWidth), theme::px(fittedCellMaximum));
    const ThumbnailCrop crop = filmstripCrop(editor, a.frameCount);
    layout.thumbUvMin = crop.uvMin;
    layout.thumbUvMax = crop.uvMax;
@@ -360,8 +373,11 @@ void TimelinePanel::drawSheet(Editor& editor, Animation& a)
    const ImVec2 content{layout.labelWidth + layout.cellWidth * (a.frameCount + 1), layout.headerHeight + layout.rowHeight * rows.size()};
    ImGui::Dummy(content);
    ImGui::SetCursorScreenPos(layout.origin);
-   ImGui::InvisibleButton("sheet", {std::max(1.0f, layout.visible.x), std::max(1.0f, layout.visible.y)},
-                          ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
+   ImGui::InvisibleButton(
+      "sheet",
+      {std::max(1.0f, layout.visible.x), std::max(1.0f, layout.visible.y)},
+      ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight
+   );
    const bool hovered = ImGui::IsItemHovered();
 
    ImDrawList* draw = ImGui::GetWindowDrawList();
@@ -379,7 +395,8 @@ void TimelinePanel::drawSheet(Editor& editor, Animation& a)
    handleSheetMouse(editor, a, rows, layout, hovered);
    if (hovered && io.KeyCtrl && (io.MouseWheel != 0))
    {
-      _cellWidth = std::clamp(layout.cellWidth * std::pow(cellZoomStep, io.MouseWheel), theme::px(minimumCellWidth), theme::px(maximumCellWidth));
+      _cellWidth =
+         std::clamp(layout.cellWidth * std::pow(cellZoomStep, io.MouseWheel), theme::px(minimumCellWidth), theme::px(maximumCellWidth));
    }
    drawKeyMenu(editor, a);
    ImGui::EndChild();
@@ -432,7 +449,9 @@ void TimelinePanel::drawRows(Editor& editor, const Animation& a, const std::vect
          drawDiamond(draw, c, current ? size + 1 : size, summary ? theme::color(theme::text) : theme::color(theme::key));
       }
    }
-   draw->AddLine({frameX + layout.cellWidth * 0.5f, top}, {frameX + layout.cellWidth * 0.5f, bottom}, theme::color(theme::accent, 0.8f), 1.5f);
+   draw->AddLine(
+      {frameX + layout.cellWidth * 0.5f, top}, {frameX + layout.cellWidth * 0.5f, bottom}, theme::color(theme::accent, 0.8f), 1.5f
+   );
 }
 
 void TimelinePanel::drawHeader(Editor& editor, const Animation& a, const SheetLayout& layout)
@@ -504,11 +523,13 @@ void TimelinePanel::drawLabels(Editor& editor, const std::vector<KeyRow>& rows, 
       const KeyRow& row = rows[r];
       const float y = layout.rowY(static_cast<int>(r));
       const bool selected = (row.kind == RowKind::Bone) && (row.index == editor.selectedBone());
-      const bool hovered = (row.kind == RowKind::Bone) && (mouse.x >= left) && (mouse.x < right) && (mouse.y >= y) && (mouse.y < y + layout.rowHeight) &&
-                           ImGui::IsWindowHovered();
+      const bool hovered = (row.kind == RowKind::Bone) && (mouse.x >= left) && (mouse.x < right) && (mouse.y >= y) &&
+                           (mouse.y < y + layout.rowHeight) && ImGui::IsWindowHovered();
       if (selected || hovered)
       {
-         draw->AddRectFilled({left, y}, {right, y + layout.rowHeight}, selected ? theme::color(theme::accent, 0.22f) : IM_COL32(255, 255, 255, 10));
+         draw->AddRectFilled(
+            {left, y}, {right, y + layout.rowHeight}, selected ? theme::color(theme::accent, 0.22f) : IM_COL32(255, 255, 255, 10)
+         );
       }
       const float textY = y + (layout.rowHeight - ImGui::GetFontSize()) * 0.5f;
       const ImU32 iconColor = theme::color((row.kind == RowKind::Summary) ? theme::text : theme::textFaint);
@@ -522,10 +543,17 @@ void TimelinePanel::drawLabels(Editor& editor, const std::vector<KeyRow>& rows, 
    // Corner over the ruler and filmstrip.
    draw->AddRectFilled(layout.origin, {right, layout.origin.y + layout.headerHeight}, theme::color(theme::panelBackground));
    const std::string frames = std::to_string(editor.animation()->frameCount) + " frames";
-   draw->AddText({left + padding, layout.origin.y + layout.rulerHeight + (layout.thumbHeight - ImGui::GetFontSize()) * 0.5f}, theme::color(theme::textFaint),
-                 frames.c_str());
+   draw->AddText(
+      {left + padding, layout.origin.y + layout.rulerHeight + (layout.thumbHeight - ImGui::GetFontSize()) * 0.5f},
+      theme::color(theme::textFaint),
+      frames.c_str()
+   );
    draw->AddLine({right - 0.5f, layout.origin.y}, {right - 0.5f, bottom}, theme::color(theme::border));
-   draw->AddLine({left, layout.origin.y + layout.headerHeight - 0.5f}, {right, layout.origin.y + layout.headerHeight - 0.5f}, theme::color(theme::border));
+   draw->AddLine(
+      {left, layout.origin.y + layout.headerHeight - 0.5f},
+      {right, layout.origin.y + layout.headerHeight - 0.5f},
+      theme::color(theme::border)
+   );
 }
 
 void TimelinePanel::handleSheetMouse(Editor& editor, Animation& a, const std::vector<KeyRow>& rows, const SheetLayout& layout, bool hovered)
@@ -576,8 +604,12 @@ void TimelinePanel::handleSheetMouse(Editor& editor, Animation& a, const std::ve
    }
    if (_dragFromFrame >= 0)
    {
-      drawDiamond(ImGui::GetWindowDrawList(), {layout.frameX(mouseFrame) + layout.cellWidth * 0.5f, layout.rowY(0) + layout.rowHeight * 0.5f}, theme::px(keySize) + 2,
-                  theme::color(theme::key, 0.7f));
+      drawDiamond(
+         ImGui::GetWindowDrawList(),
+         {layout.frameX(mouseFrame) + layout.cellWidth * 0.5f, layout.rowY(0) + layout.rowHeight * 0.5f},
+         theme::px(keySize) + 2,
+         theme::color(theme::key, 0.7f)
+      );
       ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
    }
    if (hovered && !inLabels && !inHeader && ImGui::IsMouseClicked(ImGuiMouseButton_Right) && a.hasKeyAt(mouseFrame))

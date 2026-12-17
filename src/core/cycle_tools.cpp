@@ -41,8 +41,15 @@ void keyChannel(Keys<Value>& keys, int frame, const Value& value, bool changed, 
 
 // Keys one bone's channels as offsets from its setup; `before` is the pose the keys replace.
 // Bones in an IK chain leave out the rotation, which their IK target drives.
-void keyBoneChannels(const BoneData& setup, BoneTimelines& timelines, int frame, const BoneLocal& local, const BoneLocal& before, KeyScope scope,
-                     bool includeRotation)
+void keyBoneChannels(
+   const BoneData& setup,
+   BoneTimelines& timelines,
+   int frame,
+   const BoneLocal& local,
+   const BoneLocal& before,
+   KeyScope scope,
+   bool includeRotation
+)
 {
    if (includeRotation)
    {
@@ -55,18 +62,24 @@ void keyBoneChannels(const BoneData& setup, BoneTimelines& timelines, int frame,
 // Drops attachment and IK key lists that only repeat the setup values.
 void dropKeysEqualToSetup(const Rig& rig, Animation& animation)
 {
-   std::erase_if(animation.attachments,
-                 [&rig](const auto& entry)
-                 {
-                    const auto& keys = entry.second;
-                    return std::ranges::all_of(keys, [&](const auto& k) { return k.value == rig.slots[entry.first].setupAttachment; });
-                 });
-   std::erase_if(animation.ik,
-                 [&rig](const auto& entry)
-                 {
-                    const IkConstraintData& setup = rig.ikConstraints[entry.first];
-                    return std::ranges::all_of(entry.second, [&](const auto& k) { return !differs(k.value.mix, setup.mix) && (k.value.bendPositive == setup.bendPositive); });
-                 });
+   std::erase_if(
+      animation.attachments,
+      [&rig](const auto& entry)
+      {
+         const auto& keys = entry.second;
+         return std::ranges::all_of(keys, [&](const auto& k) { return k.value == rig.slots[entry.first].setupAttachment; });
+      }
+   );
+   std::erase_if(
+      animation.ik,
+      [&rig](const auto& entry)
+      {
+         const IkConstraintData& setup = rig.ikConstraints[entry.first];
+         return std::ranges::all_of(
+            entry.second, [&](const auto& k) { return !differs(k.value.mix, setup.mix) && (k.value.bendPositive == setup.bendPositive); }
+         );
+      }
+   );
 }
 
 std::string replaceWord(const std::string& name, const std::string& from, const std::string& to)
@@ -94,7 +107,9 @@ void keyPose(const Rig& rig, Animation& animation, int frame, const Pose& pose, 
    }
    for (size_t i = 0; i < rig.slots.size(); ++i)
    {
-      keyChannel(animation.attachments[static_cast<int>(i)], frame, pose.attachments[i], pose.attachments[i] != current.attachments[i], scope);
+      keyChannel(
+         animation.attachments[static_cast<int>(i)], frame, pose.attachments[i], pose.attachments[i] != current.attachments[i], scope
+      );
    }
    for (size_t i = 0; i < rig.ikConstraints.size(); ++i)
    {
@@ -151,7 +166,9 @@ Pose mirroredPose(const Rig& rig, const Pose& pose)
       const BoneLocal& source = pose.bones[other];
       result.bones[i].rotation = mine.rotation + (source.rotation - theirs.rotation);
       result.bones[i].position = mine.position + (source.position - theirs.position);
-      result.bones[i].scale = {mine.scale.x * scaleRatio(source.scale, theirs.scale).x, mine.scale.y * scaleRatio(source.scale, theirs.scale).y};
+      result.bones[i].scale = {
+         mine.scale.x * scaleRatio(source.scale, theirs.scale).x, mine.scale.y * scaleRatio(source.scale, theirs.scale).y
+      };
    }
    for (size_t i = 0; i < rig.ikConstraints.size(); ++i)
    {
@@ -199,29 +216,33 @@ void closeLoop(const Rig& rig, Animation& animation)
 {
    keyPose(rig, animation, animation.frameCount, samplePose(rig, animation, 0), KeyScope::ChangedOnly);
    // Keys that were equal to the setup at frame 0 still need the closing key.
-   forEachKeyList(animation,
-              [&animation](auto& keys)
-              {
-                 if (!keys.empty() && (keys.back().frame < animation.frameCount))
-                 {
-                    setKey(keys, animation.frameCount, keys.front().value);
-                 }
-              });
+   forEachKeyList(
+      animation,
+      [&animation](auto& keys)
+      {
+         if (!keys.empty() && (keys.back().frame < animation.frameCount))
+         {
+            setKey(keys, animation.frameCount, keys.front().value);
+         }
+      }
+   );
 }
 
 void insertFrames(Animation& animation, int at, int count)
 {
-   forEachKeyList(animation,
-              [at, count](auto& keys)
-              {
-                 for (auto& k : keys)
-                 {
-                    if (k.frame >= at)
-                    {
-                       k.frame += count;
-                    }
-                 }
-              });
+   forEachKeyList(
+      animation,
+      [at, count](auto& keys)
+      {
+         for (auto& k : keys)
+         {
+            if (k.frame >= at)
+            {
+               k.frame += count;
+            }
+         }
+      }
+   );
    animation.frameCount += count;
 }
 
@@ -231,42 +252,46 @@ void deleteFrames(Animation& animation, int at, int count)
    {
       removeKeysAt(animation, f);
    }
-   forEachKeyList(animation,
-              [at, count](auto& keys)
-              {
-                 for (auto& k : keys)
-                 {
-                    if (k.frame >= at + count)
-                    {
-                       k.frame -= count;
-                    }
-                 }
-              });
+   forEachKeyList(
+      animation,
+      [at, count](auto& keys)
+      {
+         for (auto& k : keys)
+         {
+            if (k.frame >= at + count)
+            {
+               k.frame -= count;
+            }
+         }
+      }
+   );
    animation.frameCount = std::max(1, animation.frameCount - count);
 }
 
 void reverseAnimation(Animation& animation)
 {
    const int end = animation.frameCount;
-   forEachKeyList(animation,
-              [end](auto& keys)
-              {
-                 // Reversing swaps which key owns each segment's easing.
-                 std::vector<Curve> curves;
-                 for (const auto& k : keys)
-                 {
-                    curves.push_back(k.curve);
-                 }
-                 for (auto& k : keys)
-                 {
-                    k.frame = end - k.frame;
-                 }
-                 std::ranges::reverse(keys);
-                 for (size_t i = 0; i + 1 < keys.size(); ++i)
-                 {
-                    keys[i].curve = curves[keys.size() - 2 - i];
-                 }
-              });
+   forEachKeyList(
+      animation,
+      [end](auto& keys)
+      {
+         // Reversing swaps which key owns each segment's easing.
+         std::vector<Curve> curves;
+         for (const auto& k : keys)
+         {
+            curves.push_back(k.curve);
+         }
+         for (auto& k : keys)
+         {
+            k.frame = end - k.frame;
+         }
+         std::ranges::reverse(keys);
+         for (size_t i = 0; i + 1 < keys.size(); ++i)
+         {
+            keys[i].curve = curves[keys.size() - 2 - i];
+         }
+      }
+   );
 }
 
 void moveKeys(Animation& animation, int fromFrame, int toFrame)
@@ -275,33 +300,37 @@ void moveKeys(Animation& animation, int fromFrame, int toFrame)
    {
       return;
    }
-   forEachKeyList(animation,
-              [fromFrame, toFrame](auto& keys)
-              {
-                 auto* key = findKey(keys, fromFrame);
-                 if (key == nullptr)
-                 {
-                    return;
-                 }
-                 auto moved = *key;
-                 removeKey(keys, fromFrame);
-                 removeKey(keys, toFrame);
-                 moved.frame = toFrame;
-                 const auto it = std::ranges::lower_bound(keys, toFrame, {}, [](const auto& k) { return k.frame; });
-                 keys.insert(it, moved);
-              });
+   forEachKeyList(
+      animation,
+      [fromFrame, toFrame](auto& keys)
+      {
+         auto* key = findKey(keys, fromFrame);
+         if (key == nullptr)
+         {
+            return;
+         }
+         auto moved = *key;
+         removeKey(keys, fromFrame);
+         removeKey(keys, toFrame);
+         moved.frame = toFrame;
+         const auto it = std::ranges::lower_bound(keys, toFrame, {}, [](const auto& k) { return k.frame; });
+         keys.insert(it, moved);
+      }
+   );
 }
 
 void setCurveAt(Animation& animation, int frame, const Curve& curve)
 {
-   forEachKeyList(animation,
-              [frame, &curve](auto& keys)
-              {
-                 if (auto* key = findKey(keys, frame))
-                 {
-                    key->curve = curve;
-                 }
-              });
+   forEachKeyList(
+      animation,
+      [frame, &curve](auto& keys)
+      {
+         if (auto* key = findKey(keys, frame))
+         {
+            key->curve = curve;
+         }
+      }
+   );
 }
 
 Animation newCycle(const std::string& name, int frameCount, double frameMilliseconds)

@@ -10,7 +10,13 @@ constexpr int gifBitDepth = 8;
 constexpr int millisecondsPerGifTick = 10;
 }  // namespace
 
-bool saveAnimatedGif(const std::filesystem::path& path, const std::vector<Image>& frames, const std::vector<int>& durationsMs, int scale, Rgba background)
+bool saveAnimatedGif(
+   const std::filesystem::path& path,
+   const std::vector<Image>& frames,
+   const std::vector<int>& durationsMs,
+   int scale,
+   Rgba background
+)
 {
    if (frames.empty())
    {

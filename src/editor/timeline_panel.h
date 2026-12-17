@@ -38,8 +38,8 @@ private:
    // Where the parts of the sheet are on screen this frame.
    struct SheetLayout
    {
-      ImVec2 origin;       // top-left of the visible sheet
-      ImVec2 visible;      // visible size, without scroll bars
+      ImVec2 origin;   // top-left of the visible sheet
+      ImVec2 visible;  // visible size, without scroll bars
       ImVec2 scroll;
       float labelWidth = 0;
       float rulerHeight = 0;

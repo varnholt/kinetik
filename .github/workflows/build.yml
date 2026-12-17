@@ -8,6 +8,21 @@ on:
   workflow_dispatch:
 
 jobs:
+  format:
+    # same rules as deceptus_engine: _clang-format for C++, .cmake-format.yaml for CMake
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the formatters
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-format-18
+          pip install cmakelang==0.6.13
+      - name: C++ formatting
+        run: clang-format-18 --dry-run --Werror $(git ls-files 'src/*.cpp' 'src/*.h' 'tests/*.cpp' 'tests/*.h')
+      - name: CMake formatting
+        run: cmake-format --check CMakeLists.txt cmake/*.cmake
+
   build:
     strategy:
       fail-fast: false

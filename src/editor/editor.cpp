@@ -7,7 +7,9 @@
 #include <fstream>
 
 #ifdef _WIN32
+// windows.h must come first: the other Windows headers rely on its definitions
 #include <windows.h>
+
 #include <commdlg.h>
 #endif
 
@@ -181,7 +183,9 @@ void Editor::exportAll()
    _exportDialog->setLastReport(report);
    if (report.errors.empty())
    {
-      showStatus("Exported " + std::to_string(report.written.size()) + " files to " + _project->resolve(_project->settings.exports.folder).string());
+      showStatus(
+         "Exported " + std::to_string(report.written.size()) + " files to " + _project->resolve(_project->settings.exports.folder).string()
+      );
    }
    else
    {
@@ -413,36 +417,40 @@ void Editor::applyPose(const Pose& newPose, const std::vector<int>& changedBones
 void Editor::setAttachment(int slot, const AttachmentName& name)
 {
    Animation* a = animation();
-   edit("change attachment",
-        [&]
-        {
-           if (a == nullptr)
-           {
-              _project->spine.rig.slots[slot].setupAttachment = name;
-              return;
-           }
-           setKey(a->attachments[slot], _frame, name);
-           for (auto& k : a->attachments[slot])
-           {
-              k.curve.type = CurveType::Stepped;
-           }
-        });
+   edit(
+      "change attachment",
+      [&]
+      {
+         if (a == nullptr)
+         {
+            _project->spine.rig.slots[slot].setupAttachment = name;
+            return;
+         }
+         setKey(a->attachments[slot], _frame, name);
+         for (auto& k : a->attachments[slot])
+         {
+            k.curve.type = CurveType::Stepped;
+         }
+      }
+   );
 }
 
 void Editor::setIkValue(int constraint, const IkValue& value)
 {
    Animation* a = animation();
-   edit("change IK",
-        [&]
-        {
-           if (a == nullptr)
-           {
-              _project->spine.rig.ikConstraints[constraint].bendPositive = value.bendPositive;
-              _project->spine.rig.ikConstraints[constraint].mix = value.mix;
-              return;
-           }
-           setKey(a->ik[constraint], _frame, value);
-        });
+   edit(
+      "change IK",
+      [&]
+      {
+         if (a == nullptr)
+         {
+            _project->spine.rig.ikConstraints[constraint].bendPositive = value.bendPositive;
+            _project->spine.rig.ikConstraints[constraint].mix = value.mix;
+            return;
+         }
+         setKey(a->ik[constraint], _frame, value);
+      }
+   );
 }
 
 void Editor::renameAnimation(int index, const std::string& name)
@@ -470,12 +478,14 @@ void Editor::keyCurrentPose()
       return;
    }
    const Pose shown = pose();
-   edit("key pose",
-        [&]
-        {
-           keyPose(rig(), *a, _frame, shown, KeyScope::Everything);
-           _pendingPose.reset();
-        });
+   edit(
+      "key pose",
+      [&]
+      {
+         keyPose(rig(), *a, _frame, shown, KeyScope::Everything);
+         _pendingPose.reset();
+      }
+   );
    showStatus("Keyed the full pose at frame " + std::to_string(_frame));
 }
 
@@ -629,7 +639,6 @@ void Editor::watchFiles()
    }
 }
 
-
 // --- UI ------------------------------------------------------------------------------------
 
 void Editor::showStatus(const std::string& message)
@@ -710,53 +719,103 @@ void Editor::registerCommands()
    add("First frame", "Home", ImGuiKey_Home, [this] { setFrame(0); }, hasAnimation);
    add("Last frame", "End", ImGuiKey_End, [this] { setFrame(animation()->frameCount - 1); }, hasAnimation);
    add("Key the full pose on this frame", "K", ImGuiKey_K, [this] { keyCurrentPose(); }, hasAnimation);
-   add("Toggle auto key", "Shift+K", ImGuiMod_Shift | ImGuiKey_K,
-       [this]
-       {
-          isAutoKeyOn = !isAutoKeyOn;
-          showStatus(isAutoKeyOn ? "Auto key on: every change is keyed" : "Auto key off: press K to key changes");
-       },
-       always);
-   add("Delete keys on this frame", "Delete", ImGuiKey_Delete, [this] { edit("delete keys", [this] { removeKeysAt(*animation(), _frame); }); }, hasAnimation);
-   add("Copy pose", "Ctrl+C", ImGuiMod_Ctrl | ImGuiKey_C,
-       [this]
-       {
-          clipboardPose = pose();
-          showStatus("Pose copied");
-       },
-       hasProjectCheck);
-   add("Paste pose (keys it)", "Ctrl+V", ImGuiMod_Ctrl | ImGuiKey_V,
-       [this] { edit("paste pose", [this] { keyPose(rig(), *animation(), _frame, *clipboardPose, KeyScope::Everything); }); },
-       [this] { return (animation() != nullptr) && clipboardPose.has_value(); });
-   add("Mirror pose (swap front and back limbs)", "M", ImGuiKey_M,
-       [this]
-       {
-          const Pose mirrored = mirroredPose(rig(), pose());
-          edit("mirror pose", [&] { keyPose(rig(), *animation(), _frame, mirrored, KeyScope::Everything); });
-       },
-       hasAnimation);
-   add("Build second half from first half (mirrored)", "Ctrl+M", ImGuiMod_Ctrl | ImGuiKey_M,
-       [this] { edit("mirror first half", [this] { mirrorFirstHalf(rig(), *animation()); }); }, hasAnimation);
-   add("Close the loop (key frame 0 at the end)", "L", ImGuiKey_L, [this] { edit("close loop", [this] { closeLoop(rig(), *animation()); }); }, hasAnimation);
-   add("Insert a frame here", "Insert", ImGuiKey_Insert, [this] { edit("insert frame", [this] { insertFrames(*animation(), _frame, 1); }); }, hasAnimation);
-   add("Delete this frame", "Ctrl+Delete", ImGuiMod_Ctrl | ImGuiKey_Delete,
-       [this] { edit("delete frame", [this] { deleteFrames(*animation(), _frame, 1); }); }, hasAnimation);
+   add(
+      "Toggle auto key",
+      "Shift+K",
+      ImGuiMod_Shift | ImGuiKey_K,
+      [this]
+      {
+         isAutoKeyOn = !isAutoKeyOn;
+         showStatus(isAutoKeyOn ? "Auto key on: every change is keyed" : "Auto key off: press K to key changes");
+      },
+      always
+   );
+   add(
+      "Delete keys on this frame",
+      "Delete",
+      ImGuiKey_Delete,
+      [this] { edit("delete keys", [this] { removeKeysAt(*animation(), _frame); }); },
+      hasAnimation
+   );
+   add(
+      "Copy pose",
+      "Ctrl+C",
+      ImGuiMod_Ctrl | ImGuiKey_C,
+      [this]
+      {
+         clipboardPose = pose();
+         showStatus("Pose copied");
+      },
+      hasProjectCheck
+   );
+   add(
+      "Paste pose (keys it)",
+      "Ctrl+V",
+      ImGuiMod_Ctrl | ImGuiKey_V,
+      [this] { edit("paste pose", [this] { keyPose(rig(), *animation(), _frame, *clipboardPose, KeyScope::Everything); }); },
+      [this] { return (animation() != nullptr) && clipboardPose.has_value(); }
+   );
+   add(
+      "Mirror pose (swap front and back limbs)",
+      "M",
+      ImGuiKey_M,
+      [this]
+      {
+         const Pose mirrored = mirroredPose(rig(), pose());
+         edit("mirror pose", [&] { keyPose(rig(), *animation(), _frame, mirrored, KeyScope::Everything); });
+      },
+      hasAnimation
+   );
+   add(
+      "Build second half from first half (mirrored)",
+      "Ctrl+M",
+      ImGuiMod_Ctrl | ImGuiKey_M,
+      [this] { edit("mirror first half", [this] { mirrorFirstHalf(rig(), *animation()); }); },
+      hasAnimation
+   );
+   add(
+      "Close the loop (key frame 0 at the end)",
+      "L",
+      ImGuiKey_L,
+      [this] { edit("close loop", [this] { closeLoop(rig(), *animation()); }); },
+      hasAnimation
+   );
+   add(
+      "Insert a frame here",
+      "Insert",
+      ImGuiKey_Insert,
+      [this] { edit("insert frame", [this] { insertFrames(*animation(), _frame, 1); }); },
+      hasAnimation
+   );
+   add(
+      "Delete this frame",
+      "Ctrl+Delete",
+      ImGuiMod_Ctrl | ImGuiKey_Delete,
+      [this] { edit("delete frame", [this] { deleteFrames(*animation(), _frame, 1); }); },
+      hasAnimation
+   );
    add("Reverse animation", "", 0, [this] { edit("reverse", [this] { reverseAnimation(*animation()); }); }, hasAnimation);
    add("New cycle...", "Ctrl+N", ImGuiMod_Ctrl | ImGuiKey_N, [this] { openNewCyclePopup(); }, hasProjectCheck);
    add("Rename animation", "F2", ImGuiKey_F2, [this] { _animationsPanel->startRename(_animationIndex); }, hasAnimation);
-   add("Duplicate animation", "Ctrl+D", ImGuiMod_Ctrl | ImGuiKey_D,
-       [this]
-       {
-          edit("duplicate animation",
-               [this]
-               {
-                  Animation copy = *animation();
-                  copy.name += "_copy";
-                  _project->spine.animations.push_back(copy);
-               });
-          selectAnimation(static_cast<int>(_project->spine.animations.size()) - 1);
-       },
-       hasAnimation);
+   add(
+      "Duplicate animation",
+      "Ctrl+D",
+      ImGuiMod_Ctrl | ImGuiKey_D,
+      [this]
+      {
+         edit(
+            "duplicate animation",
+            [this]
+            {
+               Animation copy = *animation();
+               copy.name += "_copy";
+               _project->spine.animations.push_back(copy);
+            }
+         );
+         selectAnimation(static_cast<int>(_project->spine.animations.size()) - 1);
+      },
+      hasAnimation
+   );
    add("Delete animation", "", 0, [this] { deleteAnimation(_animationIndex); }, hasAnimation);
    add("Pose tool (rotate, drag hands and feet)", "Q", ImGuiKey_Q, [this] { tool = PoseTool::Pose; }, always);
    add("Move tool (translate bones)", "W", ImGuiKey_W, [this] { tool = PoseTool::Move; }, always);
@@ -764,7 +823,13 @@ void Editor::registerCommands()
    add("Toggle onion skin", "O", ImGuiKey_O, [this] { view.onion.enabled = !view.onion.enabled; }, always);
    add("Toggle pixel grid", "G", ImGuiKey_G, [this] { view.showPixelGrid = !view.showPixelGrid; }, always);
    add("Toggle bones", "B", ImGuiKey_B, [this] { view.showBones = !view.showBones; }, always);
-   add("Toggle reference ghost (game frame behind the puppet)", "F", ImGuiKey_F, [this] { view.showReferenceGhost = !view.showReferenceGhost; }, always);
+   add(
+      "Toggle reference ghost (game frame behind the puppet)",
+      "F",
+      ImGuiKey_F,
+      [this] { view.showReferenceGhost = !view.showReferenceGhost; },
+      always
+   );
    add("Toggle motion path", "P", ImGuiKey_P, [this] { view.showMotionPath = !view.showMotionPath; }, always);
    add("Fit the puppet into the stage", "Z", 0, [this] { _viewportPanel->requestFit(); }, hasProjectCheck);
    add("Reset panel layout", "", 0, [this] { _layoutResetRequested = true; }, always);
@@ -772,8 +837,13 @@ void Editor::registerCommands()
    for (const EasingPreset& preset : easingPresets())
    {
       const Curve curve = preset.curve;
-      add(std::string("Easing on this frame: ") + preset.label, "", 0,
-          [this, curve] { edit("set easing", [&] { setCurveAt(*animation(), _frame, curve); }); }, hasAnimation);
+      add(
+         std::string("Easing on this frame: ") + preset.label,
+         "",
+         0,
+         [this, curve] { edit("set easing", [&] { setCurveAt(*animation(), _frame, curve); }); },
+         hasAnimation
+      );
    }
 }
 
@@ -835,8 +905,9 @@ void Editor::drawDockspace()
    ImGui::SetNextWindowPos({viewport->WorkPos.x, viewport->WorkPos.y + top});
    ImGui::SetNextWindowSize({viewport->WorkSize.x, viewport->WorkSize.y - top - statusHeight});
    ImGui::SetNextWindowViewport(viewport->ID);
-   const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize |
-                                  ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoNavFocus;
+   const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse |
+                                  ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoBringToFrontOnFocus |
+                                  ImGuiWindowFlags_NoNavFocus;
    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {theme::px(4), 0});
    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0);
    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0);
@@ -1017,7 +1088,9 @@ void Editor::drawWelcome()
    const float listHeight = static_cast<float>(_recentFiles.size()) * (ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.y);
    const float contentHeight = theme::px(welcomeHeightWithoutRecent) + listHeight;
    const float left = (available.x - width) * 0.5f;
-   ImGui::SetCursorPos({ImGui::GetCursorPosX() + left, ImGui::GetCursorPosY() + std::max(0.0f, (available.y - contentHeight) * welcomeTopShare)});
+   ImGui::SetCursorPos(
+      {ImGui::GetCursorPosX() + left, ImGui::GetCursorPosY() + std::max(0.0f, (available.y - contentHeight) * welcomeTopShare)}
+   );
    ImGui::BeginGroup();
    ImGui::PushFont(theme::titleFont());
    ImGui::TextUnformatted("Kinetik");
@@ -1113,8 +1186,9 @@ void Editor::drawStatusBar()
    const float height = ImGui::GetFrameHeight();
    ImGui::SetNextWindowPos({viewport->WorkPos.x, viewport->WorkPos.y + viewport->WorkSize.y - height});
    ImGui::SetNextWindowSize({viewport->WorkSize.x, height});
-   const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking |
-                                  ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoBringToFrontOnFocus;
+   const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+                                  ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav |
+                                  ImGuiWindowFlags_NoBringToFrontOnFocus;
    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {theme::px(12), 0});
    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0);
    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0);

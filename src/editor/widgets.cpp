@@ -144,7 +144,9 @@ bool segmented(const char* id, int* selected, std::span<const Segment> segments)
       }
       const ImVec2 textSize = ImGui::CalcTextSize(s.label, nullptr, true);
       const ImU32 textColor = isSelected ? IM_COL32_WHITE : theme::color(hovered ? theme::text : theme::textDim);
-      draw->AddText({min.x + (w - textSize.x) * 0.5f, start.y + (height - textSize.y) * 0.5f}, textColor, s.label, ImGui::FindRenderedTextEnd(s.label));
+      draw->AddText(
+         {min.x + (w - textSize.x) * 0.5f, start.y + (height - textSize.y) * 0.5f}, textColor, s.label, ImGui::FindRenderedTextEnd(s.label)
+      );
       if (s.tip != nullptr)
       {
          tooltip(s.tip, s.shortcut);
@@ -241,14 +243,28 @@ void emptyState(const char* icon, const char* title, const char* hint)
    ImGui::PopFont();
    y += iconSize.y + spacing;
    ImGui::PushFont(theme::boldFont());
-   draw->AddText(ImGui::GetFont(), ImGui::GetFontSize(), {start.x + (available.x - titleSize.x) * 0.5f, y}, theme::color(theme::textDim), title, nullptr,
-                 wrap);
+   draw->AddText(
+      ImGui::GetFont(),
+      ImGui::GetFontSize(),
+      {start.x + (available.x - titleSize.x) * 0.5f, y},
+      theme::color(theme::textDim),
+      title,
+      nullptr,
+      wrap
+   );
    ImGui::PopFont();
    y += titleSize.y + spacing;
    if (hint != nullptr)
    {
-      draw->AddText(ImGui::GetFont(), ImGui::GetFontSize(), {start.x + (available.x - hintSize.x) * 0.5f, y}, theme::color(theme::textFaint), hint, nullptr,
-                    wrap);
+      draw->AddText(
+         ImGui::GetFont(),
+         ImGui::GetFontSize(),
+         {start.x + (available.x - hintSize.x) * 0.5f, y},
+         theme::color(theme::textFaint),
+         hint,
+         nullptr,
+         wrap
+      );
    }
    ImGui::Dummy({available.x, std::max(available.y, 1.0f)});
 }

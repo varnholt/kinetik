@@ -62,21 +62,27 @@ const std::vector<EasingPreset>& easingPresets()
 int Animation::lastKeyFrame() const
 {
    int last = 0;
-   forEachKeyList(*this,
-                  [&last](const auto& keys)
-                  {
-                     for (const auto& key : keys)
-                     {
-                        last = std::max(last, key.frame);
-                     }
-                  });
+   forEachKeyList(
+      *this,
+      [&last](const auto& keys)
+      {
+         for (const auto& key : keys)
+         {
+            last = std::max(last, key.frame);
+         }
+      }
+   );
    return last;
 }
 
 bool Animation::hasKeyAt(int frame) const
 {
    bool found = false;
-   forEachKeyList(*this, [frame, &found](const auto& keys) { found = found || std::ranges::any_of(keys, [frame](const auto& key) { return key.frame == frame; }); });
+   forEachKeyList(
+      *this,
+      [frame, &found](const auto& keys)
+      { found = found || std::ranges::any_of(keys, [frame](const auto& key) { return key.frame == frame; }); }
+   );
    return found;
 }
 

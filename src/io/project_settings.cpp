@@ -134,7 +134,12 @@ AnimationTiming readTiming(const Json& j, const CellLayout& defaultCell)
 
 Json writeTiming(const AnimationTiming& t)
 {
-   Json j{{"frames", t.frameCount}, {"frame_ms", t.frameMilliseconds}, {"loop", loopModeName(t.loopMode)}, {"faces", t.facesRight ? "right" : "left"}};
+   Json j{
+      {"frames", t.frameCount},
+      {"frame_ms", t.frameMilliseconds},
+      {"loop", loopModeName(t.loopMode)},
+      {"faces", t.facesRight ? "right" : "left"}
+   };
    if (t.cell)
    {
       writeCell(j, *t.cell);

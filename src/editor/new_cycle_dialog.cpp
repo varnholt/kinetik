@@ -41,8 +41,10 @@ void NewCycleDialog::draw(Editor& editor)
    ImGui::Checkbox("Two-step cycle (walk, run)", &_isTwoStepCycle);
    ui::tooltip("Key the first half, then build the second half from it, mirrored.", "Ctrl+M");
    ImGui::Spacing();
-   ui::hint("The start pose is keyed on frame 0 and on the loop end, so the cycle already loops. Pose the in-between frames; for two-step "
-            "cycles, mirror the first half into the second (Ctrl+M).");
+   ui::hint(
+      "The start pose is keyed on frame 0 and on the loop end, so the cycle already loops. Pose the in-between frames; for two-step "
+      "cycles, mirror the first half into the second (Ctrl+M)."
+   );
    ImGui::Spacing();
    ImGui::Separator();
    ImGui::Spacing();
@@ -82,8 +84,11 @@ void NewCycleDialog::drawFields(Editor& editor)
    _framesPerSecond = std::clamp(_framesPerSecond, 1, static_cast<int>(maxFramesPerSecond));
    ui::property("");
    ImGui::PushStyleColor(ImGuiCol_Text, theme::textFaint);
-   ImGui::Text("%d ms per frame, %.2f s per cycle", static_cast<int>(millisecondsPerSecond) / _framesPerSecond,
-               _frameCount / static_cast<double>(_framesPerSecond));
+   ImGui::Text(
+      "%d ms per frame, %.2f s per cycle",
+      static_cast<int>(millisecondsPerSecond) / _framesPerSecond,
+      _frameCount / static_cast<double>(_framesPerSecond)
+   );
    ImGui::PopStyleColor();
 
    // A combo list: entries separated by a zero character, the list ended by two.
@@ -119,14 +124,16 @@ void NewCycleDialog::createCycle(Editor& editor)
 {
    const Pose start = startPose(editor);
    const std::string cycleName = _name;
-   editor.edit("new cycle",
-               [&]
-               {
-                  Animation cycle = newCycle(cycleName, _frameCount, frameMillisecondsAt(_framesPerSecond));
-                  keyPose(editor.rig(), cycle, 0, start, KeyScope::Everything);
-                  closeLoop(editor.rig(), cycle);
-                  editor.project().spine.animations.push_back(cycle);
-               });
+   editor.edit(
+      "new cycle",
+      [&]
+      {
+         Animation cycle = newCycle(cycleName, _frameCount, frameMillisecondsAt(_framesPerSecond));
+         keyPose(editor.rig(), cycle, 0, start, KeyScope::Everything);
+         closeLoop(editor.rig(), cycle);
+         editor.project().spine.animations.push_back(cycle);
+      }
+   );
    editor.selectAnimation(static_cast<int>(editor.project().spine.animations.size()) - 1);
    if (_isTwoStepCycle)
    {

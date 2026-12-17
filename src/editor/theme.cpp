@@ -43,7 +43,9 @@ ImFont* addTextFont(const unsigned char* data, std::size_t size, float pixels)
    icons.PixelSnapH = true;
    icons.GlyphMinAdvanceX = iconPixels * 1.25f;
    icons.GlyphOffset.y = -iconBaselineShift * displayScale;
-   io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(iconSolidFont), static_cast<int>(iconSolidFont_size), iconPixels, &icons, iconRanges);
+   io.Fonts->AddFontFromMemoryTTF(
+      const_cast<unsigned char*>(iconSolidFont), static_cast<int>(iconSolidFont_size), iconPixels, &icons, iconRanges
+   );
    return font;
 }
 

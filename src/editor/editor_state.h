@@ -26,7 +26,7 @@ struct ViewOptions
 
 enum class PoseTool
 {
-   Pose,    // rotate bones, drag IK targets, move the root
-   Move,    // translate any bone
-   Chain    // drag a bone tip and bend the bones above it
+   Pose,  // rotate bones, drag IK targets, move the root
+   Move,  // translate any bone
+   Chain  // drag a bone tip and bend the bones above it
 };
