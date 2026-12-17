@@ -3,6 +3,8 @@
 #include <cmath>
 #include <fstream>
 
+#include "io/json_member.h"
+
 namespace
 {
 constexpr double frameSnapTolerance = 0.05;
@@ -337,7 +339,7 @@ void readBoneTimelines(const OrderedJson& a, const Rig& rig, double frameMs, Ani
          return Vec2{raw[0], raw[1]};
       };
    };
-   for (const auto& [boneName, timelines] : a.value("bones", OrderedJson::object()).items())
+   for (const auto& [boneName, timelines] : memberOrEmptyObject(a, "bones").items())
    {
       const int bone = rig.findBone(boneName);
       if (bone < 0)
@@ -357,7 +359,7 @@ void readBoneTimelines(const OrderedJson& a, const Rig& rig, double frameMs, Ani
 
 void readAttachmentTimelines(const OrderedJson& a, const Rig& rig, double frameMs, Animation& animation)
 {
-   for (const auto& [slotName, timelines] : a.value("slots", OrderedJson::object()).items())
+   for (const auto& [slotName, timelines] : memberOrEmptyObject(a, "slots").items())
    {
       const int slot = rig.findSlot(slotName);
       if ((slot < 0) || !timelines.contains("attachment"))
@@ -380,7 +382,7 @@ void readAttachmentTimelines(const OrderedJson& a, const Rig& rig, double frameM
 
 void readIkTimelines(const OrderedJson& a, const Rig& rig, double frameMs, Animation& animation)
 {
-   for (const auto& [ikName, keys] : a.value("ik", OrderedJson::object()).items())
+   for (const auto& [ikName, keys] : memberOrEmptyObject(a, "ik").items())
    {
       const int constraint = rig.findIkConstraint(ikName);
       if (constraint < 0)
@@ -592,7 +594,7 @@ SpineLoadResult loadSpineJson(const std::filesystem::path& path, const std::map<
    const std::string images = root.contains("skeleton") ? root["skeleton"].value("images", "") : "";
    doc.imagesFolder = std::filesystem::absolute(path.parent_path() / (images.empty() ? std::string("images") : images)).lexically_normal();
 
-   for (const auto& [name, a] : root.value("animations", OrderedJson::object()).items())
+   for (const auto& [name, a] : memberOrEmptyObject(root, "animations").items())
    {
       const auto timing = timings.find(name);
       const AnimationTiming* t = (timing != timings.end()) ? &timing->second : nullptr;

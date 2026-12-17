@@ -75,6 +75,7 @@ add_library(kinetik_core STATIC
    src/core/project.cpp
    src/core/cycle_tools.h
    src/core/cycle_tools.cpp
+   src/io/json_member.h
    src/io/spine_json.h
    src/io/spine_json.cpp
    src/io/project_settings.h
