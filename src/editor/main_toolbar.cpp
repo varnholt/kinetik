@@ -28,8 +28,9 @@ void MainToolbar::draw(Editor& editor)
    ImGui::SetNextWindowPos(viewport->WorkPos);
    ImGui::SetNextWindowSize({viewport->WorkSize.x, height()});
    ImGui::SetNextWindowViewport(viewport->ID);
-   const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking |
-                                  ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoScrollWithMouse;
+   const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+                                  ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoNav |
+                                  ImGuiWindowFlags_NoScrollWithMouse;
    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {theme::px(barPaddingX), theme::px(barPaddingY)});
    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0);
    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0);
@@ -67,9 +68,13 @@ void MainToolbar::draw(Editor& editor)
 void MainToolbar::drawTools(Editor& editor)
 {
    static constexpr std::array<ui::Segment, 3> tools{{
-       {ICON_FA_ARROW_POINTER, "Pose tool: drag a bone to rotate it, drag hands and feet (IK), drag the root to move the body. Alt-drag bends a chain.", "Q"},
-       {ICON_FA_UP_DOWN_LEFT_RIGHT, "Move tool: drag any bone to move it. Arrow keys nudge by one sprite pixel, Shift+arrows by one art pixel.", "W"},
-       {ICON_FA_LINK, "Chain tool: drag a bone's tip and the bones above it bend to follow (Ctrl: three bones).", "E"},
+      {ICON_FA_ARROW_POINTER,
+       "Pose tool: drag a bone to rotate it, drag hands and feet (IK), drag the root to move the body. Alt-drag bends a chain.",
+       "Q"},
+      {ICON_FA_UP_DOWN_LEFT_RIGHT,
+       "Move tool: drag any bone to move it. Arrow keys nudge by one sprite pixel, Shift+arrows by one art pixel.",
+       "W"},
+      {ICON_FA_LINK, "Chain tool: drag a bone's tip and the bones above it bend to follow (Ctrl: three bones).", "E"},
    }};
    int selected = static_cast<int>(editor.tool);
    if (ui::segmented("tools", &selected, tools))
@@ -97,7 +102,9 @@ void MainToolbar::drawKeying(Editor& editor)
    // Auto key is a record button: red while every change is keyed, so it is never on by surprise.
    const bool on = editor.isAutoKeyOn;
    ImGui::PushStyleColor(ImGuiCol_Button, on ? theme::recordSoft : ImVec4{0, 0, 0, 0});
-   ImGui::PushStyleColor(ImGuiCol_ButtonHovered, on ? ImVec4{theme::record.x, theme::record.y, theme::record.z, 0.30f} : theme::fieldHovered);
+   ImGui::PushStyleColor(
+      ImGuiCol_ButtonHovered, on ? ImVec4{theme::record.x, theme::record.y, theme::record.z, 0.30f} : theme::fieldHovered
+   );
    ImGui::PushStyleColor(ImGuiCol_Text, on ? theme::record : theme::textDim);
    const char* label = on ? ICON_FA_CIRCLE "  Auto key" : ICON_FA_CIRCLE_DOT "  Auto key";
    if (ImGui::Button(label))
@@ -105,8 +112,11 @@ void MainToolbar::drawKeying(Editor& editor)
       editor.runCommand("Toggle auto key");
    }
    ImGui::PopStyleColor(3);
-   ui::tooltip(on ? "Auto key is on: every change on the stage is keyed on the current frame." : "Auto key is off: changes stay unkeyed until you press K.",
-               "Shift+K");
+   ui::tooltip(
+      on ? "Auto key is on: every change on the stage is keyed on the current frame."
+         : "Auto key is off: changes stay unkeyed until you press K.",
+      "Shift+K"
+   );
 
    ImGui::SameLine(0, theme::px(groupSpacing));
    const bool canKey = editor.animation() != nullptr;
@@ -136,7 +146,9 @@ void MainToolbar::drawCommandSearch(Editor& editor, float width)
    const bool clicked = ImGui::InvisibleButton("##search", {width, h});
    const bool hovered = ImGui::IsItemHovered();
    ImDrawList* draw = ImGui::GetWindowDrawList();
-   draw->AddRectFilled(pos, {pos.x + width, pos.y + h}, theme::color(hovered ? theme::fieldHovered : theme::panelBackground), ImGui::GetStyle().FrameRounding);
+   draw->AddRectFilled(
+      pos, {pos.x + width, pos.y + h}, theme::color(hovered ? theme::fieldHovered : theme::panelBackground), ImGui::GetStyle().FrameRounding
+   );
    draw->AddRect(pos, {pos.x + width, pos.y + h}, theme::color(theme::border), ImGui::GetStyle().FrameRounding);
    const float textY = pos.y + (h - ImGui::GetFontSize()) * 0.5f;
    const float padding = ImGui::GetStyle().FramePadding.x;

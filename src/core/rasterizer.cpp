@@ -44,7 +44,9 @@ Premultiplied sampleBilinear(const Image& image, double u, double v)
    const Premultiplied p11 = texel(x0 + 1, y0 + 1);
    auto mix = [&](float a00, float a10, float a01, float a11)
    { return (a00 * (1 - fx) + a10 * fx) * (1 - fy) + (a01 * (1 - fx) + a11 * fx) * fy; };
-   return {mix(p00.r, p10.r, p01.r, p11.r), mix(p00.g, p10.g, p01.g, p11.g), mix(p00.b, p10.b, p01.b, p11.b), mix(p00.a, p10.a, p01.a, p11.a)};
+   return {
+      mix(p00.r, p10.r, p01.r, p11.r), mix(p00.g, p10.g, p01.g, p11.g), mix(p00.b, p10.b, p01.b, p11.b), mix(p00.a, p10.a, p01.a, p11.a)
+   };
 }
 
 void compositeOver(Rgba& target, const Premultiplied& source)
@@ -116,7 +118,14 @@ Affine attachmentToCanvas(const RegionAttachment& attachment, const Image& image
    return view * boneWorld * attachmentToBone * imageToAttachment;
 }
 
-void renderPose(const Rig& rig, const Pose& pose, const WorldPose& world, const ImageLookup& images, const RenderOptions& options, Image& canvas)
+void renderPose(
+   const Rig& rig,
+   const Pose& pose,
+   const WorldPose& world,
+   const ImageLookup& images,
+   const RenderOptions& options,
+   Image& canvas
+)
 {
    for (size_t s = 0; s < rig.slots.size(); ++s)
    {

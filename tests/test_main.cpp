@@ -88,7 +88,9 @@ void testIk()
    pose.bones[5].position = pose.bones[5].position + Vec2{15, 10};
    const WorldPose world = solveWorld(rig, pose);
    const Vec2 tip = world.tip(2, 50);
-   check(near(tip.x, pose.bones[5].position.x, 0.01) && near(tip.y, pose.bones[5].position.y, 0.01), "the foot follows a reachable IK target");
+   check(
+      near(tip.x, pose.bones[5].position.x, 0.01) && near(tip.y, pose.bones[5].position.y, 0.01), "the foot follows a reachable IK target"
+   );
 
    Pose far = setupPose(rig);
    far.bones[5].position = {500, 500};
@@ -179,8 +181,10 @@ void testSpineRoundTrip()
    const Animation& wave = loaded.document.animations.at(0);
    const auto& rotate = wave.bones.at(1).rotate;
    check((rotate.size() == 2) && (rotate[1].frame == 9), "key times become frames");
-   check((rotate[0].curve.type == CurveType::Bezier) && near(rotate[0].curve.handles[0], 1.0 / 3.0) && near(rotate[0].curve.handles[3], 1.0),
-         "absolute bezier handles become normalized");
+   check(
+      (rotate[0].curve.type == CurveType::Bezier) && near(rotate[0].curve.handles[0], 1.0 / 3.0) && near(rotate[0].curve.handles[3], 1.0),
+      "absolute bezier handles become normalized"
+   );
    check(wave.attachments.at(0).size() == 2, "attachment keys load");
 
    const auto again = writeTemporary("roundtrip_saved.json", toSpineJson(loaded.document).dump());

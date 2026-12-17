@@ -43,9 +43,9 @@ void PixelPanel::draw(Editor& editor)
 void PixelPanel::drawHeader(Editor& editor)
 {
    static constexpr std::array<ui::Segment, 3> modes{{
-       {ICON_FA_TABLE_COLUMNS, "Game frame next to the sprite"},
-       {ICON_FA_LAYER_GROUP, "Game frame over the sprite, half transparent"},
-       {ICON_FA_EYE_SLASH, "Sprite only"},
+      {ICON_FA_TABLE_COLUMNS, "Game frame next to the sprite"},
+      {ICON_FA_LAYER_GROUP, "Game frame over the sprite, half transparent"},
+      {ICON_FA_EYE_SLASH, "Sprite only"},
    }};
    const ImGuiStyle& style = ImGui::GetStyle();
    const float buttons = ImGui::GetFrameHeight() * 2 + style.ItemSpacing.x;
@@ -136,7 +136,9 @@ void PixelPanel::drawSettings(Editor& editor)
    ui::heading("Pixel conversion");
    if (ui::beginProperties("conversion", 120))
    {
-      ui::property("Inner line share", "How much of a sprite pixel must be covered by the art's black lines to keep a dark line inside the figure.");
+      ui::property(
+         "Inner line share", "How much of a sprite pixel must be covered by the art's black lines to keep a dark line inside the figure."
+      );
       float share = static_cast<float>(s.pixel.shrink.innerLineShare);
       if (ImGui::SliderFloat("##share", &share, 0.0f, 1.0f, "%.2f"))
       {
@@ -199,7 +201,10 @@ void PixelPanel::drawPreview(Editor& editor, ImVec2 size)
    const float gap = theme::px(paneGap);
    const float labelHeight = ImGui::GetTextLineHeight() + theme::px(labelGap);
    const float totalWidth = spriteSize.x * panes + gap * (panes - 1);
-   const ImVec2 spritePane{std::floor(origin.x + (size.x - totalWidth) * 0.5f), std::floor(origin.y + std::max(0.0f, (size.y - spriteSize.y - labelHeight) * 0.5f))};
+   const ImVec2 spritePane{
+      std::floor(origin.x + (size.x - totalWidth) * 0.5f),
+      std::floor(origin.y + std::max(0.0f, (size.y - spriteSize.y - labelHeight) * 0.5f))
+   };
    const ImVec2 referencePane{spritePane.x + spriteSize.x + gap, spritePane.y};
 
    ImDrawList* draw = ImGui::GetWindowDrawList();
@@ -223,8 +228,14 @@ void PixelPanel::drawPreview(Editor& editor, ImVec2 size)
       else
       {
          const ImVec2 topLeft{spritePane.x + offset.x, spritePane.y + offset.y};
-         draw->AddImage(reference->id(), topLeft, {topLeft.x + referenceSize.x, topLeft.y + referenceSize.y}, {0, 0}, {1, 1},
-                        IM_COL32(255, 255, 255, static_cast<int>(referenceOverlayAlpha * 255)));
+         draw->AddImage(
+            reference->id(),
+            topLeft,
+            {topLeft.x + referenceSize.x, topLeft.y + referenceSize.y},
+            {0, 0},
+            {1, 1},
+            IM_COL32(255, 255, 255, static_cast<int>(referenceOverlayAlpha * 255))
+         );
       }
    }
 
@@ -232,9 +243,14 @@ void PixelPanel::drawPreview(Editor& editor, ImVec2 size)
    auto caption = [&](ImVec2 pane, const std::string& text)
    {
       const ImVec2 textSize = ImGui::CalcTextSize(text.c_str());
-      draw->AddText({pane.x + (spriteSize.x - textSize.x) * 0.5f, pane.y + spriteSize.y + theme::px(labelGap)}, theme::color(theme::textDim), text.c_str());
+      draw->AddText(
+         {pane.x + (spriteSize.x - textSize.x) * 0.5f, pane.y + spriteSize.y + theme::px(labelGap)},
+         theme::color(theme::textDim),
+         text.c_str()
+      );
    };
-   const std::string frameText = (editor.animation() != nullptr) ? "Sprite  " + std::to_string(editor.frame()) : std::string("Sprite (setup)");
+   const std::string frameText =
+      (editor.animation() != nullptr) ? "Sprite  " + std::to_string(editor.frame()) : std::string("Sprite (setup)");
    if (isSideBySide)
    {
       caption(spritePane, frameText);
@@ -247,8 +263,11 @@ void PixelPanel::drawPreview(Editor& editor, ImVec2 size)
 
    const std::string zoomText = std::to_string(zoom) + "x" + ((_zoomOverride > 0) ? "" : "  fit");
    const ImVec2 zoomSize = ImGui::CalcTextSize(zoomText.c_str());
-   draw->AddText({origin.x + size.x - zoomSize.x - theme::px(zoomTextInset.x), origin.y + size.y - zoomSize.y - theme::px(zoomTextInset.y)},
-                 theme::color(theme::textFaint), zoomText.c_str());
+   draw->AddText(
+      {origin.x + size.x - zoomSize.x - theme::px(zoomTextInset.x), origin.y + size.y - zoomSize.y - theme::px(zoomTextInset.y)},
+      theme::color(theme::textFaint),
+      zoomText.c_str()
+   );
    draw->PopClipRect();
    if (hovered)
    {
@@ -301,6 +320,8 @@ void PixelPanel::drawActualSize(Editor& editor, const CellLayout& cell)
    const ImVec2 q{start.x, start.y + theme::px(labelGap)};
    draw->AddRectFilled(q, {q.x + size.x, q.y + size.y}, background);
    draw->AddImage(frame.spriteTexture.id(), q, {q.x + size.x, q.y + size.y});
-   draw->AddText({q.x + size.x + theme::px(labelGap), q.y + size.y - ImGui::GetTextLineHeight()}, theme::color(theme::textFaint), "Real size");
+   draw->AddText(
+      {q.x + size.x + theme::px(labelGap), q.y + size.y - ImGui::GetTextLineHeight()}, theme::color(theme::textFaint), "Real size"
+   );
    ImGui::Dummy({size.x, size.y + ImGui::GetTextLineHeight() + theme::px(labelGap) * 2});
 }

@@ -48,8 +48,8 @@ void PropertiesPanel::drawBone(Editor& editor)
    bool active = false;
    if (ui::beginProperties("bone", labelWidth))
    {
-      const std::string offsetHelp =
-          "Offset from the setup pose, in art pixels (" + std::to_string(editor.project().settings.pixel.scale) + " art pixels = one sprite pixel).";
+      const std::string offsetHelp = "Offset from the setup pose, in art pixels (" + std::to_string(editor.project().settings.pixel.scale) +
+                                     " art pixels = one sprite pixel).";
       ui::property("Rotation", "Rotation relative to the setup pose. Drag, or double-click to type.");
       changed |= ImGui::DragFloat("##rotation", &rotation, 0.5f, -360, 360, "%.1f\xc2\xb0");
       active |= ImGui::IsItemActive();

@@ -116,12 +116,12 @@ struct Animation
    int frameCount = 12;
    double frameMilliseconds = 1000.0 / 12.0;
    LoopMode loopMode = LoopMode::Loop;
-   bool facesRight = true;            // the drawn direction; the other one is exported mirrored
-   std::optional<CellLayout> cell;    // empty: the project's cell
+   bool facesRight = true;          // the drawn direction; the other one is exported mirrored
+   std::optional<CellLayout> cell;  // empty: the project's cell
 
-   std::map<int, BoneTimelines> bones;              // by bone index
-   std::map<int, Keys<AttachmentName>> attachments; // by slot index
-   std::map<int, Keys<IkValue>> ik;                 // by IK constraint index
+   std::map<int, BoneTimelines> bones;               // by bone index
+   std::map<int, Keys<AttachmentName>> attachments;  // by slot index
+   std::map<int, Keys<IkValue>> ik;                  // by IK constraint index
 
    int lastKeyFrame() const;
    bool hasKeyAt(int frame) const;

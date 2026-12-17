@@ -3,7 +3,9 @@
 #include <string>
 
 #ifdef _WIN32
+// windows.h must come first: the other Windows headers rely on its definitions
 #include <windows.h>
+
 #include <shellapi.h>
 #endif
 
@@ -152,7 +154,8 @@ void ExportDialog::drawButtons(Editor& editor)
       ImGui::CloseCurrentPopup();
    }
    ImGui::SameLine();
-   if (ui::primaryButton(ICON_FA_FILE_EXPORT "  Export", {width, 0}) || (ImGui::IsKeyPressed(ImGuiKey_Enter) && !ImGui::GetIO().WantTextInput))
+   if (ui::primaryButton(ICON_FA_FILE_EXPORT "  Export", {width, 0}) ||
+       (ImGui::IsKeyPressed(ImGuiKey_Enter) && !ImGui::GetIO().WantTextInput))
    {
       editor.exportAll();
    }

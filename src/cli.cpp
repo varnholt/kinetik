@@ -15,9 +15,11 @@ namespace
 {
 int printUsage()
 {
-   std::puts("usage:\n"
-             "  kinetik_cli export <project> [animation ...]\n"
-             "  kinetik_cli frame <project> <animation> <frame> <sprite.png> [large.png]");
+   std::puts(
+      "usage:\n"
+      "  kinetik_cli export <project> [animation ...]\n"
+      "  kinetik_cli frame <project> <animation> <frame> <sprite.png> [large.png]"
+   );
    return 2;
 }
 

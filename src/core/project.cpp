@@ -278,7 +278,8 @@ nlohmann::ordered_json Project::writePoses() const
       for (size_t i = 0; i < rig.bones.size(); ++i)
       {
          const BoneLocal& b = saved.pose.bones[i];
-         bones[rig.bones[i].name] = Json{{"x", b.position.x}, {"y", b.position.y}, {"rotation", b.rotation}, {"scaleX", b.scale.x}, {"scaleY", b.scale.y}};
+         bones[rig.bones[i].name] =
+            Json{{"x", b.position.x}, {"y", b.position.y}, {"rotation", b.rotation}, {"scaleX", b.scale.x}, {"scaleY", b.scale.y}};
       }
       Json attachments = Json::object();
       for (size_t i = 0; i < rig.slots.size(); ++i)

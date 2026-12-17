@@ -50,14 +50,25 @@ void PoseLibraryPanel::drawPoses(Editor& editor)
       const std::string label = std::string(ICON_FA_BOOKMARK "   ") + poses[i].name;
       const float rowHeight = ImGui::GetFrameHeight();
       const float deleteWidth = ImGui::GetFrameHeight();
-      if (ImGui::Selectable(label.c_str(), false, ImGuiSelectableFlags_AllowOverlap, {ImGui::GetContentRegionAvail().x - deleteWidth - theme::px(4), rowHeight}) &&
+      if (ImGui::Selectable(
+             label.c_str(),
+             false,
+             ImGuiSelectableFlags_AllowOverlap,
+             {ImGui::GetContentRegionAvail().x - deleteWidth - theme::px(4), rowHeight}
+          ) &&
           canKey)
       {
          const bool blend = ImGui::GetIO().KeyAlt;
          const Pose target = blend ? blendPoses(editor.pose(), poses[i].pose, 0.5) : poses[i].pose;
-         editor.edit(blend ? "blend pose" : "apply pose", [&] { keyPose(editor.rig(), *editor.animation(), editor.frame(), target, KeyScope::Everything); });
+         editor.edit(
+            blend ? "blend pose" : "apply pose",
+            [&] { keyPose(editor.rig(), *editor.animation(), editor.frame(), target, KeyScope::Everything); }
+         );
       }
-      ui::tooltip(canKey ? "Click: key this pose on the current frame. Alt+click: blend halfway towards it." : "Pick an animation to key poses into it.");
+      ui::tooltip(
+         canKey ? "Click: key this pose on the current frame. Alt+click: blend halfway towards it."
+                : "Pick an animation to key poses into it."
+      );
       ImGui::SameLine();
       if (ui::iconButton(ICON_FA_TRASH, "Delete this pose"))
       {

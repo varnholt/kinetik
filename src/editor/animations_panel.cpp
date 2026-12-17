@@ -57,7 +57,8 @@ void AnimationsPanel::drawList(Editor& editor)
    const float rowHeight = ImGui::GetFrameHeight() * rowHeightFactor;
    const float contentHeight = (count + 1) * rowHeight + ImGui::GetStyle().WindowPadding.y;
    const float available = ImGui::GetContentRegionAvail().y;
-   const float height = std::clamp(contentHeight, minimumListRows * rowHeight, std::max(minimumListRows * rowHeight, available * listShare));
+   const float height =
+      std::clamp(contentHeight, minimumListRows * rowHeight, std::max(minimumListRows * rowHeight, available * listShare));
 
    ImGui::PushStyleColor(ImGuiCol_ChildBg, theme::appBackground);
    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {theme::px(4), theme::px(4)});
@@ -122,8 +123,11 @@ void AnimationsPanel::drawRow(Editor& editor, int index)
    const ImVec2 rowMin = ImGui::GetItemRectMin();
    const ImVec2 rowMax = ImGui::GetItemRectMax();
    const ImVec2 size = ImGui::CalcTextSize(detail.c_str());
-   ImGui::GetWindowDrawList()->AddText({rowMax.x - size.x - theme::px(8), rowMin.y + (rowMax.y - rowMin.y - size.y) * 0.5f},
-                                       theme::color(selected ? theme::textDim : theme::textFaint), detail.c_str());
+   ImGui::GetWindowDrawList()->AddText(
+      {rowMax.x - size.x - theme::px(8), rowMin.y + (rowMax.y - rowMin.y - size.y) * 0.5f},
+      theme::color(selected ? theme::textDim : theme::textFaint),
+      detail.c_str()
+   );
    ImGui::PopID();
 }
 
@@ -244,12 +248,14 @@ void AnimationsPanel::drawCellSettings(Editor& editor, Animation& a)
    int size[2] = {a.cell->width, a.cell->height};
    if (ImGui::InputInt2("##size", size) && (size[0] > 0) && (size[1] > 0))
    {
-      editor.edit("cell",
-                  [&]
-                  {
-                     a.cell->width = size[0];
-                     a.cell->height = size[1];
-                  });
+      editor.edit(
+         "cell",
+         [&]
+         {
+            a.cell->width = size[0];
+            a.cell->height = size[1];
+         }
+      );
    }
    ui::property("Origin", "Where the rig's root lands in the cell, in sprite pixels.");
    float origin[2] = {static_cast<float>(a.cell->origin.x), static_cast<float>(a.cell->origin.y)};

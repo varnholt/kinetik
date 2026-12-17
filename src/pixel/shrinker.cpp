@@ -132,7 +132,8 @@ Image shrinkToSprite(const Image& render, const Palette& palette, const ShrinkSe
    {
       for (int x = 0; x < width; ++x)
       {
-         const bool outline = settings.drawOutline && isOutlinePixel(opaque, x, y) && !isOpenSoleEdge(opaque, sprite, x, y, settings.soleColors);
+         const bool outline =
+            settings.drawOutline && isOutlinePixel(opaque, x, y) && !isOpenSoleEdge(opaque, sprite, x, y, settings.soleColors);
          if (outline || innerLine.at(x, y))
          {
             result.at(x, y) = lineColor;

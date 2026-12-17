@@ -166,7 +166,8 @@ double inferFrameRate(const OrderedJson& root)
    const std::vector<double> times = root.contains("animations") ? allKeyTimes(root["animations"]) : std::vector<double>{};
    for (double fps : commonFrameRates)
    {
-      const bool fits = std::ranges::all_of(times, [fps](double t) { return std::abs(t * fps - std::round(t * fps)) < frameSnapTolerance; });
+      const bool fits =
+         std::ranges::all_of(times, [fps](double t) { return std::abs(t * fps - std::round(t * fps)) < frameSnapTolerance; });
       if (fits)
       {
          return fps;
@@ -312,8 +313,9 @@ Keys<Value> readKeys(const OrderedJson& keys, double frameMs, int channels, Read
       {
          std::array<double, 2> to{};
          readValue(keys[i + 1], to);
-         key.curve = readCurve(k, numberOr(k, "time", 0), numberOr(keys[i + 1], "time", 0), std::span(from).first(channels),
-                               std::span(to).first(channels));
+         key.curve = readCurve(
+            k, numberOr(k, "time", 0), numberOr(keys[i + 1], "time", 0), std::span(from).first(channels), std::span(to).first(channels)
+         );
       }
       else if (k.contains("curve") && k["curve"].is_string())
       {
@@ -390,12 +392,16 @@ void readIkTimelines(const OrderedJson& a, const Rig& rig, double frameMs, Anima
          continue;
       }
       const bool setupBend = rig.ikConstraints[constraint].bendPositive;
-      animation.ik[constraint] = readKeys<IkValue>(keys, frameMs, 1,
-                                                   [setupBend](const OrderedJson& k, std::array<double, 2>& raw)
-                                                   {
-                                                      raw[0] = numberOr(k, "mix", 1);
-                                                      return IkValue{raw[0], k.value("bendPositive", setupBend)};
-                                                   });
+      animation.ik[constraint] = readKeys<IkValue>(
+         keys,
+         frameMs,
+         1,
+         [setupBend](const OrderedJson& k, std::array<double, 2>& raw)
+         {
+            raw[0] = numberOr(k, "mix", 1);
+            return IkValue{raw[0], k.value("bendPositive", setupBend)};
+         }
+      );
    }
 }
 
@@ -464,12 +470,15 @@ void writeBoneTimelines(const Animation& animation, const Rig& rig, OrderedJson&
       }
       if (!t.rotate.empty())
       {
-         timelines["rotate"] = writeKeys(t.rotate, frameMs,
-                                         [](OrderedJson& k, double v)
-                                         {
-                                            k["value"] = v;
-                                            return std::vector<double>{v};
-                                         });
+         timelines["rotate"] = writeKeys(
+            t.rotate,
+            frameMs,
+            [](OrderedJson& k, double v)
+            {
+               k["value"] = v;
+               return std::vector<double>{v};
+            }
+         );
       }
       auto writeVec = [](OrderedJson& k, Vec2 v)
       {
@@ -546,13 +555,16 @@ void writeIkTimelines(const Animation& animation, const Rig& rig, OrderedJson& a
       OrderedJson ik = OrderedJson::object();
       for (const auto& [constraint, keys] : animation.ik)
       {
-         ik[rig.ikConstraints[constraint].name] = writeKeys(keys, frameMs,
-                                                             [](OrderedJson& k, const IkValue& v)
-                                                             {
-                                                                k["mix"] = v.mix;
-                                                                k["bendPositive"] = v.bendPositive;
-                                                                return std::vector<double>{v.mix};
-                                                             });
+         ik[rig.ikConstraints[constraint].name] = writeKeys(
+            keys,
+            frameMs,
+            [](OrderedJson& k, const IkValue& v)
+            {
+               k["mix"] = v.mix;
+               k["bendPositive"] = v.bendPositive;
+               return std::vector<double>{v.mix};
+            }
+         );
       }
       a["ik"] = ik;
    }
@@ -598,7 +610,8 @@ SpineLoadResult loadSpineJson(const std::filesystem::path& path, const std::map<
    {
       const auto timing = timings.find(name);
       const AnimationTiming* t = (timing != timings.end()) ? &timing->second : nullptr;
-      const double frameMs = ((t != nullptr) && (t->frameMilliseconds > 0)) ? t->frameMilliseconds : millisecondsPerSecond / doc.skeletonFps;
+      const double frameMs =
+         ((t != nullptr) && (t->frameMilliseconds > 0)) ? t->frameMilliseconds : millisecondsPerSecond / doc.skeletonFps;
       doc.animations.push_back(readAnimation(name, a, doc.rig, frameMs, t));
    }
    doc.original = std::move(root);

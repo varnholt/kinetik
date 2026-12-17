@@ -14,9 +14,9 @@
 
 struct PixelSettings
 {
-   int scale = 16;                    // large-art pixels per sprite pixel
-   CellLayout cell;                   // default sprite cell of all animations
-   std::optional<Vec2> gridPhase;     // large-art pixels; empty: found from the marker slot
+   int scale = 16;                 // large-art pixels per sprite pixel
+   CellLayout cell;                // default sprite cell of all animations
+   std::optional<Vec2> gridPhase;  // large-art pixels; empty: found from the marker slot
    std::string markerSlot = "grid_marker";
    std::string palette = "palette.json";
    ShrinkSettings shrink;
