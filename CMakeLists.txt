@@ -110,6 +110,8 @@ add_library(
     src/core/rasterizer.h
     src/core/rig.cpp
     src/core/rig.h
+    src/core/rig_building.cpp
+    src/core/rig_building.h
     src/core/skins.cpp
     src/core/skins.h
     src/core/slot_edits.cpp
@@ -238,6 +240,11 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/properties_panel.h
         src/editor/reference_sheet.cpp
         src/editor/reference_sheet.h
+        src/editor/rig_mode.cpp
+        src/editor/rig_panel.cpp
+        src/editor/rig_panel.h
+        src/editor/rig_stage.cpp
+        src/editor/rig_stage.h
         src/editor/skins_panel.cpp
         src/editor/skins_panel.h
         src/editor/slot_commands.cpp

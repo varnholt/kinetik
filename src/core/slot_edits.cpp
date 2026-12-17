@@ -1,5 +1,7 @@
 #include "core/slot_edits.h"
 
+#include <algorithm>
+
 namespace
 {
 constexpr int removedSlot = -1;
@@ -93,6 +95,14 @@ int addSlot(Project& project, const SlotData& slot)
       saved.pose.drawOrder = completeDrawOrder(saved.pose.drawOrder, added + 1);
    }
    return added;
+}
+
+void insertSlot(Project& project, int index, const SlotData& slot)
+{
+   const int added = addSlot(project, slot);
+   DrawOrder order = setupDrawOrder(added);
+   order.insert(order.begin() + std::clamp(index, 0, added), added);
+   reorderSlots(project, order);
 }
 
 void removeSlot(Project& project, int slot)

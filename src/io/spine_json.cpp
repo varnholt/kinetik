@@ -976,7 +976,8 @@ void writeSlotTimelines(const Animation& animation, const Rig& rig, OrderedJson&
    OrderedJson usedSlots = OrderedJson::object();
    for (const auto& [slotName, timelines] : slots.items())
    {
-      if (!timelines.empty())
+      // Timelines of a part that was removed or renamed in Rig mode would point at nothing.
+      if (!timelines.empty() && (rig.findSlot(slotName) >= 0))
       {
          usedSlots[slotName] = timelines;
       }
@@ -1154,30 +1155,6 @@ void writeIfChanged(OrderedJson& out, const char* key, Value value, Value neutra
    out[key] = value;
 }
 
-void writeIkSetup(const Rig& rig, OrderedJson& root)
-{
-   if (!root.contains("ik"))
-   {
-      return;
-   }
-   const IkValue neutral;
-   for (OrderedJson& out : root["ik"])
-   {
-      const int constraint = rig.findIkConstraint(out.value("name", ""));
-      if (constraint < 0)
-      {
-         continue;
-      }
-      const IkConstraintData& ik = rig.ikConstraints[constraint];
-      writeIfChanged(out, "mix", ik.setup.mix, neutral.mix);
-      writeIfChanged(out, "softness", ik.setup.softness, neutral.softness);
-      writeIfChanged(out, "bendPositive", ik.setup.bendPositive, neutral.bendPositive);
-      writeIfChanged(out, "compress", ik.setup.compress, neutral.compress);
-      writeIfChanged(out, "stretch", ik.setup.stretch, neutral.stretch);
-      writeIfChanged(out, "uniform", ik.uniform, false);
-   }
-}
-
 bool holdsNumber(const OrderedJson& out, const char* key, double value)
 {
    const auto it = out.find(key);
@@ -1226,6 +1203,46 @@ OrderedJson entryNamed(const std::map<std::string, OrderedJson>& entries, const 
    return (it != entries.end()) ? it->second : OrderedJson{{"name", name}};
 }
 
+// The rig's IK constraints by name: new ones (e.g. a hand marked in Rig mode) are added,
+// removed ones dropped, and the others keep the fields the editor does not know.
+void writeIkSetup(const Rig& rig, OrderedJson& root)
+{
+   if (!root.contains("ik") && rig.ikConstraints.empty())
+   {
+      return;
+   }
+   const auto original = entriesByName(root.value("ik", OrderedJson::array()));
+   const IkValue neutral;
+   OrderedJson constraints = OrderedJson::array();
+   for (size_t i = 0; i < rig.ikConstraints.size(); ++i)
+   {
+      const IkConstraintData& ik = rig.ikConstraints[i];
+      OrderedJson out = entryNamed(original, ik.name);
+      if (!out.contains("order"))
+      {
+         out["order"] = i;
+      }
+      OrderedJson bones = OrderedJson::array();
+      for (int bone : ik.bones)
+      {
+         bones.push_back(rig.bones[bone].name);
+      }
+      if (out.value("bones", OrderedJson::array()) != bones)
+      {
+         out["bones"] = bones;
+      }
+      writeIfChanged(out, "target", rig.bones[ik.target].name, std::string());
+      writeIfChanged(out, "mix", ik.setup.mix, neutral.mix);
+      writeIfChanged(out, "softness", ik.setup.softness, neutral.softness);
+      writeIfChanged(out, "bendPositive", ik.setup.bendPositive, neutral.bendPositive);
+      writeIfChanged(out, "compress", ik.setup.compress, neutral.compress);
+      writeIfChanged(out, "stretch", ik.setup.stretch, neutral.stretch);
+      writeIfChanged(out, "uniform", ik.uniform, false);
+      constraints.push_back(out);
+   }
+   root["ik"] = constraints;
+}
+
 void writeBones(const Rig& rig, OrderedJson& root)
 {
    const auto original = entriesByName(root.value("bones", OrderedJson::array()));
@@ -1243,6 +1260,10 @@ void writeBones(const Rig& rig, OrderedJson& root)
       writeNumber(out, "rotation", b.rotation, 0);
       writeNumber(out, "scaleX", b.scale.x, 1);
       writeNumber(out, "scaleY", b.scale.y, 1);
+      if (!b.color.empty())
+      {
+         writeIfChanged(out, "color", b.color, std::string());
+      }
       bones.push_back(out);
    }
    root["bones"] = bones;

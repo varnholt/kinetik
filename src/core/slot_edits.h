@@ -9,6 +9,9 @@
 // Adds `slot` in front of all others and returns its index.
 int addSlot(Project& project, const SlotData& slot);
 
+// Adds `slot` at `index` of the setup draw order, so the slots from there on move one up.
+void insertSlot(Project& project, int index, const SlotData& slot);
+
 void removeSlot(Project& project, int slot);
 
 // Makes `order` (every slot, back to front) the setup draw order. Animations keep how they look:

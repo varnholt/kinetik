@@ -21,6 +21,7 @@
 #include "editor/pose_library_panel.h"
 #include "editor/preview_panel.h"
 #include "editor/properties_panel.h"
+#include "editor/rig_panel.h"
 #include "editor/skins_panel.h"
 #include "editor/theme.h"
 #include "editor/timeline_panel.h"
@@ -43,7 +44,7 @@ constexpr double fileWatchSeconds = 1.0;
 constexpr double repeatPauseMilliseconds = 500.0;
 constexpr float welcomeWidth = 460.0f;
 constexpr float welcomeMargin = 40.0f;
-constexpr float welcomeHeightWithoutRecent = 256.0f;
+constexpr float welcomeHeightWithoutRecent = 300.0f;
 constexpr float welcomeOpenButtonHeight = 1.4f;  // in frame heights
 constexpr float welcomeTopShare = 0.4f;          // share of the free height above the content
 constexpr float recentFolderGap = 24.0f;         // between a recent file's name and its folder
@@ -108,7 +109,8 @@ Editor::Editor()
       _exportDialog(std::make_unique<ExportDialog>()),
       _commandPalette(std::make_unique<CommandPalette>()),
       _newCycleDialog(std::make_unique<NewCycleDialog>()),
-      _eventPopup(std::make_unique<EventPopup>())
+      _eventPopup(std::make_unique<EventPopup>()),
+      _rigPanel(std::make_unique<RigPanel>())
 {
    _recentFiles = loadRecentFiles();
    registerCommands();
@@ -140,6 +142,9 @@ void Editor::setProject(Project project)
    _pendingPose.reset();
    _isPlaying = false;
    _selectedBone = -1;
+   _selectedPart = -1;
+   _isRigMode = false;
+   _isUntitled = false;
    _shownSkinName = defaultSkinName;
    _revision = _savedRevision = _revision + 1;
    ++_renderRevision;
@@ -164,6 +169,11 @@ void Editor::saveProject()
 {
    if (!hasProject())
    {
+      return;
+   }
+   if (_isUntitled)
+   {
+      chooseCharacterLocation();
       return;
    }
    _project->storeTimings();
@@ -269,6 +279,10 @@ Animation* Editor::animation()
 
 void Editor::selectAnimation(int index)
 {
+   if (index >= 0)
+   {
+      _isRigMode = false;
+   }
    _animationIndex = index;
    _pendingPose.reset();
    _isPlaying = false;
@@ -313,6 +327,9 @@ void Editor::stepFrame(int delta)
 void Editor::selectBone(int bone)
 {
    _selectedBone = bone;
+   // A bone's own part carries its name.
+   const int part = ((bone >= 0) && hasProject()) ? rig().findSlot(rig().bones[bone].name) : -1;
+   _selectedPart = ((part >= 0) && (rig().slots[part].bone == bone)) ? part : -1;
 }
 
 const Pose& Editor::pose()
@@ -805,7 +822,8 @@ void Editor::registerCommands()
    { addCommand(std::move(name), std::move(label), chord, std::move(run), std::move(enabled)); };
    auto always = [] { return true; };
 
-   // First, so Ctrl+C, Ctrl+V and Delete act on the selected keys when there are any.
+   // First, so their shortcuts win while Rig mode is on and while keys are selected.
+   registerRigCommands();
    registerKeyCommands();
    registerImportCommands();
    registerSlotCommands();
@@ -1007,6 +1025,7 @@ void Editor::drawFrame()
       applyGraphToggle();
       _propertiesPanel->draw(*this);
       _eventPopup->draw(*this);
+      _rigPanel->draw(*this);
       _exportDialog->draw(*this);
    }
    else
@@ -1016,6 +1035,7 @@ void Editor::drawFrame()
    _commandPalette->draw(*this);
    _newCycleDialog->draw(*this);
    drawOpenPopup();
+   drawRigPathPopup();
    drawStatusBar();
    if (hasProject())
    {
@@ -1079,6 +1099,7 @@ void Editor::buildDefaultLayout(ImGuiID dockspace)
    const ImGuiID propertiesNode = ImGui::DockBuilderSplitNode(rightNode, ImGuiDir_Down, propertiesShare, nullptr, &rightNode);
    ImGui::DockBuilderDockWindow(AnimationsPanel::windowName, leftNode);
    ImGui::DockBuilderDockWindow(PoseLibraryPanel::windowName, leftNode);
+   ImGui::DockBuilderDockWindow(RigPanel::windowName, leftNode);
    ImGui::DockBuilderDockWindow(SkinsPanel::windowName, leftNode);
    ImGui::DockBuilderDockWindow(ViewportPanel::windowName, center);
    ImGui::DockBuilderDockWindow(PixelPanel::windowName, rightNode);
@@ -1155,6 +1176,7 @@ void Editor::drawFileMenu()
    {
       return;
    }
+   drawMenuItem("New character");
    drawMenuItem("Open project or Spine skeleton...");
    if (ImGui::BeginMenu("Open recent", !_recentFiles.empty()))
    {
@@ -1170,6 +1192,7 @@ void Editor::drawFileMenu()
    }
    drawMenuItem("Save");
    ImGui::Separator();
+   drawMenuItem("Add images as parts...");
    drawMenuItem("Import layers from Photoshop or Aseprite...");
    drawMenuItem("Update parts from the layered file");
    ImGui::Separator();
@@ -1262,6 +1285,12 @@ void Editor::drawWelcome()
       choosePathToOpen();
    }
    ui::tooltip("A project (*.kinetik.json, *.puppet.json) or a Spine skeleton (*.json)", "Ctrl+O");
+   ImGui::Dummy({0, theme::px(2)});
+   if (ImGui::Button(ICON_FA_PERSON_CIRCLE_PLUS "  New character", {width, ImGui::GetFrameHeight() * welcomeOpenButtonHeight}))
+   {
+      newCharacter();
+   }
+   ui::tooltip("Start from your own part images: drop them in, place the joints, connect them");
    ImGui::Dummy({0, theme::px(4)});
    if (ImGui::Button(ICON_FA_LAYER_GROUP "  Start from a Photoshop or Aseprite file...", {width, 0}))
    {
@@ -1373,7 +1402,11 @@ void Editor::drawEditingState()
    if (hasProject())
    {
       const Animation* a = animation();
-      if (a != nullptr)
+      if (_isRigMode)
+      {
+         ImGui::Text(ICON_FA_PERSON_RAYS "  Rig mode    %s", (rigTool == RigTool::Arrange) ? "Arrange parts" : "Draw bones");
+      }
+      else if (a != nullptr)
       {
          ImGui::Text(ICON_FA_FILM "  %s    Frame %d / %d    %s", a->name.c_str(), _frame, a->frameCount, toolName(tool));
       }

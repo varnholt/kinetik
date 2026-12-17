@@ -12,6 +12,7 @@
 #include "core/hitboxes.h"
 #include "core/key_edits.h"
 #include "core/rasterizer.h"
+#include "core/rig_building.h"
 #include "core/slot_edits.h"
 #include "exporters/aseprite_sheet.h"
 #include "exporters/engine_spriteset.h"
@@ -301,6 +302,17 @@ void testHitboxes(const Check& check)
       "reordering the setup slots renumbers the keys"
    );
    check(reordered.spine.rig.resolveAttachment(1, "fist", 0)->path == "fist_armour", "reordering the setup slots keeps each skin's parts");
+
+   Project rigged = makeHitboxProject();
+   addHitbox(rigged, 1);
+   Animation& tinted = rigged.spine.animations.emplace_back();
+   setKey(tinted.colors[0], 0, Color{1, 0, 0, 1});
+   setKey(tinted.colors[1], 0, Color{0, 0, 1, 1});
+   deletePart(rigged, 0);
+   check(
+      (tinted.colors.size() == 1) && (tinted.colors.at(0).front().value == Color{0, 0, 1, 1}),
+      "deleting a part in rig mode takes its colour keys along and keeps the others on their parts"
+   );
 }
 }  // namespace
 

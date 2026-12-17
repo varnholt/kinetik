@@ -83,6 +83,16 @@ StageMapping ViewportPanel::stageMapping() const
    return {[this](Vec2 p) { return toScreen(p); }, [this](ImVec2 p) { return toRig(p); }};
 }
 
+StageView ViewportPanel::stageView() const
+{
+   return {_view, _canvasOrigin, _zoom};
+}
+
+Vec2 ViewportPanel::partDropPoint() const
+{
+   return toRig(_canvasHovered ? ImGui::GetMousePos() : _areaCentre);
+}
+
 void ViewportPanel::draw(Editor& editor)
 {
    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
@@ -110,6 +120,7 @@ void ViewportPanel::draw(Editor& editor)
       ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight | ImGuiButtonFlags_MouseButtonMiddle
    );
    _canvasHovered = ImGui::IsItemHovered();
+   _areaCentre = {areaMin.x + (available.x * 0.5f), areaMin.y + (available.y * 0.5f)};
    _canvasOrigin = {areaMin.x + (available.x - size.x * _zoom) * 0.5f + _pan.x, areaMin.y + (available.y - size.y * _zoom) * 0.5f + _pan.y};
 
    ImDrawList* draw = ImGui::GetWindowDrawList();
@@ -160,7 +171,11 @@ void ViewportPanel::drawCanvas(Editor& editor, ImDrawList* draw, ImVec2 size)
    {
       drawOnionSkins(editor, draw, canvasMax);
    }
-   draw->AddImage(editor.currentFrame().largeTexture.id(), _canvasOrigin, canvasMax);
+   // Rig mode draws the parts itself, also where they reach past the sprite cell.
+   if (!editor.isRigMode())
+   {
+      draw->AddImage(editor.currentFrame().largeTexture.id(), _canvasOrigin, canvasMax);
+   }
    if (editor.view.showReferenceGhost)
    {
       drawReferenceGhost(editor, draw);
@@ -365,7 +380,12 @@ void ViewportPanel::drawStateBadge(Editor& editor, ImVec2 areaMin, ImVec2 areaMa
    // Says what a drag on the stage will change, where the user is looking.
    const char* text = nullptr;
    ImVec4 color = theme::textDim;
-   if (editor.animation() == nullptr)
+   if (editor.isRigMode())
+   {
+      text = ICON_FA_PERSON_RAYS "  Rig mode: build the character";
+      color = theme::accentHovered;
+   }
+   else if (editor.animation() == nullptr)
    {
       text = ICON_FA_PERSON "  Setup pose: changes move the rig itself";
       color = theme::warning;
@@ -397,6 +417,11 @@ void ViewportPanel::drawStateBadge(Editor& editor, ImVec2 areaMin, ImVec2 areaMa
 
 void ViewportPanel::drawOverlays(Editor& editor, ImDrawList* draw)
 {
+   if (editor.isRigMode())
+   {
+      _rigStage.draw(editor, stageView(), draw);
+      return;
+   }
    if (editor.view.showMotionPath && (editor.selectedBone() >= 0) && (editor.animation() != nullptr))
    {
       drawMotionPath(editor, draw);
@@ -456,7 +481,7 @@ void ViewportPanel::drawBones(Editor& editor, ImDrawList* draw)
 
 void ViewportPanel::drawBendButton(Editor& editor)
 {
-   if (!editor.view.showBones || !editor.canFlipSelectedBend() || (_drag.kind != DragKind::None))
+   if (editor.isRigMode() || !editor.view.showBones || !editor.canFlipSelectedBend() || (_drag.kind != DragKind::None))
    {
       return;
    }
@@ -501,13 +526,18 @@ void ViewportPanel::handleMouse(Editor& editor)
    {
       zoomWithWheel();
    }
-   if ((_drag.kind == DragKind::None) && _hitboxes.handleMouse(editor, stageMapping(), _canvasHovered))
+   if (!editor.isRigMode() && (_drag.kind == DragKind::None) && _hitboxes.handleMouse(editor, stageMapping(), _canvasHovered))
    {
       _hoverBone = -1;
       return;
    }
    if (panWithMouse())
    {
+      return;
+   }
+   if (editor.isRigMode())
+   {
+      _rigStage.handleMouse(editor, stageView(), _canvasHovered);
       return;
    }
    if (_drag.kind == DragKind::None)
@@ -672,6 +702,11 @@ void ViewportPanel::continueDrag(Editor& editor)
 
 void ViewportPanel::handleNudges(Editor& editor)
 {
+   if (editor.isRigMode())
+   {
+      _rigStage.handleNudges(editor);
+      return;
+   }
    const int bone = editor.selectedBone();
    if ((bone < 0) || ImGui::GetIO().WantTextInput || ImGui::GetIO().KeyCtrl)
    {

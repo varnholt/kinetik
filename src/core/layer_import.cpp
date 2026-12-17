@@ -3,6 +3,7 @@
 #include <cmath>
 
 #include "core/pose.h"
+#include "core/slot_edits.h"
 
 namespace
 {
@@ -87,32 +88,6 @@ void addBone(Project& project, BoneData bone)
       saved.pose.bones.push_back({bone.position, bone.rotation, bone.scale});
    }
    project.spine.rig.bones.push_back(std::move(bone));
-}
-
-// Skins, animations and saved poses refer to slots by index, so they make room for the new one.
-void insertSlot(Project& project, int index, SlotData slot)
-{
-   for (Skin& skin : project.spine.rig.skins)
-   {
-      for (SkinAttachment& entry : skin.attachments)
-      {
-         entry.slot += (entry.slot >= index) ? 1 : 0;
-      }
-   }
-   for (Animation& animation : project.spine.animations)
-   {
-      std::map<int, Keys<AttachmentName>> shifted;
-      for (auto& [s, keys] : animation.attachments)
-      {
-         shifted[(s >= index) ? s + 1 : s] = std::move(keys);
-      }
-      animation.attachments = std::move(shifted);
-   }
-   for (SavedPose& saved : project.poses)
-   {
-      saved.pose.attachments.insert(saved.pose.attachments.begin() + index, slot.setupAttachment);
-   }
-   project.spine.rig.slots.insert(project.spine.rig.slots.begin() + index, std::move(slot));
 }
 
 // Just above the part drawn below it, or else just below the part drawn above it, so a layer

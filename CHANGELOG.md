@@ -16,6 +16,7 @@ The first release, built up feature by feature (see [ROADMAP.md](ROADMAP.md)).
 - Dopesheet: select keys by click, box, row or column; move, stretch, copy, paste and delete them; bones open into channel rows.
 - Graph: separate x and y easing (one click on the chain), pull a curve to bend it or raise a bump between equal keys, pinned bones side by side, Alt+wheel zooms the values.
 - Mix preview: play animations one after another with crossfades, and several at once on tracks with a strength, as a game runtime does.
+- Rig mode (R): build a character from your own PNG parts, no other tool needed. File > New character opens an empty stage; drop the parts in, drag each joint into place, drop a part onto the one it hangs from, draw extra bones, set the draw order, and mark hands and feet to get IK. Saved as Spine JSON with the images.
 - Mix preview keeps several named mixes (tabs) in the project, each with its own speed, undoable; one click saves a mix as a GIF, and `kinetik_cli mix` writes them from scripts.
 - Dopesheet: in a loop, keys moved past the end come back in at the start, and the loop stays closed; "offset cycle" (Alt+Shift+, and Alt+Shift+.) shifts whole rows, e.g. to let an arm trail the legs.
 - Mirror pose and mirrored half carry every IK setting (mix, softness, stretch, compress) and the elbow or knee bend.
