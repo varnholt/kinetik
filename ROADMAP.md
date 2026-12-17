@@ -57,6 +57,15 @@ batches so that features touching the same code don't collide.
 - [ ] Paths: bones follow a drawn curve (tails, ropes, chains)
 - [ ] Follow-through: hair and clothes sway and settle by themselves
 
+### Batch 4: beyond Spine
+
+- [ ] Motion from video: film a move with a phone or webcam; free pose tracking on your own PC turns it into keys on the rig, ready to clean up
+- [ ] Auto-rig a drawing: drop in a character picture; Kinetik suggests bones, pivots and cut-out parts, you only fix them
+- [ ] Reuse on any character: a walk made for one character fits another with different proportions
+- [ ] Live link to the game: edits show up in the running game at once (Deceptus engine first)
+- [ ] Act it out: drag bones while the animation plays and Kinetik records the movement as keys
+- [ ] Motion paths: see and drag the arc a hand or foot travels, right in the viewport
+
 ### Release 1.0
 
 - [ ] Docs and pictures updated for every feature, README describes the whole tool
