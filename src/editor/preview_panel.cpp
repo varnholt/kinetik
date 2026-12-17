@@ -325,14 +325,14 @@ void PreviewPanel::drawTransport(Editor& editor, const MixSetup& mix)
 
 void PreviewPanel::saveGif(Editor& editor, const MixSetup& mix)
 {
-   const ExportReport report = exportMixGifs(editor.project(), {&mix});
+   const ExportReport report = exportMixGifs(editor.project(), {&mix}, editor.shownSkin());
    editor.showStatus(report.errors.empty() ? "Saved " + report.written.front().string() : report.errors.front());
 }
 
 void PreviewPanel::drawStage(Editor& editor, const MixSetup& mix, float height)
 {
    const Pose pose = mixTracks(editor.rig(), animationsOf(editor), mix.tracks, _seconds);
-   _sprite.upload(renderSprite(editor.project(), pose, editor.cell()));
+   _sprite.upload(renderSprite(editor.project(), pose, editor.cell(), editor.shownSkin()));
 
    const ImVec2 available{ImGui::GetContentRegionAvail().x, height};
    const float zoom = std::max(1.0f, std::floor(std::min(available.x / _sprite.width(), available.y / _sprite.height())));

@@ -16,6 +16,8 @@
 #include "core/key_edits.h"
 #include "core/pose.h"
 #include "core/project.h"
+#include "core/rasterizer.h"
+#include "core/skins.h"
 #include "exporters/engine_spriteset.h"
 #include "exporters/export_all.h"
 #include "exporters/frame_strip.h"
@@ -516,6 +518,171 @@ void testEngineExport()
    check(json["player_test_r"]["sprite_count"] == 2, "sprite count");
 }
 
+// Two slots, a torso and a head; the "armour" skin has its own torso and nothing else.
+Rig makeSkinnedRig()
+{
+   Rig rig;
+   rig.bones.push_back({"root", -1, {0, 0}, 0, {1, 1}, 0, ""});
+   rig.slots.push_back({"torso", 0, "torso", {{.name = "torso", .width = 4, .height = 4}}});
+   rig.slots.push_back({"head", 0, "head", {{.name = "head", .width = 4, .height = 4}}});
+   Skin armour;
+   armour.name = "armour";
+   armour.set(0, {.name = "torso", .path = "torso_armour", .width = 4, .height = 4});
+   rig.skins.push_back(armour);
+   return rig;
+}
+
+Image filledImage(int width, int height, Rgba color)
+{
+   Image image(width, height);
+   image.clear(color);
+   return image;
+}
+
+void testSkinResolution()
+{
+   const Rig rig = makeSkinnedRig();
+   check(rig.findSkin("default") == defaultSkin, "\"default\" names the default skin");
+   check(rig.findSkin("armour") == 0, "skins are found by name");
+   check(!rig.findSkin("gold").has_value(), "an unknown skin is not found");
+   check(rig.resolveAttachment(0, "torso", 0)->imageName() == "torso_armour", "a skin shows its own part");
+   check(rig.resolveAttachment(1, "head", 0)->imageName() == "head", "a part the skin lacks falls back to the default skin");
+   check(rig.resolveAttachment(0, "torso", defaultSkin)->imageName() == "torso", "the default skin shows the rig's own part");
+   check(uniqueSkinName(rig, "armour") == "armour 2", "a new skin never takes a used name");
+
+   Skin swapped = rig.skins[0];
+   swapped.remove(0, "torso");
+   check(swapped.find(0, "torso") == nullptr, "removing a skin's part shows the default one again");
+
+   const Image small(4, 4);
+   const Image wide(8, 4);
+   const RegionAttachment base{.name = "torso", .position = {3, 5}, .width = 40, .height = 40};
+   const RegionAttachment part = swappedPart(base, &small, "torso_wide", &wide);
+   check(
+      (part.imageName() == "torso_wide") && near(part.width, 80) && near(part.height, 40) && near(part.position.y, 5),
+      "a swapped part keeps its place and sizes to its image at the same scale"
+   );
+
+   // Rendering: red default torso, blue armour torso, both drawn at the canvas centre.
+   const std::map<std::string, Image> images{
+      {"torso", filledImage(4, 4, {255, 0, 0, 255})},
+      {"torso_armour", filledImage(4, 4, {0, 0, 255, 255})},
+      {"head", Image()},
+   };
+   const ImageLookup lookup = [&images](const std::string& name) { return &images.at(name); };
+   RenderOptions options;
+   options.view.d = -1;
+   options.view.tx = 4;
+   options.view.ty = 4;
+   const Pose pose = setupPose(rig);
+   const WorldPose world = solveWorld(rig, pose);
+   Image plain(8, 8);
+   renderPose(rig, pose, world, lookup, options, plain);
+   options.skin = 0;
+   Image armoured(8, 8);
+   renderPose(rig, pose, world, lookup, options, armoured);
+   check((plain.at(4, 4).r == 255) && (armoured.at(4, 4).b == 255), "rendering shows the chosen skin's images");
+}
+
+void testSkinRoundTrip()
+{
+   const std::string json = R"({
+      "skeleton": {"spine": "4.1.00", "images": "./parts/"},
+      "bones": [{"name": "root"}],
+      "slots": [{"name": "torso", "bone": "root", "attachment": "torso"}, {"name": "head", "bone": "root", "attachment": "head"}],
+      "skins": [
+         {"name": "default", "attachments": {"torso": {"torso": {"width": 20, "height": 30}}, "head": {"head": {"width": 10, "height": 10}}}},
+         {"name": "armour", "bones": ["root"], "attachments": {
+            "torso": {"torso": {"path": "torso_armour", "x": 2, "width": 22, "height": 30},
+                      "shape": {"type": "boundingbox", "vertexCount": 3, "vertices": [0, 0, 1, 0, 0, 1]}}}}
+      ],
+      "animations": {"blink": {"slots": {"head": {"attachment": [{"name": "head"}, {"time": 0.1, "name": "head_blink"}]}}}}
+   })";
+   const SpineLoadResult loaded = loadSpineJson(writeTemporary("skins.json", json), {});
+   check(loaded.ok && (loaded.document.rig.skins.size() == 1), "skins besides the default one load");
+   if (!loaded.ok || loaded.document.rig.skins.empty())
+   {
+      return;
+   }
+   const RegionAttachment* torso = loaded.document.rig.skins[0].find(0, "torso");
+   check(
+      (torso != nullptr) && (torso->imageName() == "torso_armour") && near(torso->position.x, 2),
+      "a skin's parts load with their image and place"
+   );
+   check(toSpineJson(loaded.document)["skins"] == loaded.document.original["skins"], "untouched skins keep their text");
+
+   SpineDocument edited = loaded.document;
+   edited.rig.skins[0].set(1, {.name = "head", .path = "helmet", .width = 12, .height = 12});
+   edited.rig.skins.push_back({.name = "red team", .attachments = {{0, {.name = "torso", .path = "torso_red", .width = 20, .height = 30}}}}
+   );
+   const auto saved = toSpineJson(edited);
+   const SpineLoadResult reloaded = loadSpineJson(writeTemporary("skins_saved.json", saved.dump()), {});
+   const Rig& rig = reloaded.document.rig;
+   check(reloaded.ok && (rig.skins.size() == 2), "new skins are saved");
+   check(
+      (rig.resolveAttachment(1, "head", 0) != nullptr) && (rig.resolveAttachment(1, "head", 0)->imageName() == "helmet"),
+      "a new part of a skin is saved"
+   );
+   check(rig.resolveAttachment(0, "torso", 1)->imageName() == "torso_red", "a new skin's parts are saved");
+   check(rig.resolveAttachment(1, "head", 1)->imageName() == "head", "a new skin still falls back to the default parts");
+   check(saved["skins"][1]["attachments"]["torso"].contains("shape"), "attachments this editor does not edit survive a save");
+   check(saved["skins"][1].contains("bones"), "a skin's bone list survives a save");
+
+   SpineDocument removed = loaded.document;
+   removed.rig.skins.clear();
+   check(toSpineJson(removed)["skins"].size() == 1, "a deleted skin is gone from the saved file");
+
+   const std::string spine3 = R"({
+      "bones": [{"name": "root"}],
+      "slots": [{"name": "torso", "bone": "root", "attachment": "torso"}],
+      "skins": {"default": {"torso": {"torso": {"width": 20, "height": 30}}}, "gold": {"torso": {"torso": {"path": "torso_gold", "width": 20, "height": 30}}}}
+   })";
+   const SpineLoadResult old = loadSpineJson(writeTemporary("skins3.json", spine3), {});
+   check(
+      old.ok && (old.document.rig.skins.size() == 1) && (old.document.rig.resolveAttachment(0, "torso", 0)->imageName() == "torso_gold"),
+      "Spine 3 skins load"
+   );
+   check(old.ok && toSpineJson(old.document)["skins"].is_object(), "Spine 3 skins are saved in their own layout");
+}
+
+void testSkinExport()
+{
+   const auto folder = std::filesystem::temp_directory_path() / "kinetik_tests" / "skin_export";
+   std::filesystem::remove_all(folder);
+   std::filesystem::create_directories(folder / "parts");
+   savePng(filledImage(64, 64, {200, 40, 40, 255}), folder / "parts" / "torso.png");
+   savePng(filledImage(64, 64, {40, 40, 200, 255}), folder / "parts" / "torso_blue.png");
+   std::ofstream(folder / "rig.json") << R"({
+      "skeleton": {"images": "./parts/"},
+      "bones": [{"name": "root"}],
+      "slots": [{"name": "torso", "bone": "root", "attachment": "torso"}],
+      "skins": [{"name": "default", "attachments": {"torso": {"torso": {"y": 32, "width": 64, "height": 64}}}},
+                {"name": "blue", "attachments": {"torso": {"torso": {"path": "torso_blue", "y": 32, "width": 64, "height": 64}}}}],
+      "animations": {"idle": {}}
+   })";
+   auto project = Project::open(folder / "rig.json");
+   check(project.has_value(), "a project with skins opens");
+   if (!project)
+   {
+      return;
+   }
+   ExportSettings& e = project->settings.exports;
+   e.engineSpriteset = false;
+   e.asepriteSheet = false;
+   e.gifs = false;
+   e.spriteFrames = true;
+   check(skinsToExport(*project, 0) == std::vector<int>{0}, "an export writes the shown skin");
+   e.everySkin = true;
+   const std::vector<int> skins = skinsToExport(*project, 0);
+   check(skins == std::vector<int>({defaultSkin, 0}), "\"every skin\" exports the default skin and every other one");
+   const ExportReport report = exportAnimations(*project, {&project->spine.animations[0]}, skins);
+   check(report.errors.empty(), "every skin exports without errors");
+   const auto plain = loadPng(folder / "export" / "frames" / "idle" / "idle_00.png");
+   const auto blue = loadPng(folder / "export" / "blue" / "frames" / "idle" / "idle_00.png");
+   check(plain && blue, "the default skin goes to the export folder, another skin into a folder of its name");
+   check(plain && blue && (plain->pixels != blue->pixels), "each skin's frames show its own images");
+}
+
 void testProject(const std::filesystem::path& path)
 {
    const auto project = Project::open(path);
@@ -767,12 +934,12 @@ void testMixProject()
       "mixes are saved in the project and come back on opening it"
    );
 
-   const SpriteFrames mixed = renderMixSprites(*project, idleThenRun, false);
+   const SpriteFrames mixed = renderMixSprites(*project, idleThenRun, defaultSkin, false);
    const double stepMs = project->spine.animations[run].frameMilliseconds;  // the shorter of the two
    const double mixMs = mixSeconds(project->spine.animations, idleThenRun.tracks) * millisecondsPerSecond;
    check(mixed.frames.size() == static_cast<size_t>(std::ceil(mixMs / stepMs)), "a mix GIF has one frame per step of its faster animation");
-   const SpriteFrames idleAlone = renderAnimationSprites(*project, project->spine.animations[idle], false);
-   const SpriteFrames runAlone = renderAnimationSprites(*project, project->spine.animations[run], false);
+   const SpriteFrames idleAlone = renderAnimationSprites(*project, project->spine.animations[idle], defaultSkin, false);
+   const SpriteFrames runAlone = renderAnimationSprites(*project, project->spine.animations[run], defaultSkin, false);
    check(mixed.frames.front().pixels == idleAlone.frames.front().pixels, "a mix GIF starts like its first animation");
    // Halfway through the crossfade from idle into run.
    const double crossfadeMs = project->spine.animations[idle].frameMilliseconds * project->spine.animations[idle].frameCount + 100.0;
@@ -783,13 +950,13 @@ void testMixProject()
 
    MixSetup fast = idleThenRun;
    fast.speed = 2.0;
-   const SpriteFrames sped = renderMixSprites(*project, fast, false);
+   const SpriteFrames sped = renderMixSprites(*project, fast, defaultSkin, false);
    check(
       (sped.frames.size() == mixed.frames.size()) && (std::abs((sped.durationsMs.front() * 2) - mixed.durationsMs.front()) <= 1),
       "a faster mix shows the same frames for a shorter time"
    );
 
-   const ExportReport report = exportMixGifs(*project, {&project->mixSetups[0]});
+   const ExportReport report = exportMixGifs(*project, {&project->mixSetups[0]}, defaultSkin);
    check(
       report.errors.empty() && (report.written.size() == 1) && std::filesystem::exists(report.written[0]) &&
          (report.written[0].filename() == "mix_idle_run.gif"),
@@ -816,6 +983,9 @@ int main(int argc, char** argv)
    testMirrorIk();
    testKeyEdits();
    testEngineExport();
+   testSkinResolution();
+   testSkinRoundTrip();
+   testSkinExport();
    for (int i = 1; i < argc; ++i)
    {
       if (std::filesystem::is_regular_file(argv[i]))

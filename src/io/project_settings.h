@@ -35,6 +35,7 @@ struct ExportSettings
    bool gifs = true;
    bool spriteFrames = false;
    bool largeFrames = false;
+   bool everySkin = false;  // every skin, each but the default one in a folder of its own
    int gifScale = 4;
    Rgba gifBackground{40, 40, 52, 255};
 };

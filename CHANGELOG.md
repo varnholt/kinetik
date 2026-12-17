@@ -18,3 +18,4 @@ The first release, built up feature by feature (see [ROADMAP.md](ROADMAP.md)).
 - Mix preview keeps several named mixes (tabs) in the project, each with its own speed, undoable; one click saves a mix as a GIF, and `kinetik_cli mix` writes them from scripts.
 - Dopesheet: in a loop, keys moved past the end come back in at the start, and the loop stays closed; "offset cycle" (Alt+Shift+, and Alt+Shift+.) shifts whole rows, e.g. to let an arm trail the legs.
 - Mirror pose and mirrored half carry every IK setting (mix, softness, stretch, compress) and the elbow or knee bend.
+- Skins: outfits and variants as sets of parts; switch the shown skin in one click, pick a part's image from thumbnails, missing parts fall back to the default skin; export one skin or every skin into its own folder (`kinetik_cli --skin`).
