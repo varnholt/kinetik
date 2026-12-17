@@ -1,6 +1,7 @@
 #include "editor/properties_panel.h"
 
 #include <string>
+#include <vector>
 
 #include <IconsFontAwesome6.h>
 
@@ -105,7 +106,8 @@ void PropertiesPanel::drawAttachments(Editor& editor)
       for (size_t s = 0; s < rig.slots.size(); ++s)
       {
          const SlotData& slot = rig.slots[s];
-         if (slot.attachments.size() < 2)
+         const std::vector<std::string> names = rig.attachmentNames(static_cast<int>(s));
+         if (names.size() < 2)
          {
             continue;
          }
@@ -115,11 +117,11 @@ void PropertiesPanel::drawAttachments(Editor& editor)
          const std::string current = pose.attachments[s].value_or("(hidden)");
          if (ImGui::BeginCombo("##attachment", current.c_str()))
          {
-            for (const RegionAttachment& attachment : slot.attachments)
+            for (const std::string& name : names)
             {
-               if (ImGui::Selectable(attachment.name.c_str(), attachment.name == current))
+               if (ImGui::Selectable(name.c_str(), name == current))
                {
-                  editor.setAttachment(static_cast<int>(s), attachment.name);
+                  editor.setAttachment(static_cast<int>(s), name);
                }
             }
             if (ImGui::Selectable("(hidden)"))
