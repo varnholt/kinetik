@@ -109,6 +109,27 @@ struct Animation
    std::vector<int> playbackFrames() const;
 };
 
+// Calls `visit(keys)` on every key list of `animation`: the rotate, translate and scale keys of
+// each bone, then the attachment keys, then the IK keys. Takes const and mutable animations.
+template <typename AnimationType, typename Visit>
+void forEachKeyList(AnimationType& animation, Visit&& visit)
+{
+   for (auto& [bone, timelines] : animation.bones)
+   {
+      visit(timelines.rotate);
+      visit(timelines.translate);
+      visit(timelines.scale);
+   }
+   for (auto& [slot, keys] : animation.attachments)
+   {
+      visit(keys);
+   }
+   for (auto& [constraint, keys] : animation.ik)
+   {
+      visit(keys);
+   }
+}
+
 // Interpolation helpers ------------------------------------------------------------------
 
 double interpolate(double a, double b, double t);

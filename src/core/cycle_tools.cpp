@@ -23,47 +23,6 @@ Vec2 scaleRatio(Vec2 scale, Vec2 setup)
    return {(std::abs(setup.x) > epsilon) ? scale.x / setup.x : 1.0, (std::abs(setup.y) > epsilon) ? scale.y / setup.y : 1.0};
 }
 
-template <typename Value, typename Function>
-void forEachKeys(Animation& animation, Function&& function)
-{
-   for (auto& [bone, t] : animation.bones)
-   {
-      if constexpr (std::is_same_v<Value, double>)
-      {
-         function(t.rotate);
-      }
-      else if constexpr (std::is_same_v<Value, Vec2>)
-      {
-         function(t.translate);
-         function(t.scale);
-      }
-   }
-   if constexpr (std::is_same_v<Value, AttachmentName>)
-   {
-      for (auto& [slot, keys] : animation.attachments)
-      {
-         function(keys);
-      }
-   }
-   if constexpr (std::is_same_v<Value, IkValue>)
-   {
-      for (auto& [constraint, keys] : animation.ik)
-      {
-         function(keys);
-      }
-   }
-}
-
-// Calls `function(keys)` on every key list of the animation.
-template <typename Function>
-void forAllKeys(Animation& animation, Function&& function)
-{
-   forEachKeys<double>(animation, function);
-   forEachKeys<Vec2>(animation, function);
-   forEachKeys<AttachmentName>(animation, function);
-   forEachKeys<IkValue>(animation, function);
-}
-
 void dropEmptyTimelines(Animation& animation)
 {
    std::erase_if(animation.bones, [](const auto& entry) { return entry.second.isEmpty(); });
@@ -80,6 +39,36 @@ void keyChannel(Keys<Value>& keys, int frame, const Value& value, bool changed, 
    }
 }
 
+// Keys one bone's channels as offsets from its setup; `before` is the pose the keys replace.
+// Bones in an IK chain leave out the rotation, which their IK target drives.
+void keyBoneChannels(const BoneData& setup, BoneTimelines& timelines, int frame, const BoneLocal& local, const BoneLocal& before, KeyScope scope,
+                     bool includeRotation)
+{
+   if (includeRotation)
+   {
+      keyChannel(timelines.rotate, frame, local.rotation - setup.rotation, differs(local.rotation, before.rotation), scope);
+   }
+   keyChannel(timelines.translate, frame, local.position - setup.position, differs(local.position, before.position), scope);
+   keyChannel(timelines.scale, frame, scaleRatio(local.scale, setup.scale), differs(local.scale, before.scale), scope);
+}
+
+// Drops attachment and IK key lists that only repeat the setup values.
+void dropKeysEqualToSetup(const Rig& rig, Animation& animation)
+{
+   std::erase_if(animation.attachments,
+                 [&rig](const auto& entry)
+                 {
+                    const auto& keys = entry.second;
+                    return std::ranges::all_of(keys, [&](const auto& k) { return k.value == rig.slots[entry.first].setupAttachment; });
+                 });
+   std::erase_if(animation.ik,
+                 [&rig](const auto& entry)
+                 {
+                    const IkConstraintData& setup = rig.ikConstraints[entry.first];
+                    return std::ranges::all_of(entry.second, [&](const auto& k) { return !differs(k.value.mix, setup.mix) && (k.value.bendPositive == setup.bendPositive); });
+                 });
+}
+
 std::string replaceWord(const std::string& name, const std::string& from, const std::string& to)
 {
    const size_t at = name.find(from);
@@ -89,13 +78,8 @@ std::string replaceWord(const std::string& name, const std::string& from, const 
 
 void keyBone(const Rig& rig, Animation& animation, int frame, int bone, const BoneLocal& local)
 {
-   const BoneData& setup = rig.bones[bone];
    const Pose current = samplePose(rig, animation, frame);
-   const BoneLocal& before = current.bones[bone];
-   BoneTimelines& t = animation.bones[bone];
-   keyChannel(t.rotate, frame, local.rotation - setup.rotation, differs(local.rotation, before.rotation), KeyScope::ChangedOnly);
-   keyChannel(t.translate, frame, local.position - setup.position, differs(local.position, before.position), KeyScope::ChangedOnly);
-   keyChannel(t.scale, frame, scaleRatio(local.scale, setup.scale), differs(local.scale, before.scale), KeyScope::ChangedOnly);
+   keyBoneChannels(rig.bones[bone], animation.bones[bone], frame, local, current.bones[bone], KeyScope::ChangedOnly, true);
    dropEmptyTimelines(animation);
 }
 
@@ -105,15 +89,8 @@ void keyPose(const Rig& rig, Animation& animation, int frame, const Pose& pose, 
    for (size_t i = 0; i < rig.bones.size(); ++i)
    {
       const int bone = static_cast<int>(i);
-      const BoneData& setup = rig.bones[i];
-      const BoneLocal& local = pose.bones[i];
-      BoneTimelines& t = animation.bones[bone];
-      if (rig.ikConstraintContaining(bone) < 0)
-      {
-         keyChannel(t.rotate, frame, local.rotation - setup.rotation, differs(local.rotation, current.bones[i].rotation), scope);
-      }
-      keyChannel(t.translate, frame, local.position - setup.position, differs(local.position, current.bones[i].position), scope);
-      keyChannel(t.scale, frame, scaleRatio(local.scale, setup.scale), differs(local.scale, current.bones[i].scale), scope);
+      const bool isIkDriven = rig.ikConstraintContaining(bone) >= 0;
+      keyBoneChannels(rig.bones[i], animation.bones[bone], frame, pose.bones[i], current.bones[i], scope, !isIkDriven);
    }
    for (size_t i = 0; i < rig.slots.size(); ++i)
    {
@@ -124,33 +101,17 @@ void keyPose(const Rig& rig, Animation& animation, int frame, const Pose& pose, 
       const bool changed = differs(pose.ik[i].mix, current.ik[i].mix) || (pose.ik[i].bendPositive != current.ik[i].bendPositive);
       keyChannel(animation.ik[static_cast<int>(i)], frame, pose.ik[i], changed, scope);
    }
-   if (scope == KeyScope::ChangedOnly)
+   if (scope == KeyScope::Everything)
    {
-      // Attachment keys only matter where the slot is animated at all.
-      dropEmptyTimelines(animation);
+      // Keying everything also keys untouched slots and IK; lists that never leave the setup add nothing.
+      dropKeysEqualToSetup(rig, animation);
    }
-   else
-   {
-      std::erase_if(animation.attachments,
-                    [&rig](const auto& entry)
-                    {
-                       const auto& keys = entry.second;
-                       return std::ranges::all_of(keys, [&](const auto& k) { return k.value == rig.slots[entry.first].setupAttachment; });
-                    });
-      std::erase_if(animation.ik,
-                    [&rig](const auto& entry)
-                    {
-                       const IkConstraintData& setup = rig.ikConstraints[entry.first];
-                       return std::ranges::all_of(entry.second, [&](const auto& k)
-                                                  { return !differs(k.value.mix, setup.mix) && (k.value.bendPositive == setup.bendPositive); });
-                    });
-      dropEmptyTimelines(animation);
-   }
+   dropEmptyTimelines(animation);
 }
 
 void removeKeysAt(Animation& animation, int frame)
 {
-   forAllKeys(animation, [frame](auto& keys) { removeKey(keys, frame); });
+   forEachKeyList(animation, [frame](auto& keys) { removeKey(keys, frame); });
    dropEmptyTimelines(animation);
 }
 
@@ -238,7 +199,7 @@ void closeLoop(const Rig& rig, Animation& animation)
 {
    keyPose(rig, animation, animation.frameCount, samplePose(rig, animation, 0), KeyScope::ChangedOnly);
    // Keys that were equal to the setup at frame 0 still need the closing key.
-   forAllKeys(animation,
+   forEachKeyList(animation,
               [&animation](auto& keys)
               {
                  if (!keys.empty() && (keys.back().frame < animation.frameCount))
@@ -250,7 +211,7 @@ void closeLoop(const Rig& rig, Animation& animation)
 
 void insertFrames(Animation& animation, int at, int count)
 {
-   forAllKeys(animation,
+   forEachKeyList(animation,
               [at, count](auto& keys)
               {
                  for (auto& k : keys)
@@ -270,7 +231,7 @@ void deleteFrames(Animation& animation, int at, int count)
    {
       removeKeysAt(animation, f);
    }
-   forAllKeys(animation,
+   forEachKeyList(animation,
               [at, count](auto& keys)
               {
                  for (auto& k : keys)
@@ -287,7 +248,7 @@ void deleteFrames(Animation& animation, int at, int count)
 void reverseAnimation(Animation& animation)
 {
    const int end = animation.frameCount;
-   forAllKeys(animation,
+   forEachKeyList(animation,
               [end](auto& keys)
               {
                  // Reversing swaps which key owns each segment's easing.
@@ -314,7 +275,7 @@ void moveKeys(Animation& animation, int fromFrame, int toFrame)
    {
       return;
    }
-   forAllKeys(animation,
+   forEachKeyList(animation,
               [fromFrame, toFrame](auto& keys)
               {
                  auto* key = findKey(keys, fromFrame);
@@ -333,7 +294,7 @@ void moveKeys(Animation& animation, int fromFrame, int toFrame)
 
 void setCurveAt(Animation& animation, int frame, const Curve& curve)
 {
-   forAllKeys(animation,
+   forEachKeyList(animation,
               [frame, &curve](auto& keys)
               {
                  if (auto* key = findKey(keys, frame))
