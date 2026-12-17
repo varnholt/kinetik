@@ -96,6 +96,20 @@ void testIk()
    check(near(lengthOf(stretched.tip(2, 50) - stretched.origin(2)), 50, 0.01), "an unreachable target keeps bone lengths");
 }
 
+// A boot under a squashed shin keeps its size and follows the shin's end and rotation.
+void testNoScale()
+{
+   Rig rig;
+   rig.bones.push_back({"shin", -1, {0, 0}, -90, {0.5, 1}, 100, ""});
+   rig.bones.push_back({"boot", 0, {100, 0}, 90, {1, 1}, 40, ""});
+   rig.bones[1].transform = TransformMode::NoScale;
+   const WorldPose world = solveWorld(rig, setupPose(rig));
+   const Vec2 ankle = world.origin(1);
+   const Vec2 toe = world.tip(1, 40);
+   check(near(ankle.x, 0, 0.01) && near(ankle.y, -50, 0.01), "a no-scale bone sits at the end of its squashed parent");
+   check(near(toe.x - ankle.x, 40, 0.01) && near(toe.y - ankle.y, 0, 0.01), "a no-scale bone keeps its length and turns with its parent");
+}
+
 void testPoseTool()
 {
    Rig rig = makeLegRig();
@@ -272,6 +286,7 @@ void testProject(const std::filesystem::path& path)
 int main(int argc, char** argv)
 {
    testIk();
+   testNoScale();
    testPoseTool();
    testCurves();
    testSpineRoundTrip();

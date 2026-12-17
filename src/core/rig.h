@@ -11,6 +11,13 @@
 // constraints. Units are pixels of the large art; y points up; rotations are degrees,
 // counter-clockwise.
 
+// How a bone takes its parent's transform (Spine's "transform" field).
+enum class TransformMode
+{
+   Normal,
+   NoScale  // follows the parent's position and rotation but not its scale, e.g. a boot under a squashed shin
+};
+
 struct BoneData
 {
    std::string name;
@@ -20,6 +27,7 @@ struct BoneData
    Vec2 scale{1, 1};
    double length = 0;
    std::string color;
+   TransformMode transform = TransformMode::Normal;
 };
 
 struct RegionAttachment

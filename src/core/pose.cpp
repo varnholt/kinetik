@@ -14,6 +14,23 @@ Affine localTransform(const BoneLocal& local)
    return Affine::fromTransform(local.position, local.rotation, local.scale);
 }
 
+// The parent's frame with its scale taken out: same origin, rotation and mirroring, unit axes.
+Affine withoutScale(const Affine& m)
+{
+   const double sx = std::hypot(m.a, m.c);
+   if (sx <= 0.0)
+   {
+      return m;
+   }
+   Affine r = m;
+   r.a = m.a / sx;
+   r.c = m.c / sx;
+   const double mirror = ((m.a * m.d - m.b * m.c) < 0) ? -1.0 : 1.0;
+   r.b = -r.c * mirror;
+   r.d = r.a * mirror;
+   return r;
+}
+
 void updateWorld(const Rig& rig, const Pose& pose, WorldPose& world, int fromBone)
 {
    for (size_t i = 0; i < rig.bones.size(); ++i)
@@ -25,7 +42,26 @@ void updateWorld(const Rig& rig, const Pose& pose, WorldPose& world, int fromBon
       }
       const int parent = rig.bones[i].parent;
       const Affine local = localTransform(pose.bones[i]);
-      world.bones[i] = (parent < 0) ? local : world.bones[parent] * local;
+      if (parent < 0)
+      {
+         world.bones[i] = local;
+      }
+      else if (rig.bones[i].transform == TransformMode::NoScale)
+      {
+         // The position still follows the scaled parent; only the frame drops the scale.
+         const Affine& p = world.bones[parent];
+         Affine frame = withoutScale(p);
+         const Vec2 origin = p.apply(pose.bones[i].position);
+         frame.tx = 0;
+         frame.ty = 0;
+         world.bones[i] = frame * Affine::fromTransform({0, 0}, pose.bones[i].rotation, pose.bones[i].scale);
+         world.bones[i].tx = origin.x;
+         world.bones[i].ty = origin.y;
+      }
+      else
+      {
+         world.bones[i] = world.bones[parent] * local;
+      }
    }
 }
 

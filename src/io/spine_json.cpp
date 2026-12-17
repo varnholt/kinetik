@@ -167,6 +167,11 @@ void readBones(const OrderedJson& root, Rig& rig)
       bone.scale = {number(b, "scaleX", 1), number(b, "scaleY", 1)};
       bone.length = number(b, "length", 0);
       bone.color = b.value("color", "");
+      const std::string transform = b.value("transform", "normal");
+      if ((transform == "noScale") || (transform == "noScaleOrReflection"))
+      {
+         bone.transform = TransformMode::NoScale;
+      }
       rig.bones.push_back(bone);
    }
 }
