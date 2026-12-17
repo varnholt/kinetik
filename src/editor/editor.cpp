@@ -471,6 +471,11 @@ void Editor::togglePlay()
    _playIndex = (it == order.end()) ? 0 : static_cast<size_t>(it - order.begin());
 }
 
+namespace
+{
+constexpr double repeatPauseMilliseconds = 500.0;
+}
+
 void Editor::advancePlayback()
 {
    const auto now = std::chrono::steady_clock::now();
@@ -493,11 +498,25 @@ void Editor::advancePlayback()
       {
          if (a->loopMode == LoopMode::Once)
          {
-            _playing = false;
             _playIndex = order.size() - 1;
-            break;
+            if (!view.repeatPlayback)
+            {
+               _playing = false;
+               break;
+            }
+            // Hold the last pose for a moment so the end reads, then start over.
+            if (_endPauseMs <= 0)
+            {
+               _endPauseMs = repeatPauseMilliseconds;
+            }
+            _endPauseMs -= frameMs;
+            if (_endPauseMs > 0)
+            {
+               continue;
+            }
          }
          _playIndex = 0;
+         _endPauseMs = 0;
       }
       moved = true;
    }

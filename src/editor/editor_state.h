@@ -21,6 +21,7 @@ struct ViewOptions
    float referenceOpacity = 0.4f;
    OnionSkin onion;
    float playbackSpeed = 1.0f;
+   bool repeatPlayback = true;  // play once-only animations over and over in the editor
 };
 
 enum class PoseTool

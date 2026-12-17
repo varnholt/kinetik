@@ -280,6 +280,17 @@ void TimelinePanel::drawTiming(Editor& editor, Animation& a)
    {
       editor.edit("playback mode", [&] { a.loopMode = static_cast<LoopMode>((loop + 1) % 3); });
    }
+
+   if (a.loopMode == LoopMode::Once)
+   {
+      ImGui::SameLine();
+      bool& repeat = editor.view.repeatPlayback;
+      if (ui::toggleButton(ICON_FA_INFINITY, repeat,
+                           repeat ? "Repeat in the editor: on (the export still plays once)" : "Repeat in the editor: off"))
+      {
+         repeat = !repeat;
+      }
+   }
 }
 
 void TimelinePanel::drawCycleTools(Editor& editor)
