@@ -21,7 +21,10 @@ enum class RowKind
    Bone,
    BoneChannel,  // rotate, translate or scale of an expanded bone
    Slot,
-   Ik
+   Ik,
+   Color,
+   DrawOrder,
+   Event
 };
 
 // One row of the key sheet: its name and its keys.
@@ -30,7 +33,7 @@ struct KeyRow
    std::string label;
    std::vector<KeyRef> keys;
    RowKind kind = RowKind::Bone;
-   int index = -1;  // bone, slot or constraint
+   int index = -1;  // bone, slot, constraint or event
    bool isExpanded = false;
 
    // The frames that hold keys, each once.

@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "core/animation.h"
+#include "core/frame_metadata.h"
 #include "core/image.h"
 #include "core/project.h"
 
@@ -13,6 +14,7 @@ struct SheetRow
    std::string name;
    std::vector<Image> frames;
    std::vector<int> durationsMs;
+   std::vector<FrameMetadata> metadata;  // per frame; may be empty when no frame has any
    CellLayout cell;
    LoopMode loopMode = LoopMode::Loop;
 };

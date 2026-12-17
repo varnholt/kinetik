@@ -47,12 +47,32 @@ struct RegionAttachment
    }
 };
 
+// A polygon a game uses as a hitbox or hurtbox (Spine's bounding box attachment). It is never
+// drawn into the art; like any attachment it shows while its slot shows it.
+struct BoundingBoxAttachment
+{
+   std::string name;
+   std::vector<Vec2> vertices;  // corners in the slot's bone space
+
+   friend bool operator==(const BoundingBoxAttachment&, const BoundingBoxAttachment&) = default;
+};
+
 struct SlotData
 {
    std::string name;
    int bone = 0;
    std::optional<std::string> setupAttachment;
-   std::vector<RegionAttachment> attachments;  // the default skin's
+   std::vector<RegionAttachment> attachments;         // the default skin's
+   std::vector<BoundingBoxAttachment> boundingBoxes;  // the default skin's
+   Color color;                                       // the colour without animation
+};
+
+// An event animations can fire (footstep, hit, spawn), with the values its keys start from.
+struct EventData
+{
+   std::string name;
+   EventValue defaults;
+   std::string audio;  // a sound file the Spine runtimes can play with the event
 };
 
 // An attachment a skin puts into a slot. Its name is the one the slot and the animations ask
@@ -104,10 +124,12 @@ struct Rig
    std::vector<SlotData> slots;  // draw order, back to front
    std::vector<IkConstraintData> ikConstraints;
    std::vector<Skin> skins;  // besides the default skin
+   std::vector<EventData> events;
 
    int findBone(const std::string& name) const;
    int findSlot(const std::string& name) const;
    int findIkConstraint(const std::string& name) const;
+   int findEvent(const std::string& name) const;
 
    // The skin's index, `defaultSkin` for "default", or nullopt if there is no such skin.
    std::optional<int> findSkin(const std::string& name) const;
@@ -115,6 +137,8 @@ struct Rig
 
    // The default skin's attachment `name` of `slot`.
    const RegionAttachment* findAttachment(int slot, const std::string& name) const;
+   // The default skin's bounding box `name` of `slot` (hitboxes are the same in every skin).
+   const BoundingBoxAttachment* findBoundingBox(int slot, const std::string& name) const;
 
    // The attachment `name` of `slot` as `skin` shows it: the skin's own, else the default one.
    const RegionAttachment* resolveAttachment(int slot, const std::string& name, int skin) const;

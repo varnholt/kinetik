@@ -12,6 +12,7 @@
 #include "editor/animations_panel.h"
 #include "editor/command_palette.h"
 #include "editor/curve_panel.h"
+#include "editor/event_popup.h"
 #include "editor/export_dialog.h"
 #include "editor/file_dialog.h"
 #include "editor/main_toolbar.h"
@@ -109,6 +110,7 @@ Editor::Editor()
       _exportDialog(std::make_unique<ExportDialog>()),
       _commandPalette(std::make_unique<CommandPalette>()),
       _newCycleDialog(std::make_unique<NewCycleDialog>()),
+      _eventPopup(std::make_unique<EventPopup>()),
       _motionFromVideoDialog(std::make_unique<MotionFromVideoDialog>()),
       _rigPanel(std::make_unique<RigPanel>())
 {
@@ -834,6 +836,7 @@ void Editor::registerCommands()
    registerRigCommands();
    registerKeyCommands();
    registerImportCommands();
+   registerSlotCommands();
 
    add("Open project or Spine skeleton...", "Ctrl+O", ImGuiMod_Ctrl | ImGuiKey_O, [this] { choosePathToOpen(); }, always);
    add("Save", "Ctrl+S", ImGuiMod_Ctrl | ImGuiKey_S, [this] { saveProject(); }, hasProjectCheck);
@@ -1032,6 +1035,7 @@ void Editor::drawFrame()
       _curvePanel->draw(*this);
       applyGraphToggle();
       _propertiesPanel->draw(*this);
+      _eventPopup->draw(*this);
       _rigPanel->draw(*this);
       _exportDialog->draw(*this);
       _motionFromVideoDialog->draw(*this);

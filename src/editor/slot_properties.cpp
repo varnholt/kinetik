@@ -1,0 +1,222 @@
+#include "editor/slot_properties.h"
+
+#include <array>
+#include <string>
+
+#include <IconsFontAwesome6.h>
+
+#include "core/slot_edits.h"
+#include "editor/editor.h"
+#include "editor/theme.h"
+#include "editor/widgets.h"
+
+namespace
+{
+constexpr float labelWidth = 84.0f;
+constexpr float orderListRows = 8.0f;  // the draw order list scrolls beyond this many parts
+constexpr const char* orderPayload = "draw order slot";
+
+struct ColorPreset
+{
+   const char* icon;
+   const char* tip;
+   Color color;
+};
+
+// One click for the colours animations use most.
+constexpr std::array<ColorPreset, 3> colorPresets{{
+   {ICON_FA_ROTATE_LEFT, "Normal: as drawn", {1, 1, 1, 1}},
+   {ICON_FA_BURST, "Hit: tinted red", {1, 0.35, 0.35, 1}},
+   {ICON_FA_EYE_SLASH, "Invisible: faded out", {1, 1, 1, 0}},
+}};
+
+std::string orderHint(Editor& editor)
+{
+   if (editor.animation() == nullptr)
+   {
+      return "Setup order: every animation starts from it.";
+   }
+   return "Changes are keyed on frame " + std::to_string(editor.frame()) + ". Front at the top.";
+}
+}  // namespace
+
+void SlotProperties::drawColors(Editor& editor)
+{
+   std::vector<int> slots = slotsOfBone(editor.rig(), editor.selectedBone());
+   std::erase_if(slots, [&editor](int slot) { return editor.rig().slots[slot].attachments.empty(); });  // hitboxes only
+   if (slots.empty() || !ui::section("Colour"))
+   {
+      return;
+   }
+   const Pose& pose = editor.pose();
+   if (ui::beginProperties("colors", labelWidth))
+   {
+      for (int slot : slots)
+      {
+         drawColorRow(editor, slot, pose.colors[slot]);
+      }
+      ui::endProperties();
+   }
+   ui::hint("Tint and transparency, keyed on this frame. Keys fade into each other.");
+   ImGui::Spacing();
+}
+
+void SlotProperties::drawColorRow(Editor& editor, int slot, const Color& color)
+{
+   ImGui::PushID(slot);
+   ui::property(editor.rig().slots[slot].name.c_str(), "Tint (white: as drawn) and transparency of this part");
+   for (const ColorPreset& preset : colorPresets)
+   {
+      if (ui::iconButton(preset.icon, preset.tip, nullptr, !(color == preset.color)))
+      {
+         editor.setSlotColor(slot, preset.color);
+      }
+      ImGui::SameLine(0, theme::px(2));
+   }
+   const ImVec4 swatch{static_cast<float>(color.r), static_cast<float>(color.g), static_cast<float>(color.b), static_cast<float>(color.a)};
+   if (ImGui::ColorButton(
+          "##swatch", swatch, ImGuiColorEditFlags_AlphaPreviewHalf, {ImGui::GetContentRegionAvail().x, ImGui::GetFrameHeight()}
+       ))
+   {
+      ImGui::OpenPopup("picker");
+      _hasPickerChange = false;
+   }
+   ui::tooltip("Pick any colour and transparency");
+   if (ImGui::BeginPopup("picker"))
+   {
+      float picked[4] = {swatch.x, swatch.y, swatch.z, swatch.w};
+      if (ImGui::ColorPicker4("##picker", picked, ImGuiColorEditFlags_AlphaBar | ImGuiColorEditFlags_AlphaPreviewHalf))
+      {
+         // One undo step for everything picked while the popup is open; the stage follows live.
+         if (!_hasPickerChange)
+         {
+            editor.beginEdit("change colour");
+            _hasPickerChange = true;
+         }
+         editor.applySlotColor(slot, {picked[0], picked[1], picked[2], picked[3]});
+      }
+      ImGui::EndPopup();
+   }
+   ImGui::PopID();
+}
+
+void SlotProperties::drawDrawOrder(Editor& editor)
+{
+   if (editor.rig().slots.size() < 2 || !ui::section("Draw order"))
+   {
+      return;
+   }
+   drawOrderButtons(editor);
+   drawOrderList(editor, editor.pose().drawOrder);
+   ui::hint(orderHint(editor).c_str());
+   ImGui::Spacing();
+}
+
+void SlotProperties::drawOrderButtons(Editor& editor)
+{
+   struct OrderButton
+   {
+      const char* icon;
+      const char* command;
+   };
+   static constexpr std::array<OrderButton, 4> buttons{{
+      {ICON_FA_ANGLES_UP, "Bring to front"},
+      {ICON_FA_ANGLE_UP, "Bring forward"},
+      {ICON_FA_ANGLE_DOWN, "Send backward"},
+      {ICON_FA_ANGLES_DOWN, "Send to back"},
+   }};
+   for (const OrderButton& button : buttons)
+   {
+      const Command* c = editor.findCommand(button.command);
+      const std::string tip = std::string(button.command) + ": the selected bone's parts";
+      if (ui::iconButton(button.icon, tip.c_str(), c->shortcutLabel.c_str(), c->isEnabled()))
+      {
+         c->run();
+      }
+      ImGui::SameLine(0, theme::px(2));
+   }
+   ImGui::NewLine();
+}
+
+// The parts front to back; drag one to a new place, click one to select its bone.
+void SlotProperties::drawOrderList(Editor& editor, const DrawOrder& order)
+{
+   const Rig& rig = editor.rig();
+   const float height =
+      ImGui::GetTextLineHeightWithSpacing() * std::min(orderListRows, static_cast<float>(order.size())) + ImGui::GetStyle().WindowPadding.y;
+   ImGui::BeginChild("draw order", {0, height}, ImGuiChildFlags_Borders);
+   for (int position = static_cast<int>(order.size()) - 1; position >= 0; --position)
+   {
+      const int slot = order[position];
+      const SlotData& data = rig.slots[slot];
+      ImGui::PushID(slot);
+      const bool isSelected = data.bone == editor.selectedBone();
+      const std::string label = std::string(data.boundingBoxes.empty() ? ICON_FA_IMAGE : ICON_FA_VECTOR_SQUARE) + "  " + data.name;
+      if (ImGui::Selectable(label.c_str(), isSelected))
+      {
+         editor.selectBone(data.bone);
+      }
+      if (ImGui::BeginDragDropSource())
+      {
+         ImGui::SetDragDropPayload(orderPayload, &slot, sizeof(slot));
+         ImGui::TextUnformatted(data.name.c_str());
+         ImGui::EndDragDropSource();
+      }
+      if (ImGui::BeginDragDropTarget())
+      {
+         if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(orderPayload))
+         {
+            const int dragged = *static_cast<const int*>(payload->Data);
+            editor.setDrawOrder(movedToPosition(order, dragged, position));
+         }
+         ImGui::EndDragDropTarget();
+      }
+      ImGui::PopID();
+   }
+   ImGui::EndChild();
+}
+
+void SlotProperties::drawHitboxes(Editor& editor)
+{
+   const int bone = editor.selectedBone();
+   if ((bone < 0) || !ui::section("Hitboxes"))
+   {
+      return;
+   }
+   const Rig& rig = editor.rig();
+   for (int slot : slotsOfBone(rig, bone))
+   {
+      for (const BoundingBoxAttachment& box : rig.slots[slot].boundingBoxes)
+      {
+         ImGui::PushID(slot);
+         ImGui::PushID(box.name.c_str());
+         const bool isShown = editor.pose().attachments[slot] == box.name;
+         const char* showTip =
+            (editor.animation() != nullptr) ? "Active on this frame: click to switch (keyed)" : "Active in the setup pose: click to switch";
+         if (ui::toggleButton(isShown ? ICON_FA_EYE : ICON_FA_EYE_SLASH, isShown, showTip))
+         {
+            editor.setAttachment(slot, isShown ? AttachmentName() : AttachmentName(box.name));
+         }
+         ImGui::SameLine();
+         ImGui::AlignTextToFramePadding();
+         ImGui::TextUnformatted(box.name.c_str());
+         ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::GetFrameHeight());
+         if (ui::iconButton(ICON_FA_TRASH_CAN, "Delete this hitbox"))
+         {
+            editor.removeHitbox(slot, box.name);
+            ImGui::PopID();
+            ImGui::PopID();
+            return;
+         }
+         ImGui::PopID();
+         ImGui::PopID();
+      }
+   }
+   if (ImGui::Button(ICON_FA_PLUS "  Add hitbox"))
+   {
+      editor.addHitboxToSelectedBone();
+   }
+   ui::tooltip("A polygon on this bone that the game can test for hits; it is exported with every frame");
+   ui::hint("Drag the corners on the stage. Double-click an edge for a new corner, right-click a corner to remove it.");
+   ImGui::Spacing();
+}

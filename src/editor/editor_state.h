@@ -17,6 +17,7 @@ struct ViewOptions
    bool showPixelGrid = false;
    bool showCell = true;
    bool showMotionPath = false;
+   bool showHitboxes = true;
    bool showReferenceGhost = false;
    float referenceOpacity = 0.4f;
    OnionSkin onion;

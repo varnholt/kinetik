@@ -23,3 +23,5 @@ The first release, built up feature by feature (see [ROADMAP.md](ROADMAP.md)).
 - Skins: outfits and variants as sets of parts; switch the shown skin in one click, pick a part's image from thumbnails, missing parts fall back to the default skin; export one skin or every skin into its own folder (`kinetik_cli --skin`).
 - Import layers: drop a Photoshop (.psd) or Aseprite file and every visible layer becomes a part, in place and in order, with a bone to rig from; saving the drawing again updates the parts and keeps the rig.
 - Motion from video: film a move, and pose tracking on your own PC (RTMPose with ONNX Runtime, nothing uploaded) turns it into keys on the rig: side-by-side preview of the tracked skeleton and the character, trim, find the cycle, one detail slider for how many keys, facing and travel options, new animation or replace frames, undoable.
+- Colour and draw order keys: tint, fade or flash a part, and put an arm behind the body on one frame (Ctrl+] and Ctrl+[).
+- Events on frames (footstep, hit) with optional values, and hitboxes on bones; both go to Spine JSON and, per frame, into the sheet JSON exports.

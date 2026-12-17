@@ -3,6 +3,7 @@
 #include <imgui.h>
 
 #include "core/affine.h"
+#include "editor/hitbox_overlay.h"
 #include "editor/rig_stage.h"
 
 class Editor;
@@ -73,6 +74,7 @@ private:
    int boneUnderMouse(Editor& editor) const;
    ImVec2 toScreen(Vec2 rigPoint) const;
    Vec2 toRig(ImVec2 screen) const;
+   StageMapping stageMapping() const;
    StageView stageView() const;
 
    float _zoom = 1;
@@ -87,6 +89,7 @@ private:
    Affine _view;
    Drag _drag;
    int _hoverBone = -1;
+   HitboxOverlay _hitboxes;
    ImVec2 _areaCentre{0, 0};
    RigStage _rigStage;
 };

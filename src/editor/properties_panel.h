@@ -3,6 +3,7 @@
 #include <imgui.h>
 
 #include "core/animation.h"
+#include "editor/slot_properties.h"
 
 class Editor;
 
@@ -24,6 +25,7 @@ private:
    // A slider that reports its value once the drag ends: one drag, one undo step, one key.
    bool sliderOnRelease(const char* id, double& value, float min, float max, const char* format);
 
+   SlotProperties _slots;
    bool _editing = false;  // a drag on a bone value has recorded its undo step
    ImGuiID _draggedSlider = 0;
    float _draggedValue = 0;

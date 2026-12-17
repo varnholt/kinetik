@@ -18,7 +18,8 @@ struct RenderOptions
    int skin = defaultSkin;
 };
 
-// Draws all visible attachments of `pose`, as the options' skin shows them, in slot order with
+// Draws all visible attachments of `pose`, as the options' skin shows them, in its draw order,
+// tinted by the slot colours, with
 // bilinear filtering.
 void renderPose(
    const Rig& rig,

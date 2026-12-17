@@ -11,6 +11,7 @@
 #include <tuple>
 #include <vector>
 
+#include "check.h"
 #include "core/animation_mixer.h"
 #include "core/curves.h"
 #include "core/cycle_tools.h"
@@ -805,6 +806,13 @@ void testProject(const std::filesystem::path& path)
    constexpr double fileRounding = 0.25;
    check(ikKeepsSetupPose(project->spine.rig, fileRounding), "the project's IK keeps its setup pose (bend directions match the rig)");
    check(!project->palette.isEmpty(), "the project has a palette");
+   const OrderedJson saved = toSpineJson(project->spine);
+   const OrderedJson& original = project->spine.original;
+   check(
+      (saved["slots"] == original["slots"]) && (saved.value("skins", OrderedJson()) == original.value("skins", OrderedJson())) &&
+         (saved.contains("events") == original.contains("events")),
+      "saving an unchanged project keeps its slots, skins and events as they were"
+   );
 }
 }  // namespace
 
@@ -1538,6 +1546,7 @@ int main(int argc, char** argv)
    testPhotoshopLayers();
    testAsepriteLayers();
    testLayerImport();
+   testSlotKeys(check);
    const MotionTestCounts motion = runMotionTests();
    checks += motion.checks;
    failures += motion.failures;

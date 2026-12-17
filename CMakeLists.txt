@@ -93,6 +93,10 @@ add_library(
     src/core/curves.h
     src/core/cycle_tools.cpp
     src/core/cycle_tools.h
+    src/core/frame_metadata.cpp
+    src/core/frame_metadata.h
+    src/core/hitboxes.cpp
+    src/core/hitboxes.h
     src/core/image.cpp
     src/core/image.h
     src/core/key_edits.cpp
@@ -112,12 +116,18 @@ add_library(
     src/core/rig_building.h
     src/core/skins.cpp
     src/core/skins.h
+    src/core/slot_edits.cpp
+    src/core/slot_edits.h
+    src/core/slot_values.cpp
+    src/core/slot_values.h
     src/exporters/aseprite_sheet.cpp
     src/exporters/aseprite_sheet.h
     src/exporters/engine_spriteset.cpp
     src/exporters/engine_spriteset.h
     src/exporters/export_all.cpp
     src/exporters/export_all.h
+    src/exporters/frame_metadata_json.cpp
+    src/exporters/frame_metadata_json.h
     src/exporters/frame_strip.cpp
     src/exporters/frame_strip.h
     src/exporters/gif_export.cpp
@@ -251,12 +261,16 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/editor.cpp
         src/editor/editor.h
         src/editor/editor_state.h
+        src/editor/event_popup.cpp
+        src/editor/event_popup.h
         src/editor/export_dialog.cpp
         src/editor/export_dialog.h
         src/editor/file_dialog.cpp
         src/editor/file_dialog.h
         src/editor/history.cpp
         src/editor/history.h
+        src/editor/hitbox_overlay.cpp
+        src/editor/hitbox_overlay.h
         src/editor/ik_bend_button.cpp
         src/editor/ik_bend_button.h
         src/editor/import_commands.cpp
@@ -285,6 +299,9 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/rig_stage.h
         src/editor/skins_panel.cpp
         src/editor/skins_panel.h
+        src/editor/slot_commands.cpp
+        src/editor/slot_properties.cpp
+        src/editor/slot_properties.h
         src/editor/texture.cpp
         src/editor/texture.h
         src/editor/theme.cpp
@@ -312,8 +329,15 @@ target_link_libraries(kinetik_cli PRIVATE kinetik_core)
 
 if(KINETIK_BUILD_TESTS)
     enable_testing()
-    add_executable(kinetik_tests tests/layered_fixtures.cpp tests/layered_fixtures.h
-                                 tests/motion_tests.cpp tests/motion_tests.h tests/test_main.cpp)
+    add_executable(
+        kinetik_tests
+        tests/check.h
+        tests/layered_fixtures.cpp
+        tests/layered_fixtures.h
+        tests/motion_tests.cpp
+        tests/motion_tests.h
+        tests/test_main.cpp
+        tests/test_slot_keys.cpp)
     target_link_libraries(kinetik_tests PRIVATE kinetik_core kinetik_motion)
     if(KINETIK_POSE_TRACKING)
         add_pose_tracking_files(kinetik_tests)

@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "core/affine.h"
+#include "core/slot_values.h"
 
 // Animations are authored on a frame grid, because the result is pixel-art frames. A cycle
 // of N frames shows frames 0 .. N-1; a key at frame N closes the loop (it is interpolated
@@ -147,6 +148,9 @@ struct Animation
    std::map<int, BoneTimelines> bones;               // by bone index
    std::map<int, Keys<AttachmentName>> attachments;  // by slot index
    std::map<int, Keys<IkValue>> ik;                  // by IK constraint index
+   std::map<int, Keys<Color>> colors;                // by slot index
+   Keys<DrawOrder> drawOrder;
+   std::map<int, Keys<EventValue>> events;  // by event index (Rig::events); a key fires on its frame
 
    int lastKeyFrame() const;
    bool hasKeyAt(int frame) const;
@@ -156,7 +160,8 @@ struct Animation
 };
 
 // Calls `visit(keys)` on every key list of `animation`: the rotate, translate and scale keys of
-// each bone, then the attachment keys, then the IK keys. Takes const and mutable animations.
+// each bone, then the attachment, IK, colour, draw order and event keys. Takes const and mutable
+// animations.
 template <typename AnimationType, typename Visit>
 void forEachKeyList(AnimationType& animation, Visit&& visit)
 {
@@ -171,6 +176,15 @@ void forEachKeyList(AnimationType& animation, Visit&& visit)
       visit(keys);
    }
    for (auto& [constraint, keys] : animation.ik)
+   {
+      visit(keys);
+   }
+   for (auto& [slot, keys] : animation.colors)
+   {
+      visit(keys);
+   }
+   visit(animation.drawOrder);
+   for (auto& [event, keys] : animation.events)
    {
       visit(keys);
    }
@@ -237,6 +251,21 @@ void setKey(Keys<Value>& keys, int frame, const Value& value)
       key.curveY = std::prev(it)->curveY;
    }
    keys.insert(it, key);
+}
+
+// Like `setKey`, but the first key of a list placed after frame 0 gets a held key with
+// `valueBefore` at frame 0, so the change starts on `frame` (as in Spine, where the setup value
+// holds until the first key). The new key eases linearly into the keys that follow.
+template <typename Value>
+void setKeyHoldingBefore(Keys<Value>& keys, int frame, const Value& value, const Value& valueBefore)
+{
+   if (!keys.empty() || (frame <= 0))
+   {
+      setKey(keys, frame, value);
+      return;
+   }
+   keys.push_back({0, valueBefore, {CurveType::Stepped}});
+   keys.push_back({frame, value, {}});
 }
 
 template <typename Value>

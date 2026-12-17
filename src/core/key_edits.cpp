@@ -29,6 +29,18 @@ void forEachChannel(AnimationType& animation, Visit&& visit)
    {
       visit(Channel::Ik, constraint, keys);
    }
+   for (auto& [slot, keys] : animation.colors)
+   {
+      visit(Channel::Color, slot, keys);
+   }
+   if (!animation.drawOrder.empty())
+   {
+      visit(Channel::DrawOrder, 0, animation.drawOrder);
+   }
+   for (auto& [event, keys] : animation.events)
+   {
+      visit(Channel::Event, event, keys);
+   }
 }
 
 // Calls `visit(keys)` on one key list of `animation`, creating it when it does not exist yet.
@@ -51,6 +63,15 @@ void visitChannel(Animation& animation, Channel channel, int target, Visit&& vis
          return;
       case Channel::Ik:
          visit(animation.ik[target]);
+         return;
+      case Channel::Color:
+         visit(animation.colors[target]);
+         return;
+      case Channel::DrawOrder:
+         visit(animation.drawOrder);
+         return;
+      case Channel::Event:
+         visit(animation.events[target]);
          return;
    }
 }
@@ -328,7 +349,9 @@ KeyClipboard copyKeys(const Animation& animation, const KeySelection& selection)
 
 KeySelection pasteKeys(Animation& animation, const KeyClipboard& clipboard, int frame, std::optional<int> ontoBone)
 {
-   const bool isFromOneBone = (clipboard.keys.bones.size() == 1) && clipboard.keys.attachments.empty() && clipboard.keys.ik.empty();
+   const Animation& copied = clipboard.keys;
+   const bool isFromOneBone = (copied.bones.size() == 1) && copied.attachments.empty() && copied.ik.empty() && copied.colors.empty() &&
+                              copied.drawOrder.empty() && copied.events.empty();
    const bool isRetargeted = ontoBone.has_value() && isFromOneBone;
    KeySelection pasted;
    forEachChannel(

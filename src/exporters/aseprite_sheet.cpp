@@ -1,5 +1,6 @@
 #include "exporters/aseprite_sheet.h"
 
+#include "exporters/frame_metadata_json.h"
 #include "io/project_settings.h"
 
 nlohmann::ordered_json asepriteSheetJson(const std::vector<SheetRow>& rows, const PackedSheet& sheet, const std::string& imageFile)
@@ -16,7 +17,8 @@ nlohmann::ordered_json asepriteSheetJson(const std::vector<SheetRow>& rows, cons
       {
          const int w = row.cell.width;
          const int h = row.cell.height;
-         frames[row.name + " " + std::to_string(f) + ".png"] = Json{
+         Json& frame = frames[row.name + " " + std::to_string(f) + ".png"];
+         frame = Json{
             {"frame", Json{{"x", static_cast<int>(f) * w}, {"y", sheet.rowY[r]}, {"w", w}, {"h", h}}},
             {"rotated", false},
             {"trimmed", false},
@@ -24,6 +26,10 @@ nlohmann::ordered_json asepriteSheetJson(const std::vector<SheetRow>& rows, cons
             {"sourceSize", Json{{"w", w}, {"h", h}}},
             {"duration", row.durationsMs[f]},
          };
+         if (f < row.metadata.size())
+         {
+            addFrameMetadata(frame, row.metadata[f]);
+         }
          ++index;
       }
       // Ping-pong rows are already unrolled, so every tag plays forward.

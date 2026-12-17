@@ -6,6 +6,8 @@
 #include <numeric>
 #include <vector>
 
+#include "core/slot_edits.h"
+
 namespace
 {
 constexpr double minimumBoneLength = 1e-3;
@@ -201,29 +203,6 @@ void reorderBones(Project& project, const std::vector<int>& order)
    }
 }
 
-void reorderSlots(Project& project, const std::vector<int>& order)
-{
-   Rig& rig = project.spine.rig;
-   const std::vector<int> newIndex = newIndices(order, rig.slots.size());
-   rig.slots = reordered(rig.slots, order);
-   for (Skin& skin : rig.skins)
-   {
-      std::erase_if(skin.attachments, [&newIndex](const SkinAttachment& entry) { return newIndex[entry.slot] < 0; });
-      for (SkinAttachment& entry : skin.attachments)
-      {
-         entry.slot = newIndex[entry.slot];
-      }
-   }
-   for (Animation& animation : project.spine.animations)
-   {
-      animation.attachments = withNewKeys(animation.attachments, newIndex);
-   }
-   for (SavedPose& saved : project.poses)
-   {
-      saved.pose.attachments = reordered(saved.pose.attachments, order);
-   }
-}
-
 void reorderIkConstraints(Project& project, const std::vector<int>& order)
 {
    Rig& rig = project.spine.rig;
@@ -376,12 +355,7 @@ int addPart(Project& project, const std::string& imageName, int width, int heigh
    slot.bone = static_cast<int>(rig.bones.size()) - 1;
    slot.setupAttachment = imageName;
    slot.attachments.push_back(attachment);
-   rig.slots.push_back(slot);
-   for (SavedPose& saved : project.poses)
-   {
-      saved.pose.attachments.push_back(imageName);
-   }
-   return static_cast<int>(rig.slots.size()) - 1;
+   return addSlot(project, slot);
 }
 
 int addBone(Project& project, int parent, Vec2 start, Vec2 end)
@@ -504,7 +478,7 @@ void deletePart(Project& project, int slot)
    Rig& rig = project.spine.rig;
    const int bone = rig.slots[slot].bone;
    const bool isOwnBone = rig.bones[bone].name == rig.slots[slot].name;
-   reorderSlots(project, allIndicesExcept(rig.slots.size(), [slot](int s) { return s == slot; }));
+   removeSlot(project, slot);
    if (isOwnBone && !isUsedBySlot(rig, bone))
    {
       deleteBone(project, bone);

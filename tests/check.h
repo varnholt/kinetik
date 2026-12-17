@@ -1,0 +1,10 @@
+#pragma once
+
+#include <functional>
+#include <string>
+
+// Records one test result: whether it held, and what was checked.
+using Check = std::function<void(bool condition, const std::string& what)>;
+
+// Slot colours, draw order, events and hitboxes (test_slot_keys.cpp).
+void testSlotKeys(const Check& check);

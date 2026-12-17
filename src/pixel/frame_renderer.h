@@ -3,6 +3,7 @@
 #include <vector>
 
 #include "core/animation_mixer.h"
+#include "core/frame_metadata.h"
 #include "core/image.h"
 #include "core/pose.h"
 #include "core/project.h"
@@ -20,11 +21,13 @@ struct SpriteFrames
 {
    std::vector<Image> frames;
    std::vector<int> durationsMs;
-   std::vector<int> sourceFrames;  // animation frame of each image (of a mix: its sample)
+   std::vector<int> sourceFrames;        // animation frame of each image (of a mix: its sample)
+   std::vector<FrameMetadata> metadata;  // per image of an animation; empty for a mix
 };
 
 // All frames of one playthrough (ping-pong unrolled). With `mergeIdentical`, runs of equal
-// frames become one frame that lasts longer.
+// frames become one frame that lasts longer, unless an event fires on a frame or the hitboxes
+// move.
 SpriteFrames renderAnimationSprites(const Project& project, const Animation& animation, int skin, bool mergeIdentical);
 
 // One playthrough of a mix as the preview plays it, as `skin` shows it, until its longest track
