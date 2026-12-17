@@ -11,3 +11,7 @@ The first release, built up feature by feature (see [ROADMAP.md](ROADMAP.md)).
 - Exports: sprite sheets (right and mirrored left), Aseprite JSON, GIFs, PNG frames.
 - Command line export for build scripts.
 - Example character in `examples/player`.
+- IK like Spine: one-click elbow and knee flip (Shift+B) keyed per frame; mix, softness, stretch, compress and uniform.
+- Graph view (Ctrl+G): shape the motion between keys with bezier handles; easing plays exactly like the Spine runtimes.
+- Dopesheet: select keys by click, box, row or column; move, stretch, copy, paste and delete them; bones open into channel rows.
+- Mix preview: play animations one after another with crossfades, and several at once on tracks with a strength, as a game runtime does.
