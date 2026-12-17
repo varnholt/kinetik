@@ -121,7 +121,32 @@ void ExportDialog::drawFiles(Editor& editor)
    ui::heading("Options");
    ImGui::Checkbox("Both directions (_r, and mirrored _l)", &e.bothDirections);
    ImGui::Checkbox("Merge repeated frames into longer ones", &e.mergeIdenticalFrames);
+   drawSkinChoice(editor);
    ImGui::Spacing();
+}
+
+void ExportDialog::drawSkinChoice(Editor& editor)
+{
+   const Rig& rig = editor.rig();
+   if (rig.skins.empty())
+   {
+      return;
+   }
+   ExportSettings& e = editor.project().settings.exports;
+   ImGui::Checkbox("Every skin, each in a folder of its name", &e.everySkin);
+   ui::tooltip(
+      "The default skin goes into the export folder, every other skin into a folder of its name inside it, with the same file names."
+   );
+   if (!e.everySkin)
+   {
+      const Project& project = editor.project();
+      const int skin = editor.shownSkin();
+      const std::filesystem::path folder = std::filesystem::relative(skinExportFolder(project, skin), project.projectFile().parent_path());
+      const std::string shown = "Exports only the skin shown, " + rig.skinName(skin) + ", into " + folder.generic_string();
+      ImGui::PushStyleColor(ImGuiCol_Text, theme::textFaint);
+      ImGui::TextWrapped("%s", shown.c_str());
+      ImGui::PopStyleColor();
+   }
 }
 
 void ExportDialog::drawResult(Editor& editor)

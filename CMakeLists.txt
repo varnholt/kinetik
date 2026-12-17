@@ -107,6 +107,8 @@ add_library(
     src/core/rasterizer.h
     src/core/rig.cpp
     src/core/rig.h
+    src/core/skins.cpp
+    src/core/skins.h
     src/core/slot_edits.cpp
     src/core/slot_edits.h
     src/core/slot_values.cpp
@@ -221,6 +223,8 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/properties_panel.h
         src/editor/reference_sheet.cpp
         src/editor/reference_sheet.h
+        src/editor/skins_panel.cpp
+        src/editor/skins_panel.h
         src/editor/slot_commands.cpp
         src/editor/slot_properties.cpp
         src/editor/slot_properties.h

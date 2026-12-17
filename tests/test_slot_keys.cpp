@@ -293,11 +293,14 @@ void testHitboxes(const Check& check)
    Project reordered = makeHitboxProject();
    addHitbox(reordered, 1);
    setKey(reordered.spine.animations.emplace_back().attachments[0], 0, AttachmentName("fist"));
+   reordered.spine.rig.skins.push_back(Skin{"armour", {}});
+   reordered.spine.rig.skins[0].set(0, RegionAttachment{.name = "fist", .path = "fist_armour"});
    reorderSlots(reordered, {1, 0});
    check(
       (reordered.spine.rig.slots[0].name == "fist_hitbox") && reordered.spine.animations[0].attachments.contains(1),
       "reordering the setup slots renumbers the keys"
    );
+   check(reordered.spine.rig.resolveAttachment(1, "fist", 0)->path == "fist_armour", "reordering the setup slots keeps each skin's parts");
 }
 }  // namespace
 

@@ -25,6 +25,7 @@ class CurvePanel;
 class PixelPanel;
 class PropertiesPanel;
 class PoseLibraryPanel;
+class SkinsPanel;
 class PreviewPanel;
 class AnimationsPanel;
 class MainToolbar;
@@ -107,6 +108,10 @@ public:
    }
 
    void selectBone(int bone);
+
+   // The skin on the stage and in the previews; exports write it unless they write every skin.
+   int shownSkin() const;
+   void showSkin(int skin);
 
    // The pose on screen: unkeyed edits, or the animation at the current frame, or the setup.
    const Pose& pose();
@@ -272,6 +277,7 @@ private:
    int _animationIndex = -1;
    int _frame = 0;
    int _selectedBone = -1;
+   std::string _shownSkinName = defaultSkinName;  // by name, so undoing a new skin falls back to the default
    std::optional<Pose> _pendingPose;
    Pose _shownPose;
    bool _isShownPoseValid = false;
@@ -315,6 +321,7 @@ private:
    std::unique_ptr<PixelPanel> _pixelPanel;
    std::unique_ptr<PropertiesPanel> _propertiesPanel;
    std::unique_ptr<PoseLibraryPanel> _poseLibraryPanel;
+   std::unique_ptr<SkinsPanel> _skinsPanel;
    std::unique_ptr<PreviewPanel> _previewPanel;
    std::unique_ptr<ExportDialog> _exportDialog;
    std::unique_ptr<CommandPalette> _commandPalette;

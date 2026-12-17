@@ -8,8 +8,8 @@
 #include "core/animation.h"
 
 // Setup data of a 2D cutout rig, following the Spine skeleton model: bones in a hierarchy,
-// slots in draw order (back to front), region attachments from the default skin, and IK
-// constraints. Units are pixels of the large art; y points up; rotations are degrees,
+// slots in draw order (back to front), region attachments of the default skin and of other
+// skins, and IK constraints. Units are pixels of the large art; y points up; rotations are degrees,
 // counter-clockwise.
 
 // How a bone takes its parent's transform (Spine's "transform" field).
@@ -62,9 +62,9 @@ struct SlotData
    std::string name;
    int bone = 0;
    std::optional<std::string> setupAttachment;
-   std::vector<RegionAttachment> attachments;
-   std::vector<BoundingBoxAttachment> boundingBoxes;
-   Color color;  // the colour without animation
+   std::vector<RegionAttachment> attachments;         // the default skin's
+   std::vector<BoundingBoxAttachment> boundingBoxes;  // the default skin's
+   Color color;                                       // the colour without animation
 };
 
 // An event animations can fire (footstep, hit, spawn), with the values its keys start from.
@@ -74,6 +74,34 @@ struct EventData
    EventValue defaults;
    std::string audio;  // a sound file the Spine runtimes can play with the event
 };
+
+// An attachment a skin puts into a slot. Its name is the one the slot and the animations ask
+// for (e.g. "torso"); its image is the skin's own (e.g. "torso_armour").
+struct SkinAttachment
+{
+   int slot = 0;
+   RegionAttachment attachment;
+};
+
+// A named set of parts that replaces some images of the default skin: an outfit, a team
+// colour, a variant. Parts the skin does not hold show the default skin's.
+struct Skin
+{
+   std::string name;
+   std::vector<SkinAttachment> attachments;
+
+   const RegionAttachment* find(int slot, const std::string& attachmentName) const;
+
+   // Puts `attachment` into `slot`, replacing the skin's attachment of the same name.
+   void set(int slot, const RegionAttachment& attachment);
+
+   // Removes the skin's own attachment `attachmentName` from `slot`, so the default one shows again.
+   void remove(int slot, const std::string& attachmentName);
+};
+
+// The skin index meaning the default skin, which the slots themselves hold.
+constexpr int defaultSkin = -1;
+constexpr const char* defaultSkinName = "default";
 
 struct IkConstraintData
 {
@@ -95,14 +123,31 @@ struct Rig
    std::vector<BoneData> bones;  // parents always come before their children
    std::vector<SlotData> slots;  // draw order, back to front
    std::vector<IkConstraintData> ikConstraints;
+   std::vector<Skin> skins;  // besides the default skin
    std::vector<EventData> events;
 
    int findBone(const std::string& name) const;
    int findSlot(const std::string& name) const;
    int findIkConstraint(const std::string& name) const;
    int findEvent(const std::string& name) const;
+
+   // The skin's index, `defaultSkin` for "default", or nullopt if there is no such skin.
+   std::optional<int> findSkin(const std::string& name) const;
+   const std::string& skinName(int skin) const;
+
+   // The default skin's attachment `name` of `slot`.
    const RegionAttachment* findAttachment(int slot, const std::string& name) const;
+   // The default skin's bounding box `name` of `slot` (hitboxes are the same in every skin).
    const BoundingBoxAttachment* findBoundingBox(int slot, const std::string& name) const;
+
+   // The attachment `name` of `slot` as `skin` shows it: the skin's own, else the default one.
+   const RegionAttachment* resolveAttachment(int slot, const std::string& name, int skin) const;
+
+   // Every attachment name `slot` knows, in the default skin or any other, without repeats.
+   std::vector<std::string> attachmentNames(int slot) const;
+
+   // Every image name an attachment of any skin uses, without repeats.
+   std::vector<std::string> imageNames() const;
 
    // True if `bone` is `ancestor` or lies below it.
    bool isDescendant(int bone, int ancestor) const;

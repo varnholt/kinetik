@@ -6,13 +6,14 @@
 #include "core/rasterizer.h"
 #include "pixel/shrinker.h"
 
-Image renderLarge(const Project& project, const Pose& pose, const CellLayout& cell, bool showMarker)
+Image renderLarge(const Project& project, const Pose& pose, const CellLayout& cell, int skin, bool showMarker)
 {
    const int scale = project.settings.pixel.scale;
    Image canvas(cell.width * scale, cell.height * scale);
    RenderOptions options;
    options.view = project.canvasView(cell);
    options.hiddenSlot = showMarker ? -1 : project.markerSlot();
+   options.skin = skin;
    const WorldPose world = solveWorld(project.spine.rig, pose);
    renderPose(project.spine.rig, pose, world, [&project](const std::string& name) { return project.image(name); }, options, canvas);
    return canvas;
@@ -25,12 +26,12 @@ Image shrinkLargeToSprite(const Project& project, const Image& large)
    return shrinkToSprite(large, project.palette, shrink);
 }
 
-Image renderSprite(const Project& project, const Pose& pose, const CellLayout& cell)
+Image renderSprite(const Project& project, const Pose& pose, const CellLayout& cell, int skin)
 {
-   return shrinkLargeToSprite(project, renderLarge(project, pose, cell));
+   return shrinkLargeToSprite(project, renderLarge(project, pose, cell, skin));
 }
 
-SpriteFrames renderAnimationSprites(const Project& project, const Animation& animation, bool mergeIdentical)
+SpriteFrames renderAnimationSprites(const Project& project, const Animation& animation, int skin, bool mergeIdentical)
 {
    const CellLayout cell = project.cellOf(&animation);
    const int frameMs = static_cast<int>(std::lround(animation.frameMilliseconds));
@@ -41,7 +42,7 @@ SpriteFrames renderAnimationSprites(const Project& project, const Animation& ani
    {
       if (unique[frame].isEmpty())
       {
-         unique[frame] = renderSprite(project, samplePose(project.spine.rig, animation, frame), cell);
+         unique[frame] = renderSprite(project, samplePose(project.spine.rig, animation, frame), cell, skin);
          metadata[frame] = frameMetadata(project, animation, frame);
       }
       const Image& image = unique[frame];
@@ -93,7 +94,7 @@ void appendFrame(SpriteFrames& sprites, Image image, int durationMs, int sourceF
 }
 }  // namespace
 
-SpriteFrames renderMixSprites(const Project& project, const MixSetup& mix, bool mergeIdentical)
+SpriteFrames renderMixSprites(const Project& project, const MixSetup& mix, int skin, bool mergeIdentical)
 {
    const std::vector<const Animation*> used = mixAnimations(project, mix);
    SpriteFrames result;
@@ -112,7 +113,7 @@ SpriteFrames renderMixSprites(const Project& project, const MixSetup& mix, bool 
    for (int i = 0; i < count; ++i)
    {
       const Pose pose = mixTracks(project.spine.rig, project.spine.animations, mix.tracks, i * stepSeconds);
-      appendFrame(result, renderSprite(project, pose, cell), durationMs, i, mergeIdentical);
+      appendFrame(result, renderSprite(project, pose, cell, skin), durationMs, i, mergeIdentical);
    }
    return result;
 }

@@ -87,6 +87,7 @@ void readExports(const Json& j, ExportSettings& e)
    e.engineTexture = j.value("engine_texture", e.engineTexture);
    e.bothDirections = j.value("both_directions", e.bothDirections);
    e.mergeIdenticalFrames = j.value("merge_identical_frames", e.mergeIdenticalFrames);
+   e.everySkin = j.value("every_skin", e.everySkin);
    e.engineSpriteset = j.value("engine_spriteset", e.engineSpriteset);
    e.asepriteSheet = j.value("aseprite_sheet", e.asepriteSheet);
    e.gifs = j.value("gifs", e.gifs);
@@ -108,6 +109,7 @@ Json writeExports(const ExportSettings& e)
       {"engine_texture", e.engineTexture},
       {"both_directions", e.bothDirections},
       {"merge_identical_frames", e.mergeIdenticalFrames},
+      {"every_skin", e.everySkin},
       {"engine_spriteset", e.engineSpriteset},
       {"aseprite_sheet", e.asepriteSheet},
       {"gifs", e.gifs},

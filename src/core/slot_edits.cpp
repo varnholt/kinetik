@@ -48,11 +48,19 @@ std::vector<Value> remapped(const std::vector<Value>& bySlot, const SlotRemap& n
    return result;
 }
 
-// Renumbers the slots of every animation and saved pose; `project.spine.rig` already holds the
-// slots in their new order.
+// Renumbers the slots of every skin, animation and saved pose; `project.spine.rig` already holds
+// the slots in their new order. Skin parts of a removed slot go with it.
 void applySlotRemap(Project& project, const SlotRemap& newIndex)
 {
    const size_t slotCount = project.spine.rig.slots.size();
+   for (Skin& skin : project.spine.rig.skins)
+   {
+      std::erase_if(skin.attachments, [&newIndex](const SkinAttachment& entry) { return newIndex[entry.slot] == removedSlot; });
+      for (SkinAttachment& entry : skin.attachments)
+      {
+         entry.slot = newIndex[entry.slot];
+      }
+   }
    for (Animation& animation : project.spine.animations)
    {
       animation.attachments = remapped(animation.attachments, newIndex);

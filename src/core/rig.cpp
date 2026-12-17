@@ -2,6 +2,36 @@
 
 #include <algorithm>
 
+namespace
+{
+auto isSkinEntry(int slot, const std::string& name)
+{
+   return [slot, name](const SkinAttachment& entry) { return (entry.slot == slot) && (entry.attachment.name == name); };
+}
+}  // namespace
+
+const RegionAttachment* Skin::find(int slot, const std::string& attachmentName) const
+{
+   const auto it = std::ranges::find_if(attachments, isSkinEntry(slot, attachmentName));
+   return (it == attachments.end()) ? nullptr : &it->attachment;
+}
+
+void Skin::set(int slot, const RegionAttachment& attachment)
+{
+   const auto it = std::ranges::find_if(attachments, isSkinEntry(slot, attachment.name));
+   if (it != attachments.end())
+   {
+      it->attachment = attachment;
+      return;
+   }
+   attachments.push_back({slot, attachment});
+}
+
+void Skin::remove(int slot, const std::string& attachmentName)
+{
+   std::erase_if(attachments, isSkinEntry(slot, attachmentName));
+}
+
 int Rig::findBone(const std::string& name) const
 {
    const auto it = std::ranges::find(bones, name, &BoneData::name);
@@ -46,6 +76,89 @@ const RegionAttachment* Rig::findAttachment(int slot, const std::string& name) c
    const auto& attachments = slots[slot].attachments;
    const auto it = std::ranges::find(attachments, name, &RegionAttachment::name);
    return (it == attachments.end()) ? nullptr : &*it;
+}
+
+std::optional<int> Rig::findSkin(const std::string& name) const
+{
+   if (name == defaultSkinName)
+   {
+      return defaultSkin;
+   }
+   const auto it = std::ranges::find(skins, name, &Skin::name);
+   if (it == skins.end())
+   {
+      return std::nullopt;
+   }
+   return static_cast<int>(it - skins.begin());
+}
+
+const std::string& Rig::skinName(int skin) const
+{
+   static const std::string defaultName = defaultSkinName;
+   return ((skin >= 0) && (skin < static_cast<int>(skins.size()))) ? skins[skin].name : defaultName;
+}
+
+const RegionAttachment* Rig::resolveAttachment(int slot, const std::string& name, int skin) const
+{
+   if ((skin >= 0) && (skin < static_cast<int>(skins.size())))
+   {
+      if (const RegionAttachment* own = skins[skin].find(slot, name))
+      {
+         return own;
+      }
+   }
+   return findAttachment(slot, name);
+}
+
+std::vector<std::string> Rig::attachmentNames(int slot) const
+{
+   std::vector<std::string> names;
+   auto add = [&names](const std::string& name)
+   {
+      if (std::ranges::find(names, name) == names.end())
+      {
+         names.push_back(name);
+      }
+   };
+   for (const RegionAttachment& attachment : slots[slot].attachments)
+   {
+      add(attachment.name);
+   }
+   for (const Skin& skin : skins)
+   {
+      for (const SkinAttachment& entry : skin.attachments)
+      {
+         if (entry.slot == slot)
+         {
+            add(entry.attachment.name);
+         }
+      }
+   }
+   return names;
+}
+
+std::vector<std::string> Rig::imageNames() const
+{
+   std::vector<std::string> names;
+   auto add = [&names](const RegionAttachment& attachment)
+   {
+      if (std::ranges::find(names, attachment.imageName()) == names.end())
+      {
+         names.push_back(attachment.imageName());
+      }
+   };
+   for (const SlotData& slot : slots)
+   {
+      std::ranges::for_each(slot.attachments, add);
+   }
+   for (const Skin& skin : skins)
+   {
+      for (const SkinAttachment& entry : skin.attachments)
+      {
+         add(entry.attachment);
+      }
+   }
+   return names;
 }
 
 bool Rig::isDescendant(int bone, int ancestor) const

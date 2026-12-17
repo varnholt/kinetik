@@ -1,11 +1,15 @@
 // Command line access to the same exports as the editor, for scripts and batch runs.
 //
-//    kinetik_cli export <project> [animation ...]
-//    kinetik_cli frame <project> <animation> <frame> <sprite.png> [large.png]
-//    kinetik_cli mix <project> [mix ...]
+//    kinetik_cli export <project> [--skin <name>] [animation ...]
+//    kinetik_cli frame <project> [--skin <name>] <animation> <frame> <sprite.png> [large.png]
+//    kinetik_cli mix <project> [--skin <name>] [mix ...]
+//
+// Without --skin, export writes the skins the project's export settings ask for; frame and mix
+// render the default skin.
 
 #include <algorithm>
 #include <cstdio>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -19,9 +23,9 @@ int printUsage()
 {
    std::puts(
       "usage:\n"
-      "  kinetik_cli export <project> [animation ...]\n"
-      "  kinetik_cli frame <project> <animation> <frame> <sprite.png> [large.png]\n"
-      "  kinetik_cli mix <project> [mix ...]   GIFs of the mix preview's saved mixes"
+      "  kinetik_cli export <project> [--skin <name>] [animation ...]\n"
+      "  kinetik_cli frame <project> [--skin <name>] <animation> <frame> <sprite.png> [large.png]\n"
+      "  kinetik_cli mix <project> [--skin <name>] [mix ...]   GIFs of the mix preview's saved mixes"
    );
    return 2;
 }
@@ -51,7 +55,20 @@ int printReport(const ExportReport& report)
    return report.errors.empty() ? 0 : 1;
 }
 
-int runExport(const Project& project, const std::vector<std::string>& names)
+// Takes `--skin <name>` out of `args`; the name, if it was there.
+std::optional<std::string> takeSkinOption(std::vector<std::string>& args)
+{
+   const auto it = std::ranges::find(args, "--skin");
+   if ((it == args.end()) || (std::next(it) == args.end()))
+   {
+      return std::nullopt;
+   }
+   std::string name = *std::next(it);
+   args.erase(it, std::next(it, 2));
+   return name;
+}
+
+int runExport(const Project& project, const std::vector<std::string>& names, const std::vector<int>& skins)
 {
    std::vector<const Animation*> animations;
    for (const Animation& a : project.spine.animations)
@@ -61,11 +78,11 @@ int runExport(const Project& project, const std::vector<std::string>& names)
          animations.push_back(&a);
       }
    }
-   return printReport(exportAnimations(project, animations));
+   return printReport(exportAnimations(project, animations, skins));
 }
 
 // Mixes are picked by the name shown on their tab in the preview.
-int runMix(const Project& project, const std::vector<std::string>& names)
+int runMix(const Project& project, const std::vector<std::string>& names, int skin)
 {
    std::vector<const MixSetup*> mixes;
    for (const MixSetup& mix : project.mixSetups)
@@ -80,10 +97,10 @@ int runMix(const Project& project, const std::vector<std::string>& names)
       std::fprintf(stderr, "no matching mix: save one in the editor's Mix preview first\n");
       return 1;
    }
-   return printReport(exportMixGifs(project, mixes));
+   return printReport(exportMixGifs(project, mixes, skin));
 }
 
-int runFrame(const Project& project, const std::vector<std::string>& args)
+int runFrame(const Project& project, const std::vector<std::string>& args, int skin)
 {
    if (args.size() < 3)
    {
@@ -97,10 +114,10 @@ int runFrame(const Project& project, const std::vector<std::string>& args)
    }
    const Pose pose = samplePose(project.spine.rig, *animation, std::stoi(args[1]));
    const CellLayout cell = project.cellOf(animation);
-   bool ok = savePng(renderSprite(project, pose, cell), args[2]);
+   bool ok = savePng(renderSprite(project, pose, cell, skin), args[2]);
    if (args.size() > 3)
    {
-      ok = ok && savePng(renderLarge(project, pose, cell), args[3]);
+      ok = ok && savePng(renderLarge(project, pose, cell, skin), args[3]);
    }
    return ok ? 0 : 1;
 }
@@ -119,18 +136,25 @@ int main(int argc, char** argv)
       std::fprintf(stderr, "%s\n", project.error().c_str());
       return 1;
    }
-   const std::vector<std::string> rest(argv + 3, argv + argc);
+   std::vector<std::string> rest(argv + 3, argv + argc);
+   const std::optional<std::string> skinName = takeSkinOption(rest);
+   const std::optional<int> skin = project->spine.rig.findSkin(skinName.value_or(defaultSkinName));
+   if (!skin)
+   {
+      std::fprintf(stderr, "no skin %s\n", skinName->c_str());
+      return 1;
+   }
    if (command == "export")
    {
-      return runExport(*project, rest);
+      return runExport(*project, rest, skinName ? std::vector<int>{*skin} : skinsToExport(*project, defaultSkin));
    }
    if (command == "frame")
    {
-      return runFrame(*project, rest);
+      return runFrame(*project, rest, *skin);
    }
    if (command == "mix")
    {
-      return runMix(*project, rest);
+      return runMix(*project, rest, *skin);
    }
    return printUsage();
 }

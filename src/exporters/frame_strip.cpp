@@ -24,13 +24,13 @@ PackedSheet packRows(const std::vector<SheetRow>& rows)
    return sheet;
 }
 
-std::vector<SheetRow> buildSheetRows(const Project& project, const std::vector<const Animation*>& animations)
+std::vector<SheetRow> buildSheetRows(const Project& project, const std::vector<const Animation*>& animations, int skin)
 {
    const ExportSettings& e = project.settings.exports;
    std::vector<SheetRow> rows;
    for (const Animation* animation : animations)
    {
-      const SpriteFrames sprites = renderAnimationSprites(project, *animation, e.mergeIdenticalFrames);
+      const SpriteFrames sprites = renderAnimationSprites(project, *animation, skin, e.mergeIdenticalFrames);
       SheetRow drawn;
       drawn.name = e.namePrefix + animation->name;
       drawn.frames = sprites.frames;
