@@ -18,6 +18,7 @@
 #include "editor/command_palette.h"
 #include "editor/export_dialog.h"
 #include "editor/main_toolbar.h"
+#include "editor/new_cycle_dialog.h"
 #include "editor/pixel_panel.h"
 #include "editor/pose_library_panel.h"
 #include "editor/properties_panel.h"
@@ -38,8 +39,6 @@ constexpr double frameCacheBudgetMs = 10.0;
 constexpr double statusSeconds = 6.0;
 constexpr double statusFadeSeconds = 1.0;
 constexpr double fileWatchSeconds = 1.0;
-constexpr int defaultCycleFrames = 8;
-constexpr int defaultCycleFps = 12;
 constexpr float welcomeWidth = 460.0f;
 constexpr float welcomeMargin = 40.0f;
 constexpr float welcomeHeightWithoutRecent = 220.0f;
@@ -84,7 +83,8 @@ Editor::Editor()
       _properties(std::make_unique<PropertiesPanel>()),
       _poseLibrary(std::make_unique<PoseLibraryPanel>()),
       _export(std::make_unique<ExportDialog>()),
-      _palette(std::make_unique<CommandPalette>())
+      _palette(std::make_unique<CommandPalette>()),
+      _newCycleDialog(std::make_unique<NewCycleDialog>())
 {
    _recentFiles = loadRecentFiles();
    registerCommands();
@@ -618,6 +618,11 @@ void Editor::openCommandPalette(const std::string& query)
    _palette->open(query);
 }
 
+void Editor::openNewCyclePopup()
+{
+   _newCycleDialog->open();
+}
+
 void Editor::openExportDialog()
 {
    if (hasProject())
@@ -788,7 +793,7 @@ void Editor::drawFrame()
       drawWelcome();
    }
    _palette->draw(*this);
-   drawNewCyclePopup();
+   _newCycleDialog->draw(*this);
    drawOpenPopup();
    drawStatusBar();
    if (hasProject())
@@ -1020,104 +1025,6 @@ void Editor::drawWelcome()
       ui::emptyState("", "No project open");
       ImGui::End();
    }
-}
-
-void Editor::drawNewCyclePopup()
-{
-   static char name[128] = "walk";
-   static int frames = defaultCycleFrames;
-   static int fps = defaultCycleFps;
-   static int start = 0;
-   static bool mirrorLater = true;
-   if (_newCycleRequested)
-   {
-      ImGui::OpenPopup("New cycle");
-      _newCycleRequested = false;
-   }
-   ImGui::SetNextWindowSize({theme::px(440), 0});
-   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {theme::px(16), theme::px(14)});
-   const bool open = ImGui::BeginPopupModal("New cycle", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings);
-   ImGui::PopStyleVar();
-   if (!open)
-   {
-      return;
-   }
-   if (ui::beginProperties("cycle", 110))
-   {
-      ui::property("Name");
-      if (ImGui::IsWindowAppearing())
-      {
-         ImGui::SetKeyboardFocusHere();
-      }
-      ImGui::InputText("##name", name, sizeof(name));
-      ui::property("Frames");
-      ImGui::InputInt("##frames", &frames);
-      frames = std::clamp(frames, 1, 240);
-      ui::property("Frame rate");
-      ImGui::InputInt("##fps", &fps);
-      fps = std::clamp(fps, 1, static_cast<int>(maxFramesPerSecond));
-      ui::property("");
-      ImGui::PushStyleColor(ImGuiCol_Text, theme::textFaint);
-      ImGui::Text("%d ms per frame, %.2f s per cycle", 1000 / fps, frames / static_cast<double>(fps));
-      ImGui::PopStyleColor();
-      std::string starts = "Setup pose";
-      starts.push_back('\0');
-      starts += "Current pose";
-      starts.push_back('\0');
-      for (const SavedPose& p : _project->poses)
-      {
-         starts += "Pose: " + p.name;
-         starts.push_back('\0');
-      }
-      starts.push_back('\0');
-      ui::property("Start from");
-      ImGui::Combo("##start", &start, starts.c_str());
-      ui::endProperties();
-   }
-   ImGui::Checkbox("Two-step cycle (walk, run)", &mirrorLater);
-   ui::tooltip("Key the first half, then build the second half from it, mirrored.", "Ctrl+M");
-   ImGui::Spacing();
-   ui::hint("The start pose is keyed on frame 0 and on the loop end, so the cycle already loops. Pose the in-between frames; for two-step "
-            "cycles, mirror the first half into the second (Ctrl+M).");
-   ImGui::Spacing();
-   ImGui::Separator();
-   ImGui::Spacing();
-
-   const float buttonWidth = theme::px(96);
-   ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - buttonWidth * 2 - ImGui::GetStyle().ItemSpacing.x);
-   if (ImGui::Button("Cancel", {buttonWidth, 0}) || ImGui::IsKeyPressed(ImGuiKey_Escape))
-   {
-      ImGui::CloseCurrentPopup();
-   }
-   ImGui::SameLine();
-   if (ui::primaryButton("Create", {buttonWidth, 0}) || ImGui::IsKeyPressed(ImGuiKey_Enter))
-   {
-      Pose startPose = setupPose(rig());
-      if (start == 1)
-      {
-         startPose = pose();
-      }
-      else if (start >= 2)
-      {
-         startPose = _project->poses[start - 2].pose;
-      }
-      const std::string cycleName = name;
-      edit("new cycle",
-           [&]
-           {
-              Animation cycle = newCycle(cycleName, frames, frameMillisecondsAt(fps));
-              keyPose(rig(), cycle, 0, startPose, KeyScope::Everything);
-              closeLoop(rig(), cycle);
-              _project->spine.animations.push_back(cycle);
-           });
-      selectAnimation(static_cast<int>(_project->spine.animations.size()) - 1);
-      if (mirrorLater)
-      {
-         showStatus("Pose frames 0 to " + std::to_string(frames / 2 - 1) + ", then press Ctrl+M to build the second half");
-      }
-      ImGui::CloseCurrentPopup();
-   }
-   ImGui::EndPopup();
 }
 
 void Editor::drawOpenPopup()

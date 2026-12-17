@@ -168,6 +168,8 @@ add_executable(kinetik WIN32
    src/editor/pose_library_panel.cpp
    src/editor/export_dialog.h
    src/editor/export_dialog.cpp
+   src/editor/new_cycle_dialog.h
+   src/editor/new_cycle_dialog.cpp
    src/editor/command_palette.h
    src/editor/command_palette.cpp
    src/editor/reference_sheet.h

@@ -27,6 +27,7 @@ class AnimationsPanel;
 class MainToolbar;
 class ExportDialog;
 class CommandPalette;
+class NewCycleDialog;
 
 struct Command
 {
@@ -181,10 +182,7 @@ public:
    void runCommand(std::string_view name);
 
    void showStatus(const std::string& message);
-   void openNewCyclePopup()
-   {
-      _newCycleRequested = true;
-   }
+   void openNewCyclePopup();
 
    void openCommandPalette(const std::string& query = {});
    void openExportDialog();
@@ -199,7 +197,6 @@ private:
    void drawMenuItem(std::string_view commandName);
    void drawDockspace();
    void buildDefaultLayout(ImGuiID dockspace);
-   void drawNewCyclePopup();
    void drawOpenPopup();
    void drawStatusBar();
    void drawWelcome();
@@ -240,7 +237,6 @@ private:
    std::vector<Command> _commands;
    std::string _status;
    std::chrono::steady_clock::time_point _statusTime;
-   bool _newCycleRequested = false;
    bool _openRequested = false;
    char _openPath[1024] = {};
    std::vector<std::string> _recentFiles;
@@ -255,4 +251,5 @@ private:
    std::unique_ptr<PoseLibraryPanel> _poseLibrary;
    std::unique_ptr<ExportDialog> _export;
    std::unique_ptr<CommandPalette> _palette;
+   std::unique_ptr<NewCycleDialog> _newCycleDialog;
 };
