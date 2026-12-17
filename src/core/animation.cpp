@@ -8,10 +8,32 @@ namespace
 // between; doing the same keeps every frame identical to the Spine runtimes.
 constexpr int bezierSegments = 10;
 
-double cubic(double p1, double p2, double t)
+// A cubic bezier from 0 to `end` with the inner control points p1 and p2.
+double cubic(double p1, double p2, double end, double t)
 {
    const double u = 1.0 - t;
-   return 3.0 * u * u * t * p1 + 3.0 * u * t * t * p2 + t * t * t;
+   return 3.0 * u * u * t * p1 + 3.0 * u * t * t * p2 + t * t * t * end;
+}
+
+// The height at time t (0..1) of a bezier starting at height 0 whose time handles are those of
+// `handles`, sampled the way Spine does.
+double bezierHeightAt(const std::array<double, 4>& handles, double t, double height1, double height2, double endHeight)
+{
+   double previousX = 0.0;
+   double previousY = 0.0;
+   for (int i = 1; i <= bezierSegments; ++i)
+   {
+      const double s = static_cast<double>(i) / bezierSegments;
+      const double x = cubic(handles[0], handles[2], 1.0, s);
+      const double y = cubic(height1, height2, endHeight, s);
+      if ((x >= t) && (x > previousX))
+      {
+         return previousY + (t - previousX) / (x - previousX) * (y - previousY);
+      }
+      previousX = x;
+      previousY = y;
+   }
+   return previousY;
 }
 }  // namespace
 
@@ -27,22 +49,24 @@ double Curve::progressAt(double t) const
       case CurveType::Bezier:
          break;
    }
+   return bezierHeightAt(handles, t, handles[1], handles[3], 1.0);
+}
 
-   double previousX = 0.0;
-   double previousY = 0.0;
-   for (int i = 1; i <= bezierSegments; ++i)
+double Curve::valueAt(double t, double from, double to) const
+{
+   const double eased = interpolate(from, to, progressAt(t));
+   if ((type != CurveType::Bezier) || !hasValueOffsets())
    {
-      const double s = static_cast<double>(i) / bezierSegments;
-      const double x = cubic(handles[0], handles[2], s);
-      const double y = cubic(handles[1], handles[3], s);
-      if ((x >= t) && (x > previousX))
-      {
-         return previousY + (t - previousX) / (x - previousX) * (y - previousY);
-      }
-      previousX = x;
-      previousY = y;
+      return eased;
    }
-   return previousY;
+   // A bezier is linear in its control heights, so the offsets add a curve of their own that
+   // starts and ends at zero; Spine's absolute handles give the same sum.
+   return eased + bezierHeightAt(handles, std::clamp(t, 0.0, 1.0), valueOffsets[0], valueOffsets[1], 0.0);
+}
+
+bool Curve::hasValueOffsets() const
+{
+   return (valueOffsets[0] != 0.0) || (valueOffsets[1] != 0.0);
 }
 
 const std::vector<EasingPreset>& easingPresets()
@@ -112,6 +136,16 @@ double interpolate(double a, double b, double t)
 Vec2 interpolate(Vec2 a, Vec2 b, double t)
 {
    return {interpolate(a.x, b.x, t), interpolate(a.y, b.y, t)};
+}
+
+double interpolateKeys(const Key<double>& from, const Key<double>& to, double t)
+{
+   return from.curve.valueAt(t, from.value, to.value);
+}
+
+Vec2 interpolateKeys(const Key<Vec2>& from, const Key<Vec2>& to, double t)
+{
+   return {from.curve.valueAt(t, from.value.x, to.value.x), curveOfY(from).valueAt(t, from.value.y, to.value.y)};
 }
 
 IkValue interpolate(const IkValue& a, const IkValue& b, double t)
