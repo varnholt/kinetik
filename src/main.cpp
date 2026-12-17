@@ -39,7 +39,7 @@ void onDrop(GLFWwindow*, int count, const char** paths)
 {
    if ((droppedFilesTarget != nullptr) && (count > 0))
    {
-      droppedFilesTarget->openProject(utf8Path(paths[0]));
+      droppedFilesTarget->openFile(utf8Path(paths[0]));
    }
 }
 
@@ -298,7 +298,7 @@ int main(int argc, char** argv)
    glfwSetDropCallback(window, onDrop);
    if (argc > 1)
    {
-      editor.openProject(utf8Path(argv[1]));
+      editor.openFile(utf8Path(argv[1]));
    }
    snapshot.applyState(editor);
 

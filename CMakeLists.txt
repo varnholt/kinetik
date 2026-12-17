@@ -99,6 +99,9 @@ add_library(
     src/core/image.h
     src/core/key_edits.cpp
     src/core/key_edits.h
+    src/core/layer_import.cpp
+    src/core/layer_import.h
+    src/core/layered_image.h
     src/core/pose.cpp
     src/core/pose.h
     src/core/project.cpp
@@ -126,11 +129,20 @@ add_library(
     src/exporters/gif_export.cpp
     src/exporters/gif_export.h
     src/exporters/stb_impl.cpp
+    src/io/aseprite_reader.cpp
+    src/io/aseprite_reader.h
+    src/io/byte_reader.h
     src/io/json_member.h
+    src/io/layer_stack.cpp
+    src/io/layer_stack.h
+    src/io/layered_file.cpp
+    src/io/layered_file.h
     src/io/mix_setup_json.cpp
     src/io/mix_setup_json.h
     src/io/project_settings.cpp
     src/io/project_settings.h
+    src/io/psd_reader.cpp
+    src/io/psd_reader.h
     src/io/spine_json.cpp
     src/io/spine_json.h
     src/pixel/frame_renderer.cpp
@@ -201,12 +213,15 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/event_popup.h
         src/editor/export_dialog.cpp
         src/editor/export_dialog.h
+        src/editor/file_dialog.cpp
+        src/editor/file_dialog.h
         src/editor/history.cpp
         src/editor/history.h
         src/editor/hitbox_overlay.cpp
         src/editor/hitbox_overlay.h
         src/editor/ik_bend_button.cpp
         src/editor/ik_bend_button.h
+        src/editor/import_commands.cpp
         src/editor/key_commands.cpp
         src/editor/main_toolbar.cpp
         src/editor/main_toolbar.h
@@ -252,7 +267,8 @@ target_link_libraries(kinetik_cli PRIVATE kinetik_core)
 
 if(KINETIK_BUILD_TESTS)
     enable_testing()
-    add_executable(kinetik_tests tests/check.h tests/test_main.cpp tests/test_slot_keys.cpp)
+    add_executable(kinetik_tests tests/check.h tests/layered_fixtures.cpp tests/layered_fixtures.h
+                                 tests/test_main.cpp tests/test_slot_keys.cpp)
     target_link_libraries(kinetik_tests PRIVATE kinetik_core)
     target_compile_definitions(
         kinetik_tests

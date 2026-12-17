@@ -19,5 +19,6 @@ The first release, built up feature by feature (see [ROADMAP.md](ROADMAP.md)).
 - Dopesheet: in a loop, keys moved past the end come back in at the start, and the loop stays closed; "offset cycle" (Alt+Shift+, and Alt+Shift+.) shifts whole rows, e.g. to let an arm trail the legs.
 - Mirror pose and mirrored half carry every IK setting (mix, softness, stretch, compress) and the elbow or knee bend.
 - Skins: outfits and variants as sets of parts; switch the shown skin in one click, pick a part's image from thumbnails, missing parts fall back to the default skin; export one skin or every skin into its own folder (`kinetik_cli --skin`).
+- Import layers: drop a Photoshop (.psd) or Aseprite file and every visible layer becomes a part, in place and in order, with a bone to rig from; saving the drawing again updates the parts and keeps the rig.
 - Colour and draw order keys: tint, fade or flash a part, and put an arm behind the body on one frame (Ctrl+] and Ctrl+[).
 - Events on frames (footstep, hit) with optional values, and hitboxes on bones; both go to Spine JSON and, per frame, into the sheet JSON exports.

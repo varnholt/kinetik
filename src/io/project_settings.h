@@ -9,6 +9,7 @@
 
 #include "core/animation.h"
 #include "core/image.h"
+#include "core/layered_image.h"
 #include "io/spine_json.h"
 #include "pixel/shrinker.h"
 
@@ -56,6 +57,7 @@ struct ProjectSettings
    ExportSettings exports;
    ReferenceSettings reference;
    std::map<std::string, AnimationTiming> timings;
+   LayerSource layerSource;  // empty file: the parts were not imported from a layered drawing
    nlohmann::ordered_json poses = nlohmann::ordered_json::array();
    nlohmann::ordered_json mixes = nlohmann::ordered_json::array();  // the mix preview's setups
 };
