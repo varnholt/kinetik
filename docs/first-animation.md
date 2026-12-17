@@ -1,0 +1,67 @@
+# Your first animation
+
+Let's make this jump. You pose 5 frames, Kinetik draws the rest.
+
+![The jump: puppet and sprite](media/jump.gif)
+
+## 1. Plan a few key poses
+
+Pick the big moments of the move. For a jump:
+
+![rest, crouch, take-off, rise, apex](media/jump_keys.png)
+
+Frames 1, 4 and 6 are filled in for you.
+
+## 2. Make a new animation
+
+Press **Ctrl+N**.
+
+![New cycle](media/new_cycle.png)
+
+- Name: **jump**
+- Frames: **8**
+- Frame rate: **14**
+
+Click **Create**.
+
+On the left, set **Playback** to **Once**. A jump plays one time.
+
+## 3. Pose
+
+1. Turn on **Auto key** (the red button). Everything you change is saved on this frame.
+2. Go to frame **2** with the **.** key.
+3. Drag the **hands and feet**. Arms and legs bend by themselves.
+4. Drag the **hips** to move the whole body down into the crouch.
+5. Check the **Pixel preview** on the right. That's what the game shows.
+
+Repeat on frames **3**, **5** and **7**.
+
+## 4. Play
+
+Press **Space**.
+
+Something looks off? Change that frame and play again.
+
+## 5. Save
+
+- **Ctrl+S** saves.
+- **Ctrl+E** exports sprite sheets and GIFs.
+
+---
+
+## Handy keys
+
+| Key | Does |
+|---|---|
+| **,** and **.** | previous / next frame |
+| **Space** | play |
+| **K** | save the pose on this frame (when Auto key is off) |
+| **O** | show the frames before and after |
+| **Ctrl+Z** | undo |
+| **Ctrl+K** | find any command |
+
+## Walking or running?
+
+- Set **Playback** to **Loop**.
+- Tick **Two-step cycle** when you create it.
+- Pose only the first step, then press **Ctrl+M**. The second step is made for you.
