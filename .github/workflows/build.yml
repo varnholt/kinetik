@@ -102,3 +102,29 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           awk -v v="## $version" '$0 == v {found = 1; next} found && /^## / {exit} found' CHANGELOG.md > notes.md
           gh release create "$GITHUB_REF_NAME" kinetik-*.zip --title "Kinetik $version" --notes-file notes.md
+
+  itch:
+    # Uploads the release zips to itch.io. Needs the repository variable ITCH_TARGET
+    # (user/page, e.g. someone/kinetik) and the secret BUTLER_API_KEY; skipped without them.
+    if: startsWith(github.ref, 'refs/tags/v') && vars.ITCH_TARGET != ''
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - name: Install butler
+        run: |
+          curl -sSfL -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+          unzip -q butler.zip -d butler
+          chmod +x butler/butler
+      - name: Upload to itch.io
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          for platform in windows linux macos; do
+            channel="$platform"
+            [ "$platform" = macos ] && channel=osx
+            butler/butler push "kinetik-$platform.zip" "${{ vars.ITCH_TARGET }}:$channel" --userversion "$version"
+          done
