@@ -89,6 +89,8 @@ add_library(
     src/core/cycle_tools.h
     src/core/image.cpp
     src/core/image.h
+    src/core/key_edits.cpp
+    src/core/key_edits.h
     src/core/pose.cpp
     src/core/pose.h
     src/core/project.cpp

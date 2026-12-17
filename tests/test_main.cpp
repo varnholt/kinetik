@@ -9,6 +9,7 @@
 #include <string>
 
 #include "core/cycle_tools.h"
+#include "core/key_edits.h"
 #include "core/pose.h"
 #include "core/project.h"
 #include "exporters/engine_spriteset.h"
@@ -405,6 +406,76 @@ void testProject(const std::filesystem::path& path)
 }
 }  // namespace
 
+// Keys at frames 0, 4 and 8 on bone 1's rotation, and at 4 on bone 2's rotation.
+Animation makeDopesheetAnimation()
+{
+   Animation a;
+   a.frameCount = 12;
+   setKey(a.bones[1].rotate, 0, 10.0);
+   setKey(a.bones[1].rotate, 4, 20.0);
+   setKey(a.bones[1].rotate, 8, 30.0);
+   setKey(a.bones[2].rotate, 4, 40.0);
+   return a;
+}
+
+std::vector<int> rotateFrames(const Animation& a, int bone)
+{
+   std::vector<int> frames;
+   if (a.bones.contains(bone))
+   {
+      for (const auto& k : a.bones.at(bone).rotate)
+      {
+         frames.push_back(k.frame);
+      }
+   }
+   return frames;
+}
+
+void testKeyEdits()
+{
+   Animation a = makeDopesheetAnimation();
+   KeySelection moved = moveSelectedKeys(a, {{Channel::Rotate, 1, 4}, {Channel::Rotate, 1, 8}}, 2);
+   check(rotateFrames(a, 1) == std::vector<int>{0, 6, 10}, "moving keys keeps their spacing");
+   check(near(*sampleKeys(a.bones[1].rotate, 6.0), 20.0), "a moved key keeps its value");
+   check(moved.contains({Channel::Rotate, 1, 10}), "the moved keys stay selected");
+   check(rotateFrames(a, 2) == std::vector<int>{4}, "unselected keys stay where they are");
+
+   a = makeDopesheetAnimation();
+   moveSelectedKeys(a, {{Channel::Rotate, 1, 8}}, 20);
+   check(rotateFrames(a, 1) == std::vector<int>{0, 4, 12}, "moving stops at the loop end");
+   moveSelectedKeys(a, {{Channel::Rotate, 1, 12}}, -8);
+   check(
+      (rotateFrames(a, 1) == std::vector<int>{0, 4}) && near(a.bones[1].rotate[1].value, 30.0), "a moved key replaces the key it lands on"
+   );
+
+   a = makeDopesheetAnimation();
+   scaleKeyTiming(a, {{Channel::Rotate, 1, 0}, {Channel::Rotate, 1, 4}, {Channel::Rotate, 1, 8}}, 0, 0.5);
+   check(rotateFrames(a, 1) == std::vector<int>{0, 2, 4}, "squashing halves the time between keys");
+   scaleKeyTiming(a, {{Channel::Rotate, 1, 0}, {Channel::Rotate, 1, 2}, {Channel::Rotate, 1, 4}}, 0, 2.0);
+   check(rotateFrames(a, 1) == std::vector<int>{0, 4, 8}, "stretching doubles the time between keys");
+
+   a = makeDopesheetAnimation();
+   deleteKeys(a, {{Channel::Rotate, 1, 4}, {Channel::Rotate, 2, 4}});
+   check(rotateFrames(a, 1) == std::vector<int>{0, 8}, "deleting removes only the selected keys");
+   check(!a.bones.contains(2), "a bone without keys left has no row");
+
+   a = makeDopesheetAnimation();
+   const KeyClipboard copied = copyKeys(a, {{Channel::Rotate, 1, 4}, {Channel::Rotate, 1, 8}});
+   const KeySelection pasted = pasteKeys(a, copied, 9, std::nullopt);
+   check(rotateFrames(a, 1) == std::vector<int>{0, 4, 8, 9}, "pasting puts the first key on the frame, keys past the end are left out");
+   check(near(a.bones[1].rotate[3].value, 20.0) && (pasted.size() == 1), "pasted keys keep their values");
+   pasteKeys(a, copied, 0, 2);
+   check(
+      (rotateFrames(a, 2) == std::vector<int>{0, 4}) && near(a.bones[2].rotate[0].value, 20.0), "keys of one bone paste onto another bone"
+   );
+
+   a = makeDopesheetAnimation();
+   const Curve stepped{CurveType::Stepped};
+   setEasing(a, {{Channel::Rotate, 1, 4}}, stepped);
+   check((a.bones[1].rotate[1].curve == stepped) && !(a.bones[1].rotate[0].curve == stepped), "easing changes only the selected keys");
+   check(existingKeys(a, {{Channel::Rotate, 1, 5}, {Channel::Rotate, 1, 4}}).size() == 1, "a selection forgets keys that are gone");
+}
+
 int main(int argc, char** argv)
 {
    testIk();
@@ -416,6 +487,7 @@ int main(int argc, char** argv)
    testSpineIkRoundTrip();
    testShrink();
    testCycleTools();
+   testKeyEdits();
    testEngineExport();
    for (int i = 1; i < argc; ++i)
    {
