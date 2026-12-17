@@ -36,5 +36,5 @@ The editor can save its window and quit, to check the look from scripts:
 |---|---|
 | `KINETIK_SNAPSHOT=<file.png>` | save the window after a few frames and quit |
 | `KINETIK_SNAPSHOT_SIZE=<w>x<h>` | window size in pixels |
-| `KINETIK_SNAPSHOT_STATE=<steps>` | comma-separated: `animation=<name>`, `frame=<n>`, `bone=<name>`, `reference=<name>`, `palette=<query>`, `export`, `newcycle`, `graph`, `hover=<x>:<y>`, `click=<x>:<y>`, `rclick=<x>:<y>` |
+| `KINETIK_SNAPSHOT_STATE=<steps>` | comma-separated: `animation=<name>`, `frame=<n>`, `bone=<name>`, `reference=<name>`, `palette=<query>`, `export`, `newcycle`, `graph`, `preview=<a>><b>;<c>@<seconds>` (mix preview: tracks split by `;`, animations played in turn by `>`), `hover=<x>:<y>`, `click=<x>:<y>`, `rclick=<x>:<y>` |
 | `KINETIK_UI_SCALE=<factor>` | display scale instead of the monitor's |
