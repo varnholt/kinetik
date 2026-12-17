@@ -2,7 +2,9 @@
 //
 //    kinetik_cli export <project> [animation ...]
 //    kinetik_cli frame <project> <animation> <frame> <sprite.png> [large.png]
+//    kinetik_cli mix <project> [mix ...]
 
+#include <algorithm>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -18,7 +20,8 @@ int printUsage()
    std::puts(
       "usage:\n"
       "  kinetik_cli export <project> [animation ...]\n"
-      "  kinetik_cli frame <project> <animation> <frame> <sprite.png> [large.png]"
+      "  kinetik_cli frame <project> <animation> <frame> <sprite.png> [large.png]\n"
+      "  kinetik_cli mix <project> [mix ...]   GIFs of the mix preview's saved mixes"
    );
    return 2;
 }
@@ -35,6 +38,19 @@ const Animation* findAnimation(const Project& project, const std::string& name)
    return nullptr;
 }
 
+int printReport(const ExportReport& report)
+{
+   for (const auto& path : report.written)
+   {
+      std::printf("wrote %s\n", path.string().c_str());
+   }
+   for (const auto& error : report.errors)
+   {
+      std::fprintf(stderr, "%s\n", error.c_str());
+   }
+   return report.errors.empty() ? 0 : 1;
+}
+
 int runExport(const Project& project, const std::vector<std::string>& names)
 {
    std::vector<const Animation*> animations;
@@ -45,16 +61,26 @@ int runExport(const Project& project, const std::vector<std::string>& names)
          animations.push_back(&a);
       }
    }
-   const ExportReport report = exportAnimations(project, animations);
-   for (const auto& path : report.written)
+   return printReport(exportAnimations(project, animations));
+}
+
+// Mixes are picked by the name shown on their tab in the preview.
+int runMix(const Project& project, const std::vector<std::string>& names)
+{
+   std::vector<const MixSetup*> mixes;
+   for (const MixSetup& mix : project.mixSetups)
    {
-      std::printf("wrote %s\n", path.string().c_str());
+      if (names.empty() || (std::ranges::find(names, mixLabel(mix, project.spine.animations)) != names.end()))
+      {
+         mixes.push_back(&mix);
+      }
    }
-   for (const auto& error : report.errors)
+   if (mixes.empty())
    {
-      std::fprintf(stderr, "%s\n", error.c_str());
+      std::fprintf(stderr, "no matching mix: save one in the editor's Mix preview first\n");
+      return 1;
    }
-   return report.errors.empty() ? 0 : 1;
+   return printReport(exportMixGifs(project, mixes));
 }
 
 int runFrame(const Project& project, const std::vector<std::string>& args)
@@ -101,6 +127,10 @@ int main(int argc, char** argv)
    if (command == "frame")
    {
       return runFrame(*project, rest);
+   }
+   if (command == "mix")
+   {
+      return runMix(*project, rest);
    }
    return printUsage();
 }

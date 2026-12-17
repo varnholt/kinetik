@@ -134,6 +134,7 @@ void Editor::openProject(const std::filesystem::path& path)
    _isPlaying = false;
    _selectedBone = -1;
    _revision = _savedRevision = _revision + 1;
+   ++_renderRevision;
    _frameCache.clear();
    selectAnimation(_project->spine.animations.empty() ? -1 : 0);
    reloadReference();
@@ -328,7 +329,7 @@ const Pose& Editor::pose()
 
 DocumentSnapshot Editor::snapshot(const std::string& label) const
 {
-   return {_project->spine.rig, _project->spine.animations, _project->poses, label};
+   return {_project->spine.rig, _project->spine.animations, _project->poses, _project->mixSetups, label};
 }
 
 void Editor::restoreSnapshot(DocumentSnapshot s)
@@ -336,6 +337,7 @@ void Editor::restoreSnapshot(DocumentSnapshot s)
    _project->spine.rig = std::move(s.rig);
    _project->spine.animations = std::move(s.animations);
    _project->poses = std::move(s.poses);
+   _project->mixSetups = std::move(s.mixSetups);
    if (_animationIndex >= static_cast<int>(_project->spine.animations.size()))
    {
       _animationIndex = static_cast<int>(_project->spine.animations.size()) - 1;
@@ -360,9 +362,26 @@ void Editor::edit(const std::string& label, const std::function<void()>& change)
    documentChanged();
 }
 
-void Editor::documentChanged()
+void Editor::editMixes(const std::string& label, const std::function<void()>& change)
+{
+   if (!hasProject())
+   {
+      return;
+   }
+   beginEdit(label);
+   change();
+   markUnsaved();
+}
+
+void Editor::markUnsaved()
 {
    ++_revision;
+}
+
+void Editor::documentChanged()
+{
+   markUnsaved();
+   ++_renderRevision;
    invalidateRenders();
 }
 
@@ -504,7 +523,14 @@ void Editor::renameAnimation(int index, const std::string& name)
 void Editor::deleteAnimation(int index)
 {
    const std::string name = _project->spine.animations[index].name;
-   edit("delete animation", [&] { _project->spine.animations.erase(_project->spine.animations.begin() + index); });
+   edit(
+      "delete animation",
+      [&]
+      {
+         _project->spine.animations.erase(_project->spine.animations.begin() + index);
+         forgetAnimation(_project->mixSetups, index);
+      }
+   );
    selectAnimation(std::min(index, static_cast<int>(_project->spine.animations.size()) - 1));
    showStatus("Deleted " + name + " (Ctrl+Z brings it back)");
 }
@@ -618,10 +644,10 @@ void Editor::renderInto(RenderedFrame& rendered, const Pose& shownPose)
 
 void Editor::dropStaleFrameCache()
 {
-   if ((_frameCacheRevision != _revision) || (_frameCacheAnimation != _animationIndex))
+   if ((_frameCacheRevision != _renderRevision) || (_frameCacheAnimation != _animationIndex))
    {
       _frameCache.clear();
-      _frameCacheRevision = _revision;
+      _frameCacheRevision = _renderRevision;
       _frameCacheAnimation = _animationIndex;
    }
 }

@@ -15,3 +15,9 @@ struct ExportReport
 // Writes every export the project's settings ask for, for the given animations:
 // engine spriteset (sheet + animations JSON), Aseprite JSON, GIFs, PNG frames.
 ExportReport exportAnimations(const Project& project, const std::vector<const Animation*>& animations);
+
+// Where the GIF of a mix goes: `<export folder>/gif/mix_<its name>.gif`.
+std::filesystem::path mixGifPath(const Project& project, const MixSetup& mix);
+
+// Writes an animated GIF of each mix, with the GIF scale and background of the export settings.
+ExportReport exportMixGifs(const Project& project, const std::vector<const MixSetup*>& mixes);

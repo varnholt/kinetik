@@ -240,7 +240,7 @@ private:
       {
          const size_t at = value.find('@');
          const double seconds = (at == std::string::npos) ? 0.0 : std::atof(value.c_str() + at + 1);
-         editor.previewPanel().show(parsePreviewTracks(editor.project().spine.animations, value.substr(0, at)), seconds);
+         editor.previewPanel().show(editor, parsePreviewTracks(editor.project().spine.animations, value.substr(0, at)), seconds);
       }
    }
 

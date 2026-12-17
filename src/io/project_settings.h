@@ -56,6 +56,7 @@ struct ProjectSettings
    ReferenceSettings reference;
    std::map<std::string, AnimationTiming> timings;
    nlohmann::ordered_json poses = nlohmann::ordered_json::array();
+   nlohmann::ordered_json mixes = nlohmann::ordered_json::array();  // the mix preview's setups
 };
 
 std::optional<ProjectSettings> loadProjectSettings(const std::filesystem::path& path);

@@ -3,6 +3,7 @@
 #include <cmath>
 
 #include "io/json_member.h"
+#include "io/mix_setup_json.h"
 
 namespace
 {
@@ -76,6 +77,7 @@ std::expected<Project, std::string> Project::open(const std::filesystem::path& p
    project.loadImages();
    project.loadPalette();
    project.readPoses();
+   project.mixSetups = mixSetupsFromJson(project.settings.mixes, project.spine.animations);
    return project;
 }
 
@@ -99,6 +101,7 @@ bool Project::save() const
    Project copy = *this;
    copy.storeTimings();
    copy.settings.poses = writePoses();
+   copy.settings.mixes = mixSetupsToJson(mixSetups, spine.animations);
    return saveSpineJson(spine, skeletonFile()) && saveProjectSettings(copy.settings, _projectFile);
 }
 

@@ -136,6 +136,11 @@ public:
    // Runs `change` as one undoable step and refreshes everything that depends on the document.
    void edit(const std::string& label, const std::function<void()>& change);
    void documentChanged();
+   // Like edit(), for the mix preview's setups: undoable and saved, but no frame changes, so
+   // nothing is rendered again.
+   void editMixes(const std::string& label, const std::function<void()>& change);
+   // The project differs from the saved file, but nothing visible in the frames changed.
+   void markUnsaved();
    void undo();
    void redo();
    bool canUndo() const
@@ -252,6 +257,7 @@ private:
    History _history;
    uint64_t _revision = 1;
    uint64_t _savedRevision = 1;
+   uint64_t _renderRevision = 1;  // what the cached frames were rendered from
 
    bool _isPlaying = false;
    size_t _playIndex = 0;
