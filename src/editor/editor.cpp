@@ -444,8 +444,7 @@ void Editor::setIkValue(int constraint, const IkValue& value)
       {
          if (a == nullptr)
          {
-            _project->spine.rig.ikConstraints[constraint].bendPositive = value.bendPositive;
-            _project->spine.rig.ikConstraints[constraint].mix = value.mix;
+            _project->spine.rig.ikConstraints[constraint].setup = value;
             return;
          }
          setKey(a->ik[constraint], _frame, value);

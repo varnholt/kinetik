@@ -50,8 +50,8 @@ Rig makeLegRig()
    const WorldPose world = solveWorld(rig, setupPose(rig));
    rig.bones[5].position = world.tip(2, 50);
    rig.bones[6].position = world.tip(4, 50);
-   rig.ikConstraints.push_back({"leg_front_ik", {1, 2}, 5, true, 1});
-   rig.ikConstraints.push_back({"leg_back_ik", {3, 4}, 6, false, 1});
+   rig.ikConstraints.push_back({.name = "leg_front_ik", .bones = {1, 2}, .target = 5, .setup = {.bendPositive = true}});
+   rig.ikConstraints.push_back({.name = "leg_back_ik", .bones = {3, 4}, .target = 6, .setup = {.bendPositive = false}});
    return rig;
 }
 
@@ -96,6 +96,73 @@ void testIk()
    far.bones[5].position = {500, 500};
    const WorldPose stretched = solveWorld(rig, far);
    check(near(lengthOf(stretched.tip(2, 50) - stretched.origin(2)), 50, 0.01), "an unreachable target keeps bone lengths");
+}
+
+// Which side of the hip-to-foot line the knee is on (positive: left, seen along the line).
+double kneeSide(const WorldPose& world)
+{
+   const Vec2 hip = world.origin(1);
+   const Vec2 knee = world.origin(2);
+   const Vec2 foot = world.tip(2, 50);
+   const Vec2 reach = foot - hip;
+   const Vec2 toKnee = knee - hip;
+   return (reach.x * toKnee.y) - (reach.y * toKnee.x);
+}
+
+void testIkOptions()
+{
+   const Rig rig = makeLegRig();
+   Pose pose = setupPose(rig);
+   pose.bones[5].position = pose.bones[5].position + Vec2{10, 15};
+   const WorldPose bent = solveWorld(rig, pose);
+   pose.ik[0].bendPositive = !pose.ik[0].bendPositive;
+   const WorldPose flipped = solveWorld(rig, pose);
+   const Vec2 target = pose.bones[5].position;
+   check(kneeSide(bent) * kneeSide(flipped) < 0, "flipping the bend puts the knee on the other side");
+   check(near(lengthOf(flipped.tip(2, 50) - target), 0, 0.01), "a flipped knee still puts the foot on its target");
+
+   Pose far = setupPose(rig);
+   far.bones[5].position = {0, 0};
+   far.bones[1].position = {0, 160};  // hip 160 px above the target, legs only 100 long
+   far.ik[0].stretch = true;
+   const WorldPose stretched = solveWorld(rig, far);
+   check(near(lengthOf(stretched.tip(2, 50)), 0, 0.01), "stretch lets a leg reach a target out of reach");
+   check(near(bakeIk(rig, far).bones[1].scale.y, 1), "stretch keeps the width unless uniform");
+   Rig uniformRig = rig;
+   uniformRig.ikConstraints[0].uniform = true;
+   check(near(bakeIk(uniformRig, far).bones[1].scale.y, 1.6, 0.01), "uniform stretch scales the width too");
+
+   Pose straight = setupPose(rig);
+   straight.bones[1].position = {0, 100};
+   straight.bones[5].position = {0, 0};  // exactly at full reach
+   const double hard = lengthOf(solveWorld(rig, straight).tip(2, 50) - Vec2{0, 100});
+   straight.ik[0].softness = 10;
+   const double soft = lengthOf(solveWorld(rig, straight).tip(2, 50) - Vec2{0, 100});
+   check(near(hard, 100, 0.01) && (soft < 99), "softness eases the leg out before it locks straight");
+
+   Rig arm;
+   arm.bones.push_back({"root", -1, {0, 0}, 0, {1, 1}, 0, ""});
+   arm.bones.push_back({"arm", 0, {0, 0}, 0, {1, 1}, 40, ""});
+   arm.bones.push_back({"aim", 0, {20, 20}, 0, {1, 1}, 0, ""});
+   arm.ikConstraints.push_back({.name = "aim_ik", .bones = {1}, .target = 2, .setup = {.compress = true}});
+   const WorldPose aimed = solveWorld(arm, setupPose(arm));
+   check(near(lengthOf(aimed.tip(1, 40) - Vec2{20, 20}), 0, 0.01), "compress shrinks a single bone onto a closer target");
+
+   Keys<IkValue> keys;
+   setKey(keys, 0, IkValue{.softness = 0, .bendPositive = true});
+   setKey(keys, 10, IkValue{.softness = 20, .bendPositive = false, .stretch = true});
+   const IkValue middle = *sampleKeys(keys, 5);
+   check(near(middle.softness, 10) && middle.bendPositive && !middle.stretch, "softness blends, bend and stretch hold until the next key");
+
+   Animation walk;
+   const Pose before = samplePose(rig, walk, 0);
+   Pose changed = before;
+   changed.ik[1].bendPositive = !changed.ik[1].bendPositive;
+   keyPose(rig, walk, 3, changed, KeyScope::ChangedOnly);
+   check(
+      walk.ik.contains(1) && (samplePose(rig, walk, 3).ik[1].bendPositive == changed.ik[1].bendPositive) && !walk.ik.contains(0),
+      "keying a flipped bend keys that limb only"
+   );
 }
 
 // A boot under a squashed shin keeps its size and follows the shin's end and rotation.
@@ -194,6 +261,57 @@ void testSpineRoundTrip()
    check(saved["animations"]["wave"]["bones"]["arm"].contains("shear"), "unknown bone timelines survive a save");
    check(saved["animations"]["wave"]["slots"]["arm"].contains("rgba"), "unknown slot timelines survive a save");
    check(saved["animations"]["wave"].contains("events"), "events survive a save");
+   check(!saved["ik"][0].contains("mix"), "an untouched IK constraint keeps its text");
+}
+
+void testSpineIkRoundTrip()
+{
+   const std::string json = R"({
+      "skeleton": {"spine": "4.1.00"},
+      "bones": [
+         {"name": "root"},
+         {"name": "arm", "parent": "root", "length": 30},
+         {"name": "hand", "parent": "arm", "x": 30, "length": 10},
+         {"name": "target", "parent": "root", "x": 40, "y": 30}
+      ],
+      "ik": [{"name": "arm_ik", "bones": ["arm", "hand"], "target": "target", "mix": 0.8, "softness": 5, "stretch": true,
+              "uniform": true}],
+      "animations": {"reach": {"ik": {"arm_ik": [
+         {"mix": 1, "softness": 2, "bendPositive": false, "stretch": true, "curve": [0.1, 1, 0.2, 0.5, 0.1, 2, 0.2, 8]},
+         {"time": 0.3, "mix": 0.5, "softness": 8}
+      ]}}}
+   })";
+   const SpineLoadResult loaded = loadSpineJson(writeTemporary("ik.json", json), {});
+   check(loaded.ok, "a skeleton with Spine IK options loads");
+   if (!loaded.ok)
+   {
+      return;
+   }
+   const IkConstraintData& ik = loaded.document.rig.ikConstraints.at(0);
+   check(near(ik.setup.mix, 0.8) && near(ik.setup.softness, 5) && ik.setup.stretch && ik.uniform, "IK setup options load");
+   const Keys<IkValue>& keys = loaded.document.animations.at(0).ik.at(0);
+   check(near(keys[0].value.softness, 2) && keys[0].value.stretch && !keys[0].value.bendPositive, "IK key options load");
+   check(!keys[1].value.stretch && keys[1].value.bendPositive, "an IK key without a switch takes Spine's default");
+
+   SpineDocument edited = loaded.document;
+   edited.rig.ikConstraints[0].setup.bendPositive = false;
+   edited.rig.ikConstraints[0].setup.softness = 0;
+   edited.animations[0].ik[0][1].value.compress = true;
+   const SpineLoadResult reloaded = loadSpineJson(writeTemporary("ik_saved.json", toSpineJson(edited).dump()), {});
+   check(reloaded.ok, "the edited skeleton loads again");
+   if (!reloaded.ok)
+   {
+      return;
+   }
+   const IkConstraintData& again = reloaded.document.rig.ikConstraints.at(0);
+   check(
+      !again.setup.bendPositive && near(again.setup.softness, 0) && again.setup.stretch && again.uniform, "IK setup edits survive a save"
+   );
+   const Keys<IkValue>& keysAgain = reloaded.document.animations.at(0).ik.at(0);
+   check(
+      (keysAgain[0].value == keys[0].value) && keysAgain[1].value.compress && (keysAgain[0].curve == keys[0].curve),
+      "IK keys and their curves survive a save"
+   );
 }
 
 void testShrink()
@@ -290,10 +408,12 @@ void testProject(const std::filesystem::path& path)
 int main(int argc, char** argv)
 {
    testIk();
+   testIkOptions();
    testNoScale();
    testPoseTool();
    testCurves();
    testSpineRoundTrip();
+   testSpineIkRoundTrip();
    testShrink();
    testCycleTools();
    testEngineExport();

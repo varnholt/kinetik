@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "core/affine.h"
+#include "core/animation.h"
 
 // Setup data of a 2D cutout rig, following the Spine skeleton model: bones in a hierarchy,
 // slots in draw order (back to front), region attachments from the default skin, and IK
@@ -58,9 +59,15 @@ struct IkConstraintData
 {
    std::string name;
    std::vector<int> bones;  // one or two bones, parent first
+
+   bool hasBend() const
+   {
+      return bones.size() == 2;
+   }
+
    int target = 0;
-   bool bendPositive = true;
-   double mix = 1;
+   IkValue setup;         // the values without animation
+   bool uniform = false;  // stretch and compress scale the bone's width too
 };
 
 struct Rig
@@ -82,4 +89,7 @@ struct Rig
 
    // The IK constraint whose chain holds `bone`, or -1.
    int ikConstraintContaining(int bone) const;
+
+   // The IK constraint `bone` drives as its target, else the one whose chain holds it, or -1.
+   int ikConstraintFor(int bone) const;
 };
