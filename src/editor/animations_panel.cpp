@@ -244,7 +244,12 @@ void AnimationsPanel::drawCellSettings(Editor& editor, Animation& a)
    int size[2] = {a.cell->width, a.cell->height};
    if (ImGui::InputInt2("##size", size) && (size[0] > 0) && (size[1] > 0))
    {
-      editor.edit("cell", [&] { a.cell->width = size[0], a.cell->height = size[1]; });
+      editor.edit("cell",
+                  [&]
+                  {
+                     a.cell->width = size[0];
+                     a.cell->height = size[1];
+                  });
    }
    ui::property("Origin", "Where the rig's root lands in the cell, in sprite pixels.");
    float origin[2] = {static_cast<float>(a.cell->origin.x), static_cast<float>(a.cell->origin.y)};

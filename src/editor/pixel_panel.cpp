@@ -19,15 +19,6 @@ constexpr float labelGap = 6.0f;
 constexpr int onionAlpha = 90;
 constexpr ImVec2 zoomTextInset{4.0f, 2.0f};  // from the preview's bottom-right corner
 
-void inputText(const char* id, std::string& value)
-{
-   char buffer[512];
-   std::snprintf(buffer, sizeof(buffer), "%s", value.c_str());
-   if (ImGui::InputText(id, buffer, sizeof(buffer)))
-   {
-      value = buffer;
-   }
-}
 }  // namespace
 
 void PixelPanel::draw(Editor& editor)
@@ -133,9 +124,7 @@ void PixelPanel::drawSettings(Editor& editor)
       return;
    }
    ProjectSettings& s = editor.project().settings;
-   ImGui::PushFont(theme::boldFont());
-   ImGui::TextUnformatted("Preview");
-   ImGui::PopFont();
+   ui::heading("Preview");
    if (ui::beginProperties("preview", 120))
    {
       ui::property("Background");
@@ -144,9 +133,7 @@ void PixelPanel::drawSettings(Editor& editor)
    }
 
    ImGui::Spacing();
-   ImGui::PushFont(theme::boldFont());
-   ImGui::TextUnformatted("Pixel conversion");
-   ImGui::PopFont();
+   ui::heading("Pixel conversion");
    if (ui::beginProperties("conversion", 120))
    {
       ui::property("Inner line share", "How much of a sprite pixel must be covered by the art's black lines to keep a dark line inside the figure.");
@@ -165,15 +152,13 @@ void PixelPanel::drawSettings(Editor& editor)
    }
 
    ImGui::Spacing();
-   ImGui::PushFont(theme::boldFont());
-   ImGui::TextUnformatted("Reference (the game's own frames)");
-   ImGui::PopFont();
+   ui::heading("Reference (the game's own frames)");
    if (ui::beginProperties("reference", 120))
    {
       ui::property("Sheet PNG");
-      inputText("##sheet", s.reference.sheet);
+      ui::inputText("##sheet", s.reference.sheet);
       ui::property("Animations JSON");
-      inputText("##animations", s.reference.animations);
+      ui::inputText("##animations", s.reference.animations);
       ui::endProperties();
    }
    if (ImGui::Button(ICON_FA_ARROWS_ROTATE "  Load reference"))

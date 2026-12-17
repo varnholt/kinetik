@@ -1,5 +1,7 @@
 #include "editor/widgets.h"
 
+#include <cstdio>
+
 #include <imgui_internal.h>
 
 #include "editor/theme.h"
@@ -256,5 +258,21 @@ void hint(const char* text)
    ImGui::PushStyleColor(ImGuiCol_Text, theme::textDim);
    ImGui::TextWrapped("%s", text);
    ImGui::PopStyleColor();
+}
+void heading(const char* text)
+{
+   ImGui::PushFont(theme::boldFont());
+   ImGui::TextUnformatted(text);
+   ImGui::PopFont();
+}
+
+void inputText(const char* id, std::string& value)
+{
+   char buffer[512];
+   std::snprintf(buffer, sizeof(buffer), "%s", value.c_str());
+   if (ImGui::InputText(id, buffer, sizeof(buffer)))
+   {
+      value = buffer;
+   }
 }
 }  // namespace ui

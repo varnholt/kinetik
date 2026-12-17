@@ -1038,9 +1038,7 @@ void Editor::drawWelcome()
    if (!_recentFiles.empty())
    {
       ImGui::Dummy({0, theme::px(12)});
-      ImGui::PushFont(theme::boldFont());
-      ImGui::TextUnformatted("Recent");
-      ImGui::PopFont();
+      ui::heading("Recent");
       // A copy: opening a file reorders the list.
       for (const std::string& file : std::vector<std::string>(_recentFiles))
       {

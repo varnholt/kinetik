@@ -290,9 +290,7 @@ void ViewportPanel::drawOnionSettings(Editor& editor)
    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {theme::px(12), theme::px(10)});
    if (ImGui::BeginPopup("onion settings"))
    {
-      ImGui::PushFont(theme::boldFont());
-      ImGui::TextUnformatted("Onion skin");
-      ImGui::PopFont();
+      ui::heading("Onion skin");
       ImGui::Checkbox("Show", &onion.enabled);
       if (ui::beginProperties("onion", 80))
       {
