@@ -82,7 +82,7 @@ std::expected<Project, std::string> Project::open(const std::filesystem::path& p
       return std::unexpected(loaded.error);
    }
    project.spine = std::move(loaded.document);
-   project.loadImages();
+   project.loadMissingImages();
    project.loadPalette();
    project.readPoses();
    project.mixSetups = mixSetupsFromJson(project.settings.mixes, project.spine.animations);
@@ -195,25 +195,38 @@ void Project::restoreImages(PartImages images)
    _images = std::move(images);
 }
 
-void Project::loadImages()
+void Project::loadMissingImages()
 {
-   for (const SlotData& slot : spine.rig.slots)
+   for (const std::string& name : spine.rig.imageNames())
    {
-      for (const RegionAttachment& attachment : slot.attachments)
+      if (_images.contains(name))
       {
-         const std::string& name = attachment.imageName();
-         if (_unsavedImages.contains(name))
-         {
-            continue;  // newer than the file on disk
-         }
-         const std::filesystem::path file = spine.imagesFolder / (name + ".png");
-         if (auto image = loadPng(file))
-         {
-            _images[name] = std::make_shared<const Image>(std::move(*image));
-            _fileTimes[file.string()] = modificationTime(file);
-         }
+         continue;
+      }
+      const std::filesystem::path file = spine.imagesFolder / (name + ".png");
+      if (auto image = loadPng(file))
+      {
+         _images[name] = std::make_shared<const Image>(std::move(*image));
+         _fileTimes[file.string()] = modificationTime(file);
       }
    }
+}
+
+std::vector<std::string> Project::imagesInFolder() const
+{
+   std::vector<std::string> names;
+   std::error_code error;
+   for (auto it = std::filesystem::recursive_directory_iterator(spine.imagesFolder, error);
+        !error && (it != std::filesystem::recursive_directory_iterator());
+        it.increment(error))
+   {
+      if (it->is_regular_file() && (it->path().extension() == ".png"))
+      {
+         names.push_back(std::filesystem::relative(it->path(), spine.imagesFolder).replace_extension().generic_string());
+      }
+   }
+   std::ranges::sort(names);
+   return names;
 }
 
 void Project::loadPalette()
@@ -252,7 +265,7 @@ bool Project::reloadChangedFiles()
    if (changed)
    {
       std::erase_if(_images, [this](const auto& entry) { return !_unsavedImages.contains(entry.first); });
-      loadImages();
+      loadMissingImages();
       loadPalette();
    }
    return changed;

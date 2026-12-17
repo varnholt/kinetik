@@ -20,6 +20,7 @@
 #include "editor/pose_library_panel.h"
 #include "editor/preview_panel.h"
 #include "editor/properties_panel.h"
+#include "editor/skins_panel.h"
 #include "editor/theme.h"
 #include "editor/timeline_panel.h"
 #include "editor/viewport_panel.h"
@@ -101,6 +102,7 @@ Editor::Editor()
       _pixelPanel(std::make_unique<PixelPanel>()),
       _propertiesPanel(std::make_unique<PropertiesPanel>()),
       _poseLibraryPanel(std::make_unique<PoseLibraryPanel>()),
+      _skinsPanel(std::make_unique<SkinsPanel>()),
       _previewPanel(std::make_unique<PreviewPanel>()),
       _exportDialog(std::make_unique<ExportDialog>()),
       _commandPalette(std::make_unique<CommandPalette>()),
@@ -136,6 +138,7 @@ void Editor::setProject(Project project)
    _pendingPose.reset();
    _isPlaying = false;
    _selectedBone = -1;
+   _shownSkinName = defaultSkinName;
    _revision = _savedRevision = _revision + 1;
    ++_renderRevision;
    _frameCache.clear();
@@ -184,7 +187,7 @@ void Editor::exportAll()
    {
       all.push_back(&a);
    }
-   const ExportReport report = exportAnimations(*_project, all);
+   const ExportReport report = exportAnimations(*_project, all, skinsToExport(*_project, shownSkin()));
    _exportDialog->setLastReport(report);
    if (report.errors.empty())
    {
@@ -393,6 +396,19 @@ void Editor::documentChanged()
 {
    markUnsaved();
    ++_renderRevision;
+   _project->loadMissingImages();
+   invalidateRenders();
+}
+
+int Editor::shownSkin() const
+{
+   return _project->spine.rig.findSkin(_shownSkinName).value_or(defaultSkin);
+}
+
+void Editor::showSkin(int skin)
+{
+   _shownSkinName = rig().skinName(skin);
+   _frameCache.clear();
    invalidateRenders();
 }
 
@@ -647,7 +663,7 @@ RenderedFrame& Editor::currentFrame()
 
 void Editor::renderInto(RenderedFrame& rendered, const Pose& shownPose)
 {
-   rendered.large = renderLarge(*_project, shownPose, cell());
+   rendered.large = renderLarge(*_project, shownPose, cell(), shownSkin());
    rendered.sprite = shrinkLargeToSprite(*_project, rendered.large);
    rendered.largeTexture.upload(rendered.large);
    rendered.spriteTexture.upload(rendered.sprite);
@@ -811,6 +827,14 @@ void Editor::registerCommands()
       [this] { return canFlipSelectedBend(); }
    );
    add("Key the full pose on this frame", "K", ImGuiKey_K, [this] { keyCurrentPose(); }, hasAnimation);
+   add("New skin", "", 0, [this] { _skinsPanel->addSkin(*this, false); }, hasProjectCheck);
+   add(
+      "Show the next skin",
+      "",
+      0,
+      [this] { showSkin((shownSkin() + 1 < static_cast<int>(rig().skins.size())) ? shownSkin() + 1 : defaultSkin); },
+      [this] { return hasProject() && !rig().skins.empty(); }
+   );
    add(
       "Toggle auto key",
       "Shift+K",
@@ -971,6 +995,7 @@ void Editor::drawFrame()
    {
       _animationsPanel->draw(*this);
       _poseLibraryPanel->draw(*this);
+      _skinsPanel->draw(*this);
       _viewportPanel->draw(*this);
       _pixelPanel->draw(*this);
       _previewPanel->draw(*this);
@@ -1014,7 +1039,7 @@ void Editor::drawDockspace()
    ImGui::PopStyleVar(3);
    // The id names the layout version: a new set of panels gets its own default layout instead
    // of an old saved one that does not know them.
-   const ImGuiID dockId = ImGui::GetID("main_dockspace_v2");
+   const ImGuiID dockId = ImGui::GetID("main_dockspace_v3");
    if (_layoutResetRequested || (ImGui::DockBuilderGetNode(dockId) == nullptr))
    {
       buildDefaultLayout(dockId);
@@ -1050,6 +1075,7 @@ void Editor::buildDefaultLayout(ImGuiID dockspace)
    const ImGuiID propertiesNode = ImGui::DockBuilderSplitNode(rightNode, ImGuiDir_Down, propertiesShare, nullptr, &rightNode);
    ImGui::DockBuilderDockWindow(AnimationsPanel::windowName, leftNode);
    ImGui::DockBuilderDockWindow(PoseLibraryPanel::windowName, leftNode);
+   ImGui::DockBuilderDockWindow(SkinsPanel::windowName, leftNode);
    ImGui::DockBuilderDockWindow(ViewportPanel::windowName, center);
    ImGui::DockBuilderDockWindow(PixelPanel::windowName, rightNode);
    ImGui::DockBuilderDockWindow(PreviewPanel::windowName, rightNode);

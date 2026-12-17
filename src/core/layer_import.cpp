@@ -89,9 +89,16 @@ void addBone(Project& project, BoneData bone)
    project.spine.rig.bones.push_back(std::move(bone));
 }
 
-// Animations and saved poses refer to slots by index, so they make room for the new one.
+// Skins, animations and saved poses refer to slots by index, so they make room for the new one.
 void insertSlot(Project& project, int index, SlotData slot)
 {
+   for (Skin& skin : project.spine.rig.skins)
+   {
+      for (SkinAttachment& entry : skin.attachments)
+      {
+         entry.slot += (entry.slot >= index) ? 1 : 0;
+      }
+   }
    for (Animation& animation : project.spine.animations)
    {
       std::map<int, Keys<AttachmentName>> shifted;

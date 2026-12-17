@@ -47,7 +47,7 @@ batches so that features touching the same code don't collide.
 
 - [ ] Rig mode: drop in images, place pivots, connect bones, mark hands and feet
 - [x] Import a layered Photoshop or Aseprite file as the parts, already in place
-- [ ] Skins: swap a whole set of parts (outfits, variants)
+- [x] Skins: swap a whole set of parts (outfits, variants)
 - [ ] Keys for colour, transparency and draw order; events on frames; bounding boxes
 
 ### Batch 3: beyond pixel art

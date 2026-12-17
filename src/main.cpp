@@ -84,7 +84,7 @@ std::vector<MixTrack> parsePreviewTracks(const std::vector<Animation>& animation
 //   KINETIK_SNAPSHOT=<file.png>      saves the window after a few frames and quits
 //   KINETIK_SNAPSHOT_SIZE=<w>x<h>    window size in pixels
 //   KINETIK_SNAPSHOT_STATE=<steps>   comma-separated: animation=<name>, frame=<n>, bone=<name>,
-//                                        reference=<name>, palette=<query>, export, newcycle, graph,
+//                                        reference=<name>, palette=<query>, export, newcycle, graph, skin=<name>,
 //                                        preview=<a>><b>;<c>@<seconds> (mix preview tracks),
 //                                        and mouse input fed to the editor, one step after the
 //                                        other: hover=<x>:<y>, click=<x>:<y>, rclick=<x>:<y>
@@ -235,6 +235,10 @@ private:
       else if (name == "graph")
       {
          editor.toggleGraph();
+      }
+      else if (name == "skin")
+      {
+         editor.showSkin(editor.rig().findSkin(value).value_or(defaultSkin));
       }
       else if (name == "preview")
       {

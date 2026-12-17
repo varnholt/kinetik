@@ -106,6 +106,8 @@ add_library(
     src/core/rasterizer.h
     src/core/rig.cpp
     src/core/rig.h
+    src/core/skins.cpp
+    src/core/skins.h
     src/exporters/aseprite_sheet.cpp
     src/exporters/aseprite_sheet.h
     src/exporters/engine_spriteset.cpp
@@ -222,6 +224,8 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/properties_panel.h
         src/editor/reference_sheet.cpp
         src/editor/reference_sheet.h
+        src/editor/skins_panel.cpp
+        src/editor/skins_panel.h
         src/editor/texture.cpp
         src/editor/texture.h
         src/editor/theme.cpp
