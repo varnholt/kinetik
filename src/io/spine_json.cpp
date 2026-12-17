@@ -366,13 +366,12 @@ Animation readAnimation(const std::string& name, const OrderedJson& a, const Rig
    }
    for (const auto& [ikName, keys] : a.value("ik", OrderedJson::object()).items())
    {
-      const auto it = std::ranges::find(rig.ikConstraints, ikName, &IkConstraintData::name);
-      if (it == rig.ikConstraints.end())
+      const int constraint = rig.findIkConstraint(ikName);
+      if (constraint < 0)
       {
          continue;
       }
-      const int constraint = static_cast<int>(it - rig.ikConstraints.begin());
-      const bool setupBend = it->bendPositive;
+      const bool setupBend = rig.ikConstraints[constraint].bendPositive;
       animation.ik[constraint] = readKeys<IkValue>(keys, frameMs, 1,
                                                    [setupBend](const OrderedJson& k, std::array<double, 2>& raw)
                                                    {

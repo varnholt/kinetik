@@ -50,18 +50,6 @@ float distanceToSegment(ImVec2 p, ImVec2 a, ImVec2 b)
    return std::sqrt(dx * dx + dy * dy);
 }
 
-bool isInIkChain(const Rig& rig, int bone, int* target)
-{
-   for (const IkConstraintData& ik : rig.ikConstraints)
-   {
-      if (std::ranges::find(ik.bones, bone) != ik.bones.end())
-      {
-         *target = ik.target;
-         return true;
-      }
-   }
-   return false;
-}
 }  // namespace
 
 ImVec2 ViewportPanel::toScreen(Vec2 rigPoint) const
@@ -473,7 +461,7 @@ void ViewportPanel::handleMouse(Editor& editor)
       _drag.startOrigin = world.origin(_hoverBone);
       _drag.startRotation = editor.pose().bones[_hoverBone].rotation;
       _drag.startAngle = directionDegrees(_drag.startMouse - _drag.startOrigin);
-      int target = -1;
+      const int ikConstraint = rig.ikConstraintContaining(_hoverBone);
       const bool chain = (editor.tool == PoseTool::Chain) || io.KeyAlt;
       const bool isRoot = rig.bones[_hoverBone].parent < 0;
       if (chain)
@@ -484,11 +472,11 @@ void ViewportPanel::handleMouse(Editor& editor)
       {
          _drag.kind = DragKind::Move;
       }
-      else if (isInIkChain(rig, _hoverBone, &target))
+      else if (ikConstraint >= 0)
       {
          _drag.kind = DragKind::MoveIkTarget;
-         _drag.target = target;
-         _drag.startOrigin = world.origin(target);
+         _drag.target = rig.ikConstraints[ikConstraint].target;
+         _drag.startOrigin = world.origin(_drag.target);
       }
       else
       {

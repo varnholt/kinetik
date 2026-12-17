@@ -18,18 +18,6 @@ bool differs(Vec2 a, Vec2 b)
    return differs(a.x, b.x) || differs(a.y, b.y);
 }
 
-bool isInIkChain(const Rig& rig, int bone)
-{
-   for (const IkConstraintData& ik : rig.ikConstraints)
-   {
-      if (std::ranges::find(ik.bones, bone) != ik.bones.end())
-      {
-         return true;
-      }
-   }
-   return false;
-}
-
 Vec2 scaleRatio(Vec2 scale, Vec2 setup)
 {
    return {(std::abs(setup.x) > epsilon) ? scale.x / setup.x : 1.0, (std::abs(setup.y) > epsilon) ? scale.y / setup.y : 1.0};
@@ -120,7 +108,7 @@ void keyPose(const Rig& rig, Animation& animation, int frame, const Pose& pose, 
       const BoneData& setup = rig.bones[i];
       const BoneLocal& local = pose.bones[i];
       BoneTimelines& t = animation.bones[bone];
-      if (!isInIkChain(rig, bone))
+      if (rig.ikConstraintContaining(bone) < 0)
       {
          keyChannel(t.rotate, frame, local.rotation - setup.rotation, differs(local.rotation, current.bones[i].rotation), scope);
       }
@@ -206,11 +194,10 @@ Pose mirroredPose(const Rig& rig, const Pose& pose)
    }
    for (size_t i = 0; i < rig.ikConstraints.size(); ++i)
    {
-      const std::string other = counterpartName(rig.ikConstraints[i].name);
-      const auto it = std::ranges::find(rig.ikConstraints, other, &IkConstraintData::name);
-      if (it != rig.ikConstraints.end())
+      const int other = rig.findIkConstraint(counterpartName(rig.ikConstraints[i].name));
+      if (other >= 0)
       {
-         result.ik[i].mix = pose.ik[it - rig.ikConstraints.begin()].mix;
+         result.ik[i].mix = pose.ik[other].mix;
       }
    }
    return result;

@@ -25,7 +25,7 @@ Affine withoutScale(const Affine& m)
    Affine r = m;
    r.a = m.a / sx;
    r.c = m.c / sx;
-   const double mirror = ((m.a * m.d - m.b * m.c) < 0) ? -1.0 : 1.0;
+   const double mirror = m.isMirrored() ? -1.0 : 1.0;
    r.b = -r.c * mirror;
    r.d = r.a * mirror;
    return r;
@@ -78,8 +78,7 @@ double localRotationDelta(const WorldPose& world, const Rig& rig, int bone, Vec2
    const int parent = rig.bones[bone].parent;
    if (parent >= 0)
    {
-      const Affine& p = world.bones[parent];
-      if ((p.a * p.d - p.b * p.c) < 0)
+      if (world.bones[parent].isMirrored())
       {
          delta = -delta;
       }

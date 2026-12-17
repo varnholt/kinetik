@@ -255,10 +255,10 @@ void Project::readPoses()
       }
       for (const auto& [ikName, v] : p.value("ik", nlohmann::ordered_json::object()).items())
       {
-         const auto it = std::ranges::find(rig.ikConstraints, ikName, &IkConstraintData::name);
-         if (it != rig.ikConstraints.end())
+         const int constraint = rig.findIkConstraint(ikName);
+         if (constraint >= 0)
          {
-            saved.pose.ik[it - rig.ikConstraints.begin()] = {v.value("mix", 1.0), v.value("bendPositive", true)};
+            saved.pose.ik[constraint] = {v.value("mix", 1.0), v.value("bendPositive", true)};
          }
       }
       poses.push_back(saved);

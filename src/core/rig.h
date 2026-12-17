@@ -71,6 +71,7 @@ struct Rig
 
    int findBone(const std::string& name) const;
    int findSlot(const std::string& name) const;
+   int findIkConstraint(const std::string& name) const;
    const RegionAttachment* findAttachment(int slot, const std::string& name) const;
 
    // True if `bone` is `ancestor` or lies below it.
@@ -79,6 +80,6 @@ struct Rig
    // Bones whose position is driven by IK (the target is what the user drags instead).
    bool isIkTarget(int bone) const;
 
-   // The IK constraint whose chain ends in `bone`, or -1.
-   int ikEndingAt(int bone) const;
+   // The IK constraint whose chain holds `bone`, or -1.
+   int ikConstraintContaining(int bone) const;
 };

@@ -63,6 +63,9 @@ inline double wrapDegrees(double degrees)
 // 2x3 affine transform: p' = (a * x + b * y + tx, c * x + d * y + ty).
 struct Affine
 {
+   // Below this, the transform collapses to a line or point and has no usable inverse.
+   static constexpr double singularDeterminant = 1e-12;
+
    double a = 1;
    double b = 0;
    double c = 0;
@@ -80,10 +83,21 @@ struct Affine
       return {a * v.x + b * v.y, c * v.x + d * v.y};
    }
 
+   double determinant() const
+   {
+      return a * d - b * c;
+   }
+
+   // True if the transform flips one axis (a negative scale on one side).
+   bool isMirrored() const
+   {
+      return determinant() < 0;
+   }
+
    Affine inverse() const
    {
-      const double det = a * d - b * c;
-      const double inv = (std::abs(det) > 1e-12) ? (1.0 / det) : 0.0;
+      const double det = determinant();
+      const double inv = (std::abs(det) > singularDeterminant) ? (1.0 / det) : 0.0;
       Affine r;
       r.a = d * inv;
       r.b = -b * inv;
