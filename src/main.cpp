@@ -90,7 +90,7 @@ std::vector<MixTrack> parsePreviewTracks(const std::vector<Animation>& animation
 //   KINETIK_SNAPSHOT=<file.png>      saves the window after a few frames and quits
 //   KINETIK_SNAPSHOT_SIZE=<w>x<h>    window size in pixels
 //   KINETIK_SNAPSHOT_STATE=<steps>   comma-separated: animation=<name>, frame=<n>, bone=<name>,
-//                                        reference=<name>, palette=<query>, export, newcycle, graph,
+//                                        reference=<name>, palette=<query>, export, newcycle, graph, skin=<name>,
 //                                        preview=<a>><b>;<c>@<seconds> (mix preview tracks),
 //                                        newcharacter=<file.json>, rig (Rig mode), parts=<png or
 //                                        folder>;<...> (added mid-stage), part=<name>, bonetool, save,
@@ -278,11 +278,15 @@ private:
       {
          editor.saveProject();
       }
+      else if (name == "skin")
+      {
+         editor.showSkin(editor.rig().findSkin(value).value_or(defaultSkin));
+      }
       else if (name == "preview")
       {
          const size_t at = value.find('@');
          const double seconds = (at == std::string::npos) ? 0.0 : std::atof(value.c_str() + at + 1);
-         editor.previewPanel().show(parsePreviewTracks(editor.project().spine.animations, value.substr(0, at)), seconds);
+         editor.previewPanel().show(editor, parsePreviewTracks(editor.project().spine.animations, value.substr(0, at)), seconds);
       }
    }
 

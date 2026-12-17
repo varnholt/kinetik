@@ -3,6 +3,7 @@
 #include <cmath>
 
 #include "io/json_member.h"
+#include "io/mix_setup_json.h"
 
 namespace
 {
@@ -84,9 +85,10 @@ std::expected<Project, std::string> Project::open(const std::filesystem::path& p
       return std::unexpected(loaded.error);
    }
    project.spine = std::move(loaded.document);
-   project.loadImages();
+   project.loadMissingImages();
    project.loadPalette();
    project.readPoses();
+   project.mixSetups = mixSetupsFromJson(project.settings.mixes, project.spine.animations);
    return project;
 }
 
@@ -110,6 +112,7 @@ bool Project::save() const
    Project copy = *this;
    copy.storeTimings();
    copy.settings.poses = writePoses();
+   copy.settings.mixes = mixSetupsToJson(mixSetups, spine.animations);
    return saveSpineJson(spine, skeletonFile()) && saveProjectSettings(copy.settings, _projectFile);
 }
 
@@ -167,21 +170,38 @@ std::optional<std::string> Project::addImage(const std::filesystem::path& file)
    return name;
 }
 
-void Project::loadImages()
+void Project::loadMissingImages()
 {
-   for (const SlotData& slot : spine.rig.slots)
+   for (const std::string& name : spine.rig.imageNames())
    {
-      for (const RegionAttachment& attachment : slot.attachments)
+      if (_images.contains(name))
       {
-         const std::string& name = attachment.imageName();
-         const std::filesystem::path file = spine.imagesFolder / (name + ".png");
-         if (auto image = loadPng(file))
-         {
-            _images[name] = std::move(*image);
-            _fileTimes[file.string()] = modificationTime(file);
-         }
+         continue;
+      }
+      const std::filesystem::path file = spine.imagesFolder / (name + ".png");
+      if (auto image = loadPng(file))
+      {
+         _images[name] = std::move(*image);
+         _fileTimes[file.string()] = modificationTime(file);
       }
    }
+}
+
+std::vector<std::string> Project::imagesInFolder() const
+{
+   std::vector<std::string> names;
+   std::error_code error;
+   for (auto it = std::filesystem::recursive_directory_iterator(spine.imagesFolder, error);
+        !error && (it != std::filesystem::recursive_directory_iterator());
+        it.increment(error))
+   {
+      if (it->is_regular_file() && (it->path().extension() == ".png"))
+      {
+         names.push_back(std::filesystem::relative(it->path(), spine.imagesFolder).replace_extension().generic_string());
+      }
+   }
+   std::ranges::sort(names);
+   return names;
 }
 
 void Project::loadPalette()
@@ -220,7 +240,7 @@ bool Project::reloadChangedFiles()
    if (changed)
    {
       _images.clear();
-      loadImages();
+      loadMissingImages();
       loadPalette();
    }
    return changed;

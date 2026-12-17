@@ -6,6 +6,7 @@
 #include <IconsFontAwesome6.h>
 
 #include "editor/editor.h"
+#include "editor/skins_panel.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
 
@@ -57,6 +58,11 @@ void MainToolbar::draw(Editor& editor)
    drawKeying(editor);
    ImGui::EndDisabled();
    ImGui::EndDisabled();
+   if (editor.hasProject() && !editor.rig().skins.empty())
+   {
+      ui::verticalSeparator();
+      drawSkinSwitch(editor);
+   }
 
    const float exportWidth = ImGui::CalcTextSize(ICON_FA_FILE_EXPORT "  Export").x + ImGui::GetStyle().FramePadding.x * 2 + theme::px(8);
    const float windowWidth = ImGui::GetWindowWidth();
@@ -181,6 +187,34 @@ void MainToolbar::drawKeying(Editor& editor)
    }
    ImGui::EndDisabled();
    ui::tooltip("Key the full pose on this frame", "K");
+}
+
+// The skin on the stage, switched with one click; shown once the rig has more than one skin.
+void MainToolbar::drawSkinSwitch(Editor& editor)
+{
+   const Rig& rig = editor.rig();
+   const int shown = editor.shownSkin();
+   const std::string label = std::string(ICON_FA_SHIRT "  ") + rig.skinName(shown);
+   ImGui::SetNextItemWidth(ImGui::CalcTextSize(label.c_str()).x + ImGui::GetFrameHeight() + ImGui::GetStyle().FramePadding.x * 3);
+   if (ImGui::BeginCombo("##skin", label.c_str()))
+   {
+      for (int skin = defaultSkin; skin < static_cast<int>(rig.skins.size()); ++skin)
+      {
+         ImGui::PushID(skin);
+         if (ImGui::Selectable(rig.skinName(skin).c_str(), skin == shown))
+         {
+            editor.showSkin(skin);
+         }
+         ImGui::PopID();
+      }
+      ImGui::Separator();
+      if (ImGui::Selectable(ICON_FA_PEN "  Edit skins..."))
+      {
+         ImGui::SetWindowFocus(SkinsPanel::windowName);
+      }
+      ImGui::EndCombo();
+   }
+   ui::tooltip("The skin shown on the stage and in the previews");
 }
 
 void MainToolbar::drawCommandSearch(Editor& editor, float width)

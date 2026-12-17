@@ -206,6 +206,14 @@ void reorderSlots(Project& project, const std::vector<int>& order)
    Rig& rig = project.spine.rig;
    const std::vector<int> newIndex = newIndices(order, rig.slots.size());
    rig.slots = reordered(rig.slots, order);
+   for (Skin& skin : rig.skins)
+   {
+      std::erase_if(skin.attachments, [&newIndex](const SkinAttachment& entry) { return newIndex[entry.slot] < 0; });
+      for (SkinAttachment& entry : skin.attachments)
+      {
+         entry.slot = newIndex[entry.slot];
+      }
+   }
    for (Animation& animation : project.spine.animations)
    {
       animation.attachments = withNewKeys(animation.attachments, newIndex);

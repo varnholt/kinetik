@@ -105,6 +105,8 @@ add_library(
     src/core/rig.h
     src/core/rig_building.cpp
     src/core/rig_building.h
+    src/core/skins.cpp
+    src/core/skins.h
     src/exporters/aseprite_sheet.cpp
     src/exporters/aseprite_sheet.h
     src/exporters/engine_spriteset.cpp
@@ -117,6 +119,8 @@ add_library(
     src/exporters/gif_export.h
     src/exporters/stb_impl.cpp
     src/io/json_member.h
+    src/io/mix_setup_json.cpp
+    src/io/mix_setup_json.h
     src/io/project_settings.cpp
     src/io/project_settings.h
     src/io/spine_json.cpp
@@ -214,6 +218,8 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/rig_panel.h
         src/editor/rig_stage.cpp
         src/editor/rig_stage.h
+        src/editor/skins_panel.cpp
+        src/editor/skins_panel.h
         src/editor/texture.cpp
         src/editor/texture.h
         src/editor/theme.cpp
@@ -240,5 +246,9 @@ if(KINETIK_BUILD_TESTS)
     enable_testing()
     add_executable(kinetik_tests tests/test_main.cpp)
     target_link_libraries(kinetik_tests PRIVATE kinetik_core)
+    target_compile_definitions(
+        kinetik_tests
+        PRIVATE EXAMPLE_PROJECT_FILE="${CMAKE_SOURCE_DIR}/examples/player/spine/player.kinetik.json"
+    )
     add_test(NAME kinetik_tests COMMAND kinetik_tests)
 endif()

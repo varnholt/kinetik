@@ -2,8 +2,8 @@
 
 #include <algorithm>
 #include <array>
-#include <cstdint>
 #include <cmath>
+#include <cstdint>
 #include <string>
 
 #include "core/rasterizer.h"
@@ -49,11 +49,11 @@ float distance(ImVec2 a, ImVec2 b)
    return std::hypot(a.x - b.x, a.y - b.y);
 }
 
-// The image shown in a slot of the pose, or null.
-const RegionAttachment* shownAttachment(const Rig& rig, const Pose& pose, int slot)
+// The image a slot of the pose shows in `skin`, or null.
+const RegionAttachment* shownAttachment(const Rig& rig, const Pose& pose, int slot, int skin)
 {
    const AttachmentName& name = pose.attachments[slot];
-   return name ? rig.findAttachment(slot, *name) : nullptr;
+   return name ? rig.resolveAttachment(slot, *name, skin) : nullptr;
 }
 
 // The screen corners of a part's image, clockwise from its top-left.
@@ -140,7 +140,7 @@ void RigStage::drawParts(Editor& editor, const StageView& stage, ImDrawList* dra
    const int hiddenSlot = editor.project().markerSlot();
    for (int slot = 0; slot < static_cast<int>(rig.slots.size()); ++slot)
    {
-      const RegionAttachment* attachment = shownAttachment(rig, pose, slot);
+      const RegionAttachment* attachment = shownAttachment(rig, pose, slot, editor.shownSkin());
       const Image* image = (attachment != nullptr) ? editor.project().image(attachment->imageName()) : nullptr;
       if ((slot == hiddenSlot) || (image == nullptr) || image->isEmpty())
       {
@@ -155,7 +155,7 @@ void RigStage::drawParts(Editor& editor, const StageView& stage, ImDrawList* dra
 void RigStage::drawPartOutline(Editor& editor, const StageView& stage, ImDrawList* draw, int slot, ImU32 color, float width)
 {
    const Rig& rig = editor.rig();
-   const RegionAttachment* attachment = shownAttachment(rig, editor.pose(), slot);
+   const RegionAttachment* attachment = shownAttachment(rig, editor.pose(), slot, editor.shownSkin());
    const Image* image = (attachment != nullptr) ? editor.project().image(attachment->imageName()) : nullptr;
    if (image == nullptr)
    {
@@ -256,7 +256,7 @@ int RigStage::partAt(Editor& editor, const StageView& stage, ImVec2 screen, int 
    const int hiddenSlot = editor.project().markerSlot();
    for (int slot = static_cast<int>(rig.slots.size()) - 1; slot >= 0; --slot)
    {
-      const RegionAttachment* attachment = shownAttachment(rig, pose, slot);
+      const RegionAttachment* attachment = shownAttachment(rig, pose, slot, editor.shownSkin());
       const Image* image = (attachment != nullptr) ? editor.project().image(attachment->imageName()) : nullptr;
       const bool isSkipped = (skippedBone >= 0) && rig.isDescendant(rig.slots[slot].bone, skippedBone);
       if ((slot == hiddenSlot) || (image == nullptr) || image->isEmpty() || isSkipped)

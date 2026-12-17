@@ -35,6 +35,7 @@ struct ExportSettings
    bool gifs = true;
    bool spriteFrames = false;
    bool largeFrames = false;
+   bool everySkin = false;  // every skin, each but the default one in a folder of its own
    int gifScale = 4;
    Rgba gifBackground{40, 40, 52, 255};
 };
@@ -56,6 +57,7 @@ struct ProjectSettings
    ReferenceSettings reference;
    std::map<std::string, AnimationTiming> timings;
    nlohmann::ordered_json poses = nlohmann::ordered_json::array();
+   nlohmann::ordered_json mixes = nlohmann::ordered_json::array();  // the mix preview's setups
 };
 
 std::optional<ProjectSettings> loadProjectSettings(const std::filesystem::path& path);
