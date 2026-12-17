@@ -44,9 +44,6 @@ void insertFrames(Animation& animation, int at, int count);
 void deleteFrames(Animation& animation, int at, int count);
 void reverseAnimation(Animation& animation);
 
-// Moves all keys on `fromFrame` to `toFrame` (replacing keys there).
-void moveKeys(Animation& animation, int fromFrame, int toFrame);
-
 // Sets the easing of every key on `frame`.
 void setCurveAt(Animation& animation, int frame, const Curve& curve);
 

@@ -297,31 +297,6 @@ void reverseAnimation(Animation& animation)
    );
 }
 
-void moveKeys(Animation& animation, int fromFrame, int toFrame)
-{
-   if (fromFrame == toFrame)
-   {
-      return;
-   }
-   forEachKeyList(
-      animation,
-      [fromFrame, toFrame](auto& keys)
-      {
-         auto* key = findKey(keys, fromFrame);
-         if (key == nullptr)
-         {
-            return;
-         }
-         auto moved = *key;
-         removeKey(keys, fromFrame);
-         removeKey(keys, toFrame);
-         moved.frame = toFrame;
-         const auto it = std::ranges::lower_bound(keys, toFrame, {}, [](const auto& k) { return k.frame; });
-         keys.insert(it, moved);
-      }
-   );
-}
-
 void setCurveAt(Animation& animation, int frame, const Curve& curve)
 {
    forEachKeyList(
