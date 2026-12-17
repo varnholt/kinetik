@@ -39,6 +39,13 @@ On the left, set **Playback** to **Once**. A jump plays one time.
 
 Repeat on frames **3**, **5** and **7**.
 
+A knee or elbow bends the wrong way? Select the foot or hand and click the round button next
+to it (**Shift+B**). The flip is saved on this frame, like any other change.
+
+![Wrong bend, one click, fixed](media/flip_bend.png)
+
+Rarer IK options (softness, stretch) are in **Properties** under **Inverse kinematics**.
+
 ## 4. Play
 
 Press **Space**.
@@ -59,6 +66,7 @@ Something looks off? Change that frame and play again.
 | **,** and **.** | previous / next frame |
 | **Space** | play |
 | **K** | save the pose on this frame (when Auto key is off) |
+| **Shift+B** | flip the bend of the selected arm or leg |
 | **O** | show the frames before and after |
 | **Ctrl+Z** | undo |
 | **Ctrl+K** | find any command |

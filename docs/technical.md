@@ -4,7 +4,7 @@ For people building rigs, scripting exports or working on Kinetik itself.
 
 ## Rig
 
-Spine 4.x JSON: bones, slots, region attachments, IK, rotate/translate/scale, attachment and IK
+Spine 4.x JSON: bones, slots, region attachments, IK (bend, mix, softness, stretch, compress, uniform), rotate/translate/scale, attachment and IK
 timelines, stepped and bezier curves. Anything else in the file is kept on save.
 
 ## Project file
