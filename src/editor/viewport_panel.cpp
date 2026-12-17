@@ -29,6 +29,19 @@ const ImU32 canvasBackground = IM_COL32(37, 39, 46, 255);
 constexpr ImVec4 stageBackground{0.075f, 0.078f, 0.090f, 1.0f};
 constexpr ImVec4 overlayBackground{0.118f, 0.122f, 0.137f, 0.92f};
 constexpr float overlayMargin = 10.0f;
+constexpr float overlaySpacing = 2.0f;
+constexpr float overlayPadding = 3.0f;
+constexpr float overlayRounding = 6.0f;
+constexpr float overlayBorders = 2.0f;  // one unscaled pixel on each side
+constexpr float zoomLabelWidth = 56.0f;
+constexpr float boneWidth = 2.0f;
+constexpr float selectedBoneWidth = 3.0f;
+constexpr float boneJointRadius = 3.5f;
+constexpr float ikHandleWidth = 2.5f;
+constexpr float ikHandleDotRadius = 3.0f;
+constexpr float rootCrossHalfSize = 8.0f;  // bones without length are drawn as a cross
+constexpr float motionPathDotRadius = 3.0f;
+constexpr float motionPathCurrentDotRadius = 5.0f;
 constexpr float fitMargin = 0.92f;
 constexpr float minimumZoom = 0.05f;
 constexpr float maximumZoom = 40.0f;
@@ -50,18 +63,6 @@ float distanceToSegment(ImVec2 p, ImVec2 a, ImVec2 b)
    return std::sqrt(dx * dx + dy * dy);
 }
 
-bool isInIkChain(const Rig& rig, int bone, int* target)
-{
-   for (const IkConstraintData& ik : rig.ikConstraints)
-   {
-      if (std::ranges::find(ik.bones, bone) != ik.bones.end())
-      {
-         *target = ik.target;
-         return true;
-      }
-   }
-   return false;
-}
 }  // namespace
 
 ImVec2 ViewportPanel::toScreen(Vec2 rigPoint) const
@@ -84,7 +85,7 @@ void ViewportPanel::draw(Editor& editor)
    ImGui::PopStyleColor();
    ImGui::PopStyleVar();
 
-   RenderedFrame& frame = editor.current();
+   RenderedFrame& frame = editor.currentFrame();
    _view = editor.project().canvasView(editor.cell());
    const ImVec2 size{static_cast<float>(frame.large.width), static_cast<float>(frame.large.height)};
    const ImVec2 available = ImGui::GetContentRegionAvail();
@@ -143,57 +144,20 @@ void ViewportPanel::fitWhenNeeded(Editor& editor, ImVec2 available, ImVec2 size)
 
 void ViewportPanel::drawCanvas(Editor& editor, ImDrawList* draw, ImVec2 size)
 {
-   RenderedFrame& frame = editor.current();
-   const CellLayout cell = editor.cell();
-   const int scale = editor.project().settings.pixel.scale;
    const ImVec2 canvasMax{_canvasOrigin.x + size.x * _zoom, _canvasOrigin.y + size.y * _zoom};
    draw->AddRectFilled(_canvasOrigin, canvasMax, canvasBackground);
-
-   // Onion skins: earlier frames red, later frames green.
    if (editor.view.onion.enabled && (editor.animation() != nullptr))
    {
-      const int count = editor.animation()->frameCount;
-      const int alpha = static_cast<int>(editor.view.onion.opacity * 255);
-      for (int d = editor.view.onion.before; d >= 1; --d)
-      {
-         if (RenderedFrame* f = editor.cachedFrame(((editor.frame() - d) % count + count) % count))
-         {
-            draw->AddImage(f->largeTexture.id(), _canvasOrigin, canvasMax, {0, 0}, {1, 1}, IM_COL32(255, 90, 90, alpha / d));
-         }
-      }
-      for (int d = editor.view.onion.after; d >= 1; --d)
-      {
-         if (RenderedFrame* f = editor.cachedFrame((editor.frame() + d) % count))
-         {
-            draw->AddImage(f->largeTexture.id(), _canvasOrigin, canvasMax, {0, 0}, {1, 1}, IM_COL32(90, 255, 120, alpha / d));
-         }
-      }
+      drawOnionSkins(editor, draw, canvasMax);
    }
-   draw->AddImage(frame.largeTexture.id(), _canvasOrigin, canvasMax);
-
-   // The game's own frame, scaled up, with its origin on the puppet's root.
-   int referenceIndex = 0;
-   if (Texture* ref = editor.view.showReferenceGhost ? editor.referenceTexture(&referenceIndex) : nullptr)
+   draw->AddImage(editor.currentFrame().largeTexture.id(), _canvasOrigin, canvasMax);
+   if (editor.view.showReferenceGhost)
    {
-      const ReferenceAnimation* r = editor.referenceAnimation();
-      const float x = (std::floor(static_cast<float>(cell.origin.x)) - static_cast<float>(r->origin.x)) * scale;
-      const float y = (std::floor(static_cast<float>(cell.origin.y)) - static_cast<float>(r->origin.y)) * scale;
-      const ImVec2 p0{_canvasOrigin.x + x * _zoom, _canvasOrigin.y + y * _zoom};
-      const ImVec2 p1{p0.x + ref->width() * scale * _zoom, p0.y + ref->height() * scale * _zoom};
-      draw->AddImage(ref->id(), p0, p1, {0, 0}, {1, 1}, IM_COL32(255, 255, 255, static_cast<int>(editor.view.referenceOpacity * 255)));
+      drawReferenceGhost(editor, draw);
    }
-
-   const float gridStep = scale * _zoom;
-   if (editor.view.showPixelGrid && (gridStep >= minimumGridSpacing))
+   if (editor.view.showPixelGrid)
    {
-      for (float x = _canvasOrigin.x; x <= canvasMax.x; x += gridStep)
-      {
-         draw->AddLine({x, _canvasOrigin.y}, {x, canvasMax.y}, gridColor);
-      }
-      for (float y = _canvasOrigin.y; y <= canvasMax.y; y += gridStep)
-      {
-         draw->AddLine({_canvasOrigin.x, y}, {canvasMax.x, y}, gridColor);
-      }
+      drawPixelGrid(editor, draw, canvasMax);
    }
    if (editor.view.showCell)
    {
@@ -201,17 +165,86 @@ void ViewportPanel::drawCanvas(Editor& editor, ImDrawList* draw, ImVec2 size)
    }
 }
 
+// Earlier frames tinted red, later frames green, fainter with distance.
+void ViewportPanel::drawOnionSkins(Editor& editor, ImDrawList* draw, ImVec2 canvasMax)
+{
+   const int count = editor.animation()->frameCount;
+   const int alpha = static_cast<int>(editor.view.onion.opacity * 255);
+   for (int distance = editor.view.onion.before; distance >= 1; --distance)
+   {
+      if (RenderedFrame* earlier = editor.cachedFrame(wrapFrame(editor.frame() - distance, count)))
+      {
+         draw->AddImage(earlier->largeTexture.id(), _canvasOrigin, canvasMax, {0, 0}, {1, 1}, theme::onionBeforeTint(alpha / distance));
+      }
+   }
+   for (int distance = editor.view.onion.after; distance >= 1; --distance)
+   {
+      if (RenderedFrame* later = editor.cachedFrame(wrapFrame(editor.frame() + distance, count)))
+      {
+         draw->AddImage(later->largeTexture.id(), _canvasOrigin, canvasMax, {0, 0}, {1, 1}, theme::onionAfterTint(alpha / distance));
+      }
+   }
+}
+
+// The reference frame, scaled up, with its origin on the puppet's root.
+void ViewportPanel::drawReferenceGhost(Editor& editor, ImDrawList* draw)
+{
+   Texture* texture = editor.referenceTexture();
+   if (texture == nullptr)
+   {
+      return;
+   }
+   const int scale = editor.project().settings.pixel.scale;
+   const Vec2 offset = referenceOffsetInCell(*editor.referenceAnimation(), editor.cell().origin);
+   const float x = static_cast<float>(offset.x) * scale;
+   const float y = static_cast<float>(offset.y) * scale;
+   const ImVec2 topLeft{_canvasOrigin.x + x * _zoom, _canvasOrigin.y + y * _zoom};
+   const ImVec2 bottomRight{topLeft.x + texture->width() * scale * _zoom, topLeft.y + texture->height() * scale * _zoom};
+   draw->AddImage(texture->id(), topLeft, bottomRight, {0, 0}, {1, 1}, IM_COL32(255, 255, 255, static_cast<int>(editor.view.referenceOpacity * 255)));
+}
+
+// One cell per sprite pixel, left out when the cells would be too small to see.
+void ViewportPanel::drawPixelGrid(Editor& editor, ImDrawList* draw, ImVec2 canvasMax)
+{
+   const float gridStep = editor.project().settings.pixel.scale * _zoom;
+   if (gridStep < minimumGridSpacing)
+   {
+      return;
+   }
+   for (float x = _canvasOrigin.x; x <= canvasMax.x; x += gridStep)
+   {
+      draw->AddLine({x, _canvasOrigin.y}, {x, canvasMax.y}, gridColor);
+   }
+   for (float y = _canvasOrigin.y; y <= canvasMax.y; y += gridStep)
+   {
+      draw->AddLine({_canvasOrigin.x, y}, {canvasMax.x, y}, gridColor);
+   }
+}
+
+// A small rounded box of buttons floating over the stage.
+void ViewportPanel::beginOverlayBox(const char* id)
+{
+   ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {theme::px(overlaySpacing), 0});
+   ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, theme::px(overlayRounding));
+   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {theme::px(overlayPadding), theme::px(overlayPadding)});
+   ImGui::PushStyleColor(ImGuiCol_ChildBg, overlayBackground);
+   ImGui::BeginChild(id, {0, 0}, ImGuiChildFlags_AutoResizeX | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_Borders,
+                     ImGuiWindowFlags_NoScrollbar);
+}
+
+void ViewportPanel::endOverlayBox()
+{
+   ImGui::EndChild();
+   ImGui::PopStyleColor();
+   ImGui::PopStyleVar(3);
+}
+
 void ViewportPanel::drawViewToggles(Editor& editor, ImVec2 areaMin)
 {
    ViewOptions& v = editor.view;
    const float margin = theme::px(overlayMargin);
    ImGui::SetCursorScreenPos({areaMin.x + margin, areaMin.y + margin});
-   ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {theme::px(2), 0});
-   ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, theme::px(6));
-   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {theme::px(3), theme::px(3)});
-   ImGui::PushStyleColor(ImGuiCol_ChildBg, overlayBackground);
-   ImGui::BeginChild("view toggles", {0, 0}, ImGuiChildFlags_AutoResizeX | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_Borders,
-                     ImGuiWindowFlags_NoScrollbar);
+   beginOverlayBox("view toggles");
    if (ui::toggleButton(ICON_FA_LAYER_GROUP, v.onion.enabled, "Onion skin: the frames before (red) and after (green)", "O"))
    {
       v.onion.enabled = !v.onion.enabled;
@@ -248,9 +281,7 @@ void ViewportPanel::drawViewToggles(Editor& editor, ImVec2 areaMin)
    {
       v.showMotionPath = !v.showMotionPath;
    }
-   ImGui::EndChild();
-   ImGui::PopStyleColor();
-   ImGui::PopStyleVar(3);
+   endOverlayBox();
 }
 
 void ViewportPanel::drawOnionSettings(Editor& editor)
@@ -259,9 +290,7 @@ void ViewportPanel::drawOnionSettings(Editor& editor)
    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {theme::px(12), theme::px(10)});
    if (ImGui::BeginPopup("onion settings"))
    {
-      ImGui::PushFont(theme::boldFont());
-      ImGui::TextUnformatted("Onion skin");
-      ImGui::PopFont();
+      ui::heading("Onion skin");
       ImGui::Checkbox("Show", &onion.enabled);
       if (ui::beginProperties("onion", 80))
       {
@@ -285,15 +314,11 @@ void ViewportPanel::drawZoomControls(ImVec2 areaMax)
 {
    const float margin = theme::px(overlayMargin);
    const std::string label = std::to_string(static_cast<int>(std::round(_zoom * 100))) + " %";
-   const float labelWidth = theme::px(56);
-   const float width = labelWidth + ImGui::GetFrameHeight() + theme::px(2) + theme::px(6) + 2;
-   ImGui::SetCursorScreenPos({areaMax.x - margin - width, areaMax.y - margin - ImGui::GetFrameHeight() - theme::px(6) - 2});
-   ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {theme::px(2), 0});
-   ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, theme::px(6));
-   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {theme::px(3), theme::px(3)});
-   ImGui::PushStyleColor(ImGuiCol_ChildBg, overlayBackground);
-   ImGui::BeginChild("zoom", {0, 0}, ImGuiChildFlags_AutoResizeX | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_Borders,
-                     ImGuiWindowFlags_NoScrollbar);
+   const float labelWidth = theme::px(zoomLabelWidth);
+   // The box holds the label and the fit button, plus its padding and border on both sides.
+   const float width = labelWidth + ImGui::GetFrameHeight() + theme::px(overlaySpacing) + theme::px(overlayPadding * 2) + overlayBorders;
+   ImGui::SetCursorScreenPos({areaMax.x - margin - width, areaMax.y - margin - ImGui::GetFrameHeight() - theme::px(overlayPadding * 2) - overlayBorders});
+   beginOverlayBox("zoom");
    ImGui::PushStyleColor(ImGuiCol_Button, {0, 0, 0, 0});
    ImGui::PushStyleColor(ImGuiCol_Text, theme::textDim);
    if (ImGui::Button(label.c_str(), {labelWidth, 0}))
@@ -307,9 +332,7 @@ void ViewportPanel::drawZoomControls(ImVec2 areaMax)
    {
       requestFit();
    }
-   ImGui::EndChild();
-   ImGui::PopStyleColor();
-   ImGui::PopStyleVar(3);
+   endOverlayBox();
 }
 
 void ViewportPanel::drawStateBadge(Editor& editor, ImVec2 areaMin, ImVec2 areaMax)
@@ -327,7 +350,7 @@ void ViewportPanel::drawStateBadge(Editor& editor, ImVec2 areaMin, ImVec2 areaMa
       text = ICON_FA_TRIANGLE_EXCLAMATION "  Unkeyed changes: press K to key them";
       color = theme::warning;
    }
-   else if (editor.autoKey)
+   else if (editor.isAutoKeyOn)
    {
       text = ICON_FA_CIRCLE "  Auto key";
       color = theme::record;
@@ -349,24 +372,37 @@ void ViewportPanel::drawStateBadge(Editor& editor, ImVec2 areaMin, ImVec2 areaMa
 
 void ViewportPanel::drawOverlays(Editor& editor, ImDrawList* draw)
 {
+   if (editor.view.showMotionPath && (editor.selectedBone() >= 0) && (editor.animation() != nullptr))
+   {
+      drawMotionPath(editor, draw);
+   }
+   if (editor.view.showBones)
+   {
+      drawBones(editor, draw);
+   }
+}
+
+// The selected bone's tip on every frame, the current frame larger.
+void ViewportPanel::drawMotionPath(Editor& editor, ImDrawList* draw)
+{
+   const Rig& rig = editor.rig();
+   const int selected = editor.selectedBone();
+   const Animation& animation = *editor.animation();
+   for (int f = 0; f < animation.frameCount; ++f)
+   {
+      const WorldPose world = solveWorld(rig, samplePose(rig, animation, f));
+      const ImVec2 tip = toScreen(world.tip(selected, rig.bones[selected].length));
+      const bool isCurrent = f == editor.frame();
+      draw->AddCircleFilled(tip, isCurrent ? motionPathCurrentDotRadius : motionPathDotRadius, IM_COL32(255, 220, 80, isCurrent ? 255 : 150));
+   }
+}
+
+// Bones as lines from origin to tip, IK targets as rings, bones without length as crosses.
+void ViewportPanel::drawBones(Editor& editor, ImDrawList* draw)
+{
    const Rig& rig = editor.rig();
    const WorldPose world = solveWorld(rig, editor.pose());
    const int selected = editor.selectedBone();
-
-   if (editor.view.showMotionPath && (selected >= 0) && (editor.animation() != nullptr))
-   {
-      const Animation& a = *editor.animation();
-      for (int f = 0; f < a.frameCount; ++f)
-      {
-         const WorldPose w = solveWorld(rig, samplePose(rig, a, f));
-         const ImVec2 p = toScreen(w.tip(selected, rig.bones[selected].length));
-         draw->AddCircleFilled(p, (f == editor.frame()) ? 5.0f : 3.0f, IM_COL32(255, 220, 80, (f == editor.frame()) ? 255 : 150));
-      }
-   }
-   if (!editor.view.showBones)
-   {
-      return;
-   }
    for (size_t i = 0; i < rig.bones.size(); ++i)
    {
       const int bone = static_cast<int>(i);
@@ -374,19 +410,19 @@ void ViewportPanel::drawOverlays(Editor& editor, ImDrawList* draw)
       const ImVec2 origin = toScreen(world.origin(bone));
       if (rig.isIkTarget(bone))
       {
-         draw->AddCircle(origin, handleRadius, (bone == selected) ? selectedColor : ikColor, 0, 2.5f);
-         draw->AddCircleFilled(origin, 3.0f, ikColor);
+         draw->AddCircle(origin, handleRadius, (bone == selected) ? selectedColor : ikColor, 0, ikHandleWidth);
+         draw->AddCircleFilled(origin, ikHandleDotRadius, ikColor);
          continue;
       }
       if (rig.bones[i].length <= 0)
       {
-         draw->AddLine({origin.x - 8, origin.y}, {origin.x + 8, origin.y}, color, 2.0f);
-         draw->AddLine({origin.x, origin.y - 8}, {origin.x, origin.y + 8}, color, 2.0f);
+         draw->AddLine({origin.x - rootCrossHalfSize, origin.y}, {origin.x + rootCrossHalfSize, origin.y}, color, boneWidth);
+         draw->AddLine({origin.x, origin.y - rootCrossHalfSize}, {origin.x, origin.y + rootCrossHalfSize}, color, boneWidth);
          continue;
       }
       const ImVec2 tip = toScreen(world.tip(bone, rig.bones[i].length));
-      draw->AddLine(origin, tip, color, (bone == selected) ? 3.0f : 2.0f);
-      draw->AddCircleFilled(origin, 3.5f, color);
+      draw->AddLine(origin, tip, color, (bone == selected) ? selectedBoneWidth : boneWidth);
+      draw->AddCircleFilled(origin, boneJointRadius, color);
    }
 }
 
@@ -422,80 +458,118 @@ int ViewportPanel::boneUnderMouse(Editor& editor) const
 
 void ViewportPanel::handleMouse(Editor& editor)
 {
-   const ImGuiIO& io = ImGui::GetIO();
-   const bool hovered = _canvasHovered;
-   if (hovered && (io.MouseWheel != 0))
+   if (_canvasHovered)
    {
-      const float factor = std::pow(wheelZoomStep, io.MouseWheel);
-      const ImVec2 mouse = io.MousePos;
-      const ImVec2 before{(mouse.x - _canvasOrigin.x) / _zoom, (mouse.y - _canvasOrigin.y) / _zoom};
-      _zoom = std::clamp(_zoom * factor, minimumZoom, maximumZoom);
-      _pan.x += mouse.x - (_canvasOrigin.x + before.x * _zoom);
-      _pan.y += mouse.y - (_canvasOrigin.y + before.y * _zoom);
-      _userZoomed = true;
+      zoomWithWheel();
    }
-   if (hovered && (ImGui::IsMouseClicked(ImGuiMouseButton_Middle) || ImGui::IsMouseClicked(ImGuiMouseButton_Right)))
+   if (panWithMouse())
    {
-      _drag.kind = DragKind::Pan;
-   }
-   if (_drag.kind == DragKind::Pan)
-   {
-      _pan.x += io.MouseDelta.x;
-      _pan.y += io.MouseDelta.y;
-      _userZoomed = true;
-      if (!ImGui::IsMouseDown(ImGuiMouseButton_Middle) && !ImGui::IsMouseDown(ImGuiMouseButton_Right))
-      {
-         _drag.kind = DragKind::None;
-      }
       return;
    }
-
-   const Rig& rig = editor.rig();
    if (_drag.kind == DragKind::None)
    {
-      _hoverBone = hovered ? boneUnderMouse(editor) : -1;
-      if (_hoverBone >= 0)
-      {
-         ImGui::SetTooltip("%s", rig.bones[_hoverBone].name.c_str());
-      }
+      updateHoveredBone(editor);
    }
-   if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+   if (_canvasHovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
    {
       editor.selectBone(_hoverBone);
       if (_hoverBone < 0)
       {
          return;
       }
-      const WorldPose world = solveWorld(rig, editor.pose());
-      _drag = {};
-      _drag.bone = _hoverBone;
-      _drag.startMouse = toRig(io.MousePos);
-      _drag.startOrigin = world.origin(_hoverBone);
-      _drag.startRotation = editor.pose().bones[_hoverBone].rotation;
-      _drag.startAngle = directionDegrees(_drag.startMouse - _drag.startOrigin);
-      int target = -1;
-      const bool chain = (editor.tool == PoseTool::Chain) || io.KeyAlt;
-      const bool isRoot = rig.bones[_hoverBone].parent < 0;
-      if (chain)
-      {
-         _drag.kind = DragKind::Chain;
-      }
-      else if ((editor.tool == PoseTool::Move) || rig.isIkTarget(_hoverBone) || isRoot || (rig.bones[_hoverBone].length <= 0))
-      {
-         _drag.kind = DragKind::Move;
-      }
-      else if (isInIkChain(rig, _hoverBone, &target))
-      {
-         _drag.kind = DragKind::MoveIkTarget;
-         _drag.target = target;
-         _drag.startOrigin = world.origin(target);
-      }
-      else
-      {
-         _drag.kind = DragKind::Rotate;
-      }
-      editor.beginEdit("pose " + rig.bones[_hoverBone].name);
+      startDrag(editor);
    }
+   continueDrag(editor);
+}
+
+// Zooms around the mouse, so the point under it stays in place.
+void ViewportPanel::zoomWithWheel()
+{
+   const ImGuiIO& io = ImGui::GetIO();
+   if (io.MouseWheel == 0)
+   {
+      return;
+   }
+   const float factor = std::pow(wheelZoomStep, io.MouseWheel);
+   const ImVec2 mouse = io.MousePos;
+   const ImVec2 before{(mouse.x - _canvasOrigin.x) / _zoom, (mouse.y - _canvasOrigin.y) / _zoom};
+   _zoom = std::clamp(_zoom * factor, minimumZoom, maximumZoom);
+   _pan.x += mouse.x - (_canvasOrigin.x + before.x * _zoom);
+   _pan.y += mouse.y - (_canvasOrigin.y + before.y * _zoom);
+   _userZoomed = true;
+}
+
+// Pans with the middle or right button held. Returns true while panning.
+bool ViewportPanel::panWithMouse()
+{
+   if (_canvasHovered && (ImGui::IsMouseClicked(ImGuiMouseButton_Middle) || ImGui::IsMouseClicked(ImGuiMouseButton_Right)))
+   {
+      _drag.kind = DragKind::Pan;
+   }
+   if (_drag.kind != DragKind::Pan)
+   {
+      return false;
+   }
+   const ImGuiIO& io = ImGui::GetIO();
+   _pan.x += io.MouseDelta.x;
+   _pan.y += io.MouseDelta.y;
+   _userZoomed = true;
+   if (!ImGui::IsMouseDown(ImGuiMouseButton_Middle) && !ImGui::IsMouseDown(ImGuiMouseButton_Right))
+   {
+      _drag.kind = DragKind::None;
+   }
+   return true;
+}
+
+void ViewportPanel::updateHoveredBone(Editor& editor)
+{
+   _hoverBone = _canvasHovered ? boneUnderMouse(editor) : -1;
+   if (_hoverBone >= 0)
+   {
+      ImGui::SetTooltip("%s", editor.rig().bones[_hoverBone].name.c_str());
+   }
+}
+
+// Starts a drag on the hovered bone. What the drag does depends on the tool and the bone:
+// bend a chain, move the bone, move the IK target of its chain, or rotate it.
+void ViewportPanel::startDrag(Editor& editor)
+{
+   const ImGuiIO& io = ImGui::GetIO();
+   const Rig& rig = editor.rig();
+   const WorldPose world = solveWorld(rig, editor.pose());
+   _drag = {};
+   _drag.bone = _hoverBone;
+   _drag.startMouse = toRig(io.MousePos);
+   _drag.startOrigin = world.origin(_hoverBone);
+   _drag.startRotation = editor.pose().bones[_hoverBone].rotation;
+   _drag.startAngle = directionDegrees(_drag.startMouse - _drag.startOrigin);
+   const int ikConstraint = rig.ikConstraintContaining(_hoverBone);
+   const bool isChainDrag = (editor.tool == PoseTool::Chain) || io.KeyAlt;
+   const bool isRoot = rig.bones[_hoverBone].parent < 0;
+   if (isChainDrag)
+   {
+      _drag.kind = DragKind::Chain;
+   }
+   else if ((editor.tool == PoseTool::Move) || rig.isIkTarget(_hoverBone) || isRoot || (rig.bones[_hoverBone].length <= 0))
+   {
+      _drag.kind = DragKind::Move;
+   }
+   else if (ikConstraint >= 0)
+   {
+      _drag.kind = DragKind::MoveIkTarget;
+      _drag.target = rig.ikConstraints[ikConstraint].target;
+      _drag.startOrigin = world.origin(_drag.target);
+   }
+   else
+   {
+      _drag.kind = DragKind::Rotate;
+   }
+   editor.beginEdit("pose " + rig.bones[_hoverBone].name);
+}
+
+// Applies the running drag to the pose while the left button is held and the mouse moves.
+void ViewportPanel::continueDrag(Editor& editor)
+{
    if (_drag.kind == DragKind::None)
    {
       return;
@@ -505,11 +579,13 @@ void ViewportPanel::handleMouse(Editor& editor)
       _drag.kind = DragKind::None;
       return;
    }
+   const ImGuiIO& io = ImGui::GetIO();
    if ((io.MouseDelta.x == 0) && (io.MouseDelta.y == 0))
    {
       return;
    }
 
+   const Rig& rig = editor.rig();
    const Vec2 mouse = toRig(io.MousePos);
    Pose pose = editor.pose();
    std::vector<int> changed{_drag.bone};

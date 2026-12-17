@@ -19,6 +19,10 @@ struct ReferenceAnimation
    Vec2 origin;
 };
 
+// Where the reference frame's top-left corner lies in a sprite cell, in sprite pixels, so that
+// its origin meets the cell's origin (the cell's rounded down to whole pixels).
+Vec2 referenceOffsetInCell(const ReferenceAnimation& reference, Vec2 cellOrigin);
+
 class ReferenceSheet
 {
 public:

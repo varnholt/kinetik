@@ -25,7 +25,7 @@ Affine withoutScale(const Affine& m)
    Affine r = m;
    r.a = m.a / sx;
    r.c = m.c / sx;
-   const double mirror = ((m.a * m.d - m.b * m.c) < 0) ? -1.0 : 1.0;
+   const double mirror = m.isMirrored() ? -1.0 : 1.0;
    r.b = -r.c * mirror;
    r.d = r.a * mirror;
    return r;
@@ -65,11 +65,6 @@ void updateWorld(const Rig& rig, const Pose& pose, WorldPose& world, int fromBon
    }
 }
 
-double worldAngleOf(const Affine& m)
-{
-   return directionDegrees({m.a, m.c});
-}
-
 // The rotation change of a bone's own frame that turns world direction `from` into `to`.
 // Mirrored parents flip the sense of rotation.
 double localRotationDelta(const WorldPose& world, const Rig& rig, int bone, Vec2 from, Vec2 to)
@@ -78,8 +73,7 @@ double localRotationDelta(const WorldPose& world, const Rig& rig, int bone, Vec2
    const int parent = rig.bones[bone].parent;
    if (parent >= 0)
    {
-      const Affine& p = world.bones[parent];
-      if ((p.a * p.d - p.b * p.c) < 0)
+      if (world.bones[parent].isMirrored())
       {
          delta = -delta;
       }

@@ -16,6 +16,7 @@ constexpr const char* popupName = "Commands";
 constexpr float paletteWidth = 580.0f;
 constexpr float paletteTop = 0.16f;
 constexpr int visibleRows = 10;
+constexpr float rowGap = 4.0f;
 
 // Positions in `text` of the characters of `query`, matched in order (case-insensitive);
 // empty if the query does not match. Spaces in the query are skipped.
@@ -76,9 +77,9 @@ void CommandPalette::draw(Editor& editor)
       _selected = 0;
       _openRequested = false;
    }
-   const ImGuiViewport* vp = ImGui::GetMainViewport();
-   ImGui::SetNextWindowPos({vp->WorkPos.x + vp->WorkSize.x * 0.5f, vp->WorkPos.y + vp->WorkSize.y * paletteTop}, ImGuiCond_Always, {0.5f, 0});
-   ImGui::SetNextWindowSize({std::min(theme::px(paletteWidth), vp->WorkSize.x - theme::px(40)), 0});
+   const ImGuiViewport* viewport = ImGui::GetMainViewport();
+   ImGui::SetNextWindowPos({viewport->WorkPos.x + viewport->WorkSize.x * 0.5f, viewport->WorkPos.y + viewport->WorkSize.y * paletteTop}, ImGuiCond_Always, {0.5f, 0});
+   ImGui::SetNextWindowSize({std::min(theme::px(paletteWidth), viewport->WorkSize.x - theme::px(40)), 0});
    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {theme::px(8), theme::px(8)});
    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, theme::px(10));
    ImGui::PushStyleColor(ImGuiCol_PopupBg, theme::raisedBackground);
@@ -90,7 +91,34 @@ void CommandPalette::draw(Editor& editor)
       return;
    }
 
-   // Search field: a magnifier and a frameless input in the bold font.
+   drawSearchField();
+   const std::vector<Match> matches = findMatches(editor);
+   moveSelection(static_cast<int>(matches.size()));
+   const Command* chosen = drawMatchList(matches);
+
+   ImGui::Separator();
+   ImGui::PushStyleColor(ImGuiCol_Text, theme::textFaint);
+   ImGui::Text("  Up and Down to choose    Enter to run    Esc to close");
+   ImGui::PopStyleColor();
+
+   if (ImGui::IsKeyPressed(ImGuiKey_Enter) && !matches.empty())
+   {
+      chosen = matches[_selected].command;
+   }
+   if (ImGui::IsKeyPressed(ImGuiKey_Escape) || (chosen != nullptr))
+   {
+      ImGui::CloseCurrentPopup();
+   }
+   ImGui::EndPopup();
+   if (chosen != nullptr)
+   {
+      chosen->run();
+   }
+}
+
+// A magnifier and a frameless input, focused when the palette opens.
+void CommandPalette::drawSearchField()
+{
    ImGui::PushStyleColor(ImGuiCol_FrameBg, {0, 0, 0, 0});
    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {theme::px(8), theme::px(8)});
    ImGui::AlignTextToFramePadding();
@@ -107,12 +135,11 @@ void CommandPalette::draw(Editor& editor)
    ImGui::PopStyleVar();
    ImGui::PopStyleColor();
    ImGui::Separator();
+}
 
-   struct Match
-   {
-      const Command* command;
-      std::vector<size_t> positions;
-   };
+// The enabled commands whose names match the query, with the matched characters.
+std::vector<CommandPalette::Match> CommandPalette::findMatches(Editor& editor) const
+{
    std::vector<Match> matches;
    std::vector<size_t> positions;
    for (const Command& c : editor.commands())
@@ -122,6 +149,12 @@ void CommandPalette::draw(Editor& editor)
          matches.push_back({&c, positions});
       }
    }
+   return matches;
+}
+
+// Up and Down move the selection, kept inside the list.
+void CommandPalette::moveSelection(int matchCount)
+{
    if (ImGui::IsKeyPressed(ImGuiKey_DownArrow))
    {
       ++_selected;
@@ -130,10 +163,14 @@ void CommandPalette::draw(Editor& editor)
    {
       --_selected;
    }
-   _selected = matches.empty() ? 0 : std::clamp(_selected, 0, static_cast<int>(matches.size()) - 1);
+   _selected = (matchCount == 0) ? 0 : std::clamp(_selected, 0, matchCount - 1);
+}
 
+// One row per match, the selected one highlighted. Returns the clicked command, if any.
+const Command* CommandPalette::drawMatchList(const std::vector<Match>& matches)
+{
    const Command* chosen = nullptr;
-   const float rowHeight = ImGui::GetFrameHeight() + theme::px(4);
+   const float rowHeight = ImGui::GetFrameHeight() + theme::px(rowGap);
    const float listHeight = rowHeight * std::min(visibleRows, std::max(1, static_cast<int>(matches.size())));
    ImGui::BeginChild("list", {0, listHeight});
    ImDrawList* draw = ImGui::GetWindowDrawList();
@@ -148,7 +185,7 @@ void CommandPalette::draw(Editor& editor)
       {
          chosen = &c;
       }
-      if (ImGui::IsItemHovered() && (ImGui::GetIO().MouseDelta.x != 0 || ImGui::GetIO().MouseDelta.y != 0))
+      if (ImGui::IsItemHovered() && ((ImGui::GetIO().MouseDelta.x != 0) || (ImGui::GetIO().MouseDelta.y != 0)))
       {
          _selected = static_cast<int>(i);
       }
@@ -181,23 +218,5 @@ void CommandPalette::draw(Editor& editor)
       ImGui::PopStyleColor();
    }
    ImGui::EndChild();
-
-   ImGui::Separator();
-   ImGui::PushStyleColor(ImGuiCol_Text, theme::textFaint);
-   ImGui::Text("  Up and Down to choose    Enter to run    Esc to close");
-   ImGui::PopStyleColor();
-
-   if (ImGui::IsKeyPressed(ImGuiKey_Enter) && !matches.empty())
-   {
-      chosen = matches[_selected].command;
-   }
-   if (ImGui::IsKeyPressed(ImGuiKey_Escape) || (chosen != nullptr))
-   {
-      ImGui::CloseCurrentPopup();
-   }
-   ImGui::EndPopup();
-   if (chosen != nullptr)
-   {
-      chosen->run();
-   }
+   return chosen;
 }

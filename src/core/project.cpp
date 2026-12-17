@@ -2,6 +2,8 @@
 
 #include <cmath>
 
+#include "io/json_member.h"
+
 namespace
 {
 constexpr const char* projectSuffix = ".kinetik.json";
@@ -234,7 +236,7 @@ void Project::readPoses()
       SavedPose saved;
       saved.name = p.value("name", "pose");
       saved.pose = setupPose(rig);
-      for (const auto& [boneName, b] : p.value("bones", nlohmann::ordered_json::object()).items())
+      for (const auto& [boneName, b] : memberOrEmptyObject(p, "bones").items())
       {
          const int bone = rig.findBone(boneName);
          if (bone < 0)
@@ -245,7 +247,7 @@ void Project::readPoses()
          saved.pose.bones[bone].rotation = b.value("rotation", 0.0);
          saved.pose.bones[bone].scale = {b.value("scaleX", 1.0), b.value("scaleY", 1.0)};
       }
-      for (const auto& [slotName, a] : p.value("attachments", nlohmann::ordered_json::object()).items())
+      for (const auto& [slotName, a] : memberOrEmptyObject(p, "attachments").items())
       {
          const int slot = rig.findSlot(slotName);
          if (slot >= 0)
@@ -253,12 +255,12 @@ void Project::readPoses()
             saved.pose.attachments[slot] = a.is_string() ? AttachmentName(a.get<std::string>()) : AttachmentName();
          }
       }
-      for (const auto& [ikName, v] : p.value("ik", nlohmann::ordered_json::object()).items())
+      for (const auto& [ikName, v] : memberOrEmptyObject(p, "ik").items())
       {
-         const auto it = std::ranges::find(rig.ikConstraints, ikName, &IkConstraintData::name);
-         if (it != rig.ikConstraints.end())
+         const int constraint = rig.findIkConstraint(ikName);
+         if (constraint >= 0)
          {
-            saved.pose.ik[it - rig.ikConstraints.begin()] = {v.value("mix", 1.0), v.value("bendPositive", true)};
+            saved.pose.ik[constraint] = {v.value("mix", 1.0), v.value("bendPositive", true)};
          }
       }
       poses.push_back(saved);

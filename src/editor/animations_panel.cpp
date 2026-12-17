@@ -200,10 +200,10 @@ void AnimationsPanel::drawSettings(Editor& editor, Animation& a)
    }
 
    ui::property("Frame rate");
-   float fps = static_cast<float>(1000.0 / a.frameMilliseconds);
-   if (ImGui::DragFloat("##fps", &fps, 0.1f, 1.0f, 60.0f, "%.1f fps"))
+   float fps = static_cast<float>(framesPerSecond(a.frameMilliseconds));
+   if (ImGui::DragFloat("##fps", &fps, 0.1f, 1.0f, static_cast<float>(maxFramesPerSecond), "%.1f fps"))
    {
-      editor.edit("frame rate", [&] { a.frameMilliseconds = 1000.0 / std::max(1.0f, fps); });
+      editor.edit("frame rate", [&] { a.frameMilliseconds = frameMillisecondsAt(std::max(1.0f, fps)); });
    }
    ui::tooltip("Drag or double-click to type. Each frame is shown for 1000 / fps milliseconds.");
    ui::property("");
@@ -244,7 +244,12 @@ void AnimationsPanel::drawCellSettings(Editor& editor, Animation& a)
    int size[2] = {a.cell->width, a.cell->height};
    if (ImGui::InputInt2("##size", size) && (size[0] > 0) && (size[1] > 0))
    {
-      editor.edit("cell", [&] { a.cell->width = size[0], a.cell->height = size[1]; });
+      editor.edit("cell",
+                  [&]
+                  {
+                     a.cell->width = size[0];
+                     a.cell->height = size[1];
+                  });
    }
    ui::property("Origin", "Where the rig's root lands in the cell, in sprite pixels.");
    float origin[2] = {static_cast<float>(a.cell->origin.x), static_cast<float>(a.cell->origin.y)};

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <span>
+#include <string>
 
 #include <imgui.h>
 
@@ -50,4 +51,10 @@ void emptyState(const char* icon, const char* title, const char* hint = nullptr)
 
 // Text of the panel's dim colour, wrapped to the panel width.
 void hint(const char* text);
+
+// A bold line of text over a group of settings.
+void heading(const char* text);
+
+// A one-line text field editing a std::string (up to 511 bytes).
+void inputText(const char* id, std::string& value);
 }  // namespace ui

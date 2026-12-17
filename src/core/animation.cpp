@@ -62,63 +62,22 @@ const std::vector<EasingPreset>& easingPresets()
 int Animation::lastKeyFrame() const
 {
    int last = 0;
-   for (const auto& [bone, timelines] : bones)
-   {
-      for (const auto& k : timelines.rotate)
-      {
-         last = std::max(last, k.frame);
-      }
-      for (const auto& k : timelines.translate)
-      {
-         last = std::max(last, k.frame);
-      }
-      for (const auto& k : timelines.scale)
-      {
-         last = std::max(last, k.frame);
-      }
-   }
-   for (const auto& [slot, keys] : attachments)
-   {
-      for (const auto& k : keys)
-      {
-         last = std::max(last, k.frame);
-      }
-   }
-   for (const auto& [constraint, keys] : ik)
-   {
-      for (const auto& k : keys)
-      {
-         last = std::max(last, k.frame);
-      }
-   }
+   forEachKeyList(*this,
+                  [&last](const auto& keys)
+                  {
+                     for (const auto& key : keys)
+                     {
+                        last = std::max(last, key.frame);
+                     }
+                  });
    return last;
 }
 
 bool Animation::hasKeyAt(int frame) const
 {
-   auto has = [frame](const auto& keys) { return std::ranges::any_of(keys, [frame](const auto& k) { return k.frame == frame; }); };
-   for (const auto& [bone, timelines] : bones)
-   {
-      if (has(timelines.rotate) || has(timelines.translate) || has(timelines.scale))
-      {
-         return true;
-      }
-   }
-   for (const auto& [slot, keys] : attachments)
-   {
-      if (has(keys))
-      {
-         return true;
-      }
-   }
-   for (const auto& [constraint, keys] : ik)
-   {
-      if (has(keys))
-      {
-         return true;
-      }
-   }
-   return false;
+   bool found = false;
+   forEachKeyList(*this, [frame, &found](const auto& keys) { found = found || std::ranges::any_of(keys, [frame](const auto& key) { return key.frame == frame; }); });
+   return found;
 }
 
 std::vector<int> Animation::playbackFrames() const

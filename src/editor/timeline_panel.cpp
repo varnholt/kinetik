@@ -19,6 +19,7 @@ constexpr float rulerHeight = 20.0f;
 constexpr float rowHeight = 22.0f;
 constexpr float minimumThumbHeight = 28.0f;
 constexpr float maximumThumbHeight = 64.0f;
+constexpr float minimumThumbAspect = 0.1f;  // keeps a very tall figure from a zero-width thumbnail
 constexpr float minimumCellWidth = 18.0f;
 constexpr float maximumCellWidth = 96.0f;
 constexpr float fittedCellMaximum = 56.0f;
@@ -32,21 +33,6 @@ constexpr float playbackSpeedMaximum = 2.0f;
 constexpr ImVec4 sheetBackground{0.094f, 0.098f, 0.110f, 1.0f};
 const ImU32 outlineColor = IM_COL32(0, 0, 0, 160);
 
-enum class RowKind
-{
-   Summary,
-   Bone,
-   Slot,
-   Ik
-};
-
-struct KeyRow
-{
-   std::string label;
-   std::vector<int> frames;
-   RowKind kind = RowKind::Bone;
-   int index = -1;  // bone, slot or constraint
-};
 
 template <typename Value>
 void collectFrames(const Keys<Value>& keys, std::vector<int>& frames)
@@ -259,11 +245,11 @@ void TimelinePanel::drawTiming(Editor& editor, Animation& a)
    ImGui::PopStyleColor();
 
    ImGui::SameLine(0, theme::px(12));
-   float fps = static_cast<float>(1000.0 / a.frameMilliseconds);
+   float fps = static_cast<float>(framesPerSecond(a.frameMilliseconds));
    ImGui::SetNextItemWidth(ImGui::CalcTextSize("00.0 fps").x + ImGui::GetStyle().FramePadding.x * 2);
-   if (ImGui::DragFloat("##fps", &fps, 0.1f, 1.0f, 60.0f, "%.1f fps"))
+   if (ImGui::DragFloat("##fps", &fps, 0.1f, 1.0f, static_cast<float>(maxFramesPerSecond), "%.1f fps"))
    {
-      editor.edit("frame rate", [&] { a.frameMilliseconds = 1000.0 / std::max(1.0f, fps); });
+      editor.edit("frame rate", [&] { a.frameMilliseconds = frameMillisecondsAt(std::max(1.0f, fps)); });
    }
    ui::tooltip("Frame rate of this animation: drag, or double-click to type");
 
@@ -278,7 +264,7 @@ void TimelinePanel::drawTiming(Editor& editor, Animation& a)
    const int loop = static_cast<int>(a.loopMode);
    if (ui::iconButton(loopIcons[loop], loopTips[loop]))
    {
-      editor.edit("playback mode", [&] { a.loopMode = static_cast<LoopMode>((loop + 1) % 3); });
+      editor.edit("playback mode", [&] { a.loopMode = static_cast<LoopMode>((loop + 1) % std::ssize(loopIcons)); });
    }
 
    if (a.loopMode == LoopMode::Once)
@@ -336,17 +322,10 @@ void TimelinePanel::drawViewControls()
    ImGui::PopStyleColor();
 }
 
-void TimelinePanel::drawSheet(Editor& editor, Animation& a)
+// Sizes and positions of the sheet's parts for this frame. The filmstrip crops to the figure,
+// and the cells fill the width unless the user zoomed them.
+TimelinePanel::SheetLayout TimelinePanel::computeLayout(Editor& editor, const Animation& a) const
 {
-   const ImGuiIO& io = ImGui::GetIO();
-   ImGui::PushStyleColor(ImGuiCol_ChildBg, sheetBackground);
-   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
-   const ImGuiWindowFlags flags = ImGuiWindowFlags_HorizontalScrollbar | (io.KeyCtrl ? ImGuiWindowFlags_NoScrollWithMouse : 0);
-   ImGui::BeginChild("sheet", {0, 0}, ImGuiChildFlags_Borders, flags);
-   ImGui::PopStyleVar();
-
-   const std::vector<KeyRow> rows = buildRows(editor.rig(), a);
-   const CellLayout cell = editor.cell();
    SheetLayout layout;
    layout.origin = ImGui::GetCursorScreenPos();
    layout.visible = ImGui::GetContentRegionAvail();
@@ -359,9 +338,23 @@ void TimelinePanel::drawSheet(Editor& editor, Animation& a)
    const ThumbnailCrop crop = filmstripCrop(editor, a.frameCount);
    layout.thumbUvMin = crop.uvMin;
    layout.thumbUvMax = crop.uvMax;
-   layout.thumbAspect = std::max(0.1f, crop.aspect);
+   layout.thumbAspect = std::max(minimumThumbAspect, crop.aspect);
    layout.thumbHeight = std::clamp(layout.cellWidth / layout.thumbAspect, theme::px(minimumThumbHeight), theme::px(maximumThumbHeight));
    layout.headerHeight = layout.rulerHeight + layout.thumbHeight;
+   return layout;
+}
+
+void TimelinePanel::drawSheet(Editor& editor, Animation& a)
+{
+   const ImGuiIO& io = ImGui::GetIO();
+   ImGui::PushStyleColor(ImGuiCol_ChildBg, sheetBackground);
+   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
+   const ImGuiWindowFlags flags = ImGuiWindowFlags_HorizontalScrollbar | (io.KeyCtrl ? ImGuiWindowFlags_NoScrollWithMouse : 0);
+   ImGui::BeginChild("sheet", {0, 0}, ImGuiChildFlags_Borders, flags);
+   ImGui::PopStyleVar();
+
+   const std::vector<KeyRow> rows = buildRows(editor.rig(), a);
+   const SheetLayout layout = computeLayout(editor, a);
 
    // The scrolled content, then one button over the visible part for the mouse.
    const ImVec2 content{layout.labelWidth + layout.cellWidth * (a.frameCount + 1), layout.headerHeight + layout.rowHeight * rows.size()};
@@ -374,16 +367,16 @@ void TimelinePanel::drawSheet(Editor& editor, Animation& a)
    ImDrawList* draw = ImGui::GetWindowDrawList();
    const ImVec2 visibleMax{layout.origin.x + layout.visible.x, layout.origin.y + layout.visible.y};
    draw->PushClipRect({layout.origin.x + layout.labelWidth, layout.origin.y + layout.headerHeight}, visibleMax, true);
-   drawRows(editor, a, layout);
+   drawRows(editor, a, rows, layout);
    draw->PopClipRect();
    draw->PushClipRect({layout.origin.x + layout.labelWidth, layout.origin.y}, visibleMax, true);
    drawHeader(editor, a, layout);
    draw->PopClipRect();
    draw->PushClipRect(layout.origin, visibleMax, true);
-   drawLabels(editor, layout);
+   drawLabels(editor, rows, layout);
    draw->PopClipRect();
 
-   handleSheetMouse(editor, a, layout, hovered);
+   handleSheetMouse(editor, a, rows, layout, hovered);
    if (hovered && io.KeyCtrl && (io.MouseWheel != 0))
    {
       _cellWidth = std::clamp(layout.cellWidth * std::pow(cellZoomStep, io.MouseWheel), theme::px(minimumCellWidth), theme::px(maximumCellWidth));
@@ -393,10 +386,9 @@ void TimelinePanel::drawSheet(Editor& editor, Animation& a)
    ImGui::PopStyleColor();
 }
 
-void TimelinePanel::drawRows(Editor& editor, const Animation& a, const SheetLayout& layout)
+void TimelinePanel::drawRows(Editor& editor, const Animation& a, const std::vector<KeyRow>& rows, const SheetLayout& layout)
 {
    ImDrawList* draw = ImGui::GetWindowDrawList();
-   const std::vector<KeyRow> rows = buildRows(editor.rig(), a);
    const float left = layout.frameX(0);
    const float right = layout.frameX(a.frameCount + 1);
    const float top = layout.rowY(0);
@@ -418,7 +410,7 @@ void TimelinePanel::drawRows(Editor& editor, const Animation& a, const SheetLayo
    for (int f = 0; f <= a.frameCount + 1; ++f)
    {
       const float x = layout.frameX(f);
-      draw->AddLine({x, top}, {x, bottom}, IM_COL32(255, 255, 255, (f % rulerLabelEvery == 0) ? 14 : 7));
+      draw->AddLine({x, top}, {x, bottom}, IM_COL32(255, 255, 255, ((f % rulerLabelEvery) == 0) ? 14 : 7));
    }
 
    // The current frame's column and the loop end.
@@ -451,7 +443,7 @@ void TimelinePanel::drawHeader(Editor& editor, const Animation& a, const SheetLa
    const float bottom = top + layout.headerHeight;
    draw->AddRectFilled({layout.origin.x, top}, {layout.origin.x + layout.visible.x, bottom}, theme::color(theme::panelBackground));
 
-   const bool labelEvery = layout.cellWidth >= theme::px(minimumLabeledCell);
+   const bool hasRoomForEveryLabel = layout.cellWidth >= theme::px(minimumLabeledCell);
    for (int f = 0; f <= a.frameCount; ++f)
    {
       const float x = layout.frameX(f);
@@ -465,7 +457,7 @@ void TimelinePanel::drawHeader(Editor& editor, const Animation& a, const SheetLa
       {
          draw->AddRectFilled({x, top + 2}, {x + layout.cellWidth, thumbTop - 1}, theme::color(theme::accent), theme::px(3));
       }
-      if (isEnd || labelEvery || (f % rulerLabelEvery == 0) || current)
+      if (isEnd || hasRoomForEveryLabel || ((f % rulerLabelEvery) == 0) || current)
       {
          const std::string label = isEnd ? std::string("end") : std::to_string(f);
          const ImVec2 size = ImGui::CalcTextSize(label.c_str());
@@ -496,10 +488,9 @@ void TimelinePanel::drawHeader(Editor& editor, const Animation& a, const SheetLa
    draw->AddLine({layout.origin.x, bottom - 0.5f}, {layout.origin.x + layout.visible.x, bottom - 0.5f}, theme::color(theme::border));
 }
 
-void TimelinePanel::drawLabels(Editor& editor, const SheetLayout& layout)
+void TimelinePanel::drawLabels(Editor& editor, const std::vector<KeyRow>& rows, const SheetLayout& layout)
 {
    ImDrawList* draw = ImGui::GetWindowDrawList();
-   const std::vector<KeyRow> rows = buildRows(editor.rig(), *editor.animation());
    const float left = layout.origin.x;
    const float right = left + layout.labelWidth;
    const float bottom = layout.origin.y + layout.visible.y;
@@ -537,10 +528,9 @@ void TimelinePanel::drawLabels(Editor& editor, const SheetLayout& layout)
    draw->AddLine({left, layout.origin.y + layout.headerHeight - 0.5f}, {right, layout.origin.y + layout.headerHeight - 0.5f}, theme::color(theme::border));
 }
 
-void TimelinePanel::handleSheetMouse(Editor& editor, Animation& a, const SheetLayout& layout, bool hovered)
+void TimelinePanel::handleSheetMouse(Editor& editor, Animation& a, const std::vector<KeyRow>& rows, const SheetLayout& layout, bool hovered)
 {
    const ImVec2 mouse = ImGui::GetMousePos();
-   const std::vector<KeyRow> rows = buildRows(editor.rig(), a);
    const int mouseFrame = std::clamp(static_cast<int>(std::floor((mouse.x - layout.frameX(0)) / layout.cellWidth)), 0, a.frameCount);
    const int mouseRow = static_cast<int>(std::floor((mouse.y - layout.rowY(0)) / layout.rowHeight));
    const bool inLabels = mouse.x < layout.origin.x + layout.labelWidth;
@@ -555,7 +545,7 @@ void TimelinePanel::handleSheetMouse(Editor& editor, Animation& a, const SheetLa
       }
       else if (!inLabels && inHeader)
       {
-         _scrubbing = true;
+         _isScrubbing = true;
       }
       else if (!inLabels && !inHeader)
       {
@@ -566,12 +556,12 @@ void TimelinePanel::handleSheetMouse(Editor& editor, Animation& a, const SheetLa
          }
       }
    }
-   if (_scrubbing)
+   if (_isScrubbing)
    {
       editor.setFrame(mouseFrame);
       if (!ImGui::IsMouseDown(ImGuiMouseButton_Left))
       {
-         _scrubbing = false;
+         _isScrubbing = false;
       }
    }
    if ((_dragFromFrame >= 0) && ImGui::IsMouseReleased(ImGuiMouseButton_Left))

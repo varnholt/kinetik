@@ -75,6 +75,7 @@ add_library(kinetik_core STATIC
    src/core/project.cpp
    src/core/cycle_tools.h
    src/core/cycle_tools.cpp
+   src/io/json_member.h
    src/io/spine_json.h
    src/io/spine_json.cpp
    src/io/project_settings.h
@@ -146,6 +147,7 @@ add_executable(kinetik WIN32
    src/editor/editor_state.h
    src/editor/history.h
    src/editor/history.cpp
+   src/editor/opengl.h
    src/editor/texture.h
    src/editor/texture.cpp
    src/editor/theme.h
@@ -168,6 +170,8 @@ add_executable(kinetik WIN32
    src/editor/pose_library_panel.cpp
    src/editor/export_dialog.h
    src/editor/export_dialog.cpp
+   src/editor/new_cycle_dialog.h
+   src/editor/new_cycle_dialog.cpp
    src/editor/command_palette.h
    src/editor/command_palette.cpp
    src/editor/reference_sheet.h

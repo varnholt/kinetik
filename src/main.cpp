@@ -1,3 +1,5 @@
+#include "editor/opengl.h"  // before GLFW, see there
+
 #include <GLFW/glfw3.h>
 #include <imgui.h>
 #include <imgui_impl_glfw.h>
@@ -18,6 +20,12 @@
 
 namespace
 {
+// GLFW and the command line hand over paths as UTF-8.
+std::filesystem::path utf8Path(const char* text)
+{
+   return std::filesystem::path(reinterpret_cast<const char8_t*>(text));
+}
+
 constexpr int initialWidth = 1600;
 constexpr int initialHeight = 960;
 constexpr int snapshotFrames = 45;
@@ -30,7 +38,7 @@ void onDrop(GLFWwindow*, int count, const char** paths)
 {
    if ((droppedFilesTarget != nullptr) && (count > 0))
    {
-      droppedFilesTarget->openProject(std::filesystem::u8path(paths[0]));
+      droppedFilesTarget->openProject(utf8Path(paths[0]));
    }
 }
 
@@ -214,8 +222,13 @@ int main(int argc, char** argv)
       return 1;
    }
    Snapshot snapshot;
-   glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
-   glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 0);
+   glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, opengl::contextMajorVersion);
+   glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, opengl::contextMinorVersion);
+   if constexpr (opengl::isCoreProfile)
+   {
+      glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GLFW_TRUE);
+      glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+   }
    glfwWindowHint(GLFW_SCALE_TO_MONITOR, snapshot.isActive() ? GLFW_FALSE : GLFW_TRUE);
    GLFWwindow* window = glfwCreateWindow(snapshot.width(), snapshot.height(), "Kinetik", nullptr, nullptr);
    if (window == nullptr)
@@ -237,14 +250,14 @@ int main(int argc, char** argv)
    }
    theme::apply(displayScale(window));
    ImGui_ImplGlfw_InitForOpenGL(window, true);
-   ImGui_ImplOpenGL3_Init("#version 130");
+   ImGui_ImplOpenGL3_Init(opengl::shaderVersion);
 
    Editor editor;
    droppedFilesTarget = &editor;
    glfwSetDropCallback(window, onDrop);
    if (argc > 1)
    {
-      editor.openProject(std::filesystem::u8path(argv[1]));
+      editor.openProject(utf8Path(argv[1]));
    }
    snapshot.applyState(editor);
 

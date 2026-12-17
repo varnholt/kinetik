@@ -27,6 +27,7 @@ class AnimationsPanel;
 class MainToolbar;
 class ExportDialog;
 class CommandPalette;
+class NewCycleDialog;
 
 struct Command
 {
@@ -143,7 +144,7 @@ public:
    void renameAnimation(int index, const std::string& name);
    void deleteAnimation(int index);
 
-   bool autoKey = true;
+   bool isAutoKeyOn = true;
    PoseTool tool = PoseTool::Pose;
    ViewOptions view;
    std::optional<Pose> clipboardPose;
@@ -151,13 +152,13 @@ public:
    // --- playback ---------------------------------------------------------------------------
    bool isPlaying() const
    {
-      return _playing;
+      return _isPlaying;
    }
 
    void togglePlay();
 
    // --- rendering --------------------------------------------------------------------------
-   RenderedFrame& current();
+   RenderedFrame& currentFrame();
    // A cached frame of the current animation, or null while it is still being rendered.
    RenderedFrame* cachedFrame(int frame);
    ReferenceSheet& reference()
@@ -181,27 +182,35 @@ public:
    void runCommand(std::string_view name);
 
    void showStatus(const std::string& message);
-   void openNewCyclePopup()
-   {
-      _newCycleRequested = true;
-   }
+   void openNewCyclePopup();
 
    void openCommandPalette(const std::string& query = {});
    void openExportDialog();
 
 private:
+   static constexpr int noAnimation = -2;  // matches no animation index; -1 is the setup pose
+
    void registerCommands();
    void handleShortcuts();
    void advancePlayback();
    void fillFrameCache();
+   void renderInto(RenderedFrame& rendered, const Pose& shownPose);
    void drawMenuBar();
+   void drawFileMenu();
+   void drawEditMenu();
+   void drawAnimationMenu();
+   void drawViewMenu();
    void drawMenuItem(std::string_view commandName);
    void drawDockspace();
    void buildDefaultLayout(ImGuiID dockspace);
-   void drawNewCyclePopup();
    void drawOpenPopup();
    void drawStatusBar();
    void drawWelcome();
+   void drawRecentFileRow(const std::string& file, float width);
+   void drawEditingState();
+   void drawStatusMessage();
+   void rememberRecentFile(const std::string& file);
+   void dropStaleFrameCache();
    void restoreSnapshot(DocumentSnapshot snapshot);
    DocumentSnapshot snapshot(const std::string& label) const;
    void invalidateRenders();
@@ -213,24 +222,24 @@ private:
    int _selectedBone = -1;
    std::optional<Pose> _pendingPose;
    Pose _shownPose;
-   bool _shownPoseValid = false;
+   bool _isShownPoseValid = false;
 
    History _history;
    uint64_t _revision = 1;
    uint64_t _savedRevision = 1;
 
-   bool _playing = false;
+   bool _isPlaying = false;
    size_t _playIndex = 0;
    double _playAccumulatorMs = 0;
    double _endPauseMs = 0;  // time left on the last frame before a repeated once-only animation restarts
    std::chrono::steady_clock::time_point _lastTick = std::chrono::steady_clock::now();
    std::chrono::steady_clock::time_point _lastWatch = std::chrono::steady_clock::now();
 
-   std::unique_ptr<RenderedFrame> _current;
-   bool _currentValid = false;
+   std::unique_ptr<RenderedFrame> _currentFrame;
+   bool _isCurrentFrameValid = false;
    std::map<int, std::unique_ptr<RenderedFrame>> _frameCache;
    uint64_t _frameCacheRevision = 0;
-   int _frameCacheAnimation = -2;
+   int _frameCacheAnimation = noAnimation;
 
    ReferenceSheet _reference;
    std::string _referenceTexturesOf;
@@ -239,19 +248,19 @@ private:
    std::vector<Command> _commands;
    std::string _status;
    std::chrono::steady_clock::time_point _statusTime;
-   bool _newCycleRequested = false;
    bool _openRequested = false;
    char _openPath[1024] = {};
    std::vector<std::string> _recentFiles;
    bool _layoutResetRequested = false;
 
    std::unique_ptr<MainToolbar> _toolbar;
-   std::unique_ptr<AnimationsPanel> _animations;
-   std::unique_ptr<ViewportPanel> _viewport;
-   std::unique_ptr<TimelinePanel> _timeline;
-   std::unique_ptr<PixelPanel> _pixel;
-   std::unique_ptr<PropertiesPanel> _properties;
-   std::unique_ptr<PoseLibraryPanel> _poseLibrary;
-   std::unique_ptr<ExportDialog> _export;
-   std::unique_ptr<CommandPalette> _palette;
+   std::unique_ptr<AnimationsPanel> _animationsPanel;
+   std::unique_ptr<ViewportPanel> _viewportPanel;
+   std::unique_ptr<TimelinePanel> _timelinePanel;
+   std::unique_ptr<PixelPanel> _pixelPanel;
+   std::unique_ptr<PropertiesPanel> _propertiesPanel;
+   std::unique_ptr<PoseLibraryPanel> _poseLibraryPanel;
+   std::unique_ptr<ExportDialog> _exportDialog;
+   std::unique_ptr<CommandPalette> _commandPalette;
+   std::unique_ptr<NewCycleDialog> _newCycleDialog;
 };

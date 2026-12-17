@@ -2,6 +2,7 @@
 
 #include <fstream>
 
+#include "io/json_member.h"
 #include "pixel/palette.h"
 
 namespace
@@ -185,7 +186,7 @@ std::optional<ProjectSettings> loadProjectSettings(const std::filesystem::path& 
    s.reference.sheet = reference.value("sheet", "");
    s.reference.animations = reference.value("animations", "");
    s.reference.animation = reference.value("animation", "");
-   for (const auto& [name, timing] : j.value("animations", Json::object()).items())
+   for (const auto& [name, timing] : memberOrEmptyObject(j, "animations").items())
    {
       s.timings[name] = readTiming(timing, s.pixel.cell);
    }

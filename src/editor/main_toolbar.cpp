@@ -24,10 +24,10 @@ float MainToolbar::height()
 
 void MainToolbar::draw(Editor& editor)
 {
-   const ImGuiViewport* vp = ImGui::GetMainViewport();
-   ImGui::SetNextWindowPos(vp->WorkPos);
-   ImGui::SetNextWindowSize({vp->WorkSize.x, height()});
-   ImGui::SetNextWindowViewport(vp->ID);
+   const ImGuiViewport* viewport = ImGui::GetMainViewport();
+   ImGui::SetNextWindowPos(viewport->WorkPos);
+   ImGui::SetNextWindowSize({viewport->WorkSize.x, height()});
+   ImGui::SetNextWindowViewport(viewport->ID);
    const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking |
                                   ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoScrollWithMouse;
    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {theme::px(barPaddingX), theme::px(barPaddingY)});
@@ -95,7 +95,7 @@ void MainToolbar::drawHistory(Editor& editor)
 void MainToolbar::drawKeying(Editor& editor)
 {
    // Auto key is a record button: red while every change is keyed, so it is never on by surprise.
-   const bool on = editor.autoKey;
+   const bool on = editor.isAutoKeyOn;
    ImGui::PushStyleColor(ImGuiCol_Button, on ? theme::recordSoft : ImVec4{0, 0, 0, 0});
    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, on ? ImVec4{theme::record.x, theme::record.y, theme::record.z, 0.30f} : theme::fieldHovered);
    ImGui::PushStyleColor(ImGuiCol_Text, on ? theme::record : theme::textDim);

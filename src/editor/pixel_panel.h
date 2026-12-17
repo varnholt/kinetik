@@ -27,6 +27,8 @@ private:
    void drawReferencePicker(Editor& editor, float width);
    void drawSettings(Editor& editor);
    void drawPreview(Editor& editor, ImVec2 size);
+   void handleZoomInput(const CellLayout& cell, int panes, ImVec2 size);
+   void drawSpritePane(Editor& editor, ImDrawList* draw, ImVec2 pane, ImVec2 spriteSize, ImU32 background);
    void drawActualSize(Editor& editor, const CellLayout& cell);
    int fittingZoom(const CellLayout& cell, int panes, ImVec2 area) const;
 

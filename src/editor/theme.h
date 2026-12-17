@@ -30,6 +30,17 @@ constexpr ImVec4 success{0.341f, 0.722f, 0.447f, 1.0f};
 constexpr ImVec4 warning{0.961f, 0.647f, 0.141f, 1.0f};
 constexpr ImVec4 danger{0.937f, 0.396f, 0.396f, 1.0f};
 
+// Onion skin tints: earlier frames red, later frames green.
+inline ImU32 onionBeforeTint(int alpha)
+{
+   return IM_COL32(255, 90, 90, alpha);
+}
+
+inline ImU32 onionAfterTint(int alpha)
+{
+   return IM_COL32(90, 255, 120, alpha);
+}
+
 // Base sizes in pixels at 100 % display scale.
 constexpr float fontSize = 15.0f;
 constexpr float iconSize = 13.5f;

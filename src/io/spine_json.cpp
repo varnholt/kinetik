@@ -3,13 +3,18 @@
 #include <cmath>
 #include <fstream>
 
+#include "io/json_member.h"
+
 namespace
 {
 constexpr double frameSnapTolerance = 0.05;
-constexpr double timeDecimals = 10000.0;
+constexpr double timeRoundingFactor = 10000.0;  // key times are written with four decimals
+// Values closer than this count as equal: a channel that does not move, a neutral setup value.
+constexpr double valueEpsilon = 1e-9;
 constexpr std::array<double, 9> commonFrameRates{30, 24, 60, 12, 15, 20, 25, 10, 8};
+constexpr const char* writtenSpineVersion = "4.1.00";
 
-double number(const OrderedJson& j, const char* key, double fallback)
+double numberOr(const OrderedJson& j, const char* key, double fallback)
 {
    const auto it = j.find(key);
    return ((it != j.end()) && it->is_number()) ? it->get<double>() : fallback;
@@ -17,7 +22,31 @@ double number(const OrderedJson& j, const char* key, double fallback)
 
 double roundedTime(double seconds)
 {
-   return std::round(seconds * timeDecimals) / timeDecimals;
+   return std::round(seconds * timeRoundingFactor) / timeRoundingFactor;
+}
+
+double keyTime(int frame, double frameMs)
+{
+   return roundedTime(frame * frameMs / millisecondsPerSecond);
+}
+
+int toFrame(double seconds, double frameMs)
+{
+   return static_cast<int>(std::lround(seconds * millisecondsPerSecond / frameMs));
+}
+
+// The first value channel that changes between the two keys (0 if none does). Spine stores
+// handles per channel, four numbers each; the editor keeps one curve for all of them.
+size_t firstChangingChannel(const OrderedJson& handles, std::span<const double> from, std::span<const double> to)
+{
+   for (size_t c = 0; c < from.size(); ++c)
+   {
+      if ((std::abs(to[c] - from[c]) > valueEpsilon) && (handles.size() >= (c + 1) * 4))
+      {
+         return c;
+      }
+   }
+   return 0;
 }
 
 // Spine 4 stores bezier handles in absolute time and value; the editor keeps them normalized.
@@ -38,7 +67,7 @@ Curve readCurve(const OrderedJson& key, double time0, double time1, std::span<co
    {
       // Spine 3.8: normalized handles in curve, c2, c3, c4.
       curve.type = CurveType::Bezier;
-      curve.handles = {it->get<double>(), number(key, "c2", 0), number(key, "c3", 1), number(key, "c4", 1)};
+      curve.handles = {it->get<double>(), numberOr(key, "c2", 0), numberOr(key, "c3", 1), numberOr(key, "c4", 1)};
       return curve;
    }
    if (!it->is_array() || (it->size() < 4))
@@ -50,23 +79,14 @@ Curve readCurve(const OrderedJson& key, double time0, double time1, std::span<co
    {
       return curve;
    }
-   // Use the first value channel that actually changes.
-   size_t channel = 0;
-   for (size_t c = 0; c < from.size(); ++c)
-   {
-      if ((std::abs(to[c] - from[c]) > 1e-9) && (it->size() >= (c + 1) * 4))
-      {
-         channel = c;
-         break;
-      }
-   }
    const auto& h = *it;
+   const size_t channel = firstChangingChannel(h, from, to);
    const size_t base = channel * 4;
    const double dv = to[channel] - from[channel];
    const double x1 = (h[base + 0].get<double>() - time0) / span;
    const double x2 = (h[base + 2].get<double>() - time0) / span;
-   const double y1 = (std::abs(dv) > 1e-9) ? (h[base + 1].get<double>() - from[channel]) / dv : x1;
-   const double y2 = (std::abs(dv) > 1e-9) ? (h[base + 3].get<double>() - from[channel]) / dv : x2;
+   const double y1 = (std::abs(dv) > valueEpsilon) ? (h[base + 1].get<double>() - from[channel]) / dv : x1;
+   const double y2 = (std::abs(dv) > valueEpsilon) ? (h[base + 3].get<double>() - from[channel]) / dv : x2;
    curve.type = CurveType::Bezier;
    curve.handles = {std::clamp(x1, 0.0, 1.0), y1, std::clamp(x2, 0.0, 1.0), y2};
    return curve;
@@ -107,7 +127,7 @@ std::vector<double> allKeyTimes(const OrderedJson& animations)
       }
       for (const auto& k : keys)
       {
-         times.push_back(number(k, "time", 0));
+         times.push_back(numberOr(k, "time", 0));
       }
    };
    for (const auto& [name, animation] : animations.items())
@@ -162,10 +182,10 @@ void readBones(const OrderedJson& root, Rig& rig)
       BoneData bone;
       bone.name = b.value("name", "");
       bone.parent = b.contains("parent") ? rig.findBone(b["parent"].get<std::string>()) : -1;
-      bone.position = {number(b, "x", 0), number(b, "y", 0)};
-      bone.rotation = number(b, "rotation", 0);
-      bone.scale = {number(b, "scaleX", 1), number(b, "scaleY", 1)};
-      bone.length = number(b, "length", 0);
+      bone.position = {numberOr(b, "x", 0), numberOr(b, "y", 0)};
+      bone.rotation = numberOr(b, "rotation", 0);
+      bone.scale = {numberOr(b, "scaleX", 1), numberOr(b, "scaleY", 1)};
+      bone.length = numberOr(b, "length", 0);
       bone.color = b.value("color", "");
       const std::string transform = b.value("transform", "normal");
       if ((transform == "noScale") || (transform == "noScaleOrReflection"))
@@ -236,11 +256,11 @@ void readSkin(const OrderedJson& root, Rig& rig)
          RegionAttachment region;
          region.name = name;
          region.path = a.value("path", "");
-         region.position = {number(a, "x", 0), number(a, "y", 0)};
-         region.rotation = number(a, "rotation", 0);
-         region.scale = {number(a, "scaleX", 1), number(a, "scaleY", 1)};
-         region.width = number(a, "width", 0);
-         region.height = number(a, "height", 0);
+         region.position = {numberOr(a, "x", 0), numberOr(a, "y", 0)};
+         region.rotation = numberOr(a, "rotation", 0);
+         region.scale = {numberOr(a, "scaleX", 1), numberOr(a, "scaleY", 1)};
+         region.width = numberOr(a, "width", 0);
+         region.height = numberOr(a, "height", 0);
          rig.slots[slot].attachments.push_back(region);
       }
    }
@@ -259,7 +279,7 @@ void readIk(const OrderedJson& root, Rig& rig)
       }
       ik.target = rig.findBone(c.value("target", ""));
       ik.bendPositive = c.value("bendPositive", true);
-      ik.mix = number(c, "mix", 1);
+      ik.mix = numberOr(c, "mix", 1);
       const bool valid = (ik.target >= 0) && !ik.bones.empty() && std::ranges::none_of(ik.bones, [](int b) { return b < 0; });
       if (valid)
       {
@@ -271,11 +291,6 @@ void readIk(const OrderedJson& root, Rig& rig)
    {
       rig.ikConstraints.push_back(ik);
    }
-}
-
-int toFrame(double seconds, double frameMs)
-{
-   return static_cast<int>(std::lround(seconds * 1000.0 / frameMs));
 }
 
 template <typename Value, typename ReadValue>
@@ -291,13 +306,13 @@ Keys<Value> readKeys(const OrderedJson& keys, double frameMs, int channels, Read
       const OrderedJson& k = keys[i];
       std::array<double, 2> from{};
       Key<Value> key;
-      key.frame = toFrame(number(k, "time", 0), frameMs);
+      key.frame = toFrame(numberOr(k, "time", 0), frameMs);
       key.value = readValue(k, from);
       if (i + 1 < keys.size())
       {
          std::array<double, 2> to{};
          readValue(keys[i + 1], to);
-         key.curve = readCurve(k, number(k, "time", 0), number(keys[i + 1], "time", 0), std::span(from).first(channels),
+         key.curve = readCurve(k, numberOr(k, "time", 0), numberOr(keys[i + 1], "time", 0), std::span(from).first(channels),
                                std::span(to).first(channels));
       }
       else if (k.contains("curve") && k["curve"].is_string())
@@ -309,27 +324,22 @@ Keys<Value> readKeys(const OrderedJson& keys, double frameMs, int channels, Read
    return result;
 }
 
-Animation readAnimation(const std::string& name, const OrderedJson& a, const Rig& rig, double frameMs, const AnimationTiming* timing)
+void readBoneTimelines(const OrderedJson& a, const Rig& rig, double frameMs, Animation& animation)
 {
-   Animation animation;
-   animation.name = name;
-   animation.frameMilliseconds = frameMs;
-
    auto readRotate = [](const OrderedJson& k, std::array<double, 2>& raw)
    {
-      raw[0] = k.contains("value") ? number(k, "value", 0) : number(k, "angle", 0);
+      raw[0] = k.contains("value") ? numberOr(k, "value", 0) : numberOr(k, "angle", 0);
       return raw[0];
    };
    auto readVec = [](double fallback)
    {
       return [fallback](const OrderedJson& k, std::array<double, 2>& raw)
       {
-         raw = {number(k, "x", fallback), number(k, "y", fallback)};
+         raw = {numberOr(k, "x", fallback), numberOr(k, "y", fallback)};
          return Vec2{raw[0], raw[1]};
       };
    };
-
-   for (const auto& [boneName, timelines] : a.value("bones", OrderedJson::object()).items())
+   for (const auto& [boneName, timelines] : memberOrEmptyObject(a, "bones").items())
    {
       const int bone = rig.findBone(boneName);
       if (bone < 0)
@@ -345,7 +355,11 @@ Animation readAnimation(const std::string& name, const OrderedJson& a, const Rig
          animation.bones[bone] = std::move(t);
       }
    }
-   for (const auto& [slotName, timelines] : a.value("slots", OrderedJson::object()).items())
+}
+
+void readAttachmentTimelines(const OrderedJson& a, const Rig& rig, double frameMs, Animation& animation)
+{
+   for (const auto& [slotName, timelines] : memberOrEmptyObject(a, "slots").items())
    {
       const int slot = rig.findSlot(slotName);
       if ((slot < 0) || !timelines.contains("attachment"))
@@ -360,26 +374,39 @@ Animation readAnimation(const std::string& name, const OrderedJson& a, const Rig
          {
             value = k["name"].get<std::string>();
          }
-         keys.push_back({toFrame(number(k, "time", 0), frameMs), value, {CurveType::Stepped, {}}});
+         keys.push_back({toFrame(numberOr(k, "time", 0), frameMs), value, {CurveType::Stepped, {}}});
       }
       animation.attachments[slot] = std::move(keys);
    }
-   for (const auto& [ikName, keys] : a.value("ik", OrderedJson::object()).items())
+}
+
+void readIkTimelines(const OrderedJson& a, const Rig& rig, double frameMs, Animation& animation)
+{
+   for (const auto& [ikName, keys] : memberOrEmptyObject(a, "ik").items())
    {
-      const auto it = std::ranges::find(rig.ikConstraints, ikName, &IkConstraintData::name);
-      if (it == rig.ikConstraints.end())
+      const int constraint = rig.findIkConstraint(ikName);
+      if (constraint < 0)
       {
          continue;
       }
-      const int constraint = static_cast<int>(it - rig.ikConstraints.begin());
-      const bool setupBend = it->bendPositive;
+      const bool setupBend = rig.ikConstraints[constraint].bendPositive;
       animation.ik[constraint] = readKeys<IkValue>(keys, frameMs, 1,
                                                    [setupBend](const OrderedJson& k, std::array<double, 2>& raw)
                                                    {
-                                                      raw[0] = number(k, "mix", 1);
+                                                      raw[0] = numberOr(k, "mix", 1);
                                                       return IkValue{raw[0], k.value("bendPositive", setupBend)};
                                                    });
    }
+}
+
+Animation readAnimation(const std::string& name, const OrderedJson& a, const Rig& rig, double frameMs, const AnimationTiming* timing)
+{
+   Animation animation;
+   animation.name = name;
+   animation.frameMilliseconds = frameMs;
+   readBoneTimelines(a, rig, frameMs, animation);
+   readAttachmentTimelines(a, rig, frameMs, animation);
+   readIkTimelines(a, rig, frameMs, animation);
 
    animation.frameCount = std::max(1, animation.lastKeyFrame());
    if (timing != nullptr)
@@ -402,7 +429,7 @@ OrderedJson writeKeys(const Keys<Value>& keys, double frameMs, WriteValue writeV
    for (size_t i = 0; i < keys.size(); ++i)
    {
       OrderedJson k = OrderedJson::object();
-      const double time = roundedTime(keys[i].frame * frameMs / 1000.0);
+      const double time = keyTime(keys[i].frame, frameMs);
       if (time > 0)
       {
          k["time"] = time;
@@ -412,18 +439,17 @@ OrderedJson writeKeys(const Keys<Value>& keys, double frameMs, WriteValue writeV
       {
          OrderedJson ignored = OrderedJson::object();
          const std::vector<double> to = writeValue(ignored, keys[i + 1].value);
-         writeCurve(k, keys[i].curve, time, roundedTime(keys[i + 1].frame * frameMs / 1000.0), from, to);
+         writeCurve(k, keys[i].curve, time, keyTime(keys[i + 1].frame, frameMs), from, to);
       }
       out.push_back(k);
    }
    return out;
 }
 
-OrderedJson writeAnimation(const Animation& animation, const Rig& rig, const OrderedJson& original)
+// Bone timelines replace the edited channels and keep any other timeline Spine had there.
+void writeBoneTimelines(const Animation& animation, const Rig& rig, OrderedJson& a)
 {
-   OrderedJson a = original.is_object() ? original : OrderedJson::object();
    const double frameMs = animation.frameMilliseconds;
-
    OrderedJson bones = OrderedJson::object();
    for (const auto& [bone, t] : animation.bones)
    {
@@ -469,7 +495,12 @@ OrderedJson writeAnimation(const Animation& animation, const Rig& rig, const Ord
    {
       a["bones"] = bones;
    }
+}
 
+// Attachment keys replace the original ones; other slot timelines (colours) stay.
+void writeAttachmentTimelines(const Animation& animation, const Rig& rig, OrderedJson& a)
+{
+   const double frameMs = animation.frameMilliseconds;
    OrderedJson slots = a.value("slots", OrderedJson::object());
    for (auto& [slotName, timelines] : slots.items())
    {
@@ -481,7 +512,7 @@ OrderedJson writeAnimation(const Animation& animation, const Rig& rig, const Ord
       for (const auto& key : keys)
       {
          OrderedJson k = OrderedJson::object();
-         const double time = roundedTime(key.frame * frameMs / 1000.0);
+         const double time = keyTime(key.frame, frameMs);
          if (time > 0)
          {
             k["time"] = time;
@@ -504,7 +535,11 @@ OrderedJson writeAnimation(const Animation& animation, const Rig& rig, const Ord
    {
       a["slots"] = usedSlots;
    }
+}
 
+void writeIkTimelines(const Animation& animation, const Rig& rig, OrderedJson& a)
+{
+   const double frameMs = animation.frameMilliseconds;
    a.erase("ik");
    if (!animation.ik.empty())
    {
@@ -521,6 +556,14 @@ OrderedJson writeAnimation(const Animation& animation, const Rig& rig, const Ord
       }
       a["ik"] = ik;
    }
+}
+
+OrderedJson writeAnimation(const Animation& animation, const Rig& rig, const OrderedJson& original)
+{
+   OrderedJson a = original.is_object() ? original : OrderedJson::object();
+   writeBoneTimelines(animation, rig, a);
+   writeAttachmentTimelines(animation, rig, a);
+   writeIkTimelines(animation, rig, a);
    return a;
 }
 }  // namespace
@@ -551,11 +594,11 @@ SpineLoadResult loadSpineJson(const std::filesystem::path& path, const std::map<
    const std::string images = root.contains("skeleton") ? root["skeleton"].value("images", "") : "";
    doc.imagesFolder = std::filesystem::absolute(path.parent_path() / (images.empty() ? std::string("images") : images)).lexically_normal();
 
-   for (const auto& [name, a] : root.value("animations", OrderedJson::object()).items())
+   for (const auto& [name, a] : memberOrEmptyObject(root, "animations").items())
    {
       const auto timing = timings.find(name);
       const AnimationTiming* t = (timing != timings.end()) ? &timing->second : nullptr;
-      const double frameMs = ((t != nullptr) && (t->frameMilliseconds > 0)) ? t->frameMilliseconds : 1000.0 / doc.skeletonFps;
+      const double frameMs = ((t != nullptr) && (t->frameMilliseconds > 0)) ? t->frameMilliseconds : millisecondsPerSecond / doc.skeletonFps;
       doc.animations.push_back(readAnimation(name, a, doc.rig, frameMs, t));
    }
    doc.original = std::move(root);
@@ -570,7 +613,7 @@ OrderedJson toSpineJson(const SpineDocument& document)
 
    if (!root.contains("skeleton"))
    {
-      root["skeleton"] = OrderedJson{{"spine", "4.1.00"}};
+      root["skeleton"] = OrderedJson{{"spine", writtenSpineVersion}};
    }
    root["skeleton"]["fps"] = document.skeletonFps;
 
@@ -581,7 +624,7 @@ OrderedJson toSpineJson(const SpineDocument& document)
       OrderedJson& out = bones[i];
       auto setOrErase = [&out](const char* key, double value, double neutral)
       {
-         if (std::abs(value - neutral) > 1e-9)
+         if (std::abs(value - neutral) > valueEpsilon)
          {
             out[key] = value;
          }

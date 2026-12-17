@@ -21,16 +21,6 @@ constexpr float dialogWidth = 560.0f;
 constexpr float labelWidth = 130.0f;
 constexpr float buttonWidth = 110.0f;
 
-void inputText(const char* id, std::string& value)
-{
-   char buffer[512];
-   std::snprintf(buffer, sizeof(buffer), "%s", value.c_str());
-   if (ImGui::InputText(id, buffer, sizeof(buffer)))
-   {
-      value = buffer;
-   }
-}
-
 void showInExplorer(const std::filesystem::path& folder)
 {
 #ifdef _WIN32
@@ -56,8 +46,8 @@ void ExportDialog::draw(Editor& editor)
       _written = -1;
       _lastError.clear();
    }
-   const ImGuiViewport* vp = ImGui::GetMainViewport();
-   ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, {0.5f, 0.5f});
+   const ImGuiViewport* viewport = ImGui::GetMainViewport();
+   ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Appearing, {0.5f, 0.5f});
    ImGui::SetNextWindowSize({theme::px(dialogWidth), 0});
    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {theme::px(18), theme::px(14)});
    const bool open = ImGui::BeginPopupModal(popupName, nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings);
@@ -89,13 +79,13 @@ void ExportDialog::drawDestination(Editor& editor)
       return;
    }
    ui::property("Folder", "Relative to the project file");
-   inputText("##folder", e.folder);
+   ui::inputText("##folder", e.folder);
    ui::property("Sheet name", "File name of the sprite sheet, without .png");
-   inputText("##sheet", e.sheetName);
+   ui::inputText("##sheet", e.sheetName);
    ui::property("Name prefix", "Animation names in the engine file are <prefix><animation>_r / _l, e.g. player_walk_r.");
-   inputText("##prefix", e.namePrefix);
+   ui::inputText("##prefix", e.namePrefix);
    ui::property("Engine texture", "The texture path written into the engine's animation JSON.");
-   inputText("##texture", e.engineTexture);
+   ui::inputText("##texture", e.engineTexture);
    ui::property("");
    ImGui::PushStyleColor(ImGuiCol_Text, theme::textFaint);
    const std::string resolved = editor.project().resolve(e.folder).string();
@@ -126,9 +116,7 @@ void ExportDialog::drawFiles(Editor& editor)
    ImGui::Checkbox("Sprite PNG per frame", &e.spriteFrames);
    ImGui::Checkbox("Large-art PNG per frame", &e.largeFrames);
    ImGui::Spacing();
-   ImGui::PushFont(theme::boldFont());
-   ImGui::TextUnformatted("Options");
-   ImGui::PopFont();
+   ui::heading("Options");
    ImGui::Checkbox("Both directions (_r, and mirrored _l)", &e.bothDirections);
    ImGui::Checkbox("Merge repeated frames into longer ones", &e.mergeIdenticalFrames);
    ImGui::Spacing();

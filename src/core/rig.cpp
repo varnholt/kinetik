@@ -14,6 +14,12 @@ int Rig::findSlot(const std::string& name) const
    return (it == slots.end()) ? -1 : static_cast<int>(it - slots.begin());
 }
 
+int Rig::findIkConstraint(const std::string& name) const
+{
+   const auto it = std::ranges::find(ikConstraints, name, &IkConstraintData::name);
+   return (it == ikConstraints.end()) ? -1 : static_cast<int>(it - ikConstraints.begin());
+}
+
 const RegionAttachment* Rig::findAttachment(int slot, const std::string& name) const
 {
    if ((slot < 0) || (slot >= static_cast<int>(slots.size())))
@@ -42,11 +48,11 @@ bool Rig::isIkTarget(int bone) const
    return std::ranges::any_of(ikConstraints, [bone](const IkConstraintData& ik) { return ik.target == bone; });
 }
 
-int Rig::ikEndingAt(int bone) const
+int Rig::ikConstraintContaining(int bone) const
 {
    for (size_t i = 0; i < ikConstraints.size(); ++i)
    {
-      if (!ikConstraints[i].bones.empty() && (ikConstraints[i].bones.back() == bone))
+      if (std::ranges::find(ikConstraints[i].bones, bone) != ikConstraints[i].bones.end())
       {
          return static_cast<int>(i);
       }
