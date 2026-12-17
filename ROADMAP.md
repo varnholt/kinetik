@@ -39,9 +39,9 @@ batches so that features touching the same code don't collide.
 ### Batch 1 follow-ups (gaps to Spine)
 
 - [ ] Curves: separate x and y easing for move and scale; a bump on a flat segment; several bones in the Graph at once; vertical zoom
-- [ ] Dopesheet: shift keys around the loop end
+- [x] Dopesheet: shift keys around the loop end
 - [ ] Mix preview: save its setup in the project; export it as a GIF
-- [ ] Mirror tool copies all IK options (softness, stretch, bend), not only the mix
+- [x] Mirror tool copies all IK options (softness, stretch, bend), not only the mix
 
 ### Batch 2: your own character
 

@@ -361,6 +361,22 @@ void TimelinePanel::drawCycleTools(Editor& editor)
       editor, ICON_FA_ARROWS_ROTATE, "Close the loop (key frame 0 at the end)", "Close the loop: key frame 0 again at the loop end"
    );
    ImGui::SameLine();
+   commandButton(
+      editor,
+      ICON_FA_ANGLES_LEFT,
+      "Offset cycle of the selected rows a frame earlier",
+      "Offset the cycle a frame earlier: every key of the selected rows moves, wrapping around the loop end.\n"
+      "Select a key or click a row name first (looping animations only)."
+   );
+   ImGui::SameLine();
+   commandButton(
+      editor,
+      ICON_FA_ANGLES_RIGHT,
+      "Offset cycle of the selected rows a frame later",
+      "Offset the cycle a frame later, e.g. to let an arm swing trail the legs: every key of the selected rows\n"
+      "moves, wrapping around the loop end. Select a key or click a row name first (looping animations only)."
+   );
+   ImGui::SameLine();
    commandButton(editor, ICON_FA_SQUARE_PLUS, "Insert a frame here", "Insert a frame here");
    ImGui::SameLine();
    commandButton(editor, ICON_FA_SQUARE_MINUS, "Delete this frame", "Delete this frame");
@@ -392,6 +408,7 @@ void TimelinePanel::drawViewControls()
       "Click a row name to select its bone and keys; the arrow shows rotate, translate and scale.\n"
       "Double-click a frame number to select all its keys.\n"
       "Drag selected keys to move them; Alt+drag the first or last key to stretch the timing.\n"
+      "In a loop, keys moved past the end come back in at the start, and the first and last pose stay the same.\n"
       "Ctrl+C / Ctrl+V copy and paste keys (onto the selected bone), Delete removes them.\n"
       "Right-click a key for easing.\n"
       "The hatched last column is the loop end: it is never shown, the cycle blends into it.\n"
@@ -441,7 +458,7 @@ void TimelinePanel::drawSheet(Editor& editor, Animation& a)
    if (isDraggingKeys)
    {
       dragged = a;
-      shownSelection = applyKeyDrag(dragged, editor.selectedKeys, layout.frameAt(ImGui::GetMousePos().x, a.frameCount));
+      shownSelection = applyKeyDrag(dragged, editor.selectedKeys, keyDragFrame(a, layout));
    }
    const std::vector<KeyRow> rows = buildRows(editor.rig(), isDraggingKeys ? dragged : a, _expandedBones);
 
@@ -740,7 +757,7 @@ void TimelinePanel::handleSheetMouse(Editor& editor, Animation& a, const std::ve
    }
    if ((_drag != Drag::None) && !ImGui::IsMouseDown(ImGuiMouseButton_Left))
    {
-      finishDrag(editor, a, rows, layout, mouseFrame);
+      finishDrag(editor, a, rows, layout, keyDragFrame(a, layout));
    }
    if ((_drag == Drag::MoveKeys) || (_drag == Drag::StretchKeys))
    {
@@ -850,9 +867,18 @@ void TimelinePanel::finishDrag(Editor& editor, Animation& a, const std::vector<K
       editor.edit(
          (_drag == Drag::MoveKeys) ? "move keys" : "scale key timing", [&] { editor.selectedKeys = applyKeyDrag(a, dragged, mouseFrame); }
       );
-      editor.setFrame(mouseFrame);
+      editor.setFrame((a.loopMode == LoopMode::Loop) ? wrapFrame(mouseFrame, a.frameCount) : mouseFrame);
    }
    _drag = Drag::None;
+}
+
+// Where the mouse drags keys to. In a loop, moved keys may be dragged past either end of the
+// sheet: they come back in on the other side.
+int TimelinePanel::keyDragFrame(const Animation& a, const SheetLayout& layout) const
+{
+   const float x = ImGui::GetMousePos().x;
+   const bool canWrap = (_drag == Drag::MoveKeys) && (a.loopMode == LoopMode::Loop);
+   return canWrap ? layout.frameUnder(x) : layout.frameAt(x, a.frameCount);
 }
 
 KeySelection TimelinePanel::applyKeyDrag(Animation& a, const KeySelection& selection, int mouseFrame) const
@@ -880,6 +906,9 @@ void TimelinePanel::drawKeyMenu(Editor& editor, Animation& a)
          editor.edit("set easing", [&] { setEasing(a, editor.selectedKeys, curve); });
       }
    }
+   ImGui::Separator();
+   commandMenuItem(editor, ICON_FA_ANGLES_LEFT "  Offset cycle earlier", "Offset cycle of the selected rows a frame earlier");
+   commandMenuItem(editor, ICON_FA_ANGLES_RIGHT "  Offset cycle later", "Offset cycle of the selected rows a frame later");
    ImGui::Separator();
    commandMenuItem(editor, ICON_FA_COPY "  Copy keys", "Copy keys");
    commandMenuItem(editor, ICON_FA_ERASER "  Delete keys", "Delete selected keys");

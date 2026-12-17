@@ -472,6 +472,29 @@ void testCycleTools()
    check(counterpartName("torso") == "torso", "unpaired bones stay");
 }
 
+void testMirrorIk()
+{
+   const Rig rig = makeLegRig();  // the front knee is rigged bending one way, the back knee the other
+   Pose pose = setupPose(rig);
+   pose.ik[0] = {.mix = 0.5, .softness = 10, .bendPositive = false, .compress = true, .stretch = true};
+   const Pose mirrored = mirroredPose(rig, pose);
+   const IkValue& back = mirrored.ik[1];
+   check(
+      near(back.mix, 0.5) && near(back.softness, 10) && back.stretch && back.compress, "mirroring hands every IK setting to the other limb"
+   );
+   check(back.bendPositive, "a knee flipped against its setup flips the other knee against its own setup");
+   const IkValue& front = mirrored.ik[0];
+   check(front.bendPositive && near(front.mix, 1) && !front.stretch, "the other limb's unflipped settings come back in its own setup bend");
+
+   Animation walk = newCycle("walk", 8, 80);
+   keyPose(rig, walk, 0, pose, KeyScope::Everything);
+   mirrorFirstHalf(rig, walk);
+   const Pose half = samplePose(rig, walk, 4);
+   check(
+      near(half.ik[1].softness, 10) && half.ik[1].stretch && half.ik[1].bendPositive, "the mirrored half carries the IK settings and bend"
+   );
+}
+
 void testEngineExport()
 {
    SheetRow row;
@@ -531,6 +554,31 @@ std::vector<int> rotateFrames(const Animation& a, int bone)
    return frames;
 }
 
+// Offsetting a closed loop's row plays the same cycle, `offset` frames later, and keeps the loop closed.
+void testOffsetCycle(int offset)
+{
+   Animation a = makeDopesheetAnimation();
+   setKey(a.bones[1].rotate, a.frameCount, 10.0);
+   const Animation before = a;
+   const KeySelection row = keysOfSelectedChannels(a, {{Channel::Rotate, 1, 4}});
+   check(row.size() == 4, "a key selects its whole row for an offset");
+   moveSelectedKeys(a, row, offset);
+   bool isSameCycle = true;
+   for (int f = 0; f <= a.frameCount; ++f)
+   {
+      const double original = *sampleKeys(before.bones.at(1).rotate, wrapFrame(f - offset, a.frameCount));
+      isSameCycle = isSameCycle && near(*sampleKeys(a.bones[1].rotate, f), original);
+   }
+   const auto& keys = a.bones[1].rotate;
+   const std::string by = " (by " + std::to_string(offset) + ")";
+   check(isSameCycle, "an offset cycle plays the same motion, shifted" + by);
+   check(
+      (keys.front().frame == 0) && (keys.back().frame == a.frameCount) && near(keys.front().value, keys.back().value),
+      "an offset loop stays closed" + by
+   );
+   check(rotateFrames(a, 2) == std::vector<int>{4}, "other rows keep their keys" + by);
+}
+
 void testKeyEdits()
 {
    Animation a = makeDopesheetAnimation();
@@ -541,12 +589,23 @@ void testKeyEdits()
    check(rotateFrames(a, 2) == std::vector<int>{4}, "unselected keys stay where they are");
 
    a = makeDopesheetAnimation();
+   a.loopMode = LoopMode::Once;
    moveSelectedKeys(a, {{Channel::Rotate, 1, 8}}, 20);
-   check(rotateFrames(a, 1) == std::vector<int>{0, 4, 12}, "moving stops at the loop end");
+   check(rotateFrames(a, 1) == std::vector<int>{0, 4, 12}, "in an animation played once, moving stops at the loop end");
    moveSelectedKeys(a, {{Channel::Rotate, 1, 12}}, -8);
    check(
       (rotateFrames(a, 1) == std::vector<int>{0, 4}) && near(a.bones[1].rotate[1].value, 30.0), "a moved key replaces the key it lands on"
    );
+
+   a = makeDopesheetAnimation();
+   moveSelectedKeys(a, {{Channel::Rotate, 1, 8}}, 6);
+   check(
+      (rotateFrames(a, 1) == std::vector<int>{0, 2, 4}) && near(a.bones[1].rotate[1].value, 30.0),
+      "in a loop, keys moved past the end wrap to the start"
+   );
+
+   testOffsetCycle(2);
+   testOffsetCycle(-3);
 
    a = makeDopesheetAnimation();
    scaleKeyTiming(a, {{Channel::Rotate, 1, 0}, {Channel::Rotate, 1, 4}, {Channel::Rotate, 1, 8}}, 0, 0.5);
@@ -640,6 +699,7 @@ int main(int argc, char** argv)
    testSpineIkRoundTrip();
    testShrink();
    testCycleTools();
+   testMirrorIk();
    testKeyEdits();
    testEngineExport();
    for (int i = 1; i < argc; ++i)

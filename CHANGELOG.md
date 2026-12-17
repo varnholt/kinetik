@@ -15,3 +15,5 @@ The first release, built up feature by feature (see [ROADMAP.md](ROADMAP.md)).
 - Graph view (Ctrl+G): shape the motion between keys with bezier handles; easing plays exactly like the Spine runtimes.
 - Dopesheet: select keys by click, box, row or column; move, stretch, copy, paste and delete them; bones open into channel rows.
 - Mix preview: play animations one after another with crossfades, and several at once on tracks with a strength, as a game runtime does.
+- Dopesheet: in a loop, keys moved past the end come back in at the start, and the loop stays closed; "offset cycle" (Alt+Shift+, and Alt+Shift+.) shifts whole rows, e.g. to let an arm trail the legs.
+- Mirror pose and mirrored half carry every IK setting (mix, softness, stretch, compress) and the elbow or knee bend.
