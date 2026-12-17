@@ -62,7 +62,7 @@ batches so that features touching the same code don't collide.
 - [ ] Motion from video: film a move with a phone or webcam; free pose tracking on your own PC turns it into keys on the rig, ready to clean up
 - [ ] Auto-rig a drawing: drop in a character picture; Kinetik suggests bones, pivots and cut-out parts, you only fix them
 - [ ] Reuse on any character: a walk made for one character fits another with different proportions
-- [ ] Live link to the game: edits show up in the running game at once (Deceptus engine first)
+- [ ] Live link to any game: edits show up in the running game at once, through a small open protocol with drop-in clients for common engines (Godot, Unity, plain C++), not tied to one game
 - [ ] Act it out: drag bones while the animation plays and Kinetik records the movement as keys
 - [ ] Motion paths: see and drag the arc a hand or foot travels, right in the viewport
 
