@@ -58,6 +58,7 @@ private:
    void drawOverlays(Editor& editor, ImDrawList* draw);
    void drawMotionPath(Editor& editor, ImDrawList* draw);
    void drawBones(Editor& editor, ImDrawList* draw);
+   void drawBendButton(Editor& editor);
    void handleMouse(Editor& editor);
    void zoomWithWheel();
    bool panWithMouse();

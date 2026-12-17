@@ -115,7 +115,11 @@ Vec2 interpolate(Vec2 a, Vec2 b, double t)
 
 IkValue interpolate(const IkValue& a, const IkValue& b, double t)
 {
-   return {interpolate(a.mix, b.mix, t), a.bendPositive};
+   // Like Spine: the numbers blend, the switches hold until the next key.
+   IkValue result = a;
+   result.mix = interpolate(a.mix, b.mix, t);
+   result.softness = interpolate(a.softness, b.softness, t);
+   return result;
 }
 
 AttachmentName interpolate(const AttachmentName& a, const AttachmentName&, double)

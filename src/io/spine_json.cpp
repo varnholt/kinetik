@@ -13,6 +13,7 @@ constexpr double timeRoundingFactor = 10000.0;  // key times are written with fo
 constexpr double valueEpsilon = 1e-9;
 constexpr std::array<double, 9> commonFrameRates{30, 24, 60, 12, 15, 20, 25, 10, 8};
 constexpr const char* writtenSpineVersion = "4.1.00";
+constexpr int ikCurveChannels = 2;  // Spine eases an IK key's mix and softness separately
 
 double numberOr(const OrderedJson& j, const char* key, double fallback)
 {
@@ -267,6 +268,18 @@ void readSkin(const OrderedJson& root, Rig& rig)
    }
 }
 
+// Spine's IK fields, in setup constraints and timeline keys alike; absent fields take `fallback`.
+IkValue readIkValue(const OrderedJson& j, const IkValue& fallback)
+{
+   IkValue value;
+   value.mix = numberOr(j, "mix", fallback.mix);
+   value.softness = numberOr(j, "softness", fallback.softness);
+   value.bendPositive = j.value("bendPositive", fallback.bendPositive);
+   value.compress = j.value("compress", fallback.compress);
+   value.stretch = j.value("stretch", fallback.stretch);
+   return value;
+}
+
 void readIk(const OrderedJson& root, Rig& rig)
 {
    std::vector<std::pair<int, IkConstraintData>> ordered;
@@ -279,8 +292,8 @@ void readIk(const OrderedJson& root, Rig& rig)
          ik.bones.push_back(rig.findBone(b.get<std::string>()));
       }
       ik.target = rig.findBone(c.value("target", ""));
-      ik.bendPositive = c.value("bendPositive", true);
-      ik.mix = numberOr(c, "mix", 1);
+      ik.setup = readIkValue(c, IkValue{});
+      ik.uniform = c.value("uniform", false);
       const bool valid = (ik.target >= 0) && !ik.bones.empty() && std::ranges::none_of(ik.bones, [](int b) { return b < 0; });
       if (valid)
       {
@@ -391,15 +404,18 @@ void readIkTimelines(const OrderedJson& a, const Rig& rig, double frameMs, Anima
       {
          continue;
       }
-      const bool setupBend = rig.ikConstraints[constraint].bendPositive;
+      // A key without a field takes Spine's default, except the bend, which follows the setup pose.
+      IkValue defaults;
+      defaults.bendPositive = rig.ikConstraints[constraint].setup.bendPositive;
       animation.ik[constraint] = readKeys<IkValue>(
          keys,
          frameMs,
-         1,
-         [setupBend](const OrderedJson& k, std::array<double, 2>& raw)
+         ikCurveChannels,
+         [defaults](const OrderedJson& k, std::array<double, 2>& raw)
          {
-            raw[0] = numberOr(k, "mix", 1);
-            return IkValue{raw[0], k.value("bendPositive", setupBend)};
+            const IkValue value = readIkValue(k, defaults);
+            raw = {value.mix, value.softness};
+            return value;
          }
       );
    }
@@ -561,12 +577,66 @@ void writeIkTimelines(const Animation& animation, const Rig& rig, OrderedJson& a
             [](OrderedJson& k, const IkValue& v)
             {
                k["mix"] = v.mix;
+               if (v.softness != 0.0)
+               {
+                  k["softness"] = v.softness;
+               }
                k["bendPositive"] = v.bendPositive;
-               return std::vector<double>{v.mix};
+               if (v.compress)
+               {
+                  k["compress"] = true;
+               }
+               if (v.stretch)
+               {
+                  k["stretch"] = true;
+               }
+               return std::vector<double>{v.mix, v.softness};
             }
          );
       }
       a["ik"] = ik;
+   }
+}
+
+// Writes a field only where it differs from what the file already means, so untouched
+// constraints keep their exact text (explicit defaults stay, absent ones stay absent).
+template <typename Value>
+void writeIfChanged(OrderedJson& out, const char* key, Value value, Value neutral)
+{
+   const Value current = out.contains(key) ? out[key].get<Value>() : neutral;
+   if (current == value)
+   {
+      return;
+   }
+   if (value == neutral)
+   {
+      out.erase(key);
+      return;
+   }
+   out[key] = value;
+}
+
+void writeIkSetup(const Rig& rig, OrderedJson& root)
+{
+   if (!root.contains("ik"))
+   {
+      return;
+   }
+   const IkValue neutral;
+   for (OrderedJson& out : root["ik"])
+   {
+      const int constraint = rig.findIkConstraint(out.value("name", ""));
+      if (constraint < 0)
+      {
+         continue;
+      }
+      const IkConstraintData& ik = rig.ikConstraints[constraint];
+      writeIfChanged(out, "mix", ik.setup.mix, neutral.mix);
+      writeIfChanged(out, "softness", ik.setup.softness, neutral.softness);
+      writeIfChanged(out, "bendPositive", ik.setup.bendPositive, neutral.bendPositive);
+      writeIfChanged(out, "compress", ik.setup.compress, neutral.compress);
+      writeIfChanged(out, "stretch", ik.setup.stretch, neutral.stretch);
+      writeIfChanged(out, "uniform", ik.uniform, false);
    }
 }
 
@@ -652,6 +722,8 @@ OrderedJson toSpineJson(const SpineDocument& document)
       setOrErase("scaleX", b.scale.x, 1);
       setOrErase("scaleY", b.scale.y, 1);
    }
+
+   writeIkSetup(rig, root);
 
    OrderedJson animations = OrderedJson::object();
    const OrderedJson originalAnimations = root.value("animations", OrderedJson::object());

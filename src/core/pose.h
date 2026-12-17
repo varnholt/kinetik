@@ -57,5 +57,6 @@ void aimBone(const Rig& rig, Pose& pose, int bone, Vec2 target);
 // Moves `bone` so its origin lands on `target` (world space).
 void moveBoneTo(const Rig& rig, Pose& pose, int bone, Vec2 target);
 
-// Blends two poses (t = 0 gives a, 1 gives b). Attachments switch at the halfway point.
+// Blends two poses (t = 0 gives a, 1 gives b). Attachments and IK switches (bend, stretch,
+// compress) change at the halfway point.
 Pose blendPoses(const Pose& a, const Pose& b, double t);

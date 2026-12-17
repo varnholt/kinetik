@@ -18,6 +18,12 @@ bool differs(Vec2 a, Vec2 b)
    return differs(a.x, b.x) || differs(a.y, b.y);
 }
 
+bool differs(const IkValue& a, const IkValue& b)
+{
+   return differs(a.mix, b.mix) || differs(a.softness, b.softness) || (a.bendPositive != b.bendPositive) || (a.compress != b.compress) ||
+          (a.stretch != b.stretch);
+}
+
 Vec2 scaleRatio(Vec2 scale, Vec2 setup)
 {
    return {(std::abs(setup.x) > epsilon) ? scale.x / setup.x : 1.0, (std::abs(setup.y) > epsilon) ? scale.y / setup.y : 1.0};
@@ -74,10 +80,8 @@ void dropKeysEqualToSetup(const Rig& rig, Animation& animation)
       animation.ik,
       [&rig](const auto& entry)
       {
-         const IkConstraintData& setup = rig.ikConstraints[entry.first];
-         return std::ranges::all_of(
-            entry.second, [&](const auto& k) { return !differs(k.value.mix, setup.mix) && (k.value.bendPositive == setup.bendPositive); }
-         );
+         const IkValue& setup = rig.ikConstraints[entry.first].setup;
+         return std::ranges::all_of(entry.second, [&](const auto& k) { return !differs(k.value, setup); });
       }
    );
 }
@@ -113,8 +117,7 @@ void keyPose(const Rig& rig, Animation& animation, int frame, const Pose& pose, 
    }
    for (size_t i = 0; i < rig.ikConstraints.size(); ++i)
    {
-      const bool changed = differs(pose.ik[i].mix, current.ik[i].mix) || (pose.ik[i].bendPositive != current.ik[i].bendPositive);
-      keyChannel(animation.ik[static_cast<int>(i)], frame, pose.ik[i], changed, scope);
+      keyChannel(animation.ik[static_cast<int>(i)], frame, pose.ik[i], differs(pose.ik[i], current.ik[i]), scope);
    }
    if (scope == KeyScope::Everything)
    {

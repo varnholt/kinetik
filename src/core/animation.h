@@ -52,10 +52,16 @@ struct Key
 template <typename Value>
 using Keys = std::vector<Key<Value>>;
 
+// The keyable settings of an IK constraint, as in Spine's IK timeline.
 struct IkValue
 {
-   double mix = 1;
-   bool bendPositive = true;
+   double mix = 1;            // how strongly the IK pulls the limb to its target (0..1)
+   double softness = 0;       // two bones: distance before full reach where the limb starts to ease out
+   bool bendPositive = true;  // two bones: which way the elbow or knee bends
+   bool compress = false;     // one bone: shrinks along its length when the target is closer
+   bool stretch = false;      // grows along its length when the target is out of reach
+
+   friend bool operator==(const IkValue&, const IkValue&) = default;
 };
 
 struct BoneTimelines

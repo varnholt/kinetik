@@ -438,19 +438,54 @@ void Editor::setAttachment(int slot, const AttachmentName& name)
 void Editor::setIkValue(int constraint, const IkValue& value)
 {
    Animation* a = animation();
+   if ((a != nullptr) && !isAutoKeyOn)
+   {
+      Pose changed = pose();
+      changed.ik[constraint] = value;
+      _pendingPose = std::move(changed);
+      _isCurrentFrameValid = false;
+      return;
+   }
    edit(
       "change IK",
       [&]
       {
          if (a == nullptr)
          {
-            _project->spine.rig.ikConstraints[constraint].bendPositive = value.bendPositive;
-            _project->spine.rig.ikConstraints[constraint].mix = value.mix;
+            _project->spine.rig.ikConstraints[constraint].setup = value;
             return;
          }
          setKey(a->ik[constraint], _frame, value);
       }
    );
+}
+
+void Editor::setIkUniform(int constraint, bool isUniform)
+{
+   edit("change IK", [&] { _project->spine.rig.ikConstraints[constraint].uniform = isUniform; });
+}
+
+int Editor::selectedIkConstraint() const
+{
+   return hasProject() ? _project->spine.rig.ikConstraintFor(_selectedBone) : -1;
+}
+
+bool Editor::canFlipSelectedBend() const
+{
+   const int constraint = selectedIkConstraint();
+   return (constraint >= 0) && _project->spine.rig.ikConstraints[constraint].hasBend();
+}
+
+void Editor::flipSelectedBend()
+{
+   if (!canFlipSelectedBend())
+   {
+      return;
+   }
+   const int constraint = selectedIkConstraint();
+   IkValue value = pose().ik[constraint];
+   value.bendPositive = !value.bendPositive;
+   setIkValue(constraint, value);
 }
 
 void Editor::renameAnimation(int index, const std::string& name)
@@ -718,6 +753,13 @@ void Editor::registerCommands()
    add("Next frame", ".", ImGuiKey_Period, [this] { stepFrame(1); }, hasAnimation);
    add("First frame", "Home", ImGuiKey_Home, [this] { setFrame(0); }, hasAnimation);
    add("Last frame", "End", ImGuiKey_End, [this] { setFrame(animation()->frameCount - 1); }, hasAnimation);
+   add(
+      "Flip the bend of the selected arm or leg",
+      "Shift+B",
+      ImGuiMod_Shift | ImGuiKey_B,
+      [this] { flipSelectedBend(); },
+      [this] { return canFlipSelectedBend(); }
+   );
    add("Key the full pose on this frame", "K", ImGuiKey_K, [this] { keyCurrentPose(); }, hasAnimation);
    add(
       "Toggle auto key",

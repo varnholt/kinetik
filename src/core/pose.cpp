@@ -96,26 +96,64 @@ Vec2 leftNormal(Vec2 v)
    return {-v.y, v.x};
 }
 
-void applyOneBoneIk(const Rig& rig, Pose& pose, WorldPose& world, int bone, Vec2 target, double mix)
+// Spine's stretch and compress: scales `bone` along its length by the part of `wanted / current`
+// that `mix` allows, and across too when the constraint is uniform.
+void scaleAlongBone(Pose& pose, int bone, double current, double wanted, double mix, bool isUniform)
+{
+   const double factor = ((wanted / current) - 1.0) * mix + 1.0;
+   pose.bones[bone].scale.x *= factor;
+   if (isUniform)
+   {
+      pose.bones[bone].scale.y *= factor;
+   }
+}
+
+void applyOneBoneIk(const Rig& rig, Pose& pose, WorldPose& world, int bone, Vec2 target, const IkValue& value, bool isUniform)
 {
    const Vec2 origin = world.origin(bone);
    const Vec2 axis = world.bones[bone].applyToDirection({1, 0});
-   pose.bones[bone].rotation += mix * localRotationDelta(world, rig, bone, axis, target - origin);
+   pose.bones[bone].rotation += value.mix * localRotationDelta(world, rig, bone, axis, target - origin);
    updateWorld(rig, pose, world, bone);
+
+   const double length = lengthOf(world.tip(bone, rig.bones[bone].length) - origin);
+   const double distance = lengthOf(target - origin);
+   const bool shouldScale = (value.compress && (distance < length)) || (value.stretch && (distance > length));
+   if (shouldScale && (length > minimumBoneLength))
+   {
+      scaleAlongBone(pose, bone, length, distance, value.mix, isUniform);
+      updateWorld(rig, pose, world, bone);
+   }
 }
 
-void applyTwoBoneIk(const Rig& rig, Pose& pose, WorldPose& world, int parentBone, int childBone, Vec2 target, const IkValue& value)
+// Spine's softness: within `softness` of full reach the target is pulled back towards the root
+// along a smooth curve, so a limb slows down before it locks straight instead of snapping.
+Vec2 softenedTarget(Vec2 root, Vec2 target, double reach, double softness)
 {
+   const double distance = lengthOf(target - root);
+   const double overshoot = distance - reach + softness;
+   if ((softness <= 0.0) || (overshoot <= 0.0) || (distance < minimumBoneLength))
+   {
+      return target;
+   }
+   const double eased = std::min(1.0, overshoot / (softness * 2.0)) - 1.0;
+   const double pullBack = (overshoot - softness * (1.0 - eased * eased)) / distance;
+   return target - (target - root) * pullBack;
+}
+
+void applyTwoBoneIk(const Rig& rig, Pose& pose, WorldPose& world, const IkConstraintData& ik, Vec2 target, const IkValue& value)
+{
+   const int parentBone = ik.bones[0];
+   const int childBone = ik.bones[1];
+   const double childLength = std::max(rig.bones[childBone].length, minimumBoneLength);
    const Vec2 root = world.origin(parentBone);
    const Vec2 joint = world.origin(childBone);
-   const double childLength = std::max(rig.bones[childBone].length, minimumBoneLength);
-   const Vec2 tip = world.tip(childBone, childLength);
    const double first = lengthOf(joint - root);
-   const double second = lengthOf(tip - joint);
+   const double second = lengthOf(world.tip(childBone, childLength) - joint);
    if ((first < minimumBoneLength) || (second < minimumBoneLength))
    {
       return;
    }
+   target = softenedTarget(root, target, first + second, value.softness);
 
    // A positive bend turns the child counter-clockwise from the parent, which puts the
    // joint on the right-hand side of the root-to-target line.
@@ -137,6 +175,15 @@ void applyTwoBoneIk(const Rig& rig, Pose& pose, WorldPose& world, int parentBone
    const Vec2 newTip = world.tip(childBone, childLength);
    pose.bones[childBone].rotation += value.mix * localRotationDelta(world, rig, childBone, newTip - newJoint, solvedTip - newJoint);
    updateWorld(rig, pose, world, childBone);
+
+   // As in Spine, stretching scales the upper bone once the limb is straight; the lower one
+   // lies along it then and grows with it.
+   const double distance = lengthOf(target - root);
+   if (value.stretch && (distance > first + second))
+   {
+      scaleAlongBone(pose, parentBone, first + second, distance, value.mix, ik.uniform);
+      updateWorld(rig, pose, world, parentBone);
+   }
 }
 
 // Runs FK and all IK constraints; `pose` receives the IK-adjusted local rotations.
@@ -156,11 +203,11 @@ WorldPose solveInPlace(const Rig& rig, Pose& pose)
       const Vec2 target = world.origin(ik.target);
       if (ik.bones.size() == 1)
       {
-         applyOneBoneIk(rig, pose, world, ik.bones[0], target, value.mix);
+         applyOneBoneIk(rig, pose, world, ik.bones[0], target, value, ik.uniform);
       }
       else
       {
-         applyTwoBoneIk(rig, pose, world, ik.bones[0], ik.bones[1], target, value);
+         applyTwoBoneIk(rig, pose, world, ik, target, value);
       }
    }
    return world;
@@ -180,7 +227,7 @@ Pose setupPose(const Rig& rig)
    }
    for (const IkConstraintData& ik : rig.ikConstraints)
    {
-      pose.ik.push_back({ik.mix, ik.bendPositive});
+      pose.ik.push_back(ik.setup);
    }
    return pose;
 }
@@ -316,7 +363,7 @@ Pose blendPoses(const Pose& a, const Pose& b, double t)
    }
    for (size_t i = 0; (i < result.ik.size()) && (i < b.ik.size()); ++i)
    {
-      result.ik[i].mix = interpolate(a.ik[i].mix, b.ik[i].mix, t);
+      result.ik[i] = interpolate(a.ik[i], b.ik[i], t);
    }
    if (t >= 0.5)
    {
@@ -324,6 +371,8 @@ Pose blendPoses(const Pose& a, const Pose& b, double t)
       for (size_t i = 0; (i < result.ik.size()) && (i < b.ik.size()); ++i)
       {
          result.ik[i].bendPositive = b.ik[i].bendPositive;
+         result.ik[i].compress = b.ik[i].compress;
+         result.ik[i].stretch = b.ik[i].stretch;
       }
    }
    return result;

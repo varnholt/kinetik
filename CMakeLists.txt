@@ -179,6 +179,8 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/export_dialog.h
         src/editor/history.cpp
         src/editor/history.h
+        src/editor/ik_bend_button.cpp
+        src/editor/ik_bend_button.h
         src/editor/main_toolbar.cpp
         src/editor/main_toolbar.h
         src/editor/new_cycle_dialog.cpp

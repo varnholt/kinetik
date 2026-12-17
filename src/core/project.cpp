@@ -260,7 +260,12 @@ void Project::readPoses()
          const int constraint = rig.findIkConstraint(ikName);
          if (constraint >= 0)
          {
-            saved.pose.ik[constraint] = {v.value("mix", 1.0), v.value("bendPositive", true)};
+            IkValue& value = saved.pose.ik[constraint];
+            value.mix = v.value("mix", value.mix);
+            value.softness = v.value("softness", value.softness);
+            value.bendPositive = v.value("bendPositive", value.bendPositive);
+            value.compress = v.value("compress", value.compress);
+            value.stretch = v.value("stretch", value.stretch);
          }
       }
       poses.push_back(saved);
@@ -289,7 +294,14 @@ nlohmann::ordered_json Project::writePoses() const
       Json ik = Json::object();
       for (size_t i = 0; i < rig.ikConstraints.size(); ++i)
       {
-         ik[rig.ikConstraints[i].name] = Json{{"mix", saved.pose.ik[i].mix}, {"bendPositive", saved.pose.ik[i].bendPositive}};
+         const IkValue& value = saved.pose.ik[i];
+         ik[rig.ikConstraints[i].name] = Json{
+            {"mix", value.mix},
+            {"softness", value.softness},
+            {"bendPositive", value.bendPositive},
+            {"compress", value.compress},
+            {"stretch", value.stretch}
+         };
       }
       out.push_back(Json{{"name", saved.name}, {"bones", bones}, {"attachments", attachments}, {"ik", ik}});
    }

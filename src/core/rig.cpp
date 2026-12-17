@@ -59,3 +59,13 @@ int Rig::ikConstraintContaining(int bone) const
    }
    return -1;
 }
+
+int Rig::ikConstraintFor(int bone) const
+{
+   const auto targeting = std::ranges::find(ikConstraints, bone, &IkConstraintData::target);
+   if (targeting != ikConstraints.end())
+   {
+      return static_cast<int>(targeting - ikConstraints.begin());
+   }
+   return ikConstraintContaining(bone);
+}

@@ -7,6 +7,7 @@
 #include <IconsFontAwesome6.h>
 
 #include "editor/editor.h"
+#include "editor/ik_bend_button.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
 
@@ -111,6 +112,7 @@ void ViewportPanel::draw(Editor& editor)
    drawCanvas(editor, draw, size);
    drawOverlays(editor, draw);
    draw->PopClipRect();
+   drawBendButton(editor);
 
    handleMouse(editor);
    handleNudges(editor);
@@ -439,6 +441,17 @@ void ViewportPanel::drawBones(Editor& editor, ImDrawList* draw)
       draw->AddLine(origin, tip, color, (bone == selected) ? selectedBoneWidth : boneWidth);
       draw->AddCircleFilled(origin, boneJointRadius, color);
    }
+}
+
+void ViewportPanel::drawBendButton(Editor& editor)
+{
+   if (!editor.view.showBones || !editor.canFlipSelectedBend() || (_drag.kind != DragKind::None))
+   {
+      return;
+   }
+   const Rig& rig = editor.rig();
+   const int target = rig.ikConstraints[editor.selectedIkConstraint()].target;
+   drawIkBendButton(editor, toScreen(solveWorld(rig, editor.pose()).origin(target)));
 }
 
 int ViewportPanel::boneUnderMouse(Editor& editor) const
