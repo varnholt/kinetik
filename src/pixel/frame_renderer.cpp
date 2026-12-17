@@ -17,11 +17,16 @@ Image renderLarge(const Project& project, const Pose& pose, const CellLayout& ce
    return canvas;
 }
 
-Image renderSprite(const Project& project, const Pose& pose, const CellLayout& cell)
+Image shrinkLargeToSprite(const Project& project, const Image& large)
 {
    ShrinkSettings shrink = project.settings.pixel.shrink;
    shrink.scale = project.settings.pixel.scale;
-   return shrinkToSprite(renderLarge(project, pose, cell), project.palette, shrink);
+   return shrinkToSprite(large, project.palette, shrink);
+}
+
+Image renderSprite(const Project& project, const Pose& pose, const CellLayout& cell)
+{
+   return shrinkLargeToSprite(project, renderLarge(project, pose, cell));
 }
 
 SpriteFrames renderAnimationSprites(const Project& project, const Animation& animation, bool mergeIdentical)

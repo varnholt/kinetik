@@ -229,11 +229,11 @@ void PixelPanel::drawPreview(Editor& editor, ImVec2 size)
    if (editor.view.onion.enabled && (editor.animation() != nullptr))
    {
       const int count = editor.animation()->frameCount;
-      if (RenderedFrame* before = editor.cachedFrame(((editor.frame() - 1) % count + count) % count))
+      if (RenderedFrame* before = editor.cachedFrame(wrapFrame(editor.frame() - 1, count)))
       {
          draw->AddImage(before->spriteTexture.id(), p, {p.x + spriteSize.x, p.y + spriteSize.y}, {0, 0}, {1, 1}, IM_COL32(255, 90, 90, 90));
       }
-      if (RenderedFrame* after = editor.cachedFrame((editor.frame() + 1) % count))
+      if (RenderedFrame* after = editor.cachedFrame(wrapFrame(editor.frame() + 1, count)))
       {
          draw->AddImage(after->spriteTexture.id(), p, {p.x + spriteSize.x, p.y + spriteSize.y}, {0, 0}, {1, 1}, IM_COL32(90, 255, 120, 90));
       }

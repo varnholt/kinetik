@@ -89,6 +89,27 @@ struct CellLayout
    friend bool operator==(const CellLayout&, const CellLayout&) = default;
 };
 
+constexpr double millisecondsPerSecond = 1000.0;
+// The fastest frame rate the editor offers; sprite animations rarely go past it.
+constexpr double maxFramesPerSecond = 60.0;
+
+// Animations store how long a frame lasts; the editor shows and edits frames per second.
+inline double framesPerSecond(double frameMilliseconds)
+{
+   return millisecondsPerSecond / frameMilliseconds;
+}
+
+inline double frameMillisecondsAt(double framesPerSecond)
+{
+   return millisecondsPerSecond / framesPerSecond;
+}
+
+// The frame `frame` stands for in a cycle of `frameCount` frames, also before frame 0.
+inline int wrapFrame(int frame, int frameCount)
+{
+   return ((frame % frameCount) + frameCount) % frameCount;
+}
+
 struct Animation
 {
    std::string name;

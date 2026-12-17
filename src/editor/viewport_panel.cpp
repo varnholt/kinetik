@@ -144,14 +144,14 @@ void ViewportPanel::drawCanvas(Editor& editor, ImDrawList* draw, ImVec2 size)
       const int alpha = static_cast<int>(editor.view.onion.opacity * 255);
       for (int d = editor.view.onion.before; d >= 1; --d)
       {
-         if (RenderedFrame* f = editor.cachedFrame(((editor.frame() - d) % count + count) % count))
+         if (RenderedFrame* f = editor.cachedFrame(wrapFrame(editor.frame() - d, count)))
          {
             draw->AddImage(f->largeTexture.id(), _canvasOrigin, canvasMax, {0, 0}, {1, 1}, IM_COL32(255, 90, 90, alpha / d));
          }
       }
       for (int d = editor.view.onion.after; d >= 1; --d)
       {
-         if (RenderedFrame* f = editor.cachedFrame((editor.frame() + d) % count))
+         if (RenderedFrame* f = editor.cachedFrame(wrapFrame(editor.frame() + d, count)))
          {
             draw->AddImage(f->largeTexture.id(), _canvasOrigin, canvasMax, {0, 0}, {1, 1}, IM_COL32(90, 255, 120, alpha / d));
          }

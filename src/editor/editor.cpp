@@ -27,7 +27,6 @@
 #include "editor/widgets.h"
 #include "exporters/export_all.h"
 #include "pixel/frame_renderer.h"
-#include "pixel/shrinker.h"
 
 namespace
 {
@@ -269,7 +268,7 @@ void Editor::stepFrame(int delta)
       return;
    }
    const int count = std::max(1, a->frameCount);
-   setFrame(((_frame + delta) % count + count) % count);
+   setFrame(wrapFrame(_frame + delta, count));
 }
 
 void Editor::selectBone(int bone)
@@ -534,16 +533,18 @@ RenderedFrame& Editor::current()
 {
    if (!_currentValid && hasProject())
    {
-      const CellLayout c = cell();
-      _current->large = renderLarge(*_project, pose(), c);
-      ShrinkSettings shrink = _project->settings.pixel.shrink;
-      shrink.scale = _project->settings.pixel.scale;
-      _current->sprite = shrinkToSprite(_current->large, _project->palette, shrink);
-      _current->largeTexture.upload(_current->large);
-      _current->spriteTexture.upload(_current->sprite);
+      renderInto(*_current, pose());
       _currentValid = true;
    }
    return *_current;
+}
+
+void Editor::renderInto(RenderedFrame& rendered, const Pose& shownPose)
+{
+   rendered.large = renderLarge(*_project, shownPose, cell());
+   rendered.sprite = shrinkLargeToSprite(*_project, rendered.large);
+   rendered.largeTexture.upload(rendered.large);
+   rendered.spriteTexture.upload(rendered.sprite);
 }
 
 RenderedFrame* Editor::cachedFrame(int frame)
@@ -567,24 +568,18 @@ void Editor::fillFrameCache()
    }
    cachedFrame(0);  // drops a stale cache
    const auto start = std::chrono::steady_clock::now();
-   const CellLayout c = cell();
    // Nearest frames first, so onion skins and the filmstrip around the playhead fill first.
    for (int distance = 0; distance <= a->frameCount; ++distance)
    {
       for (int f : {_frame - distance, _frame + distance})
       {
-         const int wrapped = ((f % a->frameCount) + a->frameCount) % a->frameCount;
+         const int wrapped = wrapFrame(f, a->frameCount);
          if (_frameCache.contains(wrapped))
          {
             continue;
          }
          auto rendered = std::make_unique<RenderedFrame>();
-         rendered->large = renderLarge(*_project, samplePose(rig(), *a, wrapped), c);
-         ShrinkSettings shrink = _project->settings.pixel.shrink;
-         shrink.scale = _project->settings.pixel.scale;
-         rendered->sprite = shrinkToSprite(rendered->large, _project->palette, shrink);
-         rendered->largeTexture.upload(rendered->large);
-         rendered->spriteTexture.upload(rendered->sprite);
+         renderInto(*rendered, samplePose(rig(), *a, wrapped));
          _frameCache[wrapped] = std::move(rendered);
          if (millisecondsSince(start) > frameCacheBudgetMs)
          {
@@ -1060,7 +1055,7 @@ void Editor::drawNewCyclePopup()
       frames = std::clamp(frames, 1, 240);
       ui::property("Frame rate");
       ImGui::InputInt("##fps", &fps);
-      fps = std::clamp(fps, 1, 60);
+      fps = std::clamp(fps, 1, static_cast<int>(maxFramesPerSecond));
       ui::property("");
       ImGui::PushStyleColor(ImGuiCol_Text, theme::textFaint);
       ImGui::Text("%d ms per frame, %.2f s per cycle", 1000 / fps, frames / static_cast<double>(fps));
@@ -1110,7 +1105,7 @@ void Editor::drawNewCyclePopup()
       edit("new cycle",
            [&]
            {
-              Animation cycle = newCycle(cycleName, frames, 1000.0 / fps);
+              Animation cycle = newCycle(cycleName, frames, frameMillisecondsAt(fps));
               keyPose(rig(), cycle, 0, startPose, KeyScope::Everything);
               closeLoop(rig(), cycle);
               _project->spine.animations.push_back(cycle);

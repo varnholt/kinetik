@@ -194,6 +194,7 @@ private:
    void handleShortcuts();
    void advancePlayback();
    void fillFrameCache();
+   void renderInto(RenderedFrame& rendered, const Pose& shownPose);
    void drawMenuBar();
    void drawMenuItem(std::string_view commandName);
    void drawDockspace();

@@ -7,7 +7,6 @@ namespace
 {
 constexpr double frameSnapTolerance = 0.05;
 constexpr double timeRoundingFactor = 10000.0;  // key times are written with four decimals
-constexpr double millisecondsPerSecond = 1000.0;
 // Values closer than this count as equal: a channel that does not move, a neutral setup value.
 constexpr double valueEpsilon = 1e-9;
 constexpr std::array<double, 9> commonFrameRates{30, 24, 60, 12, 15, 20, 25, 10, 8};

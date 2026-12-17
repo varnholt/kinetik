@@ -9,6 +9,9 @@
 // Renders the large art of a pose into the cell's canvas (cell size x pixel scale).
 Image renderLarge(const Project& project, const Pose& pose, const CellLayout& cell, bool showMarker = false);
 
+// Shrinks a large-art render to sprite pixels with the project's palette and settings.
+Image shrinkLargeToSprite(const Project& project, const Image& large);
+
 // Renders a pose and shrinks it to sprite pixels.
 Image renderSprite(const Project& project, const Pose& pose, const CellLayout& cell);
 

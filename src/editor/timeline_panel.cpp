@@ -259,11 +259,11 @@ void TimelinePanel::drawTiming(Editor& editor, Animation& a)
    ImGui::PopStyleColor();
 
    ImGui::SameLine(0, theme::px(12));
-   float fps = static_cast<float>(1000.0 / a.frameMilliseconds);
+   float fps = static_cast<float>(framesPerSecond(a.frameMilliseconds));
    ImGui::SetNextItemWidth(ImGui::CalcTextSize("00.0 fps").x + ImGui::GetStyle().FramePadding.x * 2);
-   if (ImGui::DragFloat("##fps", &fps, 0.1f, 1.0f, 60.0f, "%.1f fps"))
+   if (ImGui::DragFloat("##fps", &fps, 0.1f, 1.0f, static_cast<float>(maxFramesPerSecond), "%.1f fps"))
    {
-      editor.edit("frame rate", [&] { a.frameMilliseconds = 1000.0 / std::max(1.0f, fps); });
+      editor.edit("frame rate", [&] { a.frameMilliseconds = frameMillisecondsAt(std::max(1.0f, fps)); });
    }
    ui::tooltip("Frame rate of this animation: drag, or double-click to type");
 
