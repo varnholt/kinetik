@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <iterator>
 #include <type_traits>
 
 #include "core/cycle_tools.h"
@@ -113,6 +114,13 @@ std::vector<KeyRef> allKeys(const Animation& animation)
       }
    );
    return keys;
+}
+
+KeySelection keysOnFrame(const Animation& animation, int frame)
+{
+   KeySelection column;
+   std::ranges::copy_if(allKeys(animation), std::inserter(column, column.end()), [frame](const KeyRef& k) { return k.frame == frame; });
+   return column;
 }
 
 KeySelection existingKeys(const Animation& animation, const KeySelection& selection)

@@ -42,6 +42,9 @@ bool isBoneChannel(Channel channel);
 // Every key of the animation, sorted by channel, target and frame.
 std::vector<KeyRef> allKeys(const Animation& animation);
 
+// The keys on one frame: a column of the dopesheet.
+KeySelection keysOnFrame(const Animation& animation, int frame);
+
 // The keys of `selection` that still exist (undo or other edits may have removed some).
 KeySelection existingKeys(const Animation& animation, const KeySelection& selection);
 

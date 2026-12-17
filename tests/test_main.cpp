@@ -473,6 +473,7 @@ void testKeyEdits()
    const Curve stepped{CurveType::Stepped};
    setEasing(a, {{Channel::Rotate, 1, 4}}, stepped);
    check((a.bones[1].rotate[1].curve == stepped) && !(a.bones[1].rotate[0].curve == stepped), "easing changes only the selected keys");
+   check(keysOnFrame(a, 4).size() == 2, "a column holds the keys of every bone on that frame");
    check(existingKeys(a, {{Channel::Rotate, 1, 5}, {Channel::Rotate, 1, 4}}).size() == 1, "a selection forgets keys that are gone");
 }
 
