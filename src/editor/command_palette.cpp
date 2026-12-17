@@ -12,7 +12,6 @@
 
 namespace
 {
-constexpr const char* popupName = "Commands";
 constexpr float paletteWidth = 580.0f;
 constexpr float paletteTop = 0.16f;
 constexpr int visibleRows = 10;
@@ -73,7 +72,7 @@ void CommandPalette::draw(Editor& editor)
 {
    if (_openRequested)
    {
-      ImGui::OpenPopup(popupName);
+      ImGui::OpenPopup(windowName);
       _selected = 0;
       _openRequested = false;
    }
@@ -87,7 +86,7 @@ void CommandPalette::draw(Editor& editor)
    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {theme::px(8), theme::px(8)});
    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, theme::px(10));
    ImGui::PushStyleColor(ImGuiCol_PopupBg, theme::raisedBackground);
-   _isOpen = ImGui::BeginPopup(popupName);
+   _isOpen = ImGui::BeginPopup(windowName);
    ImGui::PopStyleColor();
    ImGui::PopStyleVar(2);
    if (!_isOpen)

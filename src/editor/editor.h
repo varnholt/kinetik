@@ -17,15 +17,12 @@
 #include "editor/editor_state.h"
 #include "editor/history.h"
 #include "editor/importers.h"
+#include "editor/panel.h"
 #include "editor/reference_sheet.h"
 #include "editor/texture.h"
 
 class ViewportPanel;
-class TimelinePanel;
 class CurvePanel;
-class PixelPanel;
-class PropertiesPanel;
-class PoseLibraryPanel;
 class SkinsPanel;
 class PreviewPanel;
 class AnimationsPanel;
@@ -258,6 +255,14 @@ public:
       return *_previewPanel;
    }
 
+   // Adds a panel or dialog; it is drawn after the ones added before it.
+   void addPanel(std::unique_ptr<Panel> panel);
+
+   const std::vector<std::unique_ptr<Panel>>& panels() const
+   {
+      return _panels;
+   }
+
    // --- rig mode (rig_mode.cpp) --------------------------------------------------------------
    // Rig mode builds the character itself: parts, pivots, bones, draw order, hands and feet. It
    // works on the setup pose; picking an animation leaves it.
@@ -297,8 +302,19 @@ public:
 private:
    static constexpr int noAnimation = -2;  // matches no animation index; -1 is the setup pose
 
+   // Adds a built-in panel and keeps a typed pointer for the editor's own calls.
+   template <class PanelType>
+   PanelType* addBuiltInPanel()
+   {
+      auto panel = std::make_unique<PanelType>();
+      PanelType* added = panel.get();
+      addPanel(std::move(panel));
+      return added;
+   }
+
    void
    addCommand(std::string name, std::string shortcutLabel, ImGuiKeyChord chord, std::function<void()> run, std::function<bool()> isEnabled);
+   void addBuiltInPanels();
    void registerCommands();
    void registerKeyCommands();     // the dopesheet's, in key_commands.cpp
    void registerSlotCommands();    // draw order, events and hitboxes, in slot_commands.cpp
@@ -395,19 +411,17 @@ private:
    char _rigPath[1024] = {};
 
    std::unique_ptr<MainToolbar> _toolbar;
-   std::unique_ptr<AnimationsPanel> _animationsPanel;
-   std::unique_ptr<ViewportPanel> _viewportPanel;
-   std::unique_ptr<TimelinePanel> _timelinePanel;
-   std::unique_ptr<CurvePanel> _curvePanel;
-   std::unique_ptr<PixelPanel> _pixelPanel;
-   std::unique_ptr<PropertiesPanel> _propertiesPanel;
-   std::unique_ptr<PoseLibraryPanel> _poseLibraryPanel;
-   std::unique_ptr<SkinsPanel> _skinsPanel;
-   std::unique_ptr<PreviewPanel> _previewPanel;
-   std::unique_ptr<ExportDialog> _exportDialog;
-   std::unique_ptr<CommandPalette> _commandPalette;
-   std::unique_ptr<NewCycleDialog> _newCycleDialog;
-   std::unique_ptr<EventPopup> _eventPopup;
-   std::unique_ptr<MotionFromVideoDialog> _motionFromVideoDialog;
-   std::unique_ptr<RigPanel> _rigPanel;
+   std::vector<std::unique_ptr<Panel>> _panels;  // in drawing order
+   // The built-in panels and dialogs the editor itself calls; owned by _panels.
+   AnimationsPanel* _animationsPanel = nullptr;
+   SkinsPanel* _skinsPanel = nullptr;
+   ViewportPanel* _viewportPanel = nullptr;
+   PreviewPanel* _previewPanel = nullptr;
+   CurvePanel* _curvePanel = nullptr;
+   EventPopup* _eventPopup = nullptr;
+   RigPanel* _rigPanel = nullptr;
+   ExportDialog* _exportDialog = nullptr;
+   MotionFromVideoDialog* _motionFromVideoDialog = nullptr;
+   CommandPalette* _commandPalette = nullptr;
+   NewCycleDialog* _newCycleDialog = nullptr;
 };

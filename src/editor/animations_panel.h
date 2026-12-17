@@ -2,17 +2,29 @@
 
 #include <optional>
 
+#include "editor/panel.h"
+
 class Editor;
 struct Animation;
 
 // The animation list (with rename, duplicate, reverse and delete) and the selected
 // animation's settings: name, length, frame rate, playback, facing and sprite cell.
-class AnimationsPanel
+class AnimationsPanel : public Panel
 {
 public:
+   const char* title() const override
+   {
+      return windowName;
+   }
+
+   DockPlace dockPlace() const override
+   {
+      return DockPlace::Left;
+   }
+
    static constexpr const char* windowName = "Animations";
 
-   void draw(Editor& editor);
+   void draw(Editor& editor) override;
 
    // Shows a name field in place of the animation's row.
    void startRename(int index);

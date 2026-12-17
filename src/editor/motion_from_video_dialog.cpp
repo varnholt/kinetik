@@ -20,7 +20,6 @@
 
 namespace
 {
-constexpr const char* popupName = "Motion from video";
 constexpr float dialogWidth = 1180.0f;
 constexpr float dialogHeight = 760.0f;
 constexpr float viewportShare = 0.92f;
@@ -128,7 +127,7 @@ void MotionFromVideoDialog::draw(Editor& editor)
 {
    if (_openRequested)
    {
-      ImGui::OpenPopup(popupName);
+      ImGui::OpenPopup(windowName);
       _openRequested = false;
    }
    const ImGuiViewport* viewport = ImGui::GetMainViewport();
@@ -139,7 +138,7 @@ void MotionFromVideoDialog::draw(Editor& editor)
    ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Appearing, {0.5f, 0.5f});
    ImGui::SetNextWindowSize(size, ImGuiCond_Appearing);
    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {theme::px(16), theme::px(14)});
-   const bool isOpen = ImGui::BeginPopupModal(popupName, nullptr, ImGuiWindowFlags_NoSavedSettings);
+   const bool isOpen = ImGui::BeginPopupModal(windowName, nullptr, ImGuiWindowFlags_NoSavedSettings);
    ImGui::PopStyleVar();
    if (!isOpen)
    {

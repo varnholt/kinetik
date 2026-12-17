@@ -8,6 +8,7 @@
 #include <imgui.h>
 
 #include "core/curves.h"
+#include "editor/panel.h"
 
 class Editor;
 struct Animation;
@@ -15,12 +16,22 @@ struct Animation;
 // The Graph: channels of the selected bone (and of bones pinned to the Graph) as value over
 // time. Dragging a bezier handle or the curve itself shapes how a value moves from one key to
 // the next; clicking another curve edits that one; right-click a key for an easing preset.
-class CurvePanel
+class CurvePanel : public Panel
 {
 public:
+   const char* title() const override
+   {
+      return windowName;
+   }
+
+   DockPlace dockPlace() const override
+   {
+      return DockPlace::Bottom;
+   }
+
    static constexpr const char* windowName = "Graph";
 
-   void draw(Editor& editor);
+   void draw(Editor& editor) override;
    // Whether the panel was on screen this frame (not a hidden tab).
    bool isShown() const
    {

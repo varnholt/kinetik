@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "core/animation_mixer.h"
+#include "editor/panel.h"
 #include "editor/texture.h"
 
 class Editor;
@@ -12,12 +13,22 @@ class Editor;
 // Plays animations together as a game would: one after another with a crossfade, and on
 // several tracks at once. Each mix is a tab saved with the project; changes to it are undoable.
 // It never changes the animations themselves.
-class PreviewPanel
+class PreviewPanel : public Panel
 {
 public:
+   const char* title() const override
+   {
+      return windowName;
+   }
+
+   DockPlace dockPlace() const override
+   {
+      return DockPlace::Right;
+   }
+
    static constexpr const char* windowName = "Mix preview";
 
-   void draw(Editor& editor);
+   void draw(Editor& editor) override;
 
    // Adds a mix of `tracks`, shows it paused at `seconds` and brings the panel to the front.
    void show(Editor& editor, const std::vector<MixTrack>& tracks, double seconds);

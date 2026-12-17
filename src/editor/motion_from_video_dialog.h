@@ -9,6 +9,7 @@
 #include <imgui.h>
 
 #include "core/animation.h"
+#include "editor/panel.h"
 #include "editor/texture.h"
 #include "motion/body_mapping.h"
 #include "motion/motion_retarget.h"
@@ -20,16 +21,23 @@ class TrackingJob;
 // The Motion from video dialog: pick a video of a person, watch the tracked skeleton and the
 // character following it side by side, trim, choose the detail, and apply it as a new animation
 // or over frames of the current one.
-class MotionFromVideoDialog
+class MotionFromVideoDialog : public Panel
 {
 public:
+   static constexpr const char* windowName = "Motion from video";
+
+   const char* title() const override
+   {
+      return windowName;
+   }
+
    MotionFromVideoDialog();
    ~MotionFromVideoDialog();
 
    // Opens the dialog; with a video, starts tracking it at once.
    void open(const std::filesystem::path& video = {});
 
-   void draw(Editor& editor);
+   void draw(Editor& editor) override;
 
 private:
    enum class Result

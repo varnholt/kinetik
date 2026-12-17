@@ -2,18 +2,30 @@
 
 #include <imgui.h>
 
+#include "editor/panel.h"
+
 class Editor;
 struct CellLayout;
 
 // The sprite result at the largest whole zoom that fits, next to or over the game's own frame,
 // with the sprite at real size below. Its settings popover holds the pixel conversion and the
 // reference sheet.
-class PixelPanel
+class PixelPanel : public Panel
 {
 public:
+   const char* title() const override
+   {
+      return windowName;
+   }
+
+   DockPlace dockPlace() const override
+   {
+      return DockPlace::Right;
+   }
+
    static constexpr const char* windowName = "Pixel preview";
 
-   void draw(Editor& editor);
+   void draw(Editor& editor) override;
 
 private:
    enum class ReferenceMode

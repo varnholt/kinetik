@@ -1,19 +1,33 @@
 #pragma once
 
+#include "editor/panel.h"
+
 class Editor;
 struct Pose;
 
 // The New cycle dialog: name, length and frame rate of a new looping animation, and the pose
 // it starts from. The start pose is keyed on frame 0 and on the loop end.
-class NewCycleDialog
+class NewCycleDialog : public Panel
 {
 public:
+   static constexpr const char* windowName = "New cycle";
+
+   const char* title() const override
+   {
+      return windowName;
+   }
+
+   bool needsProject() const override
+   {
+      return false;
+   }
+
    void open()
    {
       _openRequested = true;
    }
 
-   void draw(Editor& editor);
+   void draw(Editor& editor) override;
 
 private:
    static constexpr int defaultFrameCount = 8;

@@ -4,17 +4,28 @@
 
 #include "core/affine.h"
 #include "editor/hitbox_overlay.h"
+#include "editor/panel.h"
 #include "editor/rig_stage.h"
 
 class Editor;
 
 // The large puppet: posing with the mouse, onion skins, reference ghost and overlays.
-class ViewportPanel
+class ViewportPanel : public Panel
 {
 public:
+   const char* title() const override
+   {
+      return windowName;
+   }
+
+   DockPlace dockPlace() const override
+   {
+      return DockPlace::Centre;
+   }
+
    static constexpr const char* windowName = "Stage";
 
-   void draw(Editor& editor);
+   void draw(Editor& editor) override;
 
    // Zooms so the whole sprite cell fits, centred.
    void requestFit()

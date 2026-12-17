@@ -95,31 +95,40 @@ double millisecondsSince(std::chrono::steady_clock::time_point start)
 }
 }  // namespace
 
-Editor::Editor()
-    : _currentFrame(std::make_unique<RenderedFrame>()),
-      _toolbar(std::make_unique<MainToolbar>()),
-      _animationsPanel(std::make_unique<AnimationsPanel>()),
-      _viewportPanel(std::make_unique<ViewportPanel>()),
-      _timelinePanel(std::make_unique<TimelinePanel>()),
-      _curvePanel(std::make_unique<CurvePanel>()),
-      _pixelPanel(std::make_unique<PixelPanel>()),
-      _propertiesPanel(std::make_unique<PropertiesPanel>()),
-      _poseLibraryPanel(std::make_unique<PoseLibraryPanel>()),
-      _skinsPanel(std::make_unique<SkinsPanel>()),
-      _previewPanel(std::make_unique<PreviewPanel>()),
-      _exportDialog(std::make_unique<ExportDialog>()),
-      _commandPalette(std::make_unique<CommandPalette>()),
-      _newCycleDialog(std::make_unique<NewCycleDialog>()),
-      _eventPopup(std::make_unique<EventPopup>()),
-      _motionFromVideoDialog(std::make_unique<MotionFromVideoDialog>()),
-      _rigPanel(std::make_unique<RigPanel>())
+Editor::Editor() : _currentFrame(std::make_unique<RenderedFrame>()), _toolbar(std::make_unique<MainToolbar>())
 {
+   addBuiltInPanels();
    _recentFiles = loadRecentFiles();
    registerCommands();
    registerImporters();
 }
 
 Editor::~Editor() = default;
+
+// In drawing order: panels drawn earlier come first in their dock's tabs.
+void Editor::addBuiltInPanels()
+{
+   _animationsPanel = addBuiltInPanel<AnimationsPanel>();
+   addBuiltInPanel<PoseLibraryPanel>();
+   _skinsPanel = addBuiltInPanel<SkinsPanel>();
+   _viewportPanel = addBuiltInPanel<ViewportPanel>();
+   addBuiltInPanel<PixelPanel>();
+   _previewPanel = addBuiltInPanel<PreviewPanel>();
+   addBuiltInPanel<TimelinePanel>();
+   _curvePanel = addBuiltInPanel<CurvePanel>();
+   addBuiltInPanel<PropertiesPanel>();
+   _eventPopup = addBuiltInPanel<EventPopup>();
+   _rigPanel = addBuiltInPanel<RigPanel>();
+   _exportDialog = addBuiltInPanel<ExportDialog>();
+   _motionFromVideoDialog = addBuiltInPanel<MotionFromVideoDialog>();
+   _commandPalette = addBuiltInPanel<CommandPalette>();
+   _newCycleDialog = addBuiltInPanel<NewCycleDialog>();
+}
+
+void Editor::addPanel(std::unique_ptr<Panel> panel)
+{
+   _panels.push_back(std::move(panel));
+}
 
 // --- project -------------------------------------------------------------------------------
 
@@ -1026,27 +1035,19 @@ void Editor::drawFrame()
 
    if (hasProject())
    {
-      _animationsPanel->draw(*this);
-      _poseLibraryPanel->draw(*this);
-      _skinsPanel->draw(*this);
-      _viewportPanel->draw(*this);
-      _pixelPanel->draw(*this);
-      _previewPanel->draw(*this);
-      _timelinePanel->draw(*this);
-      _curvePanel->draw(*this);
       applyGraphToggle();
-      _propertiesPanel->draw(*this);
-      _eventPopup->draw(*this);
-      _rigPanel->draw(*this);
-      _exportDialog->draw(*this);
-      _motionFromVideoDialog->draw(*this);
    }
    else
    {
       drawWelcome();
    }
-   _commandPalette->draw(*this);
-   _newCycleDialog->draw(*this);
+   for (const auto& panel : _panels)
+   {
+      if (hasProject() || !panel->needsProject())
+      {
+         panel->draw(*this);
+      }
+   }
    drawOpenPopup();
    drawRigPathPopup();
    drawStatusBar();
@@ -1110,16 +1111,20 @@ void Editor::buildDefaultLayout(ImGuiID dockspace)
    ImGuiID rightNode = ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, right / (1.0f - left), nullptr, &center);
    const ImGuiID bottomNode = ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, timeline, nullptr, &center);
    const ImGuiID propertiesNode = ImGui::DockBuilderSplitNode(rightNode, ImGuiDir_Down, propertiesShare, nullptr, &rightNode);
-   ImGui::DockBuilderDockWindow(AnimationsPanel::windowName, leftNode);
-   ImGui::DockBuilderDockWindow(PoseLibraryPanel::windowName, leftNode);
-   ImGui::DockBuilderDockWindow(RigPanel::windowName, leftNode);
-   ImGui::DockBuilderDockWindow(SkinsPanel::windowName, leftNode);
-   ImGui::DockBuilderDockWindow(ViewportPanel::windowName, center);
-   ImGui::DockBuilderDockWindow(PixelPanel::windowName, rightNode);
-   ImGui::DockBuilderDockWindow(PreviewPanel::windowName, rightNode);
-   ImGui::DockBuilderDockWindow(PropertiesPanel::windowName, propertiesNode);
-   ImGui::DockBuilderDockWindow(TimelinePanel::windowName, bottomNode);
-   ImGui::DockBuilderDockWindow(CurvePanel::windowName, bottomNode);
+   const std::map<DockPlace, ImGuiID> nodes{
+      {DockPlace::Left, leftNode},
+      {DockPlace::Centre, center},
+      {DockPlace::Right, rightNode},
+      {DockPlace::RightLower, propertiesNode},
+      {DockPlace::Bottom, bottomNode}
+   };
+   for (const auto& panel : _panels)
+   {
+      if (const auto node = nodes.find(panel->dockPlace()); node != nodes.end())
+      {
+         ImGui::DockBuilderDockWindow(panel->title(), node->second);
+      }
+   }
    ImGui::DockBuilderFinish(dockspace);
    // The Animations and Timeline tabs are the ones shown first in their columns.
    ImGui::SetWindowFocus(TimelinePanel::windowName);
@@ -1131,7 +1136,7 @@ void Editor::toggleGraph()
    _panelToFocus = _curvePanel->isShown() ? TimelinePanel::windowName : CurvePanel::windowName;
 }
 
-// Runs after the panels each frame until the asked-for tab is on screen: before the first
+// Runs before the panels each frame until the asked-for tab is on screen: before the first
 // frames the dock layout is still being built and can pick its own tab.
 void Editor::applyGraphToggle()
 {

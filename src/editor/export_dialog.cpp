@@ -19,7 +19,6 @@
 
 namespace
 {
-constexpr const char* popupName = "Export";
 constexpr float dialogWidth = 560.0f;
 constexpr float labelWidth = 130.0f;
 constexpr float buttonWidth = 110.0f;
@@ -45,7 +44,7 @@ void ExportDialog::draw(Editor& editor)
 {
    if (_openRequested)
    {
-      ImGui::OpenPopup(popupName);
+      ImGui::OpenPopup(windowName);
       _openRequested = false;
       _written = -1;
       _lastError.clear();
@@ -54,7 +53,7 @@ void ExportDialog::draw(Editor& editor)
    ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Appearing, {0.5f, 0.5f});
    ImGui::SetNextWindowSize({theme::px(dialogWidth), 0});
    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {theme::px(18), theme::px(14)});
-   const bool open = ImGui::BeginPopupModal(popupName, nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings);
+   const bool open = ImGui::BeginPopupModal(windowName, nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings);
    ImGui::PopStyleVar();
    if (!open)
    {

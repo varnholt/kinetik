@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "editor/panel.h"
 #include "editor/texture.h"
 
 class Editor;
@@ -11,12 +12,22 @@ class Editor;
 // Skins: whole sets of parts swapped at once (outfits, team colours, variants). One click shows
 // a skin on the stage and in the previews; any part can get its own image in a skin, and parts
 // a skin leaves alone show the default skin's image.
-class SkinsPanel
+class SkinsPanel : public Panel
 {
 public:
+   const char* title() const override
+   {
+      return windowName;
+   }
+
+   DockPlace dockPlace() const override
+   {
+      return DockPlace::Left;
+   }
+
    static constexpr const char* windowName = "Skins";
 
-   void draw(Editor& editor);
+   void draw(Editor& editor) override;
 
    // Adds an empty skin (or a copy of the shown one) and shows it.
    void addSkin(Editor& editor, bool copyShown);

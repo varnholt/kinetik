@@ -10,7 +10,6 @@
 
 namespace
 {
-constexpr const char* popupName = "event popup";
 constexpr float popupWidth = 300.0f;
 constexpr float labelWidth = 64.0f;
 constexpr float buttonWidth = 80.0f;
@@ -38,11 +37,11 @@ void EventPopup::draw(Editor& editor)
 {
    if (_openRequested)
    {
-      ImGui::OpenPopup(popupName);
+      ImGui::OpenPopup(windowName);
       _openRequested = false;
    }
    ImGui::SetNextWindowSize({theme::px(popupWidth), 0});
-   if (!ImGui::BeginPopup(popupName))
+   if (!ImGui::BeginPopup(windowName))
    {
       return;
    }
