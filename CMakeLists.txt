@@ -120,18 +120,26 @@ add_library(
     src/core/slot_edits.h
     src/core/slot_values.cpp
     src/core/slot_values.h
+    src/exporters/animation_exporters.cpp
+    src/exporters/animation_exporters.h
     src/exporters/aseprite_sheet.cpp
     src/exporters/aseprite_sheet.h
     src/exporters/engine_spriteset.cpp
     src/exporters/engine_spriteset.h
     src/exporters/export_all.cpp
     src/exporters/export_all.h
+    src/exporters/exporter.cpp
+    src/exporters/exporter.h
+    src/exporters/exporter_registry.cpp
+    src/exporters/exporter_registry.h
     src/exporters/frame_metadata_json.cpp
     src/exporters/frame_metadata_json.h
     src/exporters/frame_strip.cpp
     src/exporters/frame_strip.h
     src/exporters/gif_export.cpp
     src/exporters/gif_export.h
+    src/exporters/sheet_exporters.cpp
+    src/exporters/sheet_exporters.h
     src/exporters/stb_impl.cpp
     src/io/aseprite_reader.cpp
     src/io/aseprite_reader.h

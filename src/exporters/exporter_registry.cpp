@@ -1,0 +1,43 @@
+#include "exporters/exporter_registry.h"
+
+#include <algorithm>
+
+#include "exporters/animation_exporters.h"
+#include "exporters/sheet_exporters.h"
+
+namespace
+{
+std::vector<std::unique_ptr<Exporter>> builtInExporters()
+{
+   std::vector<std::unique_ptr<Exporter>> list;
+   list.push_back(std::make_unique<EngineSpritesetExporter>());
+   list.push_back(std::make_unique<AsepriteSheetExporter>());
+   list.push_back(std::make_unique<GifExporter>());
+   list.push_back(std::make_unique<SpriteFramesExporter>());
+   list.push_back(std::make_unique<LargeFramesExporter>());
+   return list;
+}
+
+std::vector<std::unique_ptr<Exporter>>& registry()
+{
+   static std::vector<std::unique_ptr<Exporter>> list = builtInExporters();
+   return list;
+}
+}  // namespace
+
+const std::vector<std::unique_ptr<Exporter>>& exporters()
+{
+   return registry();
+}
+
+const Exporter* findExporter(std::string_view id)
+{
+   const auto& list = registry();
+   const auto it = std::ranges::find_if(list, [id](const auto& exporter) { return exporter->id() == id; });
+   return (it == list.end()) ? nullptr : it->get();
+}
+
+void addExporter(std::unique_ptr<Exporter> exporter)
+{
+   registry().push_back(std::move(exporter));
+}

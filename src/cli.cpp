@@ -5,7 +5,7 @@
 //    kinetik_cli mix <project> [--skin <name>] [mix ...]
 //
 // Without --skin, export writes the skins the project's export settings ask for; frame and mix
-// render the default skin.
+// render the default skin. Export writes the formats chosen in the project's export settings.
 
 #include <algorithm>
 #include <cstdio>
@@ -15,6 +15,7 @@
 
 #include "core/project.h"
 #include "exporters/export_all.h"
+#include "exporters/exporter_registry.h"
 #include "pixel/frame_renderer.h"
 
 namespace
@@ -25,8 +26,13 @@ int printUsage()
       "usage:\n"
       "  kinetik_cli export <project> [--skin <name>] [animation ...]\n"
       "  kinetik_cli frame <project> [--skin <name>] <animation> <frame> <sprite.png> [large.png]\n"
-      "  kinetik_cli mix <project> [--skin <name>] [mix ...]   GIFs of the mix preview's saved mixes"
+      "  kinetik_cli mix <project> [--skin <name>] [mix ...]   GIFs of the mix preview's saved mixes\n"
+      "export formats, as the project's export settings choose them:"
    );
+   for (const auto& exporter : exporters())
+   {
+      std::printf("  %-10s %s\n", std::string(exporter->id()).c_str(), std::string(exporter->label()).c_str());
+   }
    return 2;
 }
 
