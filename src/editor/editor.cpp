@@ -24,6 +24,7 @@
 #include "editor/new_cycle_dialog.h"
 #include "editor/pixel_panel.h"
 #include "editor/pose_library_panel.h"
+#include "editor/preview_panel.h"
 #include "editor/properties_panel.h"
 #include "editor/theme.h"
 #include "editor/timeline_panel.h"
@@ -106,6 +107,7 @@ Editor::Editor()
       _pixelPanel(std::make_unique<PixelPanel>()),
       _propertiesPanel(std::make_unique<PropertiesPanel>()),
       _poseLibraryPanel(std::make_unique<PoseLibraryPanel>()),
+      _previewPanel(std::make_unique<PreviewPanel>()),
       _exportDialog(std::make_unique<ExportDialog>()),
       _commandPalette(std::make_unique<CommandPalette>()),
       _newCycleDialog(std::make_unique<NewCycleDialog>())
@@ -939,6 +941,7 @@ void Editor::drawFrame()
       _poseLibraryPanel->draw(*this);
       _viewportPanel->draw(*this);
       _pixelPanel->draw(*this);
+      _previewPanel->draw(*this);
       _timelinePanel->draw(*this);
       _curvePanel->draw(*this);
       applyGraphToggle();
@@ -1017,6 +1020,7 @@ void Editor::buildDefaultLayout(ImGuiID dockspace)
    ImGui::DockBuilderDockWindow(PoseLibraryPanel::windowName, leftNode);
    ImGui::DockBuilderDockWindow(ViewportPanel::windowName, center);
    ImGui::DockBuilderDockWindow(PixelPanel::windowName, rightNode);
+   ImGui::DockBuilderDockWindow(PreviewPanel::windowName, rightNode);
    ImGui::DockBuilderDockWindow(PropertiesPanel::windowName, propertiesNode);
    ImGui::DockBuilderDockWindow(TimelinePanel::windowName, bottomNode);
    ImGui::DockBuilderDockWindow(CurvePanel::windowName, bottomNode);

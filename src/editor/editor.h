@@ -25,6 +25,7 @@ class CurvePanel;
 class PixelPanel;
 class PropertiesPanel;
 class PoseLibraryPanel;
+class PreviewPanel;
 class AnimationsPanel;
 class MainToolbar;
 class ExportDialog;
@@ -202,6 +203,10 @@ public:
    void openExportDialog();
    // Shows the Graph (curves) in the timeline's place, or the Timeline (keys) again.
    void toggleGraph();
+   PreviewPanel& previewPanel()
+   {
+      return *_previewPanel;
+   }
 
 private:
    static constexpr int noAnimation = -2;  // matches no animation index; -1 is the setup pose
@@ -282,6 +287,7 @@ private:
    std::unique_ptr<PixelPanel> _pixelPanel;
    std::unique_ptr<PropertiesPanel> _propertiesPanel;
    std::unique_ptr<PoseLibraryPanel> _poseLibraryPanel;
+   std::unique_ptr<PreviewPanel> _previewPanel;
    std::unique_ptr<ExportDialog> _exportDialog;
    std::unique_ptr<CommandPalette> _commandPalette;
    std::unique_ptr<NewCycleDialog> _newCycleDialog;
