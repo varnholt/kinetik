@@ -22,11 +22,9 @@ with 22 animations.
 
 ## Start here
 
-👉 **[Your first animation](docs/first-animation.md)**: a jump in five steps.
-
-👉 **[Shaping motion with curves](docs/curves.md)**: ease, overshoot and hold between keys.
-
-👉 **[Mix preview](docs/mix-preview.md)**: crossfades and layered animations, as a game plays them.
+- [Your first animation](docs/first-animation.md): a jump in five steps
+- [Shaping motion with curves](docs/curves.md): ease, overshoot and hold between keys
+- [Mix preview](docs/mix-preview.md): crossfades and layered animations, as a game plays them
 
 ## What you need
 
