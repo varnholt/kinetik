@@ -25,6 +25,7 @@ class CurvePanel;
 class PixelPanel;
 class PropertiesPanel;
 class PoseLibraryPanel;
+class SkinsPanel;
 class PreviewPanel;
 class AnimationsPanel;
 class MainToolbar;
@@ -107,6 +108,10 @@ public:
 
    void selectBone(int bone);
 
+   // The skin on the stage and in the previews; exports write it unless they write every skin.
+   int shownSkin() const;
+   void showSkin(int skin);
+
    // The pose on screen: unkeyed edits, or the animation at the current frame, or the setup.
    const Pose& pose();
    bool hasUnkeyedChanges() const
@@ -136,6 +141,11 @@ public:
    // Runs `change` as one undoable step and refreshes everything that depends on the document.
    void edit(const std::string& label, const std::function<void()>& change);
    void documentChanged();
+   // Like edit(), for the mix preview's setups: undoable and saved, but no frame changes, so
+   // nothing is rendered again.
+   void editMixes(const std::string& label, const std::function<void()>& change);
+   // The project differs from the saved file, but nothing visible in the frames changed.
+   void markUnsaved();
    void undo();
    void redo();
    bool canUndo() const
@@ -245,6 +255,7 @@ private:
    int _animationIndex = -1;
    int _frame = 0;
    int _selectedBone = -1;
+   std::string _shownSkinName = defaultSkinName;  // by name, so undoing a new skin falls back to the default
    std::optional<Pose> _pendingPose;
    Pose _shownPose;
    bool _isShownPoseValid = false;
@@ -252,6 +263,7 @@ private:
    History _history;
    uint64_t _revision = 1;
    uint64_t _savedRevision = 1;
+   uint64_t _renderRevision = 1;  // what the cached frames were rendered from
 
    bool _isPlaying = false;
    size_t _playIndex = 0;
@@ -287,6 +299,7 @@ private:
    std::unique_ptr<PixelPanel> _pixelPanel;
    std::unique_ptr<PropertiesPanel> _propertiesPanel;
    std::unique_ptr<PoseLibraryPanel> _poseLibraryPanel;
+   std::unique_ptr<SkinsPanel> _skinsPanel;
    std::unique_ptr<PreviewPanel> _previewPanel;
    std::unique_ptr<ExportDialog> _exportDialog;
    std::unique_ptr<CommandPalette> _commandPalette;

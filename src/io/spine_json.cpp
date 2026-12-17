@@ -329,35 +329,49 @@ void readSlots(const OrderedJson& root, Rig& rig)
    }
 }
 
-const OrderedJson* defaultSkinAttachments(const OrderedJson& root)
+// Calls `visit(name, attachments)` for every skin: Spine 4 lists skins as objects with a name,
+// Spine 3 maps names to attachments.
+template <typename Visit>
+void forEachSkin(const OrderedJson& root, Visit&& visit)
 {
-   if (!root.contains("skins"))
-   {
-      return nullptr;
-   }
-   const OrderedJson& skins = root["skins"];
+   const OrderedJson& skins = memberOrEmptyObject(root, "skins");
    if (skins.is_array())
    {
       for (const auto& skin : skins)
       {
-         if (skin.value("name", "") == "default")
-         {
-            return skin.contains("attachments") ? &skin["attachments"] : nullptr;
-         }
+         visit(skin.value("name", ""), memberOrEmptyObject(skin, "attachments"));
       }
-      return nullptr;
-   }
-   return skins.contains("default") ? &skins["default"] : nullptr;  // Spine 3.x
-}
-
-void readSkin(const OrderedJson& root, Rig& rig)
-{
-   const OrderedJson* attachments = defaultSkinAttachments(root);
-   if (attachments == nullptr)
-   {
       return;
    }
-   for (const auto& [slotName, entries] : attachments->items())
+   for (const auto& [name, attachments] : skins.items())
+   {
+      visit(name, attachments);
+   }
+}
+
+bool isRegion(const OrderedJson& attachment)
+{
+   return attachment.value("type", "region") == "region";
+}
+
+RegionAttachment readRegion(const std::string& name, const OrderedJson& a)
+{
+   RegionAttachment region;
+   region.name = name;
+   region.path = a.value("path", "");
+   region.position = {numberOr(a, "x", 0), numberOr(a, "y", 0)};
+   region.rotation = numberOr(a, "rotation", 0);
+   region.scale = {numberOr(a, "scaleX", 1), numberOr(a, "scaleY", 1)};
+   region.width = numberOr(a, "width", 0);
+   region.height = numberOr(a, "height", 0);
+   return region;
+}
+
+// Calls `add(slot, region)` for every region attachment of a skin whose slot the rig knows.
+template <typename Add>
+void readRegions(const OrderedJson& attachments, const Rig& rig, Add&& add)
+{
+   for (const auto& [slotName, entries] : attachments.items())
    {
       const int slot = rig.findSlot(slotName);
       if (slot < 0)
@@ -366,22 +380,33 @@ void readSkin(const OrderedJson& root, Rig& rig)
       }
       for (const auto& [name, a] : entries.items())
       {
-         const std::string type = a.value("type", "region");
-         if (type != "region")
+         if (isRegion(a))
          {
-            continue;
+            add(slot, readRegion(name, a));
          }
-         RegionAttachment region;
-         region.name = name;
-         region.path = a.value("path", "");
-         region.position = {numberOr(a, "x", 0), numberOr(a, "y", 0)};
-         region.rotation = numberOr(a, "rotation", 0);
-         region.scale = {numberOr(a, "scaleX", 1), numberOr(a, "scaleY", 1)};
-         region.width = numberOr(a, "width", 0);
-         region.height = numberOr(a, "height", 0);
-         rig.slots[slot].attachments.push_back(region);
       }
    }
+}
+
+void readSkins(const OrderedJson& root, Rig& rig)
+{
+   forEachSkin(
+      root,
+      [&rig](const std::string& name, const OrderedJson& attachments)
+      {
+         if (name == defaultSkinName)
+         {
+            readRegions(
+               attachments, rig, [&rig](int slot, const RegionAttachment& region) { rig.slots[slot].attachments.push_back(region); }
+            );
+            return;
+         }
+         Skin skin;
+         skin.name = name;
+         readRegions(attachments, rig, [&skin](int slot, const RegionAttachment& region) { skin.attachments.push_back({slot, region}); });
+         rig.skins.push_back(std::move(skin));
+      }
+   );
 }
 
 // Spine's IK fields, in setup constraints and timeline keys alike; absent fields take `fallback`.
@@ -757,6 +782,91 @@ void writeIkSetup(const Rig& rig, OrderedJson& root)
    }
 }
 
+void writeRegion(const RegionAttachment& region, OrderedJson& out)
+{
+   writeIfChanged(out, "path", region.path, std::string());
+   writeIfChanged(out, "x", region.position.x, 0.0);
+   writeIfChanged(out, "y", region.position.y, 0.0);
+   writeIfChanged(out, "rotation", region.rotation, 0.0);
+   writeIfChanged(out, "scaleX", region.scale.x, 1.0);
+   writeIfChanged(out, "scaleY", region.scale.y, 1.0);
+   out["width"] = region.width;
+   out["height"] = region.height;
+}
+
+// The attachments of a non-default skin: the file's own entries in their order, region
+// entries updated or dropped as the skin has them, new ones added at the end. Entries this
+// editor does not handle (meshes, bounding boxes) stay as they are.
+OrderedJson writeSkinAttachments(const Skin& skin, const Rig& rig, const OrderedJson& original)
+{
+   OrderedJson out = OrderedJson::object();
+   for (const auto& [slotName, entries] : original.items())
+   {
+      const int slot = rig.findSlot(slotName);
+      for (const auto& [name, entry] : entries.items())
+      {
+         const bool isKept = (slot < 0) || !isRegion(entry) || (skin.find(slot, name) != nullptr);
+         if (isKept)
+         {
+            out[slotName][name] = entry;
+         }
+      }
+   }
+   for (const SkinAttachment& entry : skin.attachments)
+   {
+      OrderedJson& region = out[rig.slots[entry.slot].name][entry.attachment.name];
+      if (!region.is_object())
+      {
+         region = OrderedJson::object();
+      }
+      writeRegion(entry.attachment, region);
+   }
+   return out;
+}
+
+// Writes the rig's other skins after the default one, which stays as the file has it. A file
+// without other skins, before and after, is left untouched.
+void writeSkins(const Rig& rig, OrderedJson& root)
+{
+   std::map<std::string, OrderedJson> originalAttachments;
+   forEachSkin(root, [&](const std::string& name, const OrderedJson& attachments) { originalAttachments[name] = attachments; });
+   const bool hadOtherSkins = std::ranges::any_of(originalAttachments, [](const auto& entry) { return entry.first != defaultSkinName; });
+   if (rig.skins.empty() && !hadOtherSkins)
+   {
+      return;
+   }
+   const bool isSpine3 = root.contains("skins") && root["skins"].is_object();
+   if (isSpine3)
+   {
+      // Names map to attachments.
+      OrderedJson skins = OrderedJson::object();
+      skins[defaultSkinName] = originalAttachments.contains(defaultSkinName) ? originalAttachments[defaultSkinName] : OrderedJson::object();
+      for (const Skin& skin : rig.skins)
+      {
+         skins[skin.name] = writeSkinAttachments(skin, rig, originalAttachments[skin.name]);
+      }
+      root["skins"] = skins;
+      return;
+   }
+   // Spine 4: a list of skins with their names; a skin may also hold bones and constraints, which stay.
+   std::map<std::string, OrderedJson> originalSkins;
+   for (const auto& skin : root.value("skins", OrderedJson::array()))
+   {
+      originalSkins[skin.value("name", "")] = skin;
+   }
+   auto originalOrNew = [&originalSkins](const std::string& name)
+   { return originalSkins.contains(name) ? originalSkins[name] : OrderedJson{{"name", name}}; };
+   OrderedJson skins = OrderedJson::array();
+   skins.push_back(originalOrNew(defaultSkinName));
+   for (const Skin& skin : rig.skins)
+   {
+      OrderedJson out = originalOrNew(skin.name);
+      out["attachments"] = writeSkinAttachments(skin, rig, memberOrEmptyObject(out, "attachments"));
+      skins.push_back(out);
+   }
+   root["skins"] = skins;
+}
+
 OrderedJson writeAnimation(const Animation& animation, const Rig& rig, const OrderedJson& original)
 {
    OrderedJson a = original.is_object() ? original : OrderedJson::object();
@@ -786,7 +896,7 @@ SpineLoadResult loadSpineJson(const std::filesystem::path& path, const std::map<
    SpineDocument& doc = result.document;
    readBones(root, doc.rig);
    readSlots(root, doc.rig);
-   readSkin(root, doc.rig);
+   readSkins(root, doc.rig);
    readIk(root, doc.rig);
    doc.skeletonFps = inferFrameRate(root);
 
@@ -841,6 +951,7 @@ OrderedJson toSpineJson(const SpineDocument& document)
    }
 
    writeIkSetup(rig, root);
+   writeSkins(rig, root);
 
    OrderedJson animations = OrderedJson::object();
    const OrderedJson originalAnimations = root.value("animations", OrderedJson::object());

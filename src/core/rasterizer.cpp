@@ -134,7 +134,7 @@ void renderPose(
       {
          continue;
       }
-      const RegionAttachment* attachment = rig.findAttachment(slot, *pose.attachments[s]);
+      const RegionAttachment* attachment = rig.resolveAttachment(slot, *pose.attachments[s], options.skin);
       if (attachment == nullptr)
       {
          continue;

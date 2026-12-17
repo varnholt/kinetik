@@ -1,17 +1,19 @@
 #include "pixel/frame_renderer.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include "core/rasterizer.h"
 #include "pixel/shrinker.h"
 
-Image renderLarge(const Project& project, const Pose& pose, const CellLayout& cell, bool showMarker)
+Image renderLarge(const Project& project, const Pose& pose, const CellLayout& cell, int skin, bool showMarker)
 {
    const int scale = project.settings.pixel.scale;
    Image canvas(cell.width * scale, cell.height * scale);
    RenderOptions options;
    options.view = project.canvasView(cell);
    options.hiddenSlot = showMarker ? -1 : project.markerSlot();
+   options.skin = skin;
    const WorldPose world = solveWorld(project.spine.rig, pose);
    renderPose(project.spine.rig, pose, world, [&project](const std::string& name) { return project.image(name); }, options, canvas);
    return canvas;
@@ -24,12 +26,12 @@ Image shrinkLargeToSprite(const Project& project, const Image& large)
    return shrinkToSprite(large, project.palette, shrink);
 }
 
-Image renderSprite(const Project& project, const Pose& pose, const CellLayout& cell)
+Image renderSprite(const Project& project, const Pose& pose, const CellLayout& cell, int skin)
 {
-   return shrinkLargeToSprite(project, renderLarge(project, pose, cell));
+   return shrinkLargeToSprite(project, renderLarge(project, pose, cell, skin));
 }
 
-SpriteFrames renderAnimationSprites(const Project& project, const Animation& animation, bool mergeIdentical)
+SpriteFrames renderAnimationSprites(const Project& project, const Animation& animation, int skin, bool mergeIdentical)
 {
    const CellLayout cell = project.cellOf(&animation);
    const int frameMs = static_cast<int>(std::lround(animation.frameMilliseconds));
@@ -39,7 +41,7 @@ SpriteFrames renderAnimationSprites(const Project& project, const Animation& ani
    {
       if (unique[frame].isEmpty())
       {
-         unique[frame] = renderSprite(project, samplePose(project.spine.rig, animation, frame), cell);
+         unique[frame] = renderSprite(project, samplePose(project.spine.rig, animation, frame), cell, skin);
       }
       const Image& image = unique[frame];
       if (mergeIdentical && !result.frames.empty() && (result.frames.back().pixels == image.pixels))
@@ -50,6 +52,63 @@ SpriteFrames renderAnimationSprites(const Project& project, const Animation& ani
       result.frames.push_back(image);
       result.durationsMs.push_back(frameMs);
       result.sourceFrames.push_back(frame);
+   }
+   return result;
+}
+
+namespace
+{
+// The animations a mix plays; the first one's cell frames the mix.
+std::vector<const Animation*> mixAnimations(const Project& project, const MixSetup& mix)
+{
+   const std::vector<Animation>& animations = project.spine.animations;
+   std::vector<const Animation*> used;
+   for (const MixTrack& track : mix.tracks)
+   {
+      for (const MixStep& step : track.steps)
+      {
+         if ((step.animation >= 0) && (step.animation < static_cast<int>(animations.size())))
+         {
+            used.push_back(&animations[step.animation]);
+         }
+      }
+   }
+   return used;
+}
+
+void appendFrame(SpriteFrames& sprites, Image image, int durationMs, int sourceFrame, bool mergeIdentical)
+{
+   if (mergeIdentical && !sprites.frames.empty() && (sprites.frames.back().pixels == image.pixels))
+   {
+      sprites.durationsMs.back() += durationMs;
+      return;
+   }
+   sprites.frames.push_back(std::move(image));
+   sprites.durationsMs.push_back(durationMs);
+   sprites.sourceFrames.push_back(sourceFrame);
+}
+}  // namespace
+
+SpriteFrames renderMixSprites(const Project& project, const MixSetup& mix, int skin, bool mergeIdentical)
+{
+   const std::vector<const Animation*> used = mixAnimations(project, mix);
+   SpriteFrames result;
+   if (used.empty() || (mix.speed <= 0.0))
+   {
+      return result;
+   }
+   const auto shortest = std::ranges::min_element(used, {}, &Animation::frameMilliseconds);
+   const double stepSeconds = (*shortest)->frameMilliseconds / millisecondsPerSecond;
+   const double length = mixSeconds(project.spine.animations, mix.tracks);
+   // A frame that would start only a rounding error before the end is the start again.
+   constexpr double endTolerance = 1e-6;
+   const int count = std::max(1, static_cast<int>(std::ceil((length / stepSeconds) - endTolerance)));
+   const int durationMs = std::max(1, static_cast<int>(std::lround((*shortest)->frameMilliseconds / mix.speed)));
+   const CellLayout cell = project.cellOf(used.front());
+   for (int i = 0; i < count; ++i)
+   {
+      const Pose pose = mixTracks(project.spine.rig, project.spine.animations, mix.tracks, i * stepSeconds);
+      appendFrame(result, renderSprite(project, pose, cell, skin), durationMs, i, mergeIdentical);
    }
    return result;
 }

@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "core/animation_mixer.h"
 #include "core/image.h"
 #include "core/pose.h"
 #include "io/project_settings.h"
@@ -40,6 +41,13 @@ public:
 
    const Image* image(const std::string& name) const;
 
+   // Loads the images of all attachments in every skin that are not loaded yet, e.g. after a
+   // skin got a new part.
+   void loadMissingImages();
+
+   // Every PNG in the images folder and its subfolders, as image names (no extension, `/` between folders).
+   std::vector<std::string> imagesInFolder() const;
+
    // Reloads part images and the palette that changed on disk; true if anything changed.
    bool reloadChangedFiles();
 
@@ -54,12 +62,12 @@ public:
    ProjectSettings settings;
    Palette palette;
    std::vector<SavedPose> poses;
+   std::vector<MixSetup> mixSetups;  // the mix preview's saved setups
 
    // Keeps the timing of each animation in the settings, ready for saving.
    void storeTimings();
 
 private:
-   void loadImages();
    void loadPalette();
    void readPoses();
    nlohmann::ordered_json writePoses() const;

@@ -15,9 +15,11 @@ struct RenderOptions
 {
    Affine view;          // rig space (y up) to canvas pixels (y down)
    int hiddenSlot = -1;  // e.g. the grid marker, which only marks the pixel grid
+   int skin = defaultSkin;
 };
 
-// Draws all visible attachments of `pose` in slot order with bilinear filtering.
+// Draws all visible attachments of `pose`, as the options' skin shows them, in slot order with
+// bilinear filtering.
 void renderPose(
    const Rig& rig,
    const Pose& pose,
