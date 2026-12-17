@@ -26,6 +26,8 @@ with 22 animations.
 
 👉 **[Shaping motion with curves](docs/curves.md)**: ease, overshoot and hold between keys.
 
+👉 **[Mix preview](docs/mix-preview.md)**: crossfades and layered animations, as a game plays them.
+
 ## What you need
 
 A rigged character: a [Spine](http://esotericsoftware.com/) JSON skeleton and its part images.
