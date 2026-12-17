@@ -17,6 +17,7 @@
 #include "editor/editor_state.h"
 #include "editor/history.h"
 #include "editor/importers.h"
+#include "editor/main_menu.h"
 #include "editor/panel.h"
 #include "editor/reference_sheet.h"
 #include "editor/texture.h"
@@ -83,7 +84,7 @@ public:
    void drawFrame();
    std::string windowTitle() const;
 
-   // --- document ---------------------------------------------------------------------------
+   // --- document (document.cpp) ------------------------------------------------------------------
    bool hasProject() const
    {
       return _project.has_value();
@@ -134,7 +135,7 @@ public:
       return _pendingPose.has_value();
    }
 
-   // --- editing ----------------------------------------------------------------------------
+   // --- editing ----------------------------------------------------------------------------------
    // Records an undo step; call once at the start of a gesture or command.
    void beginEdit(const std::string& label);
 
@@ -153,7 +154,7 @@ public:
    void flipSelectedBend();
    void keyCurrentPose();
 
-   // --- slots, events and hitboxes (slot_commands.cpp) ----------------------------------------
+   // --- slots, events and hitboxes (slot_commands.cpp) -------------------------------------------
    // Keys a slot colour like a pose change: on this frame (auto key), unkeyed, or the setup.
    void setSlotColor(int slot, const Color& color);
    // The same without an undo step, for a colour picker that recorded one with beginEdit.
@@ -209,7 +210,7 @@ public:
    KeySelection selectedKeys;
    std::optional<KeyClipboard> clipboardKeys;
 
-   // --- playback ---------------------------------------------------------------------------
+   // --- playback (playback.cpp) ------------------------------------------------------------------
    bool isPlaying() const
    {
       return _isPlaying;
@@ -217,7 +218,7 @@ public:
 
    void togglePlay();
 
-   // --- rendering --------------------------------------------------------------------------
+   // --- rendering (frame_cache.cpp) --------------------------------------------------------------
    RenderedFrame& currentFrame();
    // A cached frame of the current animation, or null while it is still being rendered.
    RenderedFrame* cachedFrame(int frame);
@@ -231,7 +232,7 @@ public:
    // The reference frame shown at the current frame (it loops on its own length).
    Texture* referenceTexture(int* index = nullptr);
 
-   // --- commands and messages --------------------------------------------------------------
+   // --- commands (editor_commands.cpp) and messages (status_bar.cpp) -----------------------------
    const std::vector<Command>& commands() const
    {
       return _commands;
@@ -263,7 +264,13 @@ public:
       return _panels;
    }
 
-   // --- rig mode (rig_mode.cpp) --------------------------------------------------------------
+   // The menu bar; add a command to a menu with mainMenu().addItem("Animation", "<command name>").
+   MainMenu& mainMenu()
+   {
+      return _mainMenu;
+   }
+
+   // --- rig mode (rig_mode.cpp) ------------------------------------------------------------------
    // Rig mode builds the character itself: parts, pivots, bones, draw order, hands and feet. It
    // works on the setup pose; picking an animation leaves it.
    bool isRigMode() const
@@ -314,7 +321,9 @@ private:
 
    void
    addCommand(std::string name, std::string shortcutLabel, ImGuiKeyChord chord, std::function<void()> run, std::function<bool()> isEnabled);
+   static std::vector<std::string> loadRecentFiles();
    void addBuiltInPanels();
+   void buildMainMenu();  // in editor_commands.cpp
    void registerCommands();
    void registerKeyCommands();     // the dopesheet's, in key_commands.cpp
    void registerSlotCommands();    // draw order, events and hitboxes, in slot_commands.cpp
@@ -333,12 +342,6 @@ private:
    void advancePlayback();
    void fillFrameCache();
    void renderInto(RenderedFrame& rendered, const Pose& shownPose);
-   void drawMenuBar();
-   void drawFileMenu();
-   void drawEditMenu();
-   void drawAnimationMenu();
-   void drawViewMenu();
-   void drawMenuItem(std::string_view commandName);
    void drawDockspace();
    void applyGraphToggle();
    void buildDefaultLayout(ImGuiID dockspace);
@@ -388,6 +391,7 @@ private:
    std::map<int, Texture> _referenceTextures;
 
    std::vector<Command> _commands;
+   MainMenu _mainMenu;
    ImporterRegistry _importers;
    std::string _status;
    std::chrono::steady_clock::time_point _statusTime;

@@ -1,0 +1,292 @@
+#include <filesystem>
+#include <fstream>
+
+#include "editor/editor.h"
+#include "editor/export_dialog.h"
+#include "exporters/export_all.h"
+
+// The open project: opening, saving, exporting, the recent files, undo and redo, and the files
+// it watches on disk.
+
+namespace
+{
+constexpr const char* recentFilesName = "kinetik_recent.txt";
+// Written before the rename to Kinetik; read once so the recent list survives.
+constexpr const char* legacyRecentFilesName = "pixelpuppet_recent.txt";
+constexpr size_t maxRecentFiles = 8;
+constexpr std::chrono::seconds fileWatchInterval{1};
+
+void saveRecentFiles(const std::vector<std::string>& files)
+{
+   std::ofstream out(recentFilesName);
+   for (const auto& f : files)
+   {
+      out << f << '\n';
+   }
+}
+}  // namespace
+
+std::vector<std::string> Editor::loadRecentFiles()
+{
+   std::vector<std::string> files;
+   const bool useLegacy = !std::filesystem::exists(recentFilesName) && std::filesystem::exists(legacyRecentFilesName);
+   std::ifstream in(useLegacy ? legacyRecentFilesName : recentFilesName);
+   for (std::string line; std::getline(in, line);)
+   {
+      if (!line.empty())
+      {
+         files.push_back(line);
+      }
+   }
+   return files;
+}
+
+void Editor::openProject(const std::filesystem::path& path)
+{
+   auto opened = Project::open(path);
+   if (!opened)
+   {
+      showStatus(opened.error());
+      return;
+   }
+   setProject(std::move(*opened));
+
+   const std::string file = _project->projectFile().string();
+   rememberRecentFile(file);
+   showStatus("Opened " + file);
+}
+
+void Editor::setProject(Project project)
+{
+   _project = std::move(project);
+   _history.clear();
+   _pendingPose.reset();
+   _isPlaying = false;
+   _selectedBone = -1;
+   _selectedPart = -1;
+   _isRigMode = false;
+   _isUntitled = false;
+   _shownSkinName = defaultSkinName;
+   _revision = _savedRevision = _revision + 1;
+   ++_renderRevision;
+   _frameCache.clear();
+   selectAnimation(_project->spine.animations.empty() ? -1 : 0);
+   reloadReference();
+   rememberLayerSourceTime();
+}
+
+void Editor::rememberRecentFile(const std::string& file)
+{
+   std::erase(_recentFiles, file);
+   _recentFiles.insert(_recentFiles.begin(), file);
+   if (_recentFiles.size() > maxRecentFiles)
+   {
+      _recentFiles.resize(maxRecentFiles);
+   }
+   saveRecentFiles(_recentFiles);
+}
+
+void Editor::saveProject()
+{
+   if (!hasProject())
+   {
+      return;
+   }
+   if (_isUntitled)
+   {
+      chooseCharacterLocation();
+      return;
+   }
+   _project->storeTimings();
+   if (_project->save())
+   {
+      _savedRevision = _revision;
+      showStatus("Saved " + _project->skeletonFile().string() + " and " + _project->projectFile().filename().string());
+   }
+   else
+   {
+      showStatus("Saving failed: check that the files are writable");
+   }
+}
+
+void Editor::exportAll()
+{
+   if (!hasProject())
+   {
+      return;
+   }
+   std::vector<const Animation*> all;
+   for (const Animation& a : _project->spine.animations)
+   {
+      all.push_back(&a);
+   }
+   const ExportReport report = exportAnimations(*_project, all, skinsToExport(*_project, shownSkin()));
+   _exportDialog->setLastReport(report);
+   if (report.errors.empty())
+   {
+      showStatus(
+         "Exported " + std::to_string(report.written.size()) + " files to " + _project->resolve(_project->settings.exports.folder).string()
+      );
+   }
+   else
+   {
+      showStatus(report.errors.front());
+   }
+}
+
+std::string Editor::windowTitle() const
+{
+   if (!_project)
+   {
+      return "Kinetik";
+   }
+   const bool dirty = _revision != _savedRevision;
+   return std::string(dirty ? "* " : "") + _project->projectFile().filename().string() + " - Kinetik";
+}
+
+void Editor::reloadReference()
+{
+   const ReferenceSettings& r = _project->settings.reference;
+   if (r.sheet.empty() || !_reference.load(_project->resolve(r.sheet), _project->resolve(r.animations)))
+   {
+      _reference = {};
+   }
+}
+
+const ReferenceAnimation* Editor::referenceAnimation()
+{
+   if (!hasProject() || !_reference.isLoaded())
+   {
+      return nullptr;
+   }
+   return _reference.animation(_project->settings.reference.animation);
+}
+
+Texture* Editor::referenceTexture(int* index)
+{
+   const ReferenceAnimation* reference = referenceAnimation();
+   if ((reference == nullptr) || reference->frames.empty())
+   {
+      return nullptr;
+   }
+   if (_referenceTexturesOf != reference->name)
+   {
+      _referenceTextures.clear();
+      _referenceTexturesOf = reference->name;
+   }
+   const int i = _frame % static_cast<int>(reference->frames.size());
+   if (index != nullptr)
+   {
+      *index = i;
+   }
+   auto [it, inserted] = _referenceTextures.try_emplace(i, Texture::Filter::Pixelated);
+   if (inserted)
+   {
+      it->second.upload(reference->frames[i]);
+   }
+   return &it->second;
+}
+
+DocumentSnapshot Editor::snapshot(const std::string& label) const
+{
+   return {
+      _project->spine.rig,
+      _project->spine.animations,
+      _project->poses,
+      _project->mixSetups,
+      _project->images(),
+      _project->settings.layerSource,
+      label
+   };
+}
+
+void Editor::restoreSnapshot(DocumentSnapshot s)
+{
+   _project->spine.rig = std::move(s.rig);
+   _project->spine.animations = std::move(s.animations);
+   _project->poses = std::move(s.poses);
+   _project->mixSetups = std::move(s.mixSetups);
+   _project->restoreImages(std::move(s.images));
+   _project->settings.layerSource = std::move(s.layerSource);
+   _frameCache.clear();
+   if (_animationIndex >= static_cast<int>(_project->spine.animations.size()))
+   {
+      _animationIndex = static_cast<int>(_project->spine.animations.size()) - 1;
+   }
+   _pendingPose.reset();
+   documentChanged();
+}
+
+void Editor::beginEdit(const std::string& label)
+{
+   _history.push(snapshot(label));
+}
+
+void Editor::edit(const std::string& label, const std::function<void()>& change)
+{
+   if (!hasProject())
+   {
+      return;
+   }
+   beginEdit(label);
+   change();
+   documentChanged();
+}
+
+void Editor::editMixes(const std::string& label, const std::function<void()>& change)
+{
+   if (!hasProject())
+   {
+      return;
+   }
+   beginEdit(label);
+   change();
+   markUnsaved();
+}
+
+void Editor::markUnsaved()
+{
+   ++_revision;
+}
+
+void Editor::documentChanged()
+{
+   markUnsaved();
+   ++_renderRevision;
+   _project->loadMissingImages();
+   invalidateRenders();
+}
+
+void Editor::undo()
+{
+   if (auto previous = _history.undo(snapshot("")))
+   {
+      showStatus("Undo " + previous->label);
+      restoreSnapshot(std::move(*previous));
+   }
+}
+
+void Editor::redo()
+{
+   if (auto next = _history.redo(snapshot("")))
+   {
+      showStatus("Redo " + next->label);
+      restoreSnapshot(std::move(*next));
+   }
+}
+
+void Editor::watchFiles()
+{
+   if (!hasProject() || ((std::chrono::steady_clock::now() - _lastWatch) < fileWatchInterval))
+   {
+      return;
+   }
+   _lastWatch = std::chrono::steady_clock::now();
+   if (_project->reloadChangedFiles())
+   {
+      _frameCache.clear();
+      invalidateRenders();
+      showStatus("Part images changed on disk and were reloaded");
+   }
+   updateFromChangedLayeredFile();
+}

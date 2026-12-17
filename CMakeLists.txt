@@ -266,8 +266,11 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/command_palette.h
         src/editor/curve_panel.cpp
         src/editor/curve_panel.h
+        src/editor/dock_layout.cpp
+        src/editor/document.cpp
         src/editor/editor.cpp
         src/editor/editor.h
+        src/editor/editor_commands.cpp
         src/editor/editor_state.h
         src/editor/event_popup.cpp
         src/editor/event_popup.h
@@ -275,6 +278,7 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/export_dialog.h
         src/editor/file_dialog.cpp
         src/editor/file_dialog.h
+        src/editor/frame_cache.cpp
         src/editor/history.cpp
         src/editor/history.h
         src/editor/hitbox_overlay.cpp
@@ -285,6 +289,8 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/importers.cpp
         src/editor/importers.h
         src/editor/key_commands.cpp
+        src/editor/main_menu.cpp
+        src/editor/main_menu.h
         src/editor/main_toolbar.cpp
         src/editor/main_toolbar.h
         src/editor/motion_from_video_dialog.cpp
@@ -292,8 +298,10 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/new_cycle_dialog.cpp
         src/editor/new_cycle_dialog.h
         src/editor/opengl.h
+        src/editor/panel.h
         src/editor/pixel_panel.cpp
         src/editor/pixel_panel.h
+        src/editor/playback.cpp
         src/editor/pose_library_panel.cpp
         src/editor/pose_library_panel.h
         src/editor/preview_panel.cpp
@@ -312,6 +320,8 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/slot_commands.cpp
         src/editor/slot_properties.cpp
         src/editor/slot_properties.h
+        src/editor/start_screen.cpp
+        src/editor/status_bar.cpp
         src/editor/texture.cpp
         src/editor/texture.h
         src/editor/theme.cpp
