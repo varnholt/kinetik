@@ -20,6 +20,12 @@
 
 namespace
 {
+// GLFW and the command line hand over paths as UTF-8.
+std::filesystem::path utf8Path(const char* text)
+{
+   return std::filesystem::path(reinterpret_cast<const char8_t*>(text));
+}
+
 constexpr int initialWidth = 1600;
 constexpr int initialHeight = 960;
 constexpr int snapshotFrames = 45;
@@ -32,7 +38,7 @@ void onDrop(GLFWwindow*, int count, const char** paths)
 {
    if ((droppedFilesTarget != nullptr) && (count > 0))
    {
-      droppedFilesTarget->openProject(std::filesystem::u8path(paths[0]));
+      droppedFilesTarget->openProject(utf8Path(paths[0]));
    }
 }
 
@@ -251,7 +257,7 @@ int main(int argc, char** argv)
    glfwSetDropCallback(window, onDrop);
    if (argc > 1)
    {
-      editor.openProject(std::filesystem::u8path(argv[1]));
+      editor.openProject(utf8Path(argv[1]));
    }
    snapshot.applyState(editor);
 

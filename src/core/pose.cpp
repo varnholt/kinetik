@@ -65,11 +65,6 @@ void updateWorld(const Rig& rig, const Pose& pose, WorldPose& world, int fromBon
    }
 }
 
-double worldAngleOf(const Affine& m)
-{
-   return directionDegrees({m.a, m.c});
-}
-
 // The rotation change of a bone's own frame that turns world direction `from` into `to`.
 // Mirrored parents flip the sense of rotation.
 double localRotationDelta(const WorldPose& world, const Rig& rig, int bone, Vec2 from, Vec2 to)
