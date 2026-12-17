@@ -3,6 +3,7 @@
 #include <imgui.h>
 
 #include "core/affine.h"
+#include "editor/rig_stage.h"
 
 class Editor;
 
@@ -19,6 +20,9 @@ public:
    {
       _fitRequested = true;
    }
+
+   // Where parts added now should go (rig space): under the mouse, or the middle of the stage.
+   Vec2 partDropPoint() const;
 
 private:
    static constexpr int noAnimation = -2;  // matches no animation index; -1 is the setup pose
@@ -69,6 +73,7 @@ private:
    int boneUnderMouse(Editor& editor) const;
    ImVec2 toScreen(Vec2 rigPoint) const;
    Vec2 toRig(ImVec2 screen) const;
+   StageView stageView() const;
 
    float _zoom = 1;
    bool _fitRequested = true;
@@ -82,4 +87,6 @@ private:
    Affine _view;
    Drag _drag;
    int _hoverBone = -1;
+   ImVec2 _areaCentre{0, 0};
+   RigStage _rigStage;
 };

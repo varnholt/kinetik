@@ -1,0 +1,529 @@
+#include "editor/rig_stage.h"
+
+#include <algorithm>
+#include <array>
+#include <cstdint>
+#include <cmath>
+#include <string>
+
+#include "core/rasterizer.h"
+#include "core/rig_building.h"
+#include "editor/editor.h"
+#include "editor/theme.h"
+
+namespace
+{
+constexpr uint8_t pickAlpha = 40;  // fainter pixels count as empty when picking a part
+constexpr float boneHitDistance = 7.0f;
+constexpr float handleHitRadius = 10.0f;
+constexpr float pivotRadius = 7.0f;
+constexpr float pivotCrossSize = 11.0f;
+constexpr float tipRadius = 5.0f;
+constexpr float boneWidth = 2.0f;
+constexpr float selectedBoneWidth = 3.0f;
+constexpr float jointRadius = 3.0f;
+constexpr float outlineWidth = 1.5f;
+constexpr float selectedOutlineWidth = 2.0f;
+constexpr float targetRingRadius = 9.0f;
+constexpr float targetRingWidth = 2.5f;
+constexpr float rootCrossHalfSize = 8.0f;
+constexpr float minimumBonePixels = 6.0f;  // shorter drags are clicks, not bones
+constexpr float hintOffset = 16.0f;
+constexpr float hintPadding = 6.0f;
+const ImU32 boneColor = IM_COL32(120, 200, 255, 170);
+const ImU32 selectedColor = IM_COL32(255, 220, 80, 255);
+const ImU32 hoverOutline = IM_COL32(255, 255, 255, 110);
+const ImU32 ikColor = IM_COL32(255, 110, 40, 230);
+const ImU32 handleFill = IM_COL32(20, 22, 28, 230);
+
+float distanceToSegment(ImVec2 p, ImVec2 a, ImVec2 b)
+{
+   const ImVec2 ab{b.x - a.x, b.y - a.y};
+   const float lengthSquared = (ab.x * ab.x) + (ab.y * ab.y);
+   const float t = (lengthSquared > 0) ? std::clamp((((p.x - a.x) * ab.x) + ((p.y - a.y) * ab.y)) / lengthSquared, 0.0f, 1.0f) : 0.0f;
+   return std::hypot(a.x + (ab.x * t) - p.x, a.y + (ab.y * t) - p.y);
+}
+
+float distance(ImVec2 a, ImVec2 b)
+{
+   return std::hypot(a.x - b.x, a.y - b.y);
+}
+
+// The image shown in a slot of the pose, or null.
+const RegionAttachment* shownAttachment(const Rig& rig, const Pose& pose, int slot)
+{
+   const AttachmentName& name = pose.attachments[slot];
+   return name ? rig.findAttachment(slot, *name) : nullptr;
+}
+
+// The screen corners of a part's image, clockwise from its top-left.
+std::array<ImVec2, 4> imageCorners(const StageView& stage, const Affine& imageToCanvas, const Image& image)
+{
+   const double w = image.width;
+   const double h = image.height;
+   std::array<ImVec2, 4> corners;
+   const std::array<Vec2, 4> points{Vec2{0, 0}, Vec2{w, 0}, Vec2{w, h}, Vec2{0, h}};
+   for (size_t i = 0; i < points.size(); ++i)
+   {
+      const Vec2 canvas = imageToCanvas.apply(points[i]);
+      corners[i] = {stage.origin.x + static_cast<float>(canvas.x) * stage.zoom, stage.origin.y + static_cast<float>(canvas.y) * stage.zoom};
+   }
+   return corners;
+}
+
+// A bone that belongs to a part carries the part's name.
+bool hasOwnPart(const Rig& rig, int bone)
+{
+   const int slot = rig.findSlot(rig.bones[bone].name);
+   return (slot >= 0) && (rig.slots[slot].bone == bone);
+}
+
+void drawHint(ImDrawList* draw, ImVec2 at, const std::string& text, const ImVec4& color)
+{
+   const ImVec2 size = ImGui::CalcTextSize(text.c_str());
+   const float padding = theme::px(hintPadding);
+   const float width = size.x + (padding * 2);
+   // Right of the mouse, or left of it where the stage ends.
+   const bool fitsRight = (at.x + theme::px(hintOffset) + width) <= draw->GetClipRectMax().x;
+   const ImVec2 min{fitsRight ? (at.x + theme::px(hintOffset)) : (at.x - theme::px(hintOffset) - width), at.y + theme::px(hintOffset)};
+   const ImVec2 max{min.x + width, min.y + size.y + (padding * 2)};
+   draw->AddRectFilled(min, max, theme::color(theme::panelBackground, 0.95f), theme::px(4));
+   draw->AddRect(min, max, theme::color(color, 0.6f), theme::px(4));
+   draw->AddText({min.x + padding, min.y + padding}, theme::color(color), text.c_str());
+}
+}  // namespace
+
+ImVec2 StageView::toScreen(Vec2 rigPoint) const
+{
+   const Vec2 c = view.apply(rigPoint);
+   return {origin.x + static_cast<float>(c.x) * zoom, origin.y + static_cast<float>(c.y) * zoom};
+}
+
+Vec2 StageView::toRig(ImVec2 screen) const
+{
+   const Vec2 canvas{(screen.x - origin.x) / zoom, (screen.y - origin.y) / zoom};
+   return view.inverse().apply(canvas);
+}
+
+void RigStage::draw(Editor& editor, const StageView& stage, ImDrawList* draw)
+{
+   drawParts(editor, stage, draw);
+   if ((_hoverPart >= 0) && (_hoverPart != editor.selectedPart()))
+   {
+      drawPartOutline(editor, stage, draw, _hoverPart, hoverOutline, outlineWidth);
+   }
+   if (editor.selectedPart() >= 0)
+   {
+      drawPartOutline(editor, stage, draw, editor.selectedPart(), theme::color(theme::accent), selectedOutlineWidth);
+   }
+   drawBones(editor, stage, draw);
+   drawSelectedHandles(editor, stage, draw);
+   drawDragHint(editor, stage, draw);
+}
+
+const Texture* RigStage::textureOf(const std::string& imageName, const Image& image)
+{
+   UploadedImage& uploaded = _textures[imageName];
+   if (uploaded.pixels != image.pixels.data())
+   {
+      uploaded.texture.upload(image);
+      uploaded.pixels = image.pixels.data();
+   }
+   return &uploaded.texture;
+}
+
+void RigStage::drawParts(Editor& editor, const StageView& stage, ImDrawList* draw)
+{
+   const Rig& rig = editor.rig();
+   const Pose& pose = editor.pose();
+   const WorldPose world = solveWorld(rig, pose);
+   const int hiddenSlot = editor.project().markerSlot();
+   for (int slot = 0; slot < static_cast<int>(rig.slots.size()); ++slot)
+   {
+      const RegionAttachment* attachment = shownAttachment(rig, pose, slot);
+      const Image* image = (attachment != nullptr) ? editor.project().image(attachment->imageName()) : nullptr;
+      if ((slot == hiddenSlot) || (image == nullptr) || image->isEmpty())
+      {
+         continue;
+      }
+      const Affine imageToCanvas = attachmentToCanvas(*attachment, *image, world.bones[rig.slots[slot].bone], stage.view);
+      const std::array<ImVec2, 4> c = imageCorners(stage, imageToCanvas, *image);
+      draw->AddImageQuad(textureOf(attachment->imageName(), *image)->id(), c[0], c[1], c[2], c[3], {0, 0}, {1, 0}, {1, 1}, {0, 1});
+   }
+}
+
+void RigStage::drawPartOutline(Editor& editor, const StageView& stage, ImDrawList* draw, int slot, ImU32 color, float width)
+{
+   const Rig& rig = editor.rig();
+   const RegionAttachment* attachment = shownAttachment(rig, editor.pose(), slot);
+   const Image* image = (attachment != nullptr) ? editor.project().image(attachment->imageName()) : nullptr;
+   if (image == nullptr)
+   {
+      return;
+   }
+   const WorldPose world = solveWorld(rig, editor.pose());
+   const Affine imageToCanvas = attachmentToCanvas(*attachment, *image, world.bones[rig.slots[slot].bone], stage.view);
+   const std::array<ImVec2, 4> corners = imageCorners(stage, imageToCanvas, *image);
+   draw->AddPolyline(corners.data(), static_cast<int>(corners.size()), color, ImDrawFlags_Closed, theme::px(width));
+}
+
+// Bones as lines from joint to tip, the root as a cross, IK targets (hands, feet) as rings.
+void RigStage::drawBones(Editor& editor, const StageView& stage, ImDrawList* draw)
+{
+   if (!editor.view.showBones)
+   {
+      return;
+   }
+   const Rig& rig = editor.rig();
+   const WorldPose world = solveWorld(rig, editor.pose());
+   for (int bone = 0; bone < static_cast<int>(rig.bones.size()); ++bone)
+   {
+      const ImVec2 origin = stage.toScreen(world.origin(bone));
+      const bool isSelected = bone == editor.selectedBone();
+      const ImU32 color = isSelected ? selectedColor : boneColor;
+      if (rig.isIkTarget(bone))
+      {
+         draw->AddCircle(origin, theme::px(targetRingRadius), ikColor, 0, theme::px(targetRingWidth));
+         continue;
+      }
+      if (rig.bones[bone].parent < 0)
+      {
+         const float s = theme::px(rootCrossHalfSize);
+         draw->AddLine({origin.x - s, origin.y}, {origin.x + s, origin.y}, color, theme::px(boneWidth));
+         draw->AddLine({origin.x, origin.y - s}, {origin.x, origin.y + s}, color, theme::px(boneWidth));
+         continue;
+      }
+      const ImVec2 tip = stage.toScreen(world.tip(bone, rig.bones[bone].length));
+      draw->AddLine(origin, tip, color, theme::px(isSelected ? selectedBoneWidth : boneWidth));
+      draw->AddCircleFilled(origin, theme::px(jointRadius), color);
+   }
+}
+
+// The joint (pivot) of the selected bone as a ring with a cross, the end of its bone as a dot.
+void RigStage::drawSelectedHandles(Editor& editor, const StageView& stage, ImDrawList* draw)
+{
+   const int bone = editor.selectedBone();
+   const Rig& rig = editor.rig();
+   if ((bone < 0) || (rig.bones[bone].parent < 0) || rig.isIkTarget(bone))
+   {
+      return;
+   }
+   const WorldPose world = solveWorld(rig, editor.pose());
+   const ImVec2 pivot = stage.toScreen(world.origin(bone));
+   const ImU32 accent = theme::color(theme::accentHovered);
+   if (rig.bones[bone].length > 0)
+   {
+      const ImVec2 tip = stage.toScreen(world.tip(bone, rig.bones[bone].length));
+      draw->AddCircleFilled(tip, theme::px(tipRadius), handleFill);
+      draw->AddCircle(tip, theme::px(tipRadius), selectedColor, 0, theme::px(boneWidth));
+   }
+   const float cross = theme::px(pivotCrossSize);
+   draw->AddLine({pivot.x - cross, pivot.y}, {pivot.x + cross, pivot.y}, accent, theme::px(1.5f));
+   draw->AddLine({pivot.x, pivot.y - cross}, {pivot.x, pivot.y + cross}, accent, theme::px(1.5f));
+   draw->AddCircleFilled(pivot, theme::px(pivotRadius), handleFill);
+   draw->AddCircle(pivot, theme::px(pivotRadius), accent, 0, theme::px(selectedBoneWidth));
+}
+
+void RigStage::drawDragHint(Editor& editor, const StageView& stage, ImDrawList* draw)
+{
+   const ImVec2 mouse = ImGui::GetMousePos();
+   if (_drag.kind == DragKind::DrawBone)
+   {
+      const ImVec2 start = stage.toScreen(_drag.startMouse);
+      draw->AddLine(start, mouse, selectedColor, theme::px(selectedBoneWidth));
+      draw->AddCircleFilled(start, theme::px(jointRadius + 1), selectedColor);
+      return;
+   }
+   if ((_drag.kind != DragKind::MovePart) || !_drag.hasMoved)
+   {
+      return;
+   }
+   const int target = attachTarget(editor, stage);
+   if (target < 0)
+   {
+      return;
+   }
+   drawPartOutline(editor, stage, draw, target, theme::color(theme::success), selectedOutlineWidth);
+   drawHint(draw, mouse, "Release to hang it on " + editor.rig().slots[target].name, theme::success);
+}
+
+int RigStage::partAt(Editor& editor, const StageView& stage, ImVec2 screen, int skippedBone) const
+{
+   const Rig& rig = editor.rig();
+   const Pose& pose = editor.pose();
+   const WorldPose world = solveWorld(rig, pose);
+   const Vec2 canvas{(screen.x - stage.origin.x) / stage.zoom, (screen.y - stage.origin.y) / stage.zoom};
+   const int hiddenSlot = editor.project().markerSlot();
+   for (int slot = static_cast<int>(rig.slots.size()) - 1; slot >= 0; --slot)
+   {
+      const RegionAttachment* attachment = shownAttachment(rig, pose, slot);
+      const Image* image = (attachment != nullptr) ? editor.project().image(attachment->imageName()) : nullptr;
+      const bool isSkipped = (skippedBone >= 0) && rig.isDescendant(rig.slots[slot].bone, skippedBone);
+      if ((slot == hiddenSlot) || (image == nullptr) || image->isEmpty() || isSkipped)
+      {
+         continue;
+      }
+      const Affine imageToCanvas = attachmentToCanvas(*attachment, *image, world.bones[rig.slots[slot].bone], stage.view);
+      const Vec2 pixel = imageToCanvas.inverse().apply(canvas);
+      const int x = static_cast<int>(std::floor(pixel.x));
+      const int y = static_cast<int>(std::floor(pixel.y));
+      if ((x >= 0) && (y >= 0) && (x < image->width) && (y < image->height) && (image->at(x, y).a >= pickAlpha))
+      {
+         return slot;
+      }
+   }
+   return -1;
+}
+
+int RigStage::boneAt(Editor& editor, const StageView& stage, ImVec2 screen) const
+{
+   const Rig& rig = editor.rig();
+   const WorldPose world = solveWorld(rig, editor.pose());
+   int best = -1;
+   float bestDistance = theme::px(boneHitDistance);
+   for (int bone = 0; bone < static_cast<int>(rig.bones.size()); ++bone)
+   {
+      if (rig.isIkTarget(bone))
+      {
+         continue;
+      }
+      const ImVec2 origin = stage.toScreen(world.origin(bone));
+      const float d = distanceToSegment(screen, origin, stage.toScreen(world.tip(bone, rig.bones[bone].length)));
+      if (d < bestDistance)
+      {
+         bestDistance = d;
+         best = bone;
+      }
+   }
+   return best;
+}
+
+int RigStage::attachTarget(Editor& editor, const StageView& stage) const
+{
+   const Rig& rig = editor.rig();
+   const int bone = _drag.bone;
+   const int parent = rig.bones[bone].parent;
+   const bool isLoose = (parent >= 0) && (rig.bones[parent].parent < 0) && hasOwnPart(rig, bone);
+   if (!isLoose)
+   {
+      return -1;
+   }
+   const Vec2 pivot = solveWorld(rig, editor.pose()).origin(bone);
+   return partAt(editor, stage, stage.toScreen(pivot), bone);
+}
+
+void RigStage::handleMouse(Editor& editor, const StageView& stage, bool isCanvasHovered)
+{
+   if (_drag.kind == DragKind::None)
+   {
+      _hoverPart = isCanvasHovered ? partAt(editor, stage, ImGui::GetMousePos()) : -1;
+      _hoverBone = ((_hoverPart < 0) && isCanvasHovered) ? boneAt(editor, stage, ImGui::GetMousePos()) : -1;
+      if (_hoverPart >= 0)
+      {
+         ImGui::SetTooltip("%s", editor.rig().slots[_hoverPart].name.c_str());
+      }
+      else if (_hoverBone >= 0)
+      {
+         ImGui::SetTooltip("%s", editor.rig().bones[_hoverBone].name.c_str());
+      }
+   }
+   if (isCanvasHovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+   {
+      startDrag(editor, stage);
+   }
+   if (_drag.kind == DragKind::None)
+   {
+      return;
+   }
+   if (!ImGui::IsMouseDown(ImGuiMouseButton_Left))
+   {
+      finishDrag(editor, stage);
+      return;
+   }
+   const ImGuiIO& io = ImGui::GetIO();
+   if ((io.MouseDelta.x != 0) || (io.MouseDelta.y != 0))
+   {
+      continueDrag(editor, stage.toRig(io.MousePos));
+   }
+}
+
+// What a press starts: on the selected bone's end, turn it; on its joint, move the joint; on a
+// part or a bone, pick it and move it. With the bone tool, a bone is drawn from there.
+void RigStage::startDrag(Editor& editor, const StageView& stage)
+{
+   const Rig& rig = editor.rig();
+   const WorldPose world = solveWorld(rig, editor.pose());
+   const ImVec2 mouse = ImGui::GetMousePos();
+   _drag = {};
+   _drag.startMouse = stage.toRig(mouse);
+   _drag.mouse = _drag.startMouse;
+   const int part = partAt(editor, stage, mouse);
+   const int bone = (part >= 0) ? rig.slots[part].bone : boneAt(editor, stage, mouse);
+   if (editor.rigTool == RigTool::Bones)
+   {
+      _drag.kind = DragKind::DrawBone;
+      _drag.bone = (bone >= 0) ? bone : 0;
+      return;
+   }
+   const int selected = editor.selectedBone();
+   if ((selected >= 0) && (rig.bones[selected].parent >= 0) && !rig.isIkTarget(selected))
+   {
+      const float hit = theme::px(handleHitRadius);
+      const bool hasTip = rig.bones[selected].length > 0;
+      if (hasTip && (distance(mouse, stage.toScreen(world.tip(selected, rig.bones[selected].length))) <= hit))
+      {
+         _drag.kind = DragKind::TurnBone;
+         _drag.bone = selected;
+         return;
+      }
+      if (distance(mouse, stage.toScreen(world.origin(selected))) <= hit)
+      {
+         _drag.kind = DragKind::MovePivot;
+         _drag.bone = selected;
+         return;
+      }
+   }
+   if (part >= 0)
+   {
+      editor.selectPart(part);
+   }
+   else
+   {
+      editor.selectBone(bone);
+   }
+   if ((bone >= 0) && (rig.bones[bone].parent >= 0) && !rig.isIkTarget(bone))
+   {
+      _drag.kind = DragKind::MovePart;
+      _drag.bone = bone;
+      _drag.startOrigin = world.origin(bone);
+   }
+}
+
+void RigStage::continueDrag(Editor& editor, Vec2 mouse)
+{
+   _drag.mouse = mouse;
+   if (_drag.kind == DragKind::DrawBone)
+   {
+      return;
+   }
+   if (!_drag.hasMoved)
+   {
+      const char* labels[] = {"", "move part", "move joint", "turn bone", ""};
+      editor.beginEdit(labels[static_cast<int>(_drag.kind)]);
+      _drag.hasMoved = true;
+   }
+   Rig& rig = editor.project().spine.rig;
+   editor.changeRig(
+      [&]
+      {
+         switch (_drag.kind)
+         {
+            case DragKind::MovePart:
+               moveBone(rig, _drag.bone, _drag.startOrigin + (mouse - _drag.startMouse));
+               break;
+            case DragKind::MovePivot:
+               movePivot(rig, _drag.bone, mouse);
+               break;
+            case DragKind::TurnBone:
+               aimBone(rig, _drag.bone, mouse);
+               break;
+            case DragKind::None:
+            case DragKind::DrawBone:
+               break;
+         }
+         fitIkTargetsToChains(rig);
+      }
+   );
+}
+
+void RigStage::finishDrag(Editor& editor, const StageView& stage)
+{
+   if ((_drag.kind == DragKind::MovePart) && _drag.hasMoved)
+   {
+      attachLoosePart(editor, stage);
+   }
+   const bool isLongEnough =
+      distance(ImGui::GetIO().MouseClickedPos[ImGuiMouseButton_Left], ImGui::GetMousePos()) >= theme::px(minimumBonePixels);
+   if ((_drag.kind == DragKind::DrawBone) && isLongEnough)
+   {
+      const Drag drawn = _drag;
+      int added = -1;
+      editor.editRig("draw bone", [&] { added = addBone(editor.project(), drawn.bone, drawn.startMouse, drawn.mouse); });
+      editor.selectBone(added);
+      editor.showStatus("Drew " + editor.rig().bones[added].name + ": draw on from its end, or press V to arrange");
+   }
+   _drag = {};
+}
+
+// A loose part (hanging from the root only) dropped with its joint on another part hangs on it.
+// The first part hung on another points that part's bone at its joint, as a limb's bones do.
+void RigStage::attachLoosePart(Editor& editor, const StageView& stage)
+{
+   const int target = attachTarget(editor, stage);
+   if (target < 0)
+   {
+      return;
+   }
+   Rig& rig = editor.project().spine.rig;
+   const std::string part = rig.bones[_drag.bone].name;
+   const std::string holder = rig.slots[target].name;
+   const int holderBone = rig.slots[target].bone;
+   const bool isFirstChild = std::ranges::none_of(rig.bones, [holderBone](const BoneData& b) { return b.parent == holderBone; });
+   editor.changeRig(
+      [&]
+      {
+         setParent(editor.project(), _drag.bone, holderBone);
+         const int partBone = rig.findBone(part);
+         const int holding = rig.bones[partBone].parent;
+         if (isFirstChild && (rig.bones[holding].parent >= 0))
+         {
+            aimBone(rig, holding, setupWorldWithoutIk(rig).origin(partBone));
+         }
+         fitIkTargetsToChains(rig);
+      }
+   );
+   editor.selectBone(rig.findBone(part));
+   editor.showStatus(part + " hangs on " + holder + " now");
+}
+
+void RigStage::handleNudges(Editor& editor)
+{
+   const int bone = editor.selectedBone();
+   const ImGuiIO& io = ImGui::GetIO();
+   if ((bone < 0) || io.WantTextInput || io.KeyCtrl || (editor.rig().bones[bone].parent < 0))
+   {
+      return;
+   }
+   const double step = io.KeyShift ? 1.0 : editor.project().settings.pixel.scale;
+   Vec2 move;
+   if (ImGui::IsKeyPressed(ImGuiKey_LeftArrow))
+   {
+      move.x = -step;
+   }
+   if (ImGui::IsKeyPressed(ImGuiKey_RightArrow))
+   {
+      move.x = step;
+   }
+   if (ImGui::IsKeyPressed(ImGuiKey_UpArrow))
+   {
+      move.y = step;
+   }
+   if (ImGui::IsKeyPressed(ImGuiKey_DownArrow))
+   {
+      move.y = -step;
+   }
+   if ((move.x == 0) && (move.y == 0))
+   {
+      return;
+   }
+   Rig& rig = editor.project().spine.rig;
+   const Vec2 origin = setupWorldWithoutIk(rig).origin(bone);
+   editor.editRig(
+      "nudge part",
+      [&]
+      {
+         moveBone(rig, bone, origin + move);
+         fitIkTargetsToChains(rig);
+      }
+   );
+}

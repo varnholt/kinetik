@@ -560,6 +560,13 @@ int limbEndConstraint(const Rig& rig, int bone)
    return -1;
 }
 
+bool canBeLimbEnd(const Rig& rig, int bone)
+{
+   const int lower = rig.bones[bone].parent;
+   const int upper = (lower < 0) ? -1 : rig.bones[lower].parent;
+   return (upper >= 0) && (rig.bones[upper].parent >= 0);
+}
+
 int markLimbEnd(Project& project, int bone)
 {
    Rig& rig = project.spine.rig;
@@ -568,12 +575,12 @@ int markLimbEnd(Project& project, int bone)
    {
       return existing;
    }
-   const int lower = rig.bones[bone].parent;
-   const int upper = (lower < 0) ? -1 : rig.bones[lower].parent;
-   if ((upper < 0) || (rig.bones[upper].parent < 0))
+   if (!canBeLimbEnd(rig, bone))
    {
       return -1;
    }
+   const int lower = rig.bones[bone].parent;
+   const int upper = rig.bones[lower].parent;
    // The IK moves the end of the lower bone onto the target, so the bones must point at the
    // next joint for the hand to stay on its wrist.
    aimBone(rig, upper, setupWorldWithoutIk(rig).origin(lower));

@@ -24,6 +24,13 @@ struct ViewOptions
    bool repeatPlayback = true;  // play once-only animations over and over in the editor
 };
 
+// What a drag on the stage does in Rig mode.
+enum class RigTool
+{
+   Arrange,  // move parts and their pivots, drop a loose part onto the one it belongs to
+   Bones     // draw bones
+};
+
 enum class PoseTool
 {
    Pose,  // rotate bones, drag IK targets, move the root

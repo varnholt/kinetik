@@ -12,7 +12,9 @@ public:
    static float height();
 
 private:
+   void drawRigToggle(Editor& editor);
    void drawTools(Editor& editor);
+   void drawRigTools(Editor& editor);
    void drawHistory(Editor& editor);
    void drawKeying(Editor& editor);
    void drawCommandSearch(Editor& editor, float width);

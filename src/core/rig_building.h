@@ -57,6 +57,9 @@ void moveInDrawOrder(Project& project, int slot, int index);
 // The IK constraint that makes `bone` a hand or foot: the one whose chain ends in its parent.
 int limbEndConstraint(const Rig& rig, int bone);
 
+// True if `bone` has the two bones above it (below the root) that a hand or foot needs.
+bool canBeLimbEnd(const Rig& rig, int bone);
+
 // Makes `bone` a hand or foot: the two bones above it become an IK chain with a target at the
 // hand, which is what the pose tool drags. The upper bones are turned to point at the next
 // joint, without moving any image. Returns the constraint, or -1 when there are not two bones

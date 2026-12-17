@@ -31,6 +31,7 @@ class MainToolbar;
 class ExportDialog;
 class CommandPalette;
 class NewCycleDialog;
+class RigPanel;
 
 struct Command
 {
@@ -57,6 +58,8 @@ public:
    ~Editor();
 
    void openProject(const std::filesystem::path& path);
+   // Files dropped onto the window: PNGs and folders of them become parts, anything else opens.
+   void openDroppedFiles(const std::vector<std::filesystem::path>& files);
    void choosePathToOpen();
    void saveProject();
    void exportAll();
@@ -208,6 +211,36 @@ public:
       return *_previewPanel;
    }
 
+   // --- rig mode (rig_mode.cpp) --------------------------------------------------------------
+   // Rig mode builds the character itself: parts, pivots, bones, draw order, hands and feet. It
+   // works on the setup pose; picking an animation leaves it.
+   bool isRigMode() const
+   {
+      return _isRigMode;
+   }
+
+   void toggleRigMode();
+   RigTool rigTool = RigTool::Arrange;
+
+   // The part (slot) picked in Rig mode, or -1. Picking a part picks its bone too.
+   int selectedPart() const
+   {
+      return _selectedPart;
+   }
+
+   void selectPart(int slot);
+
+   // A change to the rig's structure as one undo step; IK targets follow their chains.
+   void editRig(const std::string& label, const std::function<void()>& change);
+   // The same within a gesture whose undo step `beginEdit` has recorded.
+   void changeRig(const std::function<void()>& change);
+
+   // Adds PNG files, and the PNGs in folders, as parts around `centre` (rig space).
+   void addParts(const std::vector<std::filesystem::path>& files, Vec2 centre);
+   void chooseImagesToAdd();
+   void chooseNewCharacterPath();
+   void createCharacter(const std::filesystem::path& skeleton);
+
 private:
    static constexpr int noAnimation = -2;  // matches no animation index; -1 is the setup pose
 
@@ -215,6 +248,10 @@ private:
    addCommand(std::string name, std::string shortcutLabel, ImGuiKeyChord chord, std::function<void()> run, std::function<bool()> isEnabled);
    void registerCommands();
    void registerKeyCommands();  // the dopesheet's, in key_commands.cpp
+   void registerRigCommands();  // Rig mode's, in rig_mode.cpp
+   void drawRigPathPopup();
+   void deleteSelectedRigItem();
+   void toggleSelectedLimbEnd();
    void handleShortcuts();
    void advancePlayback();
    void fillFrameCache();
@@ -279,6 +316,18 @@ private:
    bool _layoutResetRequested = false;
    const char* _panelToFocus = nullptr;  // the Timeline or the Graph, after a switch
 
+   bool _isRigMode = false;
+   int _animationBeforeRig = -1;
+   int _selectedPart = -1;
+   enum class RigPathRequest
+   {
+      None,
+      NewCharacter,
+      AddImages
+   };
+   RigPathRequest _rigPathRequest = RigPathRequest::None;
+   char _rigPath[1024] = {};
+
    std::unique_ptr<MainToolbar> _toolbar;
    std::unique_ptr<AnimationsPanel> _animationsPanel;
    std::unique_ptr<ViewportPanel> _viewportPanel;
@@ -291,4 +340,5 @@ private:
    std::unique_ptr<ExportDialog> _exportDialog;
    std::unique_ptr<CommandPalette> _commandPalette;
    std::unique_ptr<NewCycleDialog> _newCycleDialog;
+   std::unique_ptr<RigPanel> _rigPanel;
 };
