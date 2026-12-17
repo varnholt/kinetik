@@ -4,13 +4,19 @@
 
 namespace
 {
-constexpr const char* projectSuffix = ".puppet.json";
+constexpr const char* projectSuffix = ".kinetik.json";
+// Projects saved before the rename to Kinetik; still opened, and saved under their old name.
+constexpr const char* legacyProjectSuffix = ".puppet.json";
+
+bool hasSuffix(const std::filesystem::path& path, const std::string& suffix)
+{
+   const std::string name = path.filename().string();
+   return (name.size() > suffix.size()) && (name.compare(name.size() - suffix.size(), suffix.size(), suffix) == 0);
+}
 
 bool hasProjectSuffix(const std::filesystem::path& path)
 {
-   const std::string name = path.filename().string();
-   const std::string suffix = projectSuffix;
-   return (name.size() > suffix.size()) && (name.compare(name.size() - suffix.size(), suffix.size(), suffix) == 0);
+   return hasSuffix(path, projectSuffix) || hasSuffix(path, legacyProjectSuffix);
 }
 
 std::filesystem::file_time_type modificationTime(const std::filesystem::path& path)
@@ -45,10 +51,15 @@ std::expected<Project, std::string> Project::open(const std::filesystem::path& p
    {
       skeleton = std::filesystem::absolute(path);
       const std::string stem = path.stem().string();
+      const std::filesystem::path legacyProjectFile = skeleton.parent_path() / (stem + legacyProjectSuffix);
       project._projectFile = skeleton.parent_path() / (stem + projectSuffix);
       if (std::filesystem::exists(project._projectFile))
       {
          return open(project._projectFile);
+      }
+      if (std::filesystem::exists(legacyProjectFile))
+      {
+         return open(legacyProjectFile);
       }
       project.settings.skeleton = skeleton.filename().string();
       project.settings.exports.sheetName = stem;

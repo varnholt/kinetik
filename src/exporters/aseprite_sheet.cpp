@@ -33,7 +33,7 @@ nlohmann::ordered_json asepriteSheetJson(const std::vector<SheetRow>& rows, cons
       {"frames", frames},
       {"meta",
        Json{
-          {"app", "pixelpuppet"},
+          {"app", "kinetik"},
           {"version", "1.0"},
           {"image", imageFile},
           {"format", "RGBA8888"},

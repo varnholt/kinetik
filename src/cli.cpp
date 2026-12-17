@@ -1,7 +1,7 @@
 // Command line access to the same exports as the editor, for scripts and batch runs.
 //
-//    pixelpuppet_cli export <project> [animation ...]
-//    pixelpuppet_cli frame <project> <animation> <frame> <sprite.png> [large.png]
+//    kinetik_cli export <project> [animation ...]
+//    kinetik_cli frame <project> <animation> <frame> <sprite.png> [large.png]
 
 #include <cstdio>
 #include <string>
@@ -16,8 +16,8 @@ namespace
 int printUsage()
 {
    std::puts("usage:\n"
-             "  pixelpuppet_cli export <project> [animation ...]\n"
-             "  pixelpuppet_cli frame <project> <animation> <frame> <sprite.png> [large.png]");
+             "  kinetik_cli export <project> [animation ...]\n"
+             "  kinetik_cli frame <project> <animation> <frame> <sprite.png> [large.png]");
    return 2;
 }
 

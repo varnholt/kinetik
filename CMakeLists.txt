@@ -1,12 +1,12 @@
 cmake_minimum_required(VERSION 3.25)
-project(pixelpuppet LANGUAGES C CXX)
+project(kinetik LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 
-option(PIXELPUPPET_BUILD_TESTS "Build the unit tests" ON)
-option(PIXELPUPPET_BUILD_EDITOR "Build the editor (needs OpenGL)" ON)
+option(KINETIK_BUILD_TESTS "Build the unit tests" ON)
+option(KINETIK_BUILD_EDITOR "Build the editor (needs OpenGL)" ON)
 
 include(FetchContent)
 set(FETCHCONTENT_QUIET ON)
@@ -59,7 +59,7 @@ FetchContent_MakeAvailable(nlohmann_json tinyik stb gifh)
 
 # Core: rig, animation, IK, rendering, pixel conversion and exporters. No UI, so tests and
 # command line tools can use it.
-add_library(puppet_core STATIC
+add_library(kinetik_core STATIC
    src/core/affine.h
    src/core/image.h
    src/core/image.cpp
@@ -97,20 +97,20 @@ add_library(puppet_core STATIC
    src/exporters/export_all.cpp
    src/exporters/stb_impl.cpp
 )
-target_include_directories(puppet_core PUBLIC
+target_include_directories(kinetik_core PUBLIC
    src
    ${tinyik_SOURCE_DIR}/include
    ${stb_SOURCE_DIR}
    ${gifh_SOURCE_DIR})
-target_link_libraries(puppet_core PUBLIC nlohmann_json::nlohmann_json)
+target_link_libraries(kinetik_core PUBLIC nlohmann_json::nlohmann_json)
 if(MSVC)
-   target_compile_options(puppet_core PUBLIC /W4 /permissive- /utf-8 /wd4100)
-   target_compile_definitions(puppet_core PUBLIC _CRT_SECURE_NO_WARNINGS NOMINMAX)
+   target_compile_options(kinetik_core PUBLIC /W4 /permissive- /utf-8 /wd4100)
+   target_compile_definitions(kinetik_core PUBLIC _CRT_SECURE_NO_WARNINGS NOMINMAX)
 else()
-   target_compile_options(puppet_core PUBLIC -Wall -Wextra)
+   target_compile_options(kinetik_core PUBLIC -Wall -Wextra)
 endif()
 
-if(PIXELPUPPET_BUILD_EDITOR)
+if(KINETIK_BUILD_EDITOR)
 FetchContent_MakeAvailable(glfw imgui inter_font icon_font icon_font_headers)
 find_package(OpenGL REQUIRED)
 
@@ -139,7 +139,7 @@ add_library(imgui_lib STATIC
 target_include_directories(imgui_lib PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends)
 target_link_libraries(imgui_lib PUBLIC glfw OpenGL::GL)
 
-add_executable(pixelpuppet WIN32
+add_executable(kinetik WIN32
    src/main.cpp
    src/editor/editor.h
    src/editor/editor.cpp
@@ -174,20 +174,20 @@ add_executable(pixelpuppet WIN32
    src/editor/reference_sheet.cpp
    ${EMBEDDED_FONT_SOURCES}
 )
-target_include_directories(pixelpuppet PRIVATE ${icon_font_headers_SOURCE_DIR})
-target_link_libraries(pixelpuppet PRIVATE puppet_core imgui_lib)
+target_include_directories(kinetik PRIVATE ${icon_font_headers_SOURCE_DIR})
+target_link_libraries(kinetik PRIVATE kinetik_core imgui_lib)
 if(MSVC)
-   set_target_properties(pixelpuppet PROPERTIES LINK_FLAGS "/ENTRY:mainCRTStartup")
+   set_target_properties(kinetik PROPERTIES LINK_FLAGS "/ENTRY:mainCRTStartup")
 endif()
 endif()
 
 # Command line exporter: renders and exports a project without opening a window.
-add_executable(pixelpuppet_cli src/cli.cpp)
-target_link_libraries(pixelpuppet_cli PRIVATE puppet_core)
+add_executable(kinetik_cli src/cli.cpp)
+target_link_libraries(kinetik_cli PRIVATE kinetik_core)
 
-if(PIXELPUPPET_BUILD_TESTS)
+if(KINETIK_BUILD_TESTS)
    enable_testing()
-   add_executable(puppet_tests tests/test_main.cpp)
-   target_link_libraries(puppet_tests PRIVATE puppet_core)
-   add_test(NAME puppet_tests COMMAND puppet_tests)
+   add_executable(kinetik_tests tests/test_main.cpp)
+   target_link_libraries(kinetik_tests PRIVATE kinetik_core)
+   add_test(NAME kinetik_tests COMMAND kinetik_tests)
 endif()

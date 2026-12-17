@@ -1,12 +1,12 @@
-# Pixel Puppet
+# Kinetik
 
 Pose a large cutout character with IK, get pixel-art sprite frames out. A Dear ImGui editor in C++23,
 using [tinyik](https://github.com/varnholt/tinyik) for the two-bone IK and the pose tool.
 
 - **Rig format:** Spine 4.x JSON (bones, slots, region attachments, IK, rotate/translate/scale,
   attachment and IK timelines, stepped and bezier curves). Anything else in the file is kept on save.
-- **Project file:** `<name>.puppet.json` next to the skeleton: pixel scale, palette, sprite cell,
-  per-animation timing, export options, pose library, reference sheet.
+- **Project file:** `<name>.kinetik.json` next to the skeleton (older `<name>.puppet.json` files
+  still open): pixel scale, palette, sprite cell, per-animation timing, export options, pose library, reference sheet.
 - **Pixel conversion:** each sprite pixel takes the majority palette colour of its block; then a fresh
   outline, inner lines where the art draws lines, open boot soles.
 - **Exports:** engine spriteset (sheet PNG + `animations.json` entries, `_r` and mirrored `_l`),
@@ -16,16 +16,16 @@ using [tinyik](https://github.com/varnholt/tinyik) for the two-bone IK and the p
 
     cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
     cmake --build build
-    build/puppet_tests [project.puppet.json]
+    build/kinetik_tests [project.kinetik.json]
 
 Dependencies are fetched by CMake (tinyik, Dear ImGui docking, GLFW, nlohmann/json, stb, gif-h, Inter,
 Font Awesome Free, IconFontCppHeaders).
 
 ## Use
 
-    pixelpuppet [project.puppet.json | skeleton.json]
-    pixelpuppet_cli export <project> [animation ...]
-    pixelpuppet_cli frame <project> <animation> <frame> <sprite.png> [large.png]
+    kinetik [project.kinetik.json | skeleton.json]
+    kinetik_cli export <project> [animation ...]
+    kinetik_cli frame <project> <animation> <frame> <sprite.png> [large.png]
 
 The window: **Animations** and **Pose library** on the left, the **Stage** (the large puppet) in the
 middle over the **Timeline**, the **Pixel preview** and **Properties** on the right. The toolbar holds the
@@ -49,6 +49,6 @@ frame; its gear button holds the background colour, the pixel conversion and the
 The editor uses Inter and Font Awesome 6 Free (both SIL Open Font License 1.1) with the
 IconFontCppHeaders names (zlib licence); CMake fetches them and builds them into the executable.
 
-For checking the look without a person at the screen, `PIXELPUPPET_SNAPSHOT=<file.png>` saves the window
+For checking the look without a person at the screen, `KINETIK_SNAPSHOT=<file.png>` saves the window
 after a few frames and quits; see the top of `src/main.cpp` for the other variables (window size, state,
 mouse steps, display scale).

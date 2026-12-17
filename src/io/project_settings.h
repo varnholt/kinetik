@@ -47,7 +47,7 @@ struct ReferenceSettings
    std::string animation;
 };
 
-// Everything the editor stores next to the Spine file: `<name>.puppet.json`.
+// Everything the editor stores next to the Spine file: `<name>.kinetik.json` (older projects: `<name>.puppet.json`).
 struct ProjectSettings
 {
    std::string skeleton;

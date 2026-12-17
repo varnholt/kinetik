@@ -36,7 +36,7 @@ void onDrop(GLFWwindow*, int count, const char** paths)
 
 float displayScale(GLFWwindow* window)
 {
-   if (const char* forced = std::getenv("PIXELPUPPET_UI_SCALE"))
+   if (const char* forced = std::getenv("KINETIK_UI_SCALE"))
    {
       return static_cast<float>(std::atof(forced));
    }
@@ -47,24 +47,24 @@ float displayScale(GLFWwindow* window)
 }
 
 // Developer aid, so the look of every screen can be checked without a person at the screen:
-//   PIXELPUPPET_SNAPSHOT=<file.png>      saves the window after a few frames and quits
-//   PIXELPUPPET_SNAPSHOT_SIZE=<w>x<h>    window size in pixels
-//   PIXELPUPPET_SNAPSHOT_STATE=<steps>   comma-separated: animation=<name>, frame=<n>, bone=<name>,
+//   KINETIK_SNAPSHOT=<file.png>      saves the window after a few frames and quits
+//   KINETIK_SNAPSHOT_SIZE=<w>x<h>    window size in pixels
+//   KINETIK_SNAPSHOT_STATE=<steps>   comma-separated: animation=<name>, frame=<n>, bone=<name>,
 //                                        reference=<name>, palette=<query>, export, newcycle,
 //                                        and mouse input fed to the editor, one step after the
 //                                        other: hover=<x>:<y>, click=<x>:<y>, rclick=<x>:<y>
-//   PIXELPUPPET_UI_SCALE=<factor>        display scale instead of the monitor's
+//   KINETIK_UI_SCALE=<factor>        display scale instead of the monitor's
 // The layout is never saved in snapshot runs.
 class Snapshot
 {
 public:
    Snapshot()
    {
-      if (const char* size = std::getenv("PIXELPUPPET_SNAPSHOT_SIZE"))
+      if (const char* size = std::getenv("KINETIK_SNAPSHOT_SIZE"))
       {
          std::sscanf(size, "%dx%d", &_width, &_height);
       }
-      if (const char* steps = std::getenv("PIXELPUPPET_SNAPSHOT_STATE"))
+      if (const char* steps = std::getenv("KINETIK_SNAPSHOT_STATE"))
       {
          _state = steps;
       }
@@ -199,7 +199,7 @@ private:
       }
    }
 
-   const char* _path = std::getenv("PIXELPUPPET_SNAPSHOT");
+   const char* _path = std::getenv("KINETIK_SNAPSHOT");
    int _width = initialWidth;
    int _height = initialHeight;
    std::string _state;
@@ -217,7 +217,7 @@ int main(int argc, char** argv)
    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 0);
    glfwWindowHint(GLFW_SCALE_TO_MONITOR, snapshot.isActive() ? GLFW_FALSE : GLFW_TRUE);
-   GLFWwindow* window = glfwCreateWindow(snapshot.width(), snapshot.height(), "Pixel Puppet", nullptr, nullptr);
+   GLFWwindow* window = glfwCreateWindow(snapshot.width(), snapshot.height(), "Kinetik", nullptr, nullptr);
    if (window == nullptr)
    {
       glfwTerminate();

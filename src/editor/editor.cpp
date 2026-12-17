@@ -3,6 +3,7 @@
 #include <imgui_internal.h>
 
 #include <cmath>
+#include <filesystem>
 #include <fstream>
 
 #ifdef _WIN32
@@ -30,7 +31,9 @@
 
 namespace
 {
-constexpr const char* recentFilesName = "pixelpuppet_recent.txt";
+constexpr const char* recentFilesName = "kinetik_recent.txt";
+// Written before the rename to Kinetik; read once so the recent list survives.
+constexpr const char* legacyRecentFilesName = "pixelpuppet_recent.txt";
 constexpr size_t maxRecentFiles = 8;
 constexpr double frameCacheBudgetMs = 10.0;
 constexpr double statusSeconds = 6.0;
@@ -45,7 +48,8 @@ constexpr float welcomeHeightWithoutRecent = 220.0f;
 std::vector<std::string> loadRecentFiles()
 {
    std::vector<std::string> files;
-   std::ifstream in(recentFilesName);
+   const bool useLegacy = !std::filesystem::exists(recentFilesName) && std::filesystem::exists(legacyRecentFilesName);
+   std::ifstream in(useLegacy ? legacyRecentFilesName : recentFilesName);
    for (std::string line; std::getline(in, line);)
    {
       if (!line.empty())
@@ -165,10 +169,10 @@ std::string Editor::windowTitle() const
 {
    if (!_project)
    {
-      return "Pixel Puppet";
+      return "Kinetik";
    }
    const bool dirty = _revision != _savedRevision;
-   return std::string(dirty ? "* " : "") + _project->projectFile().filename().string() + " - Pixel Puppet";
+   return std::string(dirty ? "* " : "") + _project->projectFile().filename().string() + " - Kinetik";
 }
 
 void Editor::reloadReference()
@@ -628,7 +632,7 @@ void Editor::choosePathToOpen()
    wchar_t file[MAX_PATH] = {};
    OPENFILENAMEW ofn{};
    ofn.lStructSize = sizeof(ofn);
-   ofn.lpstrFilter = L"Puppet projects and Spine skeletons (*.json)\0*.json\0All files\0*.*\0";
+   ofn.lpstrFilter = L"Kinetik projects and Spine skeletons (*.json)\0*.json\0All files\0*.*\0";
    ofn.lpstrFile = file;
    ofn.nMaxFile = MAX_PATH;
    ofn.Flags = OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR;
@@ -947,7 +951,7 @@ void Editor::drawWelcome()
    ImGui::SetCursorPos({ImGui::GetCursorPosX() + left, ImGui::GetCursorPosY() + std::max(0.0f, (available.y - contentHeight) * 0.4f)});
    ImGui::BeginGroup();
    ImGui::PushFont(theme::titleFont());
-   ImGui::TextUnformatted("Pixel Puppet");
+   ImGui::TextUnformatted("Kinetik");
    ImGui::PopFont();
    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
    ui::hint("Pose a cutout character with IK and get pixel-art sprite frames out.");
@@ -957,10 +961,10 @@ void Editor::drawWelcome()
    {
       choosePathToOpen();
    }
-   ui::tooltip("A project (*.puppet.json) or a Spine skeleton (*.json)", "Ctrl+O");
+   ui::tooltip("A project (*.kinetik.json, *.puppet.json) or a Spine skeleton (*.json)", "Ctrl+O");
    ImGui::Dummy({0, theme::px(4)});
    ImGui::PushStyleColor(ImGuiCol_Text, theme::textFaint);
-   ImGui::TextUnformatted("or drop a .puppet.json or Spine .json file onto this window");
+   ImGui::TextUnformatted("or drop a .kinetik.json or Spine .json file onto this window");
    ImGui::PopStyleColor();
    if (!_recentFiles.empty())
    {
@@ -1114,7 +1118,7 @@ void Editor::drawOpenPopup()
       return;
    }
    ImGui::SetNextItemWidth(theme::px(420));
-   ImGui::InputTextWithHint("##path", "path to a .puppet.json or Spine .json", _openPath, sizeof(_openPath));
+   ImGui::InputTextWithHint("##path", "path to a .kinetik.json or Spine .json", _openPath, sizeof(_openPath));
    if (ImGui::Button("Cancel"))
    {
       ImGui::CloseCurrentPopup();

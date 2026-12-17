@@ -126,7 +126,7 @@ void testCurves()
 
 std::filesystem::path writeTemporary(const std::string& name, const std::string& text)
 {
-   const auto path = std::filesystem::temp_directory_path() / "pixelpuppet_tests" / name;
+   const auto path = std::filesystem::temp_directory_path() / "kinetik_tests" / name;
    std::filesystem::create_directories(path.parent_path());
    std::ofstream(path) << text;
    return path;

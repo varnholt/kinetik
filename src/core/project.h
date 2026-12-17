@@ -20,12 +20,12 @@ struct SavedPose
 
 // A rig, its animations, its part images and the pixel/export settings, as one unit.
 //
-// On disk: a Spine 4.x JSON skeleton with its images folder, plus `<name>.puppet.json` next
+// On disk: a Spine 4.x JSON skeleton with its images folder, plus `<name>.kinetik.json` next
 // to it for everything Spine does not hold (pixel conversion, timing, exports, poses).
 class Project
 {
 public:
-   // Opens a `.puppet.json`, or a Spine `.json` (then the project file is created on save).
+   // Opens a `.kinetik.json` (or an older `.puppet.json`), or a Spine `.json` (then the project file is created on save).
    static std::expected<Project, std::string> open(const std::filesystem::path& path);
 
    bool save() const;
