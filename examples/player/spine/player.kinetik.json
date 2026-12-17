@@ -1,0 +1,243 @@
+{
+ "skeleton": "player.json",
+ "pixel": {
+  "scale": 16,
+  "cell": [
+   72,
+   48
+  ],
+  "origin": [
+   36,
+   48
+  ],
+  "marker_slot": "grid_marker",
+  "palette": "../palette.json",
+  "inner_line_share": 0.15,
+  "outline": true,
+  "sole_colors": [
+   "#140b27",
+   "#3c1a4d",
+   "#200f2c",
+   "#32163d"
+  ]
+ },
+ "export": {
+  "folder": "../export",
+  "sheet_name": "player",
+  "name_prefix": "player_",
+  "engine_texture": "data/sprites/player.png",
+  "both_directions": true,
+  "merge_identical_frames": true,
+  "engine_spriteset": true,
+  "aseprite_sheet": true,
+  "gifs": true,
+  "sprite_frames": false,
+  "large_frames": false,
+  "gif_scale": 4,
+  "gif_background": "#28283a"
+ },
+ "reference": {
+  "sheet": "",
+  "animations": "",
+  "animation": ""
+ },
+ "animations": {
+  "jumping_jack": {
+   "frames": 24,
+   "frame_ms": 33.333,
+   "loop": "loop",
+   "faces": "right",
+   "cell": [
+    72,
+    72
+   ],
+   "origin": [
+    36,
+    72
+   ]
+  },
+  "blink": {
+   "frames": 6,
+   "frame_ms": 33.333,
+   "loop": "loop",
+   "faces": "right"
+  },
+  "idle": {
+   "frames": 8,
+   "frame_ms": 120.0,
+   "loop": "loop",
+   "faces": "right"
+  },
+  "walk": {
+   "frames": 8,
+   "frame_ms": 100.0,
+   "loop": "loop",
+   "faces": "right"
+  },
+  "run": {
+   "frames": 8,
+   "frame_ms": 71.429,
+   "loop": "loop",
+   "faces": "right"
+  },
+  "sneak": {
+   "frames": 8,
+   "frame_ms": 125.0,
+   "loop": "loop",
+   "faces": "right"
+  },
+  "jump": {
+   "frames": 8,
+   "frame_ms": 71.429,
+   "loop": "once",
+   "faces": "right",
+   "cell": [
+    72,
+    72
+   ],
+   "origin": [
+    36,
+    72
+   ]
+  },
+  "fall": {
+   "frames": 4,
+   "frame_ms": 100.0,
+   "loop": "loop",
+   "faces": "right",
+   "cell": [
+    72,
+    72
+   ],
+   "origin": [
+    36,
+    72
+   ]
+  },
+  "land": {
+   "frames": 6,
+   "frame_ms": 71.429,
+   "loop": "once",
+   "faces": "right",
+   "cell": [
+    72,
+    72
+   ],
+   "origin": [
+    36,
+    72
+   ]
+  },
+  "double_jump": {
+   "frames": 8,
+   "frame_ms": 62.5,
+   "loop": "once",
+   "faces": "right",
+   "cell": [
+    72,
+    72
+   ],
+   "origin": [
+    36,
+    72
+   ]
+  },
+  "wall_slide": {
+   "frames": 4,
+   "frame_ms": 125.0,
+   "loop": "loop",
+   "faces": "right"
+  },
+  "duck": {
+   "frames": 6,
+   "frame_ms": 83.333,
+   "loop": "once",
+   "faces": "right"
+  },
+  "push": {
+   "frames": 8,
+   "frame_ms": 125.0,
+   "loop": "loop",
+   "faces": "right"
+  },
+  "climb": {
+   "frames": 8,
+   "frame_ms": 125.0,
+   "loop": "loop",
+   "faces": "right"
+  },
+  "wave": {
+   "frames": 8,
+   "frame_ms": 125.0,
+   "loop": "loop",
+   "faces": "right"
+  },
+  "cheer": {
+   "frames": 8,
+   "frame_ms": 100.0,
+   "loop": "loop",
+   "faces": "right",
+   "cell": [
+    72,
+    72
+   ],
+   "origin": [
+    36,
+    72
+   ]
+  },
+  "shrug": {
+   "frames": 8,
+   "frame_ms": 100.0,
+   "loop": "once",
+   "faces": "right"
+  },
+  "punch": {
+   "frames": 6,
+   "frame_ms": 71.429,
+   "loop": "once",
+   "faces": "right"
+  },
+  "kick": {
+   "frames": 8,
+   "frame_ms": 71.429,
+   "loop": "once",
+   "faces": "right",
+   "cell": [
+    72,
+    72
+   ],
+   "origin": [
+    36,
+    72
+   ]
+  },
+  "hurt": {
+   "frames": 6,
+   "frame_ms": 83.333,
+   "loop": "once",
+   "faces": "right"
+  },
+  "die": {
+   "frames": 12,
+   "frame_ms": 83.333,
+   "loop": "once",
+   "faces": "right",
+   "cell": [
+    96,
+    72
+   ],
+   "origin": [
+    60,
+    72
+   ]
+  },
+  "dance": {
+   "frames": 8,
+   "frame_ms": 125.0,
+   "loop": "loop",
+   "faces": "right"
+  }
+ },
+ "poses": []
+}

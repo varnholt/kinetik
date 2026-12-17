@@ -1,0 +1,89 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows
+            os: windows-latest
+            exe: .exe
+          - name: linux
+            os: ubuntu-24.04
+            exe: ''
+          - name: macos
+            os: macos-latest
+            exe: ''
+    runs-on: ${{ matrix.os }}
+    name: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up the Visual Studio compiler
+        if: matrix.name == 'windows'
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Install build tools
+        if: matrix.name != 'windows'
+        shell: bash
+        run: |
+          if [ "${{ matrix.name }}" = linux ]; then
+            sudo apt-get update
+            sudo apt-get install -y ninja-build libgl-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev
+          else
+            brew install ninja
+          fi
+
+      - name: Configure
+        # Linux builds GLFW for X11 only; Wayland desktops run it through XWayland
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGLFW_BUILD_WAYLAND=OFF
+
+      - name: Build
+        run: cmake --build build
+
+      - name: Test
+        run: build/kinetik_tests${{ matrix.exe }}
+
+      - name: Package
+        shell: bash
+        run: |
+          mkdir kinetik
+          cp build/kinetik${{ matrix.exe }} build/kinetik_cli${{ matrix.exe }} README.md LICENSE CHANGELOG.md kinetik/
+          cp -r docs examples kinetik/
+          if [ "${{ matrix.name }}" = windows ]; then
+            7z a -tzip kinetik-${{ matrix.name }}.zip kinetik > /dev/null
+          else
+            zip -qr kinetik-${{ matrix.name }}.zip kinetik
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kinetik-${{ matrix.name }}
+          path: kinetik-${{ matrix.name }}.zip
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          awk -v v="## $version" '$0 == v {found = 1; next} found && /^## / {exit} found' CHANGELOG.md > notes.md
+          gh release create "$GITHUB_REF_NAME" kinetik-*.zip --title "Kinetik $version" --notes-file notes.md

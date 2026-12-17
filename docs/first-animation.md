@@ -2,6 +2,9 @@
 
 Let's make this jump. You pose 5 frames, Kinetik draws the rest.
 
+To follow along, open `examples/player/spine/player.kinetik.json`. It already has a finished
+`jump` to compare with, so name yours `my_jump`.
+
 ![The jump: puppet and sprite](media/jump.gif)
 
 ## 1. Plan a few key poses
@@ -18,7 +21,7 @@ Press **Ctrl+N**.
 
 ![New cycle](media/new_cycle.png)
 
-- Name: **jump**
+- Name: **my_jump**
 - Frames: **8**
 - Frame rate: **14**
 

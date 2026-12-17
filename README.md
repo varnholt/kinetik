@@ -1,5 +1,8 @@
 # Kinetik
 
+[![Build](https://github.com/varnholt/kinetik/actions/workflows/build.yml/badge.svg)](https://github.com/varnholt/kinetik/actions/workflows/build.yml)
+[![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
+
 Pose a big cutout character, get pixel-art animations out.
 
 ![The jump: puppet and sprite](docs/media/jump.gif)
@@ -11,8 +14,11 @@ pixel-art sprite, live, while you pose.
 
 ## Get it
 
-Windows: download the latest build from
-[Releases](https://github.com/varnholt/kinetik/releases), unzip, run `kinetik.exe`.
+Download the zip for Windows, macOS or Linux from
+[Releases](https://github.com/varnholt/kinetik/releases), unzip it and run `kinetik`.
+
+To try it right away, open `examples/player/spine/player.kinetik.json`: a finished character
+with 22 animations.
 
 ## Start here
 
@@ -21,6 +27,7 @@ Windows: download the latest build from
 ## What you need
 
 A rigged character: a [Spine](http://esotericsoftware.com/) JSON skeleton and its part images.
+The example in `examples/player` shows how one looks.
 Open the skeleton with **File > Open**. Kinetik keeps its own settings in a
 `<name>.kinetik.json` file next to it.
 

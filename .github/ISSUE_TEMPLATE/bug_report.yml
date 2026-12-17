@@ -1,0 +1,18 @@
+name: Bug report
+description: Something doesn't work as expected
+labels: [bug]
+body:
+  - type: textarea
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, what did you get? A screenshot helps a lot.
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Kinetik version
+      description: Shown in Help > About.
+  - type: input
+    attributes:
+      label: Operating system
+      placeholder: Windows 11, macOS 15, Ubuntu 24.04, ...

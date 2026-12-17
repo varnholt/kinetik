@@ -1,0 +1,10 @@
+name: Feature idea
+description: Something that would make animating easier
+labels: [enhancement]
+body:
+  - type: textarea
+    attributes:
+      label: What would you like to do?
+      description: Describe the animation task, not the button. "I want to reuse a pose from another character" beats "add an import button".
+    validations:
+      required: true
