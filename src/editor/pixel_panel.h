@@ -3,18 +3,36 @@
 #include <imgui.h>
 
 class Editor;
+struct CellLayout;
 
-// The sprite result: zoomed, at real size, and next to or over the game's own frame.
+// The sprite result at the largest whole zoom that fits, next to or over the game's own frame,
+// with the sprite at real size below. Its settings popover holds the pixel conversion and the
+// reference sheet.
 class PixelPanel
 {
 public:
+   static constexpr const char* windowName = "Pixel preview";
+
    void draw(Editor& editor);
 
 private:
-   void drawReferencePicker(Editor& editor);
+   enum class ReferenceMode
+   {
+      SideBySide,
+      Overlay,
+      Hidden
+   };
 
-   int _zoom = 6;
-   bool _overlay = false;
-   ImVec4 _background{0.16f, 0.16f, 0.23f, 1.0f};
+   void drawHeader(Editor& editor);
+   void drawReferencePicker(Editor& editor, float width);
+   void drawSettings(Editor& editor);
+   void drawPreview(Editor& editor, ImVec2 size);
+   void drawActualSize(Editor& editor, const CellLayout& cell);
+   int fittingZoom(const CellLayout& cell, int panes, ImVec2 area) const;
+
+   ReferenceMode _referenceMode = ReferenceMode::SideBySide;
+   int _zoomOverride = 0;  // 0: largest whole zoom that fits
+   bool _showActualSize = true;
+   ImVec4 _background{0.16f, 0.16f, 0.21f, 1.0f};
    char _filter[64] = {};
 };

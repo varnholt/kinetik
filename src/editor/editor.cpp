@@ -10,14 +10,20 @@
 #include <commdlg.h>
 #endif
 
+#include <IconsFontAwesome6.h>
+
 #include "core/cycle_tools.h"
+#include "editor/animations_panel.h"
 #include "editor/command_palette.h"
-#include "editor/export_panel.h"
-#include "editor/inspector_panel.h"
+#include "editor/export_dialog.h"
+#include "editor/main_toolbar.h"
 #include "editor/pixel_panel.h"
 #include "editor/pose_library_panel.h"
+#include "editor/properties_panel.h"
+#include "editor/theme.h"
 #include "editor/timeline_panel.h"
 #include "editor/viewport_panel.h"
+#include "editor/widgets.h"
 #include "exporters/export_all.h"
 #include "pixel/frame_renderer.h"
 #include "pixel/shrinker.h"
@@ -28,6 +34,7 @@ constexpr const char* recentFilesName = "pixelpuppet_recent.txt";
 constexpr size_t maxRecentFiles = 8;
 constexpr double frameCacheBudgetMs = 10.0;
 constexpr double statusSeconds = 6.0;
+constexpr double statusFadeSeconds = 1.0;
 constexpr double fileWatchSeconds = 1.0;
 constexpr int defaultCycleFrames = 8;
 constexpr int defaultCycleFps = 12;
@@ -63,12 +70,14 @@ double millisecondsSince(std::chrono::steady_clock::time_point start)
 
 Editor::Editor()
     : _current(std::make_unique<RenderedFrame>()),
+      _toolbar(std::make_unique<MainToolbar>()),
+      _animations(std::make_unique<AnimationsPanel>()),
       _viewport(std::make_unique<ViewportPanel>()),
       _timeline(std::make_unique<TimelinePanel>()),
       _pixel(std::make_unique<PixelPanel>()),
-      _inspector(std::make_unique<InspectorPanel>()),
+      _properties(std::make_unique<PropertiesPanel>()),
       _poseLibrary(std::make_unique<PoseLibraryPanel>()),
-      _export(std::make_unique<ExportPanel>()),
+      _export(std::make_unique<ExportDialog>()),
       _palette(std::make_unique<CommandPalette>())
 {
    _recentFiles = loadRecentFiles();
@@ -405,6 +414,23 @@ void Editor::setIkValue(int constraint, const IkValue& value)
         });
 }
 
+void Editor::renameAnimation(int index, const std::string& name)
+{
+   if (name.empty() || (_project->spine.animations[index].name == name))
+   {
+      return;
+   }
+   edit("rename animation", [&] { _project->spine.animations[index].name = name; });
+}
+
+void Editor::deleteAnimation(int index)
+{
+   const std::string name = _project->spine.animations[index].name;
+   edit("delete animation", [&] { _project->spine.animations.erase(_project->spine.animations.begin() + index); });
+   selectAnimation(std::min(index, static_cast<int>(_project->spine.animations.size()) - 1));
+   showStatus("Deleted " + name + " (Ctrl+Z brings it back)");
+}
+
 void Editor::keyCurrentPose()
 {
    Animation* a = animation();
@@ -557,6 +583,7 @@ void Editor::watchFiles()
    }
 }
 
+
 // --- UI ------------------------------------------------------------------------------------
 
 void Editor::showStatus(const std::string& message)
@@ -565,9 +592,31 @@ void Editor::showStatus(const std::string& message)
    _statusTime = std::chrono::steady_clock::now();
 }
 
-void Editor::openCommandPalette()
+void Editor::openCommandPalette(const std::string& query)
 {
-   _palette->open();
+   _palette->open(query);
+}
+
+void Editor::openExportDialog()
+{
+   if (hasProject())
+   {
+      _export->open();
+   }
+}
+
+const Command* Editor::findCommand(std::string_view name) const
+{
+   const auto it = std::ranges::find(_commands, name, &Command::name);
+   return (it == _commands.end()) ? nullptr : &*it;
+}
+
+void Editor::runCommand(std::string_view name)
+{
+   if (const Command* c = findCommand(name); (c != nullptr) && c->isEnabled())
+   {
+      c->run();
+   }
 }
 
 void Editor::choosePathToOpen()
@@ -599,7 +648,8 @@ void Editor::registerCommands()
 
    add("Open project or Spine skeleton...", "Ctrl+O", ImGuiMod_Ctrl | ImGuiKey_O, [this] { choosePathToOpen(); }, always);
    add("Save", "Ctrl+S", ImGuiMod_Ctrl | ImGuiKey_S, [this] { saveProject(); }, hasProjectCheck);
-   add("Export all animations", "Ctrl+E", ImGuiMod_Ctrl | ImGuiKey_E, [this] { exportAll(); }, hasProjectCheck);
+   add("Export...", "Ctrl+E", ImGuiMod_Ctrl | ImGuiKey_E, [this] { openExportDialog(); }, hasProjectCheck);
+   add("Export all animations now (last settings)", "", 0, [this] { exportAll(); }, hasProjectCheck);
    add("Undo", "Ctrl+Z", ImGuiMod_Ctrl | ImGuiKey_Z, [this] { undo(); }, [this] { return _history.canUndo(); });
    add("Redo", "Ctrl+Y", ImGuiMod_Ctrl | ImGuiKey_Y, [this] { redo(); }, [this] { return _history.canRedo(); });
    add("Redo ", "Ctrl+Shift+Z", ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z, [this] { redo(); }, [this] { return _history.canRedo(); });
@@ -642,6 +692,7 @@ void Editor::registerCommands()
        [this] { edit("delete frame", [this] { deleteFrames(*animation(), _frame, 1); }); }, hasAnimation);
    add("Reverse animation", "", 0, [this] { edit("reverse", [this] { reverseAnimation(*animation()); }); }, hasAnimation);
    add("New cycle...", "Ctrl+N", ImGuiMod_Ctrl | ImGuiKey_N, [this] { openNewCyclePopup(); }, hasProjectCheck);
+   add("Rename animation", "F2", ImGuiKey_F2, [this] { _animations->startRename(_animationIndex); }, hasAnimation);
    add("Duplicate animation", "Ctrl+D", ImGuiMod_Ctrl | ImGuiKey_D,
        [this]
        {
@@ -655,6 +706,7 @@ void Editor::registerCommands()
           selectAnimation(static_cast<int>(_project->spine.animations.size()) - 1);
        },
        hasAnimation);
+   add("Delete animation", "", 0, [this] { deleteAnimation(_animationIndex); }, hasAnimation);
    add("Pose tool (rotate, drag hands and feet)", "Q", ImGuiKey_Q, [this] { tool = PoseTool::Pose; }, always);
    add("Move tool (translate bones)", "W", ImGuiKey_W, [this] { tool = PoseTool::Move; }, always);
    add("Chain tool (drag a tip, bend the bones above)", "E", ImGuiKey_E, [this] { tool = PoseTool::Chain; }, always);
@@ -663,6 +715,8 @@ void Editor::registerCommands()
    add("Toggle bones", "B", ImGuiKey_B, [this] { view.showBones = !view.showBones; }, always);
    add("Toggle reference ghost (game frame behind the puppet)", "F", ImGuiKey_F, [this] { view.showReferenceGhost = !view.showReferenceGhost; }, always);
    add("Toggle motion path", "P", ImGuiKey_P, [this] { view.showMotionPath = !view.showMotionPath; }, always);
+   add("Fit the puppet into the stage", "Z", 0, [this] { _viewport->requestFit(); }, hasProjectCheck);
+   add("Reset panel layout", "", 0, [this] { _layoutResetRequested = true; }, always);
    add("Command palette", "Ctrl+K", ImGuiMod_Ctrl | ImGuiKey_K, [this] { openCommandPalette(); }, always);
    for (const EasingPreset& preset : easingPresets())
    {
@@ -675,7 +729,7 @@ void Editor::registerCommands()
 void Editor::handleShortcuts()
 {
    const ImGuiIO& io = ImGui::GetIO();
-   if (io.WantTextInput || _palette->isOpen())
+   if (io.WantTextInput || _palette->isOpen() || (ImGui::GetTopMostAndVisiblePopupModal() != nullptr))
    {
       return;
    }
@@ -694,17 +748,18 @@ void Editor::drawFrame()
    watchFiles();
    handleShortcuts();
    advancePlayback();
-   drawDockspace();
    drawMenuBar();
+   _toolbar->draw(*this);
+   drawDockspace();
 
    if (hasProject())
    {
-      drawAnimationsPanel();
+      _animations->draw(*this);
+      _poseLibrary->draw(*this);
       _viewport->draw(*this);
       _pixel->draw(*this);
       _timeline->draw(*this);
-      _inspector->draw(*this);
-      _poseLibrary->draw(*this);
+      _properties->draw(*this);
       _export->draw(*this);
    }
    else
@@ -724,63 +779,90 @@ void Editor::drawFrame()
 void Editor::drawDockspace()
 {
    const ImGuiViewport* vp = ImGui::GetMainViewport();
+   const float top = MainToolbar::height();
    const float statusHeight = ImGui::GetFrameHeight();
-   ImGui::SetNextWindowPos(vp->WorkPos);
-   ImGui::SetNextWindowSize({vp->WorkSize.x, vp->WorkSize.y - statusHeight});
+   ImGui::SetNextWindowPos({vp->WorkPos.x, vp->WorkPos.y + top});
+   ImGui::SetNextWindowSize({vp->WorkSize.x, vp->WorkSize.y - top - statusHeight});
    ImGui::SetNextWindowViewport(vp->ID);
    const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize |
-                                  ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoNavFocus | ImGuiWindowFlags_MenuBar;
-   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
+                                  ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoNavFocus;
+   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {theme::px(4), 0});
    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0);
+   ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0);
+   ImGui::PushStyleColor(ImGuiCol_WindowBg, theme::appBackground);
    ImGui::Begin("##dockspace", nullptr, flags);
-   ImGui::PopStyleVar(2);
-   const ImGuiID dockId = ImGui::GetID("main_dockspace");
-   if (!_layoutBuilt && (ImGui::DockBuilderGetNode(dockId) == nullptr))
+   ImGui::PopStyleColor();
+   ImGui::PopStyleVar(3);
+   // The id names the layout version: a new set of panels gets its own default layout instead
+   // of an old saved one that does not know them.
+   const ImGuiID dockId = ImGui::GetID("main_dockspace_v2");
+   if (_layoutResetRequested || (ImGui::DockBuilderGetNode(dockId) == nullptr))
    {
-      ImGui::DockBuilderAddNode(dockId, ImGuiDockNodeFlags_DockSpace);
-      ImGui::DockBuilderSetNodeSize(dockId, vp->WorkSize);
-      ImGuiID center = dockId;
-      const ImGuiID bottom = ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, 0.30f, nullptr, &center);
-      const ImGuiID left = ImGui::DockBuilderSplitNode(center, ImGuiDir_Left, 0.18f, nullptr, &center);
-      ImGuiID right = ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, 0.36f, nullptr, &center);
-      const ImGuiID rightBottom = ImGui::DockBuilderSplitNode(right, ImGuiDir_Down, 0.45f, nullptr, &right);
-      ImGui::DockBuilderDockWindow("Animations", left);
-      ImGui::DockBuilderDockWindow("Pose library", left);
-      ImGui::DockBuilderDockWindow("Puppet", center);
-      ImGui::DockBuilderDockWindow("Sprite", right);
-      ImGui::DockBuilderDockWindow("Inspector", rightBottom);
-      ImGui::DockBuilderDockWindow("Export", rightBottom);
-      ImGui::DockBuilderDockWindow("Timeline", bottom);
-      ImGui::DockBuilderFinish(dockId);
+      buildDefaultLayout(dockId);
+      _layoutResetRequested = false;
    }
-   _layoutBuilt = true;
-   ImGui::DockSpace(dockId);
+   ImGui::DockSpace(dockId, {0, 0}, ImGuiDockNodeFlags_NoWindowMenuButton);
    ImGui::End();
+}
+
+void Editor::buildDefaultLayout(ImGuiID dockspace)
+{
+   // Shares of the window, kept within sizes in which the panels' contents fit.
+   constexpr float leftShare = 0.17f;
+   constexpr float rightShare = 0.29f;
+   constexpr float timelineShare = 0.36f;
+   constexpr float propertiesShare = 0.44f;
+   constexpr float leftWidth[] = {250.0f, 340.0f};
+   constexpr float rightWidth[] = {340.0f, 560.0f};
+   constexpr float timelineHeight[] = {220.0f, 420.0f};
+   const ImGuiViewport* vp = ImGui::GetMainViewport();
+   const ImVec2 size = vp->WorkSize;
+   const float left = std::clamp(size.x * leftShare, theme::px(leftWidth[0]), theme::px(leftWidth[1])) / size.x;
+   const float right = std::clamp(size.x * rightShare, theme::px(rightWidth[0]), theme::px(rightWidth[1])) / size.x;
+   const float timeline = std::clamp(size.y * timelineShare, theme::px(timelineHeight[0]), theme::px(timelineHeight[1])) / size.y;
+
+   ImGui::DockBuilderRemoveNode(dockspace);
+   ImGui::DockBuilderAddNode(dockspace, ImGuiDockNodeFlags_DockSpace);
+   ImGui::DockBuilderSetNodeSize(dockspace, size);
+   ImGuiID center = dockspace;
+   const ImGuiID leftNode = ImGui::DockBuilderSplitNode(center, ImGuiDir_Left, left, nullptr, &center);
+   ImGuiID rightNode = ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, right / (1.0f - left), nullptr, &center);
+   const ImGuiID bottomNode = ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, timeline, nullptr, &center);
+   const ImGuiID propertiesNode = ImGui::DockBuilderSplitNode(rightNode, ImGuiDir_Down, propertiesShare, nullptr, &rightNode);
+   ImGui::DockBuilderDockWindow(AnimationsPanel::windowName, leftNode);
+   ImGui::DockBuilderDockWindow(PoseLibraryPanel::windowName, leftNode);
+   ImGui::DockBuilderDockWindow(ViewportPanel::windowName, center);
+   ImGui::DockBuilderDockWindow(PixelPanel::windowName, rightNode);
+   ImGui::DockBuilderDockWindow(PropertiesPanel::windowName, propertiesNode);
+   ImGui::DockBuilderDockWindow(TimelinePanel::windowName, bottomNode);
+   ImGui::DockBuilderFinish(dockspace);
+   // The Animations tab is the one shown first in the left column.
+   ImGui::SetWindowFocus(AnimationsPanel::windowName);
+}
+
+void Editor::drawMenuItem(std::string_view commandName)
+{
+   const Command* c = findCommand(commandName);
+   if ((c != nullptr) && ImGui::MenuItem(c->name.c_str(), c->shortcutLabel.c_str(), false, c->isEnabled()))
+   {
+      c->run();
+   }
 }
 
 void Editor::drawMenuBar()
 {
-   if (!ImGui::BeginMainMenuBar())
+   ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {theme::px(8), theme::px(6)});
+   ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {theme::px(10), theme::px(6)});
+   const bool open = ImGui::BeginMainMenuBar();
+   ImGui::PopStyleVar(2);
+   if (!open)
    {
       return;
    }
-   auto item = [this](const char* name)
-   {
-      for (const Command& c : _commands)
-      {
-         if (c.name == name)
-         {
-            if (ImGui::MenuItem(c.name.c_str(), c.shortcutLabel.c_str(), false, c.isEnabled()))
-            {
-               c.run();
-            }
-            return;
-         }
-      }
-   };
+   ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {theme::px(8), theme::px(8)});
    if (ImGui::BeginMenu("File"))
    {
-      item("Open project or Spine skeleton...");
+      drawMenuItem("Open project or Spine skeleton...");
       if (ImGui::BeginMenu("Open recent", !_recentFiles.empty()))
       {
          for (const std::string& f : std::vector<std::string>(_recentFiles))
@@ -792,182 +874,131 @@ void Editor::drawMenuBar()
          }
          ImGui::EndMenu();
       }
-      item("Save");
-      item("Export all animations");
+      drawMenuItem("Save");
+      ImGui::Separator();
+      drawMenuItem("Export...");
       ImGui::EndMenu();
    }
    if (ImGui::BeginMenu("Edit"))
    {
-      item("Undo");
-      item("Redo");
+      const std::string undoLabel = _history.canUndo() ? "Undo " + _history.nextUndoLabel() : std::string("Undo");
+      if (ImGui::MenuItem(undoLabel.c_str(), "Ctrl+Z", false, _history.canUndo()))
+      {
+         undo();
+      }
+      drawMenuItem("Redo");
       ImGui::Separator();
-      item("Copy pose");
-      item("Paste pose (keys it)");
-      item("Key the full pose on this frame");
-      item("Delete keys on this frame");
-      item("Toggle auto key");
+      drawMenuItem("Copy pose");
+      drawMenuItem("Paste pose (keys it)");
+      ImGui::Separator();
+      drawMenuItem("Key the full pose on this frame");
+      drawMenuItem("Delete keys on this frame");
+      drawMenuItem("Toggle auto key");
       ImGui::EndMenu();
    }
    if (ImGui::BeginMenu("Animation"))
    {
-      item("New cycle...");
-      item("Duplicate animation");
+      drawMenuItem("New cycle...");
+      drawMenuItem("Rename animation");
+      drawMenuItem("Duplicate animation");
+      drawMenuItem("Reverse animation");
+      drawMenuItem("Delete animation");
       ImGui::Separator();
-      item("Mirror pose (swap front and back limbs)");
-      item("Build second half from first half (mirrored)");
-      item("Close the loop (key frame 0 at the end)");
-      item("Insert a frame here");
-      item("Delete this frame");
-      item("Reverse animation");
+      drawMenuItem("Mirror pose (swap front and back limbs)");
+      drawMenuItem("Build second half from first half (mirrored)");
+      drawMenuItem("Close the loop (key frame 0 at the end)");
+      drawMenuItem("Insert a frame here");
+      drawMenuItem("Delete this frame");
       ImGui::EndMenu();
    }
    if (ImGui::BeginMenu("View"))
    {
       ImGui::MenuItem("Bones", "B", &view.showBones);
       ImGui::MenuItem("Onion skin", "O", &view.onion.enabled);
-      ImGui::MenuItem("Pixel grid", "G", &view.showPixelGrid);
-      ImGui::MenuItem("Sprite cell", nullptr, &view.showCell);
-      ImGui::MenuItem("Motion path", "P", &view.showMotionPath);
       ImGui::MenuItem("Reference ghost", "F", &view.showReferenceGhost);
+      ImGui::MenuItem("Pixel grid", "G", &view.showPixelGrid);
+      ImGui::MenuItem("Motion path", "P", &view.showMotionPath);
+      ImGui::MenuItem("Sprite cell", nullptr, &view.showCell);
       ImGui::Separator();
-      item("Command palette");
+      drawMenuItem("Fit the puppet into the stage");
+      drawMenuItem("Reset panel layout");
       ImGui::EndMenu();
    }
-   if (_history.canUndo())
+   if (ImGui::BeginMenu("Help"))
    {
-      ImGui::TextDisabled("  last change: %s", _history.nextUndoLabel().c_str());
+      drawMenuItem("Command palette");
+      ImGui::EndMenu();
    }
+   ImGui::PopStyleVar();
    ImGui::EndMainMenuBar();
 }
 
 void Editor::drawWelcome()
 {
-   ImGui::Begin("Puppet");
-   ImGui::TextWrapped("Open a project (*.puppet.json) or a Spine skeleton (*.json) with Ctrl+O, or drop the file onto this window.");
-   ImGui::Spacing();
-   for (const std::string& f : std::vector<std::string>(_recentFiles))
+   ImGui::Begin(ViewportPanel::windowName);
+   const ImVec2 available = ImGui::GetContentRegionAvail();
+   const float width = std::min(available.x - theme::px(40), theme::px(460));
+   const float listHeight = static_cast<float>(_recentFiles.size()) * (ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.y);
+   const float contentHeight = theme::px(220) + listHeight;
+   const float left = (available.x - width) * 0.5f;
+   ImGui::SetCursorPos({ImGui::GetCursorPosX() + left, ImGui::GetCursorPosY() + std::max(0.0f, (available.y - contentHeight) * 0.4f)});
+   ImGui::BeginGroup();
+   ImGui::PushFont(theme::titleFont());
+   ImGui::TextUnformatted("Pixel Puppet");
+   ImGui::PopFont();
+   ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
+   ui::hint("Pose a cutout character with IK and get pixel-art sprite frames out.");
+   ImGui::PopTextWrapPos();
+   ImGui::Dummy({0, theme::px(8)});
+   if (ui::primaryButton(ICON_FA_FOLDER_OPEN "  Open project...", {width, ImGui::GetFrameHeight() * 1.4f}))
    {
-      if (ImGui::Selectable(f.c_str()))
+      choosePathToOpen();
+   }
+   ui::tooltip("A project (*.puppet.json) or a Spine skeleton (*.json)", "Ctrl+O");
+   ImGui::Dummy({0, theme::px(4)});
+   ImGui::PushStyleColor(ImGuiCol_Text, theme::textFaint);
+   ImGui::TextUnformatted("or drop a .puppet.json or Spine .json file onto this window");
+   ImGui::PopStyleColor();
+   if (!_recentFiles.empty())
+   {
+      ImGui::Dummy({0, theme::px(12)});
+      ImGui::PushFont(theme::boldFont());
+      ImGui::TextUnformatted("Recent");
+      ImGui::PopFont();
+      for (const std::string& f : std::vector<std::string>(_recentFiles))
       {
-         openProject(f);
-      }
-   }
-   ImGui::End();
-}
-
-void Editor::drawAnimationsPanel()
-{
-   ImGui::Begin("Animations");
-   if (ImGui::Button("New cycle"))
-   {
-      openNewCyclePopup();
-   }
-   ImGui::SameLine();
-   ImGui::TextDisabled("Ctrl+N");
-   ImGui::Separator();
-
-   if (ImGui::Selectable("Setup pose (rig)", _animationIndex < 0))
-   {
-      selectAnimation(-1);
-   }
-   auto& animations = _project->spine.animations;
-   for (size_t i = 0; i < animations.size(); ++i)
-   {
-      const std::string label = animations[i].name + "  (" + std::to_string(animations[i].frameCount) + ")";
-      if (ImGui::Selectable(label.c_str(), _animationIndex == static_cast<int>(i)))
-      {
-         selectAnimation(static_cast<int>(i));
-      }
-   }
-
-   Animation* a = animation();
-   if (a == nullptr)
-   {
-      ImGui::Separator();
-      ImGui::TextWrapped("Setup pose: changes here move the rig itself, for every animation.");
-      ImGui::End();
-      return;
-   }
-
-   ImGui::SeparatorText("Properties");
-   char name[128];
-   std::snprintf(name, sizeof(name), "%s", a->name.c_str());
-   if (ImGui::InputText("Name", name, sizeof(name), ImGuiInputTextFlags_EnterReturnsTrue) && (name[0] != 0))
-   {
-      edit("rename", [&] { a->name = name; });
-   }
-   int frames = a->frameCount;
-   if (ImGui::InputInt("Frames", &frames) && (frames >= 1))
-   {
-      edit("frame count", [&] { a->frameCount = frames; });
-   }
-   float fps = static_cast<float>(1000.0 / a->frameMilliseconds);
-   if (ImGui::DragFloat("Frames per second", &fps, 0.1f, 1.0f, 60.0f, "%.1f"))
-   {
-      edit("frame rate", [&] { a->frameMilliseconds = 1000.0 / std::max(1.0f, fps); });
-   }
-   ImGui::TextDisabled("%.0f ms per frame", a->frameMilliseconds);
-   int loop = static_cast<int>(a->loopMode);
-   if (ImGui::Combo("Playback", &loop, "Loop\0Ping-pong\0Once\0"))
-   {
-      edit("playback mode", [&] { a->loopMode = static_cast<LoopMode>(loop); });
-   }
-   int facing = a->facesRight ? 0 : 1;
-   if (ImGui::Combo("Drawn facing", &facing, "Right\0Left\0"))
-   {
-      edit("facing", [&] { a->facesRight = (facing == 0); });
-   }
-   bool ownCell = a->cell.has_value();
-   if (ImGui::Checkbox("Own cell size", &ownCell))
-   {
-      edit("cell", [&] { a->cell = ownCell ? std::optional<CellLayout>(_project->settings.pixel.cell) : std::nullopt; });
-   }
-   if (a->cell)
-   {
-      int size[2] = {a->cell->width, a->cell->height};
-      if (ImGui::InputInt2("Cell (px)", size) && (size[0] > 0) && (size[1] > 0))
-      {
-         edit("cell", [&] { a->cell->width = size[0], a->cell->height = size[1]; });
-      }
-      float origin[2] = {static_cast<float>(a->cell->origin.x), static_cast<float>(a->cell->origin.y)};
-      if (ImGui::InputFloat2("Origin (px)", origin, "%.0f"))
-      {
-         edit("cell origin", [&] { a->cell->origin = {origin[0], origin[1]}; });
-      }
-   }
-
-   ImGui::SeparatorText("Cycle tools");
-   auto commandButton = [this](const char* label, const char* commandName)
-   {
-      for (const Command& c : _commands)
-      {
-         if (c.name == commandName)
+         const std::filesystem::path path(f);
+         const std::string label = std::string(ICON_FA_FILE "  ") + path.filename().string();
+         ImGui::PushID(f.c_str());
+         if (ImGui::Selectable(label.c_str(), false, ImGuiSelectableFlags_None, {width, ImGui::GetFrameHeight()}))
          {
-            if (ImGui::Button(label, {-1, 0}) && c.isEnabled())
-            {
-               c.run();
-            }
-            if (ImGui::IsItemHovered() && !c.shortcutLabel.empty())
-            {
-               ImGui::SetTooltip("%s  (%s)", c.name.c_str(), c.shortcutLabel.c_str());
-            }
+            openProject(f);
          }
+         ui::tooltip(f.c_str());
+         // The folder, dim and right-aligned in the row, cut at the left when it is too long.
+         const ImVec2 rowMin = ImGui::GetItemRectMin();
+         const ImVec2 rowMax = ImGui::GetItemRectMax();
+         const std::string folder = path.parent_path().string();
+         const float nameEnd = rowMin.x + ImGui::CalcTextSize(label.c_str()).x + theme::px(24);
+         const float folderWidth = ImGui::CalcTextSize(folder.c_str()).x;
+         const float folderX = std::max(nameEnd, rowMax.x - folderWidth - theme::px(6));
+         const float textY = rowMin.y + (rowMax.y - rowMin.y - ImGui::GetFontSize()) * 0.5f;
+         ImDrawList* draw = ImGui::GetWindowDrawList();
+         draw->PushClipRect({nameEnd, rowMin.y}, rowMax, true);
+         draw->AddText({folderX, textY}, theme::color(theme::textFaint), folder.c_str());
+         draw->PopClipRect();
+         ImGui::PopID();
       }
-   };
-   commandButton("Mirror 1st half into 2nd", "Build second half from first half (mirrored)");
-   commandButton("Mirror this pose", "Mirror pose (swap front and back limbs)");
-   commandButton("Close the loop", "Close the loop (key frame 0 at the end)");
-   commandButton("Insert frame", "Insert a frame here");
-   commandButton("Delete frame", "Delete this frame");
-   commandButton("Reverse", "Reverse animation");
-   commandButton("Duplicate", "Duplicate animation");
-   if (ImGui::Button("Delete animation", {-1, 0}))
-   {
-      const int index = _animationIndex;
-      edit("delete animation", [&] { _project->spine.animations.erase(_project->spine.animations.begin() + index); });
-      selectAnimation(std::min(index, static_cast<int>(_project->spine.animations.size()) - 1));
    }
+   ImGui::EndGroup();
    ImGui::End();
+
+   for (const char* name : {AnimationsPanel::windowName, PixelPanel::windowName, PropertiesPanel::windowName, TimelinePanel::windowName})
+   {
+      ImGui::Begin(name);
+      ui::emptyState("", "No project open");
+      ImGui::End();
+   }
 }
 
 void Editor::drawNewCyclePopup()
@@ -982,31 +1013,63 @@ void Editor::drawNewCyclePopup()
       ImGui::OpenPopup("New cycle");
       _newCycleRequested = false;
    }
-   if (!ImGui::BeginPopupModal("New cycle", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+   ImGui::SetNextWindowSize({theme::px(440), 0});
+   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {theme::px(16), theme::px(14)});
+   const bool open = ImGui::BeginPopupModal("New cycle", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings);
+   ImGui::PopStyleVar();
+   if (!open)
    {
       return;
    }
-   ImGui::InputText("Name", name, sizeof(name));
-   ImGui::InputInt("Frames", &frames);
-   frames = std::clamp(frames, 1, 240);
-   ImGui::InputInt("Frames per second", &fps);
-   fps = std::clamp(fps, 1, 60);
-   ImGui::TextDisabled("%d ms per frame, %.2f s per cycle", 1000 / fps, frames / static_cast<double>(fps));
-   std::string starts = "Setup pose";
-   starts.push_back('\0');
-   starts += "Current pose";
-   starts.push_back('\0');
-   for (const SavedPose& p : _project->poses)
+   if (ui::beginProperties("cycle", 110))
    {
-      starts += "Pose: " + p.name;
+      ui::property("Name");
+      if (ImGui::IsWindowAppearing())
+      {
+         ImGui::SetKeyboardFocusHere();
+      }
+      ImGui::InputText("##name", name, sizeof(name));
+      ui::property("Frames");
+      ImGui::InputInt("##frames", &frames);
+      frames = std::clamp(frames, 1, 240);
+      ui::property("Frame rate");
+      ImGui::InputInt("##fps", &fps);
+      fps = std::clamp(fps, 1, 60);
+      ui::property("");
+      ImGui::PushStyleColor(ImGuiCol_Text, theme::textFaint);
+      ImGui::Text("%d ms per frame, %.2f s per cycle", 1000 / fps, frames / static_cast<double>(fps));
+      ImGui::PopStyleColor();
+      std::string starts = "Setup pose";
       starts.push_back('\0');
+      starts += "Current pose";
+      starts.push_back('\0');
+      for (const SavedPose& p : _project->poses)
+      {
+         starts += "Pose: " + p.name;
+         starts.push_back('\0');
+      }
+      starts.push_back('\0');
+      ui::property("Start from");
+      ImGui::Combo("##start", &start, starts.c_str());
+      ui::endProperties();
    }
-   starts.push_back('\0');
-   ImGui::Combo("Start from", &start, starts.c_str());
-   ImGui::Checkbox("Two-step cycle (walk, run): key the first half, then mirror it", &mirrorLater);
-   ImGui::TextWrapped("The start pose is keyed on frame 0 and on the loop end, so the cycle already loops. Pose the in-between frames, then use "
-                      "\"Mirror 1st half into 2nd\" (Ctrl+M) for two-step cycles.");
-   if (ImGui::Button("Create", {120, 0}))
+   ImGui::Checkbox("Two-step cycle (walk, run)", &mirrorLater);
+   ui::tooltip("Key the first half, then build the second half from it, mirrored.", "Ctrl+M");
+   ImGui::Spacing();
+   ui::hint("The start pose is keyed on frame 0 and on the loop end, so the cycle already loops. Pose the in-between frames; for two-step "
+            "cycles, mirror the first half into the second (Ctrl+M).");
+   ImGui::Spacing();
+   ImGui::Separator();
+   ImGui::Spacing();
+
+   const float buttonWidth = theme::px(96);
+   ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - buttonWidth * 2 - ImGui::GetStyle().ItemSpacing.x);
+   if (ImGui::Button("Cancel", {buttonWidth, 0}) || ImGui::IsKeyPressed(ImGuiKey_Escape))
+   {
+      ImGui::CloseCurrentPopup();
+   }
+   ImGui::SameLine();
+   if (ui::primaryButton("Create", {buttonWidth, 0}) || ImGui::IsKeyPressed(ImGuiKey_Enter))
    {
       Pose startPose = setupPose(rig());
       if (start == 1)
@@ -1033,11 +1096,6 @@ void Editor::drawNewCyclePopup()
       }
       ImGui::CloseCurrentPopup();
    }
-   ImGui::SameLine();
-   if (ImGui::Button("Cancel", {120, 0}))
-   {
-      ImGui::CloseCurrentPopup();
-   }
    ImGui::EndPopup();
 }
 
@@ -1052,15 +1110,16 @@ void Editor::drawOpenPopup()
    {
       return;
    }
-   ImGui::InputText("Path", _openPath, sizeof(_openPath));
-   if (ImGui::Button("Open"))
+   ImGui::SetNextItemWidth(theme::px(420));
+   ImGui::InputTextWithHint("##path", "path to a .puppet.json or Spine .json", _openPath, sizeof(_openPath));
+   if (ImGui::Button("Cancel"))
    {
-      openProject(_openPath);
       ImGui::CloseCurrentPopup();
    }
    ImGui::SameLine();
-   if (ImGui::Button("Cancel"))
+   if (ui::primaryButton("Open"))
    {
+      openProject(_openPath);
       ImGui::CloseCurrentPopup();
    }
    ImGui::EndPopup();
@@ -1073,22 +1132,49 @@ void Editor::drawStatusBar()
    ImGui::SetNextWindowPos({vp->WorkPos.x, vp->WorkPos.y + vp->WorkSize.y - height});
    ImGui::SetNextWindowSize({vp->WorkSize.x, height});
    const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking |
-                                  ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav;
-   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {8, 2});
+                                  ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoBringToFrontOnFocus;
+   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {theme::px(12), 0});
+   ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0);
+   ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0);
+   ImGui::PushStyleColor(ImGuiCol_WindowBg, theme::appBackground);
    ImGui::Begin("##status", nullptr, flags);
-   ImGui::PopStyleVar();
+   ImGui::PopStyleColor();
+   ImGui::PopStyleVar(3);
+   ImGui::AlignTextToFramePadding();
+   ImGui::PushStyleColor(ImGuiCol_Text, theme::textDim);
    if (hasProject())
    {
       const Animation* a = animation();
-      const char* toolName = (tool == PoseTool::Pose) ? "Pose" : (tool == PoseTool::Move) ? "Move" : "Chain";
-      ImGui::Text("%s  frame %d/%d  |  tool: %s  |  auto key %s%s  |  Ctrl+K: all commands", (a != nullptr) ? a->name.c_str() : "setup pose", _frame,
-                  (a != nullptr) ? a->frameCount : 0, toolName, autoKey ? "on" : "off", hasUnkeyedChanges() ? " (unkeyed changes)" : "");
-      ImGui::SameLine();
+      const char* toolName = (tool == PoseTool::Pose) ? "Pose tool" : (tool == PoseTool::Move) ? "Move tool" : "Chain tool";
+      if (a != nullptr)
+      {
+         ImGui::Text(ICON_FA_FILM "  %s    Frame %d / %d    %s", a->name.c_str(), _frame, a->frameCount, toolName);
+      }
+      else
+      {
+         ImGui::Text(ICON_FA_PERSON "  Setup pose    %s", toolName);
+      }
+      if (hasUnkeyedChanges())
+      {
+         ImGui::SameLine(0, theme::px(16));
+         ImGui::TextColored(theme::warning, ICON_FA_TRIANGLE_EXCLAMATION "  Unkeyed changes: press K to key them");
+      }
    }
+   else
+   {
+      ImGui::TextUnformatted("No project open");
+   }
+   ImGui::PopStyleColor();
+
    const double age = std::chrono::duration<double>(std::chrono::steady_clock::now() - _statusTime).count();
    if (!_status.empty() && (age < statusSeconds))
    {
-      ImGui::TextColored({1.0f, 0.85f, 0.4f, 1.0f}, "   %s", _status.c_str());
+      const float alpha = static_cast<float>(std::clamp((statusSeconds - age) / statusFadeSeconds, 0.0, 1.0));
+      const float width = ImGui::CalcTextSize(_status.c_str()).x;
+      ImGui::SameLine(std::max(ImGui::GetCursorPosX() + theme::px(24), ImGui::GetWindowWidth() - width - theme::px(12)));
+      ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{theme::text.x, theme::text.y, theme::text.z, alpha});
+      ImGui::TextUnformatted(_status.c_str());
+      ImGui::PopStyleColor();
    }
    ImGui::End();
 }

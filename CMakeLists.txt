@@ -34,6 +34,21 @@ FetchContent_Declare(gifh
    GIT_TAG master
    GIT_SHALLOW TRUE)
 
+# Editor fonts: Inter (SIL OFL 1.1) for text, Font Awesome 6 Free Solid (SIL OFL 1.1) for icons,
+# IconFontCppHeaders (zlib) for the icon code point names. The font files are embedded into the
+# editor, so it runs without them when copied elsewhere.
+FetchContent_Declare(inter_font
+   URL https://github.com/rsms/inter/releases/download/v4.1/Inter-4.1.zip
+   URL_HASH SHA256=9883fdd4a49d4fb66bd8177ba6625ef9a64aa45899767dde3d36aa425756b11e)
+FetchContent_Declare(icon_font
+   URL https://github.com/FortAwesome/Font-Awesome/raw/6.7.2/webfonts/fa-solid-900.ttf
+   URL_HASH SHA256=af19d135d3a935b3ebfbd80320716ffe1202052c5f68dc2c5f1abc57005ac605
+   DOWNLOAD_NO_EXTRACT TRUE)
+FetchContent_Declare(icon_font_headers
+   URL https://raw.githubusercontent.com/juliettef/IconFontCppHeaders/210b5a399a64270674560d633638952d1e8d804d/IconsFontAwesome6.h
+   URL_HASH SHA256=1986b023825b269fb8c60ccc2419c4594280249596e828e573d5c8ef309e265d
+   DOWNLOAD_NO_EXTRACT TRUE)
+
 set(GLFW_BUILD_DOCS OFF CACHE BOOL "" FORCE)
 set(GLFW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
@@ -96,8 +111,22 @@ else()
 endif()
 
 if(PIXELPUPPET_BUILD_EDITOR)
-FetchContent_MakeAvailable(glfw imgui)
+FetchContent_MakeAvailable(glfw imgui inter_font icon_font icon_font_headers)
 find_package(OpenGL REQUIRED)
+
+# Turns a font file into a generated source file holding its bytes (see cmake/embed_file.cmake).
+set(EMBEDDED_DIR ${CMAKE_BINARY_DIR}/embedded)
+function(embed_font input symbol)
+   set(output ${EMBEDDED_DIR}/${symbol}.cpp)
+   add_custom_command(OUTPUT ${output}
+      COMMAND ${CMAKE_COMMAND} -DINPUT=${input} -DOUTPUT=${output} -DSYMBOL=${symbol} -P ${CMAKE_SOURCE_DIR}/cmake/embed_file.cmake
+      DEPENDS ${input} ${CMAKE_SOURCE_DIR}/cmake/embed_file.cmake
+      COMMENT "Embedding ${symbol}")
+   set(EMBEDDED_FONT_SOURCES ${EMBEDDED_FONT_SOURCES} ${output} PARENT_SCOPE)
+endfunction()
+embed_font(${inter_font_SOURCE_DIR}/extras/ttf/Inter-Regular.ttf interRegularFont)
+embed_font(${inter_font_SOURCE_DIR}/extras/ttf/Inter-SemiBold.ttf interSemiBoldFont)
+embed_font(${icon_font_SOURCE_DIR}/fa-solid-900.ttf iconSolidFont)
 
 add_library(imgui_lib STATIC
    ${imgui_SOURCE_DIR}/imgui.cpp
@@ -119,21 +148,33 @@ add_executable(pixelpuppet WIN32
    src/editor/history.cpp
    src/editor/texture.h
    src/editor/texture.cpp
+   src/editor/theme.h
+   src/editor/theme.cpp
+   src/editor/widgets.h
+   src/editor/widgets.cpp
+   src/editor/main_toolbar.h
+   src/editor/main_toolbar.cpp
+   src/editor/animations_panel.h
+   src/editor/animations_panel.cpp
    src/editor/viewport_panel.h
    src/editor/viewport_panel.cpp
    src/editor/timeline_panel.h
    src/editor/timeline_panel.cpp
    src/editor/pixel_panel.h
    src/editor/pixel_panel.cpp
-   src/editor/inspector_panel.h
-   src/editor/inspector_panel.cpp
+   src/editor/properties_panel.h
+   src/editor/properties_panel.cpp
    src/editor/pose_library_panel.h
-   src/editor/export_panel.h
+   src/editor/pose_library_panel.cpp
+   src/editor/export_dialog.h
+   src/editor/export_dialog.cpp
    src/editor/command_palette.h
    src/editor/command_palette.cpp
    src/editor/reference_sheet.h
    src/editor/reference_sheet.cpp
+   ${EMBEDDED_FONT_SOURCES}
 )
+target_include_directories(pixelpuppet PRIVATE ${icon_font_headers_SOURCE_DIR})
 target_link_libraries(pixelpuppet PRIVATE puppet_core imgui_lib)
 if(MSVC)
    set_target_properties(pixelpuppet PROPERTIES LINK_FLAGS "/ENTRY:mainCRTStartup")

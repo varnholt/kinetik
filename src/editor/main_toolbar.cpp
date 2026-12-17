@@ -1,0 +1,154 @@
+#include "editor/main_toolbar.h"
+
+#include <array>
+#include <string>
+
+#include <IconsFontAwesome6.h>
+
+#include "editor/editor.h"
+#include "editor/theme.h"
+#include "editor/widgets.h"
+
+namespace
+{
+constexpr float barPaddingX = 10.0f;
+constexpr float barPaddingY = 6.0f;
+constexpr float searchWidth = 300.0f;
+constexpr float groupSpacing = 6.0f;
+}  // namespace
+
+float MainToolbar::height()
+{
+   return ImGui::GetFrameHeight() + theme::px(barPaddingY) * 2;
+}
+
+void MainToolbar::draw(Editor& editor)
+{
+   const ImGuiViewport* vp = ImGui::GetMainViewport();
+   ImGui::SetNextWindowPos(vp->WorkPos);
+   ImGui::SetNextWindowSize({vp->WorkSize.x, height()});
+   ImGui::SetNextWindowViewport(vp->ID);
+   const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking |
+                                  ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoScrollWithMouse;
+   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {theme::px(barPaddingX), theme::px(barPaddingY)});
+   ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0);
+   ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0);
+   ImGui::PushStyleColor(ImGuiCol_WindowBg, theme::appBackground);
+   ImGui::Begin("##toolbar", nullptr, flags);
+   ImGui::PopStyleColor();
+   ImGui::PopStyleVar(3);
+
+   ImGui::BeginDisabled(!editor.hasProject());
+   drawTools(editor);
+   ui::verticalSeparator();
+   drawHistory(editor);
+   ui::verticalSeparator();
+   drawKeying(editor);
+   ImGui::EndDisabled();
+
+   const float exportWidth = ImGui::CalcTextSize(ICON_FA_FILE_EXPORT "  Export").x + ImGui::GetStyle().FramePadding.x * 2 + theme::px(8);
+   const float windowWidth = ImGui::GetWindowWidth();
+   const float search = std::min(theme::px(searchWidth), windowWidth * 0.25f);
+   const float searchX = std::max(ImGui::GetCursorPosX() + theme::px(16), (windowWidth - search) * 0.5f);
+   ImGui::SameLine(searchX);
+   drawCommandSearch(editor, search);
+
+   ImGui::SameLine(windowWidth - exportWidth - theme::px(barPaddingX));
+   ImGui::BeginDisabled(!editor.hasProject());
+   if (ui::primaryButton(ICON_FA_FILE_EXPORT "  Export", {exportWidth, 0}))
+   {
+      editor.openExportDialog();
+   }
+   ImGui::EndDisabled();
+   ui::tooltip("Export spritesheets, GIFs and frames", "Ctrl+E");
+   ImGui::End();
+}
+
+void MainToolbar::drawTools(Editor& editor)
+{
+   static constexpr std::array<ui::Segment, 3> tools{{
+       {ICON_FA_ARROW_POINTER, "Pose tool: drag a bone to rotate it, drag hands and feet (IK), drag the root to move the body. Alt-drag bends a chain.", "Q"},
+       {ICON_FA_UP_DOWN_LEFT_RIGHT, "Move tool: drag any bone to move it. Arrow keys nudge by one sprite pixel, Shift+arrows by one art pixel.", "W"},
+       {ICON_FA_LINK, "Chain tool: drag a bone's tip and the bones above it bend to follow (Ctrl: three bones).", "E"},
+   }};
+   int selected = static_cast<int>(editor.tool);
+   if (ui::segmented("tools", &selected, tools))
+   {
+      editor.tool = static_cast<PoseTool>(selected);
+   }
+}
+
+void MainToolbar::drawHistory(Editor& editor)
+{
+   const std::string undoTip = editor.canUndo() ? "Undo " + editor.nextUndoLabel() : std::string("Nothing to undo");
+   if (ui::iconButton(ICON_FA_ROTATE_LEFT, undoTip.c_str(), "Ctrl+Z", editor.canUndo()))
+   {
+      editor.undo();
+   }
+   ImGui::SameLine(0, theme::px(2));
+   if (ui::iconButton(ICON_FA_ROTATE_RIGHT, "Redo", "Ctrl+Y", editor.canRedo()))
+   {
+      editor.redo();
+   }
+}
+
+void MainToolbar::drawKeying(Editor& editor)
+{
+   // Auto key is a record button: red while every change is keyed, so it is never on by surprise.
+   const bool on = editor.autoKey;
+   ImGui::PushStyleColor(ImGuiCol_Button, on ? theme::recordSoft : ImVec4{0, 0, 0, 0});
+   ImGui::PushStyleColor(ImGuiCol_ButtonHovered, on ? ImVec4{theme::record.x, theme::record.y, theme::record.z, 0.30f} : theme::fieldHovered);
+   ImGui::PushStyleColor(ImGuiCol_Text, on ? theme::record : theme::textDim);
+   const char* label = on ? ICON_FA_CIRCLE "  Auto key" : ICON_FA_CIRCLE_DOT "  Auto key";
+   if (ImGui::Button(label))
+   {
+      editor.runCommand("Toggle auto key");
+   }
+   ImGui::PopStyleColor(3);
+   ui::tooltip(on ? "Auto key is on: every change on the stage is keyed on the current frame." : "Auto key is off: changes stay unkeyed until you press K.",
+               "Shift+K");
+
+   ImGui::SameLine(0, theme::px(groupSpacing));
+   const bool canKey = editor.animation() != nullptr;
+   ImGui::BeginDisabled(!canKey);
+   const bool highlight = editor.hasUnkeyedChanges();
+   if (highlight)
+   {
+      ImGui::PushStyleColor(ImGuiCol_Text, theme::key);
+   }
+   if (ImGui::Button(ICON_FA_DIAMOND "  Key"))
+   {
+      editor.keyCurrentPose();
+   }
+   if (highlight)
+   {
+      ImGui::PopStyleColor();
+   }
+   ImGui::EndDisabled();
+   ui::tooltip("Key the full pose on this frame", "K");
+}
+
+void MainToolbar::drawCommandSearch(Editor& editor, float width)
+{
+   // Looks like a search field; opens the command palette, where every command can be found.
+   const ImVec2 pos = ImGui::GetCursorScreenPos();
+   const float h = ImGui::GetFrameHeight();
+   const bool clicked = ImGui::InvisibleButton("##search", {width, h});
+   const bool hovered = ImGui::IsItemHovered();
+   ImDrawList* draw = ImGui::GetWindowDrawList();
+   draw->AddRectFilled(pos, {pos.x + width, pos.y + h}, theme::color(hovered ? theme::fieldHovered : theme::panelBackground), ImGui::GetStyle().FrameRounding);
+   draw->AddRect(pos, {pos.x + width, pos.y + h}, theme::color(theme::border), ImGui::GetStyle().FrameRounding);
+   const float textY = pos.y + (h - ImGui::GetFontSize()) * 0.5f;
+   const float padding = ImGui::GetStyle().FramePadding.x;
+   draw->AddText({pos.x + padding, textY}, theme::color(theme::textFaint), ICON_FA_MAGNIFYING_GLASS "   Search commands");
+   const char* shortcut = "Ctrl+K";
+   const float capWidth = ui::keycapWidth(shortcut);
+   ImGui::SetCursorScreenPos({pos.x + width - capWidth - padding * 0.6f, textY - 1});
+   ui::keycap(shortcut);
+   ImGui::SetCursorScreenPos(pos);
+   ImGui::Dummy({width, h});
+   if (clicked)
+   {
+      editor.openCommandPalette();
+   }
+}

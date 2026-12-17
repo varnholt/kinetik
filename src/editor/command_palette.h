@@ -1,15 +1,14 @@
 #pragma once
 
+#include <string>
+
 class Editor;
 
 // Ctrl+K: every command with its shortcut, filtered as you type.
 class CommandPalette
 {
 public:
-   void open()
-   {
-      _openRequested = true;
-   }
+   void open(const std::string& query = {});
 
    bool isOpen() const
    {

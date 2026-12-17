@@ -7,6 +7,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <imgui.h>
@@ -20,9 +21,11 @@
 class ViewportPanel;
 class TimelinePanel;
 class PixelPanel;
-class InspectorPanel;
+class PropertiesPanel;
 class PoseLibraryPanel;
-class ExportPanel;
+class AnimationsPanel;
+class MainToolbar;
+class ExportDialog;
 class CommandPalette;
 
 struct Command
@@ -50,8 +53,13 @@ public:
    ~Editor();
 
    void openProject(const std::filesystem::path& path);
+   void choosePathToOpen();
    void saveProject();
    void exportAll();
+   const std::vector<std::string>& recentFiles() const
+   {
+      return _recentFiles;
+   }
    void drawFrame();
    std::string windowTitle() const;
 
@@ -117,6 +125,23 @@ public:
    void documentChanged();
    void undo();
    void redo();
+   bool canUndo() const
+   {
+      return _history.canUndo();
+   }
+
+   bool canRedo() const
+   {
+      return _history.canRedo();
+   }
+
+   const std::string& nextUndoLabel() const
+   {
+      return _history.nextUndoLabel();
+   }
+
+   void renameAnimation(int index, const std::string& name);
+   void deleteAnimation(int index);
 
    bool autoKey = true;
    PoseTool tool = PoseTool::Pose;
@@ -151,13 +176,18 @@ public:
       return _commands;
    }
 
+   // The command with this name from the palette, or null.
+   const Command* findCommand(std::string_view name) const;
+   void runCommand(std::string_view name);
+
    void showStatus(const std::string& message);
    void openNewCyclePopup()
    {
       _newCycleRequested = true;
    }
 
-   void openCommandPalette();
+   void openCommandPalette(const std::string& query = {});
+   void openExportDialog();
 
 private:
    void registerCommands();
@@ -165,8 +195,9 @@ private:
    void advancePlayback();
    void fillFrameCache();
    void drawMenuBar();
+   void drawMenuItem(std::string_view commandName);
    void drawDockspace();
-   void drawAnimationsPanel();
+   void buildDefaultLayout(ImGuiID dockspace);
    void drawNewCyclePopup();
    void drawOpenPopup();
    void drawStatusBar();
@@ -174,7 +205,6 @@ private:
    void restoreSnapshot(DocumentSnapshot snapshot);
    DocumentSnapshot snapshot(const std::string& label) const;
    void invalidateRenders();
-   void choosePathToOpen();
    void watchFiles();
 
    std::optional<Project> _project;
@@ -212,13 +242,15 @@ private:
    bool _openRequested = false;
    char _openPath[1024] = {};
    std::vector<std::string> _recentFiles;
-   bool _layoutBuilt = false;
+   bool _layoutResetRequested = false;
 
+   std::unique_ptr<MainToolbar> _toolbar;
+   std::unique_ptr<AnimationsPanel> _animations;
    std::unique_ptr<ViewportPanel> _viewport;
    std::unique_ptr<TimelinePanel> _timeline;
    std::unique_ptr<PixelPanel> _pixel;
-   std::unique_ptr<InspectorPanel> _inspector;
+   std::unique_ptr<PropertiesPanel> _properties;
    std::unique_ptr<PoseLibraryPanel> _poseLibrary;
-   std::unique_ptr<ExportPanel> _export;
+   std::unique_ptr<ExportDialog> _export;
    std::unique_ptr<CommandPalette> _palette;
 };

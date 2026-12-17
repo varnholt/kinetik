@@ -1,0 +1,53 @@
+#pragma once
+
+#include <span>
+
+#include <imgui.h>
+
+// Small building blocks that give every panel the same look and behaviour.
+namespace ui
+{
+// A tooltip for the last item: the name, and the shortcut drawn as a key cap.
+void tooltip(const char* text, const char* shortcut = nullptr);
+
+// A shortcut drawn as a small key cap at the cursor.
+void keycap(const char* shortcut);
+float keycapWidth(const char* shortcut);
+
+// A square, frameless icon button. Disabled buttons are drawn dim and never return true.
+bool iconButton(const char* icon, const char* tip, const char* shortcut = nullptr, bool enabled = true);
+
+// An icon button that stays highlighted while `active` is set.
+bool toggleButton(const char* icon, bool active, const char* tip, const char* shortcut = nullptr);
+
+// The main action of a dialog or bar, in the accent colour.
+bool primaryButton(const char* label, ImVec2 size = {0, 0});
+
+struct Segment
+{
+   const char* label;
+   const char* tip = nullptr;
+   const char* shortcut = nullptr;
+};
+
+// A row of joined buttons of which one is selected. Returns true when the selection changed.
+bool segmented(const char* id, int* selected, std::span<const Segment> segments);
+float segmentedWidth(std::span<const Segment> segments);
+
+// A thin vertical line between groups of items on one row.
+void verticalSeparator();
+
+// A collapsible section header in the panel's bold font. Returns true while it is open.
+bool section(const char* label, bool defaultOpen = true);
+
+// Two-column property grid: labels on the left, full-width fields on the right.
+bool beginProperties(const char* id, float labelWidth = 0);
+void property(const char* label, const char* help = nullptr);
+void endProperties();
+
+// A centred hint for a panel that has nothing to show yet.
+void emptyState(const char* icon, const char* title, const char* hint = nullptr);
+
+// Text of the panel's dim colour, wrapped to the panel width.
+void hint(const char* text);
+}  // namespace ui

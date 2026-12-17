@@ -10,7 +10,15 @@ class Editor;
 class ViewportPanel
 {
 public:
+   static constexpr const char* windowName = "Stage";
+
    void draw(Editor& editor);
+
+   // Zooms so the whole sprite cell fits, centred.
+   void requestFit()
+   {
+      _fitRequested = true;
+   }
 
 private:
    enum class DragKind
@@ -34,7 +42,12 @@ private:
       double startAngle = 0;
    };
 
-   void drawToolbar(Editor& editor);
+   void fitWhenNeeded(Editor& editor, ImVec2 available, ImVec2 size);
+   void drawCanvas(Editor& editor, ImDrawList* draw, ImVec2 size);
+   void drawViewToggles(Editor& editor, ImVec2 areaMin);
+   void drawOnionSettings(Editor& editor);
+   void drawZoomControls(ImVec2 areaMax);
+   void drawStateBadge(Editor& editor, ImVec2 areaMin, ImVec2 areaMax);
    void drawOverlays(Editor& editor, ImDrawList* draw);
    void handleMouse(Editor& editor);
    void handleNudges(Editor& editor);
@@ -42,7 +55,13 @@ private:
    ImVec2 toScreen(Vec2 rigPoint) const;
    Vec2 toRig(ImVec2 screen) const;
 
-   float _zoom = 0;
+   float _zoom = 1;
+   bool _fitRequested = true;
+   bool _userZoomed = false;
+   ImVec2 _fittedArea{0, 0};
+   ImVec2 _fittedSize{0, 0};
+   int _fittedAnimation = -2;
+   bool _canvasHovered = false;
    ImVec2 _pan{0, 0};
    ImVec2 _canvasOrigin{0, 0};
    Affine _view;

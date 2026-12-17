@@ -1,37 +1,230 @@
 #include "editor/pixel_panel.h"
 
+#include <array>
 #include <cmath>
+#include <string>
+
+#include <IconsFontAwesome6.h>
 
 #include "editor/editor.h"
+#include "editor/theme.h"
+#include "editor/widgets.h"
 
 namespace
 {
 constexpr int maxZoom = 16;
 constexpr float referenceOverlayAlpha = 0.5f;
+constexpr float paneGap = 16.0f;
+constexpr float labelGap = 6.0f;
+
+void inputText(const char* id, std::string& value)
+{
+   char buffer[512];
+   std::snprintf(buffer, sizeof(buffer), "%s", value.c_str());
+   if (ImGui::InputText(id, buffer, sizeof(buffer)))
+   {
+      value = buffer;
+   }
+}
 }  // namespace
 
 void PixelPanel::draw(Editor& editor)
 {
-   ImGui::Begin("Sprite");
+   ImGui::Begin(windowName, nullptr, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+   drawHeader(editor);
+   const CellLayout cell = editor.cell();
+   const ImVec2 available = ImGui::GetContentRegionAvail();
+   // The real-size sprite only gets its own row when that does not cost the preview a zoom step.
+   const float actualHeight = cell.height + ImGui::GetTextLineHeight() + theme::px(labelGap) * 2;
+   const int panes = ((_referenceMode == ReferenceMode::SideBySide) && (editor.referenceAnimation() != nullptr)) ? 2 : 1;
+   const ImVec2 withStrip{available.x, available.y - actualHeight};
+   const bool showStrip = _showActualSize && (fittingZoom(cell, panes, withStrip) == fittingZoom(cell, panes, available));
+   drawPreview(editor, {available.x, std::max(1.0f, showStrip ? withStrip.y : available.y)});
+   if (showStrip)
+   {
+      drawActualSize(editor, cell);
+   }
+   ImGui::End();
+}
+
+void PixelPanel::drawHeader(Editor& editor)
+{
+   static constexpr std::array<ui::Segment, 3> modes{{
+       {ICON_FA_TABLE_COLUMNS, "Game frame next to the sprite"},
+       {ICON_FA_LAYER_GROUP, "Game frame over the sprite, half transparent"},
+       {ICON_FA_EYE_SLASH, "Sprite only"},
+   }};
+   const ImGuiStyle& style = ImGui::GetStyle();
+   const float buttons = ImGui::GetFrameHeight() * 2 + style.ItemSpacing.x;
+   const bool hasReference = editor.reference().isLoaded();
+   const float modesWidth = hasReference ? ui::segmentedWidth(modes) + style.ItemSpacing.x : 0.0f;
+   const float pickerWidth = ImGui::GetContentRegionAvail().x - buttons - modesWidth - style.ItemSpacing.x;
+   drawReferencePicker(editor, pickerWidth);
+   if (hasReference)
+   {
+      ImGui::SameLine();
+      int mode = static_cast<int>(_referenceMode);
+      if (ui::segmented("reference mode", &mode, modes))
+      {
+         _referenceMode = static_cast<ReferenceMode>(mode);
+      }
+   }
+   ImGui::SameLine(ImGui::GetContentRegionMax().x - buttons);
+   if (ui::toggleButton(ICON_FA_IMAGE, _showActualSize, "Show the sprite at real size (when there is room for it)"))
+   {
+      _showActualSize = !_showActualSize;
+   }
+   ImGui::SameLine();
+   if (ui::iconButton(ICON_FA_GEAR, "Preview settings: background, pixel conversion, reference sheet"))
+   {
+      ImGui::OpenPopup("preview settings");
+   }
+   drawSettings(editor);
+}
+
+void PixelPanel::drawReferencePicker(Editor& editor, float width)
+{
+   ReferenceSettings& settings = editor.project().settings.reference;
+   if (!editor.reference().isLoaded())
+   {
+      ImGui::AlignTextToFramePadding();
+      ImGui::PushStyleColor(ImGuiCol_Text, theme::textFaint);
+      ImGui::TextUnformatted(ICON_FA_IMAGE "  No reference sheet");
+      ImGui::PopStyleColor();
+      ui::tooltip("Set the game's sprite sheet in the preview settings (gear) to compare with its frames.");
+      return;
+   }
+   ImGui::SetNextItemWidth(std::max(width, theme::px(80)));
+   const std::string preview = settings.animation.empty() ? std::string("Pick a game animation") : settings.animation;
+   if (ImGui::BeginCombo("##reference", preview.c_str(), ImGuiComboFlags_HeightLarge))
+   {
+      if (ImGui::IsWindowAppearing())
+      {
+         ImGui::SetKeyboardFocusHere();
+      }
+      ImGui::SetNextItemWidth(-FLT_MIN);
+      ImGui::InputTextWithHint("##filter", ICON_FA_MAGNIFYING_GLASS "  filter, e.g. run_r", _filter, sizeof(_filter));
+      for (const std::string& name : editor.reference().names())
+      {
+         if ((_filter[0] != 0) && (name.find(_filter) == std::string::npos))
+         {
+            continue;
+         }
+         if (ImGui::Selectable(name.c_str(), name == settings.animation))
+         {
+            settings.animation = name;
+         }
+      }
+      ImGui::EndCombo();
+   }
+   ui::tooltip("A game animation to compare with. Its frames loop on their own length.");
+}
+
+void PixelPanel::drawSettings(Editor& editor)
+{
+   ImGui::SetNextWindowSize({theme::px(380), 0});
+   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {theme::px(12), theme::px(10)});
+   const bool open = ImGui::BeginPopup("preview settings");
+   ImGui::PopStyleVar();
+   if (!open)
+   {
+      return;
+   }
+   ProjectSettings& s = editor.project().settings;
+   ImGui::PushFont(theme::boldFont());
+   ImGui::TextUnformatted("Preview");
+   ImGui::PopFont();
+   if (ui::beginProperties("preview", 120))
+   {
+      ui::property("Background");
+      ImGui::ColorEdit3("##background", &_background.x, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_NoLabel);
+      ui::endProperties();
+   }
+
+   ImGui::Spacing();
+   ImGui::PushFont(theme::boldFont());
+   ImGui::TextUnformatted("Pixel conversion");
+   ImGui::PopFont();
+   if (ui::beginProperties("conversion", 120))
+   {
+      ui::property("Inner line share", "How much of a sprite pixel must be covered by the art's black lines to keep a dark line inside the figure.");
+      float share = static_cast<float>(s.pixel.shrink.innerLineShare);
+      if (ImGui::SliderFloat("##share", &share, 0.0f, 1.0f, "%.2f"))
+      {
+         s.pixel.shrink.innerLineShare = share;
+         editor.documentChanged();
+      }
+      ui::property("Outline");
+      if (ImGui::Checkbox("##outline", &s.pixel.shrink.drawOutline))
+      {
+         editor.documentChanged();
+      }
+      ui::endProperties();
+   }
+
+   ImGui::Spacing();
+   ImGui::PushFont(theme::boldFont());
+   ImGui::TextUnformatted("Reference (the game's own frames)");
+   ImGui::PopFont();
+   if (ui::beginProperties("reference", 120))
+   {
+      ui::property("Sheet PNG");
+      inputText("##sheet", s.reference.sheet);
+      ui::property("Animations JSON");
+      inputText("##animations", s.reference.animations);
+      ui::endProperties();
+   }
+   if (ImGui::Button(ICON_FA_ARROWS_ROTATE "  Load reference"))
+   {
+      editor.reloadReference();
+      editor.showStatus(editor.reference().isLoaded() ? "Reference sheet loaded" : "The reference sheet could not be loaded");
+   }
+   ImGui::EndPopup();
+}
+
+int PixelPanel::fittingZoom(const CellLayout& cell, int panes, ImVec2 area) const
+{
+   const float labelHeight = ImGui::GetTextLineHeight() + theme::px(labelGap);
+   const float widthZoom = (area.x - theme::px(paneGap) * (panes + 1)) / static_cast<float>(cell.width * panes);
+   const float heightZoom = (area.y - labelHeight - theme::px(paneGap)) / static_cast<float>(cell.height);
+   return std::clamp(static_cast<int>(std::floor(std::min(widthZoom, heightZoom))), 1, maxZoom);
+}
+
+void PixelPanel::drawPreview(Editor& editor, ImVec2 size)
+{
    RenderedFrame& frame = editor.current();
    const CellLayout cell = editor.cell();
+   int referenceIndex = 0;
+   Texture* reference = (_referenceMode == ReferenceMode::Hidden) ? nullptr : editor.referenceTexture(&referenceIndex);
+   const ReferenceAnimation* r = editor.referenceAnimation();
+   const bool sideBySide = (reference != nullptr) && (_referenceMode == ReferenceMode::SideBySide);
+   const int panes = sideBySide ? 2 : 1;
 
-   ImGui::SetNextItemWidth(120);
-   ImGui::SliderInt("Zoom", &_zoom, 1, maxZoom, "%dx");
-   ImGui::SameLine();
-   ImGui::ColorEdit3("Background", &_background.x, ImGuiColorEditFlags_NoInputs);
-   ImGui::SameLine();
-   ImGui::Checkbox("Overlay reference", &_overlay);
-   ImGui::SetItemTooltip("Draws the game's frame half transparent over the sprite instead of next to it.");
-   drawReferencePicker(editor);
-
-   const float z = static_cast<float>(_zoom);
+   const ImVec2 origin = ImGui::GetCursorScreenPos();
+   ImGui::InvisibleButton("preview", size);
+   const bool hovered = ImGui::IsItemHovered();
+   if (hovered && (ImGui::GetIO().MouseWheel != 0))
+   {
+      const int current = (_zoomOverride > 0) ? _zoomOverride : fittingZoom(cell, panes, size);
+      _zoomOverride = std::clamp(current + ((ImGui::GetIO().MouseWheel > 0) ? 1 : -1), 1, maxZoom);
+   }
+   if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+   {
+      _zoomOverride = 0;
+   }
+   const int zoom = (_zoomOverride > 0) ? _zoomOverride : fittingZoom(cell, panes, size);
+   const float z = static_cast<float>(zoom);
    const ImVec2 spriteSize{cell.width * z, cell.height * z};
+   const float gap = theme::px(paneGap);
+   const float labelHeight = ImGui::GetTextLineHeight() + theme::px(labelGap);
+   const float totalWidth = spriteSize.x * panes + gap * (panes - 1);
+   const ImVec2 p{std::floor(origin.x + (size.x - totalWidth) * 0.5f), std::floor(origin.y + std::max(0.0f, (size.y - spriteSize.y - labelHeight) * 0.5f))};
+
    ImDrawList* draw = ImGui::GetWindowDrawList();
+   draw->PushClipRect(origin, {origin.x + size.x, origin.y + size.y}, true);
    const ImU32 background = ImGui::ColorConvertFloat4ToU32(_background);
 
-   // The puppet's sprite, with onion skins.
-   ImVec2 p = ImGui::GetCursorScreenPos();
+   // The puppet's sprite, with the neighbouring frames as onion skins.
    draw->AddRectFilled(p, {p.x + spriteSize.x, p.y + spriteSize.y}, background);
    if (editor.view.onion.enabled && (editor.animation() != nullptr))
    {
@@ -48,73 +241,63 @@ void PixelPanel::draw(Editor& editor)
    draw->AddImage(frame.spriteTexture.id(), p, {p.x + spriteSize.x, p.y + spriteSize.y});
 
    // The game's frame, origin on origin.
-   int referenceIndex = 0;
-   Texture* reference = editor.referenceTexture(&referenceIndex);
-   const ReferenceAnimation* r = editor.referenceAnimation();
+   const ImVec2 refPane{p.x + spriteSize.x + gap, p.y};
    if ((reference != nullptr) && (r != nullptr))
    {
       const float dx = (std::floor(static_cast<float>(cell.origin.x)) - static_cast<float>(r->origin.x)) * z;
       const float dy = (std::floor(static_cast<float>(cell.origin.y)) - static_cast<float>(r->origin.y)) * z;
       const ImVec2 refSize{reference->width() * z, reference->height() * z};
-      if (_overlay)
+      if (sideBySide)
       {
-         const ImVec2 q{p.x + dx, p.y + dy};
-         draw->AddImage(reference->id(), q, {q.x + refSize.x, q.y + refSize.y}, {0, 0}, {1, 1},
-                        IM_COL32(255, 255, 255, static_cast<int>(referenceOverlayAlpha * 255)));
+         draw->AddRectFilled(refPane, {refPane.x + spriteSize.x, refPane.y + spriteSize.y}, background);
+         draw->PushClipRect(refPane, {refPane.x + spriteSize.x, refPane.y + spriteSize.y}, true);
+         draw->AddImage(reference->id(), {refPane.x + dx, refPane.y + dy}, {refPane.x + dx + refSize.x, refPane.y + dy + refSize.y});
+         draw->PopClipRect();
       }
       else
       {
-         const ImVec2 q{p.x + spriteSize.x + 8 + dx, p.y + dy};
-         draw->AddRectFilled({p.x + spriteSize.x + 8, p.y}, {p.x + spriteSize.x * 2 + 8, p.y + spriteSize.y}, background);
-         draw->AddImage(reference->id(), q, {q.x + refSize.x, q.y + refSize.y});
+         draw->AddImage(reference->id(), {p.x + dx, p.y + dy}, {p.x + dx + refSize.x, p.y + dy + refSize.y}, {0, 0}, {1, 1},
+                        IM_COL32(255, 255, 255, static_cast<int>(referenceOverlayAlpha * 255)));
       }
    }
-   ImGui::Dummy({spriteSize.x * ((reference != nullptr) && !_overlay ? 2.0f : 1.0f) + 8, spriteSize.y});
-   if (reference != nullptr)
+
+   // Captions under the panes.
+   auto caption = [&](ImVec2 pane, const std::string& text)
    {
-      ImGui::TextDisabled("left: puppet frame %d   right: %s frame %d", editor.frame(), r->name.c_str(), referenceIndex);
+      const ImVec2 textSize = ImGui::CalcTextSize(text.c_str());
+      draw->AddText({pane.x + (spriteSize.x - textSize.x) * 0.5f, pane.y + spriteSize.y + theme::px(labelGap)}, theme::color(theme::textDim), text.c_str());
+   };
+   const std::string frameText = (editor.animation() != nullptr) ? "Sprite  " + std::to_string(editor.frame()) : std::string("Sprite (setup)");
+   if (sideBySide)
+   {
+      caption(p, frameText);
+      caption(refPane, "Game  " + std::to_string(referenceIndex));
+   }
+   else
+   {
+      caption(p, (reference != nullptr) ? frameText + "  +  game " + std::to_string(referenceIndex) : frameText);
    }
 
-   // Real size and double size, as in the game.
-   ImGui::SeparatorText("Actual size");
-   for (int s : {1, 2, 3})
+   const std::string zoomText = std::to_string(zoom) + "x" + ((_zoomOverride > 0) ? "" : "  fit");
+   const ImVec2 zoomSize = ImGui::CalcTextSize(zoomText.c_str());
+   draw->AddText({origin.x + size.x - zoomSize.x - theme::px(4), origin.y + size.y - zoomSize.y - theme::px(2)}, theme::color(theme::textFaint), zoomText.c_str());
+   draw->PopClipRect();
+   if (hovered)
    {
-      const ImVec2 q = ImGui::GetCursorScreenPos();
-      const ImVec2 sz{static_cast<float>(cell.width * s), static_cast<float>(cell.height * s)};
-      draw->AddRectFilled(q, {q.x + sz.x, q.y + sz.y}, background);
-      draw->AddImage(frame.spriteTexture.id(), q, {q.x + sz.x, q.y + sz.y});
-      ImGui::Dummy(sz);
-      ImGui::SameLine();
+      ImGui::SetItemTooltip("Mouse wheel: zoom. Double-click: fit.");
    }
-   ImGui::NewLine();
-   ImGui::End();
 }
 
-void PixelPanel::drawReferencePicker(Editor& editor)
+void PixelPanel::drawActualSize(Editor& editor, const CellLayout& cell)
 {
-   ReferenceSettings& settings = editor.project().settings.reference;
-   if (!editor.reference().isLoaded())
-   {
-      ImGui::TextDisabled("No reference sheet (set one in Export > Reference)");
-      return;
-   }
-   ImGui::SetNextItemWidth(220);
-   if (ImGui::BeginCombo("Reference", settings.animation.c_str()))
-   {
-      ImGui::SetNextItemWidth(-1);
-      ImGui::InputTextWithHint("##filter", "filter, e.g. run_r", _filter, sizeof(_filter));
-      for (const std::string& name : editor.reference().names())
-      {
-         if ((_filter[0] != 0) && (name.find(_filter) == std::string::npos))
-         {
-            continue;
-         }
-         if (ImGui::Selectable(name.c_str(), name == settings.animation))
-         {
-            settings.animation = name;
-         }
-      }
-      ImGui::EndCombo();
-   }
-   ImGui::SetItemTooltip("A game animation to compare with. Its frames loop on their own length.");
+   RenderedFrame& frame = editor.current();
+   ImDrawList* draw = ImGui::GetWindowDrawList();
+   const ImU32 background = ImGui::ColorConvertFloat4ToU32(_background);
+   const ImVec2 start = ImGui::GetCursorScreenPos();
+   const ImVec2 size{static_cast<float>(cell.width), static_cast<float>(cell.height)};
+   const ImVec2 q{start.x, start.y + theme::px(labelGap)};
+   draw->AddRectFilled(q, {q.x + size.x, q.y + size.y}, background);
+   draw->AddImage(frame.spriteTexture.id(), q, {q.x + size.x, q.y + size.y});
+   draw->AddText({q.x + size.x + theme::px(labelGap), q.y + size.y - ImGui::GetTextLineHeight()}, theme::color(theme::textFaint), "Real size");
+   ImGui::Dummy({size.x, size.y + ImGui::GetTextLineHeight() + theme::px(labelGap) * 2});
 }

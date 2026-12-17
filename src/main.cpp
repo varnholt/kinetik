@@ -3,15 +3,24 @@
 #include <imgui_impl_glfw.h>
 #include <imgui_impl_opengl3.h>
 
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
 #include <filesystem>
+#include <sstream>
 #include <string>
+#include <vector>
+
+#include <stb_image_write.h>
 
 #include "editor/editor.h"
+#include "editor/theme.h"
 
 namespace
 {
 constexpr int initialWidth = 1600;
 constexpr int initialHeight = 960;
+constexpr int snapshotFrames = 45;
 Editor* droppedFilesTarget = nullptr;
 
 void onDrop(GLFWwindow*, int count, const char** paths)
@@ -22,16 +31,131 @@ void onDrop(GLFWwindow*, int count, const char** paths)
    }
 }
 
-void applyStyle()
+float displayScale(GLFWwindow* window)
 {
-   ImGui::StyleColorsDark();
-   ImGuiStyle& style = ImGui::GetStyle();
-   style.WindowRounding = 4;
-   style.FrameRounding = 3;
-   style.GrabRounding = 3;
-   style.TabRounding = 3;
-   style.Colors[ImGuiCol_WindowBg] = {0.11f, 0.11f, 0.14f, 1.0f};
+   if (const char* forced = std::getenv("PIXELPUPPET_UI_SCALE"))
+   {
+      return static_cast<float>(std::atof(forced));
+   }
+   float x = 1.0f;
+   float y = 1.0f;
+   glfwGetWindowContentScale(window, &x, &y);
+   return std::max(1.0f, x);
 }
+
+// Developer aid, so the look of every screen can be checked without a person at the screen:
+//   PIXELPUPPET_SNAPSHOT=<file.png>      saves the window after a few frames and quits
+//   PIXELPUPPET_SNAPSHOT_SIZE=<w>x<h>    window size in pixels
+//   PIXELPUPPET_SNAPSHOT_STATE=<steps>   comma-separated: animation=<name>, frame=<n>, bone=<name>,
+//                                        reference=<name>, palette=<query>, export, newcycle
+//   PIXELPUPPET_UI_SCALE=<factor>        display scale instead of the monitor's
+// The layout is never saved in snapshot runs.
+class Snapshot
+{
+public:
+   Snapshot()
+   {
+      if (const char* size = std::getenv("PIXELPUPPET_SNAPSHOT_SIZE"))
+      {
+         std::sscanf(size, "%dx%d", &_width, &_height);
+      }
+      if (const char* steps = std::getenv("PIXELPUPPET_SNAPSHOT_STATE"))
+      {
+         _state = steps;
+      }
+   }
+
+   bool isActive() const
+   {
+      return _path != nullptr;
+   }
+
+   int width() const
+   {
+      return _width;
+   }
+
+   int height() const
+   {
+      return _height;
+   }
+
+   void applyState(Editor& editor) const
+   {
+      std::stringstream steps(_state);
+      for (std::string step; std::getline(steps, step, ',');)
+      {
+         const size_t equals = step.find('=');
+         const std::string name = step.substr(0, equals);
+         const std::string value = (equals == std::string::npos) ? std::string() : step.substr(equals + 1);
+         applyStep(editor, name, value);
+      }
+   }
+
+   void save(int framebufferWidth, int framebufferHeight) const
+   {
+      std::vector<unsigned char> pixels(static_cast<size_t>(framebufferWidth) * framebufferHeight * 4);
+      glReadPixels(0, 0, framebufferWidth, framebufferHeight, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+      stbi_flip_vertically_on_write(1);
+      stbi_write_png(_path, framebufferWidth, framebufferHeight, 4, pixels.data(), framebufferWidth * 4);
+   }
+
+private:
+   static void applyStep(Editor& editor, const std::string& name, const std::string& value)
+   {
+      if (!editor.hasProject())
+      {
+         return;
+      }
+      if (name == "animation")
+      {
+         const auto& animations = editor.project().spine.animations;
+         for (size_t i = 0; i < animations.size(); ++i)
+         {
+            if (animations[i].name == value)
+            {
+               editor.selectAnimation(static_cast<int>(i));
+            }
+         }
+      }
+      else if (name == "frame")
+      {
+         editor.setFrame(std::atoi(value.c_str()));
+      }
+      else if (name == "bone")
+      {
+         const auto& bones = editor.rig().bones;
+         for (size_t i = 0; i < bones.size(); ++i)
+         {
+            if (bones[i].name == value)
+            {
+               editor.selectBone(static_cast<int>(i));
+            }
+         }
+      }
+      else if (name == "reference")
+      {
+         editor.project().settings.reference.animation = value;
+      }
+      else if (name == "palette")
+      {
+         editor.openCommandPalette(value);
+      }
+      else if (name == "export")
+      {
+         editor.openExportDialog();
+      }
+      else if (name == "newcycle")
+      {
+         editor.openNewCyclePopup();
+      }
+   }
+
+   const char* _path = std::getenv("PIXELPUPPET_SNAPSHOT");
+   int _width = initialWidth;
+   int _height = initialHeight;
+   std::string _state;
+};
 }  // namespace
 
 int main(int argc, char** argv)
@@ -40,9 +164,11 @@ int main(int argc, char** argv)
    {
       return 1;
    }
+   const Snapshot snapshot;
    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 0);
-   GLFWwindow* window = glfwCreateWindow(initialWidth, initialHeight, "Pixel Puppet", nullptr, nullptr);
+   glfwWindowHint(GLFW_SCALE_TO_MONITOR, snapshot.isActive() ? GLFW_FALSE : GLFW_TRUE);
+   GLFWwindow* window = glfwCreateWindow(snapshot.width(), snapshot.height(), "Pixel Puppet", nullptr, nullptr);
    if (window == nullptr)
    {
       glfwTerminate();
@@ -53,8 +179,14 @@ int main(int argc, char** argv)
 
    IMGUI_CHECKVERSION();
    ImGui::CreateContext();
-   ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_DockingEnable;
-   applyStyle();
+   ImGuiIO& io = ImGui::GetIO();
+   io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+   io.ConfigWindowsMoveFromTitleBarOnly = true;
+   if (snapshot.isActive())
+   {
+      io.IniFilename = nullptr;
+   }
+   theme::apply(displayScale(window));
    ImGui_ImplGlfw_InitForOpenGL(window, true);
    ImGui_ImplOpenGL3_Init("#version 130");
 
@@ -65,7 +197,9 @@ int main(int argc, char** argv)
    {
       editor.openProject(std::filesystem::u8path(argv[1]));
    }
+   snapshot.applyState(editor);
 
+   int snapshotCountdown = snapshotFrames;
    std::string title;
    while (!glfwWindowShouldClose(window))
    {
@@ -80,9 +214,15 @@ int main(int argc, char** argv)
       int height = 0;
       glfwGetFramebufferSize(window, &width, &height);
       glViewport(0, 0, width, height);
-      glClearColor(0.08f, 0.08f, 0.1f, 1.0f);
+      const ImVec4 clear = theme::appBackground;
+      glClearColor(clear.x, clear.y, clear.z, 1.0f);
       glClear(GL_COLOR_BUFFER_BIT);
       ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+      if (snapshot.isActive() && (--snapshotCountdown == 0))
+      {
+         snapshot.save(width, height);
+         glfwSetWindowShouldClose(window, GLFW_TRUE);
+      }
       glfwSwapBuffers(window);
 
       if (const std::string t = editor.windowTitle(); t != title)

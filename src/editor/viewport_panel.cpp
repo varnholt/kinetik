@@ -2,7 +2,13 @@
 
 #include <cmath>
 
+#include <string>
+
+#include <IconsFontAwesome6.h>
+
 #include "editor/editor.h"
+#include "editor/theme.h"
+#include "editor/widgets.h"
 
 namespace
 {
@@ -18,7 +24,21 @@ const ImU32 selectedColor = IM_COL32(255, 220, 80, 255);
 const ImU32 hoverColor = IM_COL32(255, 255, 255, 255);
 const ImU32 ikColor = IM_COL32(255, 110, 40, 230);
 const ImU32 gridColor = IM_COL32(255, 255, 255, 22);
-const ImU32 cellColor = IM_COL32(255, 255, 255, 70);
+const ImU32 cellColor = IM_COL32(255, 255, 255, 40);
+const ImU32 canvasBackground = IM_COL32(37, 39, 46, 255);
+constexpr ImVec4 stageBackground{0.075f, 0.078f, 0.090f, 1.0f};
+constexpr ImVec4 overlayBackground{0.118f, 0.122f, 0.137f, 0.92f};
+constexpr float overlayMargin = 10.0f;
+constexpr float fitMargin = 0.92f;
+constexpr float minimumZoom = 0.05f;
+constexpr float maximumZoom = 40.0f;
+constexpr float wheelZoomStep = 1.15f;
+constexpr int maxOnionFrames = 4;
+
+ImU32 overlayBackground32()
+{
+   return ImGui::ColorConvertFloat4ToU32(overlayBackground);
+}
 
 float distanceToSegment(ImVec2 p, ImVec2 a, ImVec2 b)
 {
@@ -58,29 +78,76 @@ Vec2 ViewportPanel::toRig(ImVec2 screen) const
 
 void ViewportPanel::draw(Editor& editor)
 {
-   ImGui::Begin("Puppet");
-   drawToolbar(editor);
+   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
+   ImGui::PushStyleColor(ImGuiCol_WindowBg, stageBackground);
+   ImGui::Begin(windowName, nullptr, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+   ImGui::PopStyleColor();
+   ImGui::PopStyleVar();
 
    RenderedFrame& frame = editor.current();
-   const CellLayout cell = editor.cell();
-   const int scale = editor.project().settings.pixel.scale;
-   _view = editor.project().canvasView(cell);
+   _view = editor.project().canvasView(editor.cell());
    const ImVec2 size{static_cast<float>(frame.large.width), static_cast<float>(frame.large.height)};
    const ImVec2 available = ImGui::GetContentRegionAvail();
-   if ((_zoom <= 0) || ImGui::IsKeyPressed(ImGuiKey_Z, false) && ImGui::IsWindowHovered())
+   if (ImGui::IsKeyPressed(ImGuiKey_Z, false) && ImGui::IsWindowHovered() && !ImGui::GetIO().WantTextInput && !ImGui::GetIO().KeyCtrl)
    {
-      _zoom = std::max(0.05f, std::min(available.x / size.x, available.y / size.y) * 0.95f);
-      _pan = {0, 0};
+      requestFit();
    }
+   fitWhenNeeded(editor, available, size);
+
    const ImVec2 areaMin = ImGui::GetCursorScreenPos();
+   const ImVec2 areaMax{areaMin.x + available.x, areaMin.y + available.y};
+   ImGui::SetNextItemAllowOverlap();
    ImGui::InvisibleButton("canvas", {std::max(available.x, 1.0f), std::max(available.y, 1.0f)},
                           ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight | ImGuiButtonFlags_MouseButtonMiddle);
+   _canvasHovered = ImGui::IsItemHovered();
    _canvasOrigin = {areaMin.x + (available.x - size.x * _zoom) * 0.5f + _pan.x, areaMin.y + (available.y - size.y * _zoom) * 0.5f + _pan.y};
 
    ImDrawList* draw = ImGui::GetWindowDrawList();
-   draw->PushClipRect(areaMin, {areaMin.x + available.x, areaMin.y + available.y}, true);
+   draw->PushClipRect(areaMin, areaMax, true);
+   drawCanvas(editor, draw, size);
+   drawOverlays(editor, draw);
+   draw->PopClipRect();
+
+   handleMouse(editor);
+   handleNudges(editor);
+
+   drawViewToggles(editor, areaMin);
+   drawZoomControls(areaMax);
+   drawStateBadge(editor, areaMin, areaMax);
+   ImGui::End();
+}
+
+void ViewportPanel::fitWhenNeeded(Editor& editor, ImVec2 available, ImVec2 size)
+{
+   // Fits on open, on a new animation or cell size, and when the panel is resized, unless the
+   // user has zoomed or panned by hand since.
+   const bool animationChanged = editor.animationIndex() != _fittedAnimation;
+   const bool sizeChanged = (size.x != _fittedSize.x) || (size.y != _fittedSize.y);
+   const bool areaChanged = (available.x != _fittedArea.x) || (available.y != _fittedArea.y);
+   if (!_fitRequested && !animationChanged && !sizeChanged && (!areaChanged || _userZoomed))
+   {
+      return;
+   }
+   if ((available.x < 1) || (available.y < 1) || (size.x < 1) || (size.y < 1))
+   {
+      return;
+   }
+   _zoom = std::max(minimumZoom, std::min(available.x / size.x, available.y / size.y) * fitMargin);
+   _pan = {0, 0};
+   _fitRequested = false;
+   _userZoomed = false;
+   _fittedArea = available;
+   _fittedSize = size;
+   _fittedAnimation = editor.animationIndex();
+}
+
+void ViewportPanel::drawCanvas(Editor& editor, ImDrawList* draw, ImVec2 size)
+{
+   RenderedFrame& frame = editor.current();
+   const CellLayout cell = editor.cell();
+   const int scale = editor.project().settings.pixel.scale;
    const ImVec2 canvasMax{_canvasOrigin.x + size.x * _zoom, _canvasOrigin.y + size.y * _zoom};
-   draw->AddRectFilled(_canvasOrigin, canvasMax, IM_COL32(38, 38, 50, 255));
+   draw->AddRectFilled(_canvasOrigin, canvasMax, canvasBackground);
 
    // Onion skins: earlier frames red, later frames green.
    if (editor.view.onion.enabled && (editor.animation() != nullptr))
@@ -132,59 +199,152 @@ void ViewportPanel::draw(Editor& editor)
    {
       draw->AddRect(_canvasOrigin, canvasMax, cellColor);
    }
-   drawOverlays(editor, draw);
-   draw->PopClipRect();
-
-   handleMouse(editor);
-   handleNudges(editor);
-   ImGui::End();
 }
 
-void ViewportPanel::drawToolbar(Editor& editor)
+void ViewportPanel::drawViewToggles(Editor& editor, ImVec2 areaMin)
 {
-   auto toolButton = [&editor](const char* label, PoseTool tool, const char* tip)
+   ViewOptions& v = editor.view;
+   const float margin = theme::px(overlayMargin);
+   ImGui::SetCursorScreenPos({areaMin.x + margin, areaMin.y + margin});
+   ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {theme::px(2), 0});
+   ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, theme::px(6));
+   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {theme::px(3), theme::px(3)});
+   ImGui::PushStyleColor(ImGuiCol_ChildBg, overlayBackground);
+   ImGui::BeginChild("view toggles", {0, 0}, ImGuiChildFlags_AutoResizeX | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_Borders,
+                     ImGuiWindowFlags_NoScrollbar);
+   if (ui::toggleButton(ICON_FA_LAYER_GROUP, v.onion.enabled, "Onion skin: the frames before (red) and after (green)", "O"))
    {
-      const bool active = editor.tool == tool;
-      if (active)
-      {
-         ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
-      }
-      if (ImGui::Button(label))
-      {
-         editor.tool = tool;
-      }
-      if (active)
-      {
-         ImGui::PopStyleColor();
-      }
-      ImGui::SetItemTooltip("%s", tip);
-      ImGui::SameLine();
-   };
-   toolButton("Pose (Q)", PoseTool::Pose, "Drag a bone to rotate it, drag hands and feet (IK), drag the root to move the body. Alt: chain.");
-   toolButton("Move (W)", PoseTool::Move, "Drag any bone to move it. Arrow keys: one sprite pixel, Shift+arrows: one art pixel.");
-   toolButton("Chain (E)", PoseTool::Chain, "Drag a bone's tip; the bone and its parent bend to follow (Ctrl: three bones).");
-   ImGui::Checkbox("Auto key", &editor.autoKey);
-   ImGui::SameLine();
-   if (ImGui::Button("Key (K)"))
-   {
-      editor.keyCurrentPose();
+      v.onion.enabled = !v.onion.enabled;
    }
    ImGui::SameLine();
-   ImGui::Checkbox("Onion", &editor.view.onion.enabled);
-   ImGui::SameLine();
-   ImGui::Checkbox("Ghost", &editor.view.showReferenceGhost);
-   ImGui::SetItemTooltip("Shows the game's own frame (Sprite panel > Reference) behind the puppet. F toggles.");
-   ImGui::SameLine();
-   ImGui::Checkbox("Grid", &editor.view.showPixelGrid);
-   ImGui::SameLine();
-   ImGui::Checkbox("Bones", &editor.view.showBones);
-   ImGui::SameLine();
-   ImGui::Checkbox("Path", &editor.view.showMotionPath);
-   ImGui::SameLine();
-   if (ImGui::Button("Fit"))
+   ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {theme::px(2), ImGui::GetStyle().FramePadding.y});
+   ImGui::PushStyleColor(ImGuiCol_Button, {0, 0, 0, 0});
+   ImGui::PushStyleColor(ImGuiCol_Text, theme::textDim);
+   if (ImGui::Button(ICON_FA_CARET_DOWN, {theme::px(14), ImGui::GetFrameHeight()}))
    {
-      _zoom = 0;
+      ImGui::OpenPopup("onion settings");
    }
+   ImGui::PopStyleColor(2);
+   ImGui::PopStyleVar();
+   ui::tooltip("Onion skin settings");
+   drawOnionSettings(editor);
+   ImGui::SameLine();
+   if (ui::toggleButton(ICON_FA_GHOST, v.showReferenceGhost, "Reference ghost: the game's own frame behind the puppet (pick it in Pixel preview)", "F"))
+   {
+      v.showReferenceGhost = !v.showReferenceGhost;
+   }
+   ImGui::SameLine();
+   if (ui::toggleButton(ICON_FA_TABLE_CELLS, v.showPixelGrid, "Pixel grid: one cell per sprite pixel", "G"))
+   {
+      v.showPixelGrid = !v.showPixelGrid;
+   }
+   ImGui::SameLine();
+   if (ui::toggleButton(ICON_FA_BONE, v.showBones, "Bones and IK handles", "B"))
+   {
+      v.showBones = !v.showBones;
+   }
+   ImGui::SameLine();
+   if (ui::toggleButton(ICON_FA_ROUTE, v.showMotionPath, "Motion path of the selected bone over all frames", "P"))
+   {
+      v.showMotionPath = !v.showMotionPath;
+   }
+   ImGui::EndChild();
+   ImGui::PopStyleColor();
+   ImGui::PopStyleVar(3);
+}
+
+void ViewportPanel::drawOnionSettings(Editor& editor)
+{
+   OnionSkin& onion = editor.view.onion;
+   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {theme::px(12), theme::px(10)});
+   if (ImGui::BeginPopup("onion settings"))
+   {
+      ImGui::PushFont(theme::boldFont());
+      ImGui::TextUnformatted("Onion skin");
+      ImGui::PopFont();
+      ImGui::Checkbox("Show", &onion.enabled);
+      if (ui::beginProperties("onion", 80))
+      {
+         ui::property("Before", "Earlier frames, drawn red");
+         ImGui::SetNextItemWidth(theme::px(140));
+         ImGui::SliderInt("##before", &onion.before, 0, maxOnionFrames);
+         ui::property("After", "Later frames, drawn green");
+         ImGui::SetNextItemWidth(theme::px(140));
+         ImGui::SliderInt("##after", &onion.after, 0, maxOnionFrames);
+         ui::property("Opacity");
+         ImGui::SetNextItemWidth(theme::px(140));
+         ImGui::SliderFloat("##opacity", &onion.opacity, 0.05f, 1.0f, "%.2f");
+         ui::endProperties();
+      }
+      ImGui::EndPopup();
+   }
+   ImGui::PopStyleVar();
+}
+
+void ViewportPanel::drawZoomControls(ImVec2 areaMax)
+{
+   const float margin = theme::px(overlayMargin);
+   const std::string label = std::to_string(static_cast<int>(std::round(_zoom * 100))) + " %";
+   const float labelWidth = theme::px(56);
+   const float width = labelWidth + ImGui::GetFrameHeight() + theme::px(2) + theme::px(6) + 2;
+   ImGui::SetCursorScreenPos({areaMax.x - margin - width, areaMax.y - margin - ImGui::GetFrameHeight() - theme::px(6) - 2});
+   ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {theme::px(2), 0});
+   ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, theme::px(6));
+   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {theme::px(3), theme::px(3)});
+   ImGui::PushStyleColor(ImGuiCol_ChildBg, overlayBackground);
+   ImGui::BeginChild("zoom", {0, 0}, ImGuiChildFlags_AutoResizeX | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_Borders,
+                     ImGuiWindowFlags_NoScrollbar);
+   ImGui::PushStyleColor(ImGuiCol_Button, {0, 0, 0, 0});
+   ImGui::PushStyleColor(ImGuiCol_Text, theme::textDim);
+   if (ImGui::Button(label.c_str(), {labelWidth, 0}))
+   {
+      requestFit();
+   }
+   ImGui::PopStyleColor(2);
+   ui::tooltip("Zoom (mouse wheel). Pan with the middle or right mouse button. Click to fit.", "Z");
+   ImGui::SameLine();
+   if (ui::iconButton(ICON_FA_EXPAND, "Fit the puppet into the stage", "Z"))
+   {
+      requestFit();
+   }
+   ImGui::EndChild();
+   ImGui::PopStyleColor();
+   ImGui::PopStyleVar(3);
+}
+
+void ViewportPanel::drawStateBadge(Editor& editor, ImVec2 areaMin, ImVec2 areaMax)
+{
+   // Says what a drag on the stage will change, where the user is looking.
+   const char* text = nullptr;
+   ImVec4 color = theme::textDim;
+   if (editor.animation() == nullptr)
+   {
+      text = ICON_FA_PERSON "  Setup pose: changes move the rig itself";
+      color = theme::warning;
+   }
+   else if (editor.hasUnkeyedChanges())
+   {
+      text = ICON_FA_TRIANGLE_EXCLAMATION "  Unkeyed changes: press K to key them";
+      color = theme::warning;
+   }
+   else if (editor.autoKey)
+   {
+      text = ICON_FA_CIRCLE "  Auto key";
+      color = theme::record;
+   }
+   if (text == nullptr)
+   {
+      return;
+   }
+   const float margin = theme::px(overlayMargin);
+   const ImVec2 padding{theme::px(10), theme::px(5)};
+   const ImVec2 size = ImGui::CalcTextSize(text);
+   const ImVec2 min{areaMax.x - margin - size.x - padding.x * 2, areaMin.y + margin};
+   const ImVec2 max{areaMax.x - margin, min.y + size.y + padding.y * 2};
+   ImDrawList* draw = ImGui::GetWindowDrawList();
+   draw->AddRectFilled(min, max, overlayBackground32(), theme::px(6));
+   draw->AddRect(min, max, theme::color(color, 0.35f), theme::px(6));
+   draw->AddText({min.x + padding.x, min.y + padding.y}, theme::color(color), text);
 }
 
 void ViewportPanel::drawOverlays(Editor& editor, ImDrawList* draw)
@@ -263,15 +423,16 @@ int ViewportPanel::boneUnderMouse(Editor& editor) const
 void ViewportPanel::handleMouse(Editor& editor)
 {
    const ImGuiIO& io = ImGui::GetIO();
-   const bool hovered = ImGui::IsItemHovered();
+   const bool hovered = _canvasHovered;
    if (hovered && (io.MouseWheel != 0))
    {
-      const float factor = std::pow(1.15f, io.MouseWheel);
+      const float factor = std::pow(wheelZoomStep, io.MouseWheel);
       const ImVec2 mouse = io.MousePos;
       const ImVec2 before{(mouse.x - _canvasOrigin.x) / _zoom, (mouse.y - _canvasOrigin.y) / _zoom};
-      _zoom = std::clamp(_zoom * factor, 0.05f, 40.0f);
+      _zoom = std::clamp(_zoom * factor, minimumZoom, maximumZoom);
       _pan.x += mouse.x - (_canvasOrigin.x + before.x * _zoom);
       _pan.y += mouse.y - (_canvasOrigin.y + before.y * _zoom);
+      _userZoomed = true;
    }
    if (hovered && (ImGui::IsMouseClicked(ImGuiMouseButton_Middle) || ImGui::IsMouseClicked(ImGuiMouseButton_Right)))
    {
@@ -281,6 +442,7 @@ void ViewportPanel::handleMouse(Editor& editor)
    {
       _pan.x += io.MouseDelta.x;
       _pan.y += io.MouseDelta.y;
+      _userZoomed = true;
       if (!ImGui::IsMouseDown(ImGuiMouseButton_Middle) && !ImGui::IsMouseDown(ImGuiMouseButton_Right))
       {
          _drag.kind = DragKind::None;
