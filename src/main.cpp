@@ -1,3 +1,5 @@
+#include "editor/opengl.h"  // before GLFW, see there
+
 #include <GLFW/glfw3.h>
 #include <imgui.h>
 #include <imgui_impl_glfw.h>
@@ -214,8 +216,13 @@ int main(int argc, char** argv)
       return 1;
    }
    Snapshot snapshot;
-   glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
-   glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 0);
+   glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, opengl::contextMajorVersion);
+   glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, opengl::contextMinorVersion);
+   if constexpr (opengl::isCoreProfile)
+   {
+      glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GLFW_TRUE);
+      glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+   }
    glfwWindowHint(GLFW_SCALE_TO_MONITOR, snapshot.isActive() ? GLFW_FALSE : GLFW_TRUE);
    GLFWwindow* window = glfwCreateWindow(snapshot.width(), snapshot.height(), "Kinetik", nullptr, nullptr);
    if (window == nullptr)
@@ -237,7 +244,7 @@ int main(int argc, char** argv)
    }
    theme::apply(displayScale(window));
    ImGui_ImplGlfw_InitForOpenGL(window, true);
-   ImGui_ImplOpenGL3_Init("#version 130");
+   ImGui_ImplOpenGL3_Init(opengl::shaderVersion);
 
    Editor editor;
    droppedFilesTarget = &editor;

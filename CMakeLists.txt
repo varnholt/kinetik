@@ -147,6 +147,7 @@ add_executable(kinetik WIN32
    src/editor/editor_state.h
    src/editor/history.h
    src/editor/history.cpp
+   src/editor/opengl.h
    src/editor/texture.h
    src/editor/texture.cpp
    src/editor/theme.h
