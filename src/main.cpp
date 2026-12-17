@@ -85,6 +85,7 @@ std::vector<MixTrack> parsePreviewTracks(const std::vector<Animation>& animation
 //   KINETIK_SNAPSHOT_SIZE=<w>x<h>    window size in pixels
 //   KINETIK_SNAPSHOT_STATE=<steps>   comma-separated: animation=<name>, frame=<n>, bone=<name>,
 //                                        reference=<name>, palette=<query>, export, newcycle, graph, skin=<name>,
+//                                        motion=<video> (motion from video), wait=<frames> (before the mouse steps),
 //                                        preview=<a>><b>;<c>@<seconds> (mix preview tracks),
 //                                        and mouse input fed to the editor, one step after the
 //                                        other: hover=<x>:<y>, click=<x>:<y>, rclick=<x>:<y>
@@ -128,6 +129,11 @@ public:
          const size_t equals = step.find('=');
          const std::string name = step.substr(0, equals);
          const std::string value = (equals == std::string::npos) ? std::string() : step.substr(equals + 1);
+         if (name == "wait")
+         {
+            _waitFrames = std::atoi(value.c_str());
+            continue;
+         }
          if ((name == "hover") || (name == "click") || (name == "rclick"))
          {
             MouseStep mouse;
@@ -143,7 +149,8 @@ public:
    // Frames to draw before the window is saved.
    int frameCount() const
    {
-      return std::max(snapshotFrames, firstInputFrame + static_cast<int>(_mouseSteps.size()) * framesPerInput + framesAfterInput);
+      return _waitFrames +
+             std::max(snapshotFrames, firstInputFrame + static_cast<int>(_mouseSteps.size()) * framesPerInput + framesAfterInput);
    }
 
    // Feeds the mouse steps to ImGui: move, press, release, one step every few frames. The
@@ -151,7 +158,7 @@ public:
    void feedInput(int frame) const
    {
       ImGuiIO& io = ImGui::GetIO();
-      const int offset = frame - firstInputFrame;
+      const int offset = frame - firstInputFrame - _waitFrames;
       if ((offset < 0) || _mouseSteps.empty())
       {
          // Keeps the real cursor, wherever it is on the desktop, from hovering anything.
@@ -232,6 +239,10 @@ private:
       {
          editor.openNewCyclePopup();
       }
+      else if (name == "motion")
+      {
+         editor.openMotionFromVideo(utf8Path(value.c_str()));
+      }
       else if (name == "graph")
       {
          editor.toggleGraph();
@@ -253,6 +264,7 @@ private:
    int _height = initialHeight;
    std::string _state;
    std::vector<MouseStep> _mouseSteps;
+   int _waitFrames = 0;
 };
 }  // namespace
 

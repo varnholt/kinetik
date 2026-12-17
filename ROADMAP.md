@@ -59,7 +59,7 @@ batches so that features touching the same code don't collide.
 
 ### Batch 4: beyond Spine
 
-- [ ] Motion from video: film a move with a phone or webcam; free pose tracking on your own PC turns it into keys on the rig, ready to clean up
+- [x] Motion from video: film a move with a phone or webcam; free pose tracking on your own PC turns it into keys on the rig, ready to clean up
 - [ ] Auto-rig a drawing: drop in a character picture; Kinetik suggests bones, pivots and cut-out parts, you only fix them
 - [ ] Reuse on any character: a walk made for one character fits another with different proportions
 - [ ] Live link to any game: edits show up in the running game at once, through a small open protocol with drop-in clients for common engines (Godot, Unity, plain C++), not tied to one game

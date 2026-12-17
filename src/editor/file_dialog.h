@@ -7,7 +7,8 @@
 enum class FileChoice
 {
    ProjectOrDrawing,  // a project, a Spine skeleton, or a layered drawing
-   LayeredDrawing     // a Photoshop or Aseprite file
+   LayeredDrawing,    // a Photoshop or Aseprite file
+   Video              // a film of a move, for motion from video
 };
 
 // False where the editor asks for a path itself, in a popup.

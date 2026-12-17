@@ -26,6 +26,7 @@
 #include "io/mix_setup_json.h"
 #include "io/spine_json.h"
 #include "layered_fixtures.h"
+#include "motion_tests.h"
 #include "pixel/frame_renderer.h"
 #include "pixel/shrinker.h"
 
@@ -1173,6 +1174,9 @@ int main(int argc, char** argv)
    testPhotoshopLayers();
    testAsepriteLayers();
    testLayerImport();
+   const MotionTestCounts motion = runMotionTests();
+   checks += motion.checks;
+   failures += motion.failures;
    for (int i = 1; i < argc; ++i)
    {
       if (std::filesystem::is_regular_file(argv[i]))

@@ -19,6 +19,8 @@ const wchar_t* filterFor(FileChoice choice)
                 L"All files\0*.*\0";
       case FileChoice::LayeredDrawing:
          return L"Photoshop and Aseprite files (*.psd, *.aseprite)\0*.psd;*.aseprite;*.ase\0All files\0*.*\0";
+      case FileChoice::Video:
+         return L"Videos (*.mp4, *.mov, *.m4v, *.avi, *.wmv, *.mkv, *.webm)\0*.mp4;*.mov;*.m4v;*.avi;*.wmv;*.mkv;*.webm\0All files\0*.*\0";
    }
    return L"All files\0*.*\0";
 }
