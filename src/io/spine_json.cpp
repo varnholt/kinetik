@@ -4,6 +4,7 @@
 #include <fstream>
 
 #include "io/json_member.h"
+#include "io/spine_rig_writer.h"
 
 namespace
 {
@@ -550,7 +551,8 @@ void writeAttachmentTimelines(const Animation& animation, const Rig& rig, Ordere
    OrderedJson usedSlots = OrderedJson::object();
    for (const auto& [slotName, timelines] : slots.items())
    {
-      if (!timelines.empty())
+      // Timelines of a part that was removed or renamed in Rig mode would point at nothing.
+      if (!timelines.empty() && (rig.findSlot(slotName) >= 0))
       {
          usedSlots[slotName] = timelines;
       }
@@ -694,11 +696,12 @@ OrderedJson toSpineJson(const SpineDocument& document)
    OrderedJson root = document.original.is_object() ? document.original : OrderedJson::object();
    const Rig& rig = document.rig;
 
-   if (!root.contains("skeleton"))
+   if (!root.contains("skeleton") || !root["skeleton"].contains("spine"))
    {
-      root["skeleton"] = OrderedJson{{"spine", writtenSpineVersion}};
+      root["skeleton"]["spine"] = writtenSpineVersion;
    }
    root["skeleton"]["fps"] = document.skeletonFps;
+   writeRigStructure(rig, root);
 
    OrderedJson& bones = root["bones"];
    for (size_t i = 0; (i < rig.bones.size()) && (i < bones.size()); ++i)

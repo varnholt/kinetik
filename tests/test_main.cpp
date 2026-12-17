@@ -16,9 +16,11 @@
 #include "core/key_edits.h"
 #include "core/pose.h"
 #include "core/project.h"
+#include "core/rig_building.h"
 #include "exporters/engine_spriteset.h"
 #include "exporters/frame_strip.h"
 #include "io/spine_json.h"
+#include "io/spine_rig_writer.h"
 #include "pixel/shrinker.h"
 
 namespace
@@ -626,6 +628,229 @@ void testMixer()
    check(near(mixTracks(rig, animations, idleAndPunch, 0.5).bones[1].rotation, 30), "track alpha blends the override with the track below");
 }
 
+// --- Rig mode: building a character from images ----------------------------------------------
+
+// Where the top-left corner of a part's image lands in the setup pose, IK included.
+Vec2 imageCorner(const Rig& rig, int slot)
+{
+   const WorldPose world = solveWorld(rig, setupPose(rig));
+   const RegionAttachment& image = rig.slots[slot].attachments.at(0);
+   const Affine placed = world.bones[rig.slots[slot].bone] * Affine::fromTransform(image.position, image.rotation, image.scale);
+   return placed.apply({-image.width / 2.0, image.height / 2.0});
+}
+
+bool samePoint(Vec2 a, Vec2 b, double tolerance = 0.01)
+{
+   return near(a.x, b.x, tolerance) && near(a.y, b.y, tolerance);
+}
+
+// Every image's corner, to check that an edit leaves the picture as it was.
+std::vector<Vec2> allImageCorners(const Rig& rig)
+{
+   std::vector<Vec2> corners;
+   for (size_t slot = 0; slot < rig.slots.size(); ++slot)
+   {
+      corners.push_back(imageCorner(rig, static_cast<int>(slot)));
+   }
+   return corners;
+}
+
+bool sameCorners(const std::vector<Vec2>& a, const std::vector<Vec2>& b)
+{
+   bool same = a.size() == b.size();
+   for (size_t i = 0; same && (i < a.size()); ++i)
+   {
+      same = samePoint(a[i], b[i]);
+   }
+   return same;
+}
+
+bool hasParentsFirst(const Rig& rig)
+{
+   for (size_t i = 0; i < rig.bones.size(); ++i)
+   {
+      if (rig.bones[i].parent >= static_cast<int>(i))
+      {
+         return false;
+      }
+   }
+   return true;
+}
+
+int boneOfPart(const Rig& rig, const char* part)
+{
+   return rig.slots[rig.findSlot(part)].bone;
+}
+
+// A torso with an arm hanging down its side: upper arm, forearm and hand, connected.
+Project makeArmProject()
+{
+   Project project;
+   addPart(project, "torso", 100, 200, {0, 300});
+   addPart(project, "upperarm", 30, 80, {60, 330});
+   addPart(project, "forearm", 30, 70, {60, 260});
+   addPart(project, "hand", 30, 30, {60, 210});
+   Rig& rig = project.spine.rig;
+   movePivot(rig, boneOfPart(rig, "upperarm"), {60, 370});
+   movePivot(rig, boneOfPart(rig, "forearm"), {60, 290});
+   movePivot(rig, boneOfPart(rig, "hand"), {60, 225});
+   setParent(project, boneOfPart(rig, "upperarm"), boneOfPart(rig, "torso"));
+   setParent(project, boneOfPart(rig, "forearm"), boneOfPart(rig, "upperarm"));
+   setParent(project, boneOfPart(rig, "hand"), boneOfPart(rig, "forearm"));
+   return project;
+}
+
+void testRigParts()
+{
+   Project project;
+   project.poses.push_back({"rest", setupPose(project.spine.rig)});
+   const int torso = addPart(project, "torso", 100, 200, {10, 300});
+   const Rig& rig = project.spine.rig;
+   check((rig.bones.size() == 2) && (rig.bones[0].parent < 0), "the first part brings a root bone");
+   check(samePoint(imageCorner(rig, torso), {-40, 400}), "a dropped image is centred where it was dropped");
+   const int second = addPart(project, "torso", 100, 200, {200, 300});
+   check((second == 1) && (rig.slots[second].name == "torso_2"), "a new part goes on top and gets a name of its own");
+   check(
+      (project.poses[0].pose.bones.size() == rig.bones.size()) && (project.poses[0].pose.attachments.size() == rig.slots.size()),
+      "saved poses grow with the rig"
+   );
+
+   const std::vector<Vec2> before = allImageCorners(rig);
+   const int bone = rig.slots[torso].bone;
+   const Vec2 tip = solveWorld(rig, setupPose(rig)).tip(bone, rig.bones[bone].length);
+   movePivot(project.spine.rig, bone, {10, 380});
+   const WorldPose world = solveWorld(rig, setupPose(rig));
+   check(sameCorners(before, allImageCorners(rig)), "moving a pivot leaves the image in place");
+   check(
+      samePoint(world.origin(bone), {10, 380}) && samePoint(world.tip(bone, rig.bones[bone].length), tip),
+      "moving a pivot keeps the bone's tip where it was"
+   );
+   aimBone(project.spine.rig, bone, {80, 380});
+   check(sameCorners(before, allImageCorners(rig)), "turning a bone in Rig mode leaves the image in place");
+
+   moveBone(project.spine.rig, bone, {110, 380});
+   check(samePoint(imageCorner(rig, torso), before[0] + Vec2{100, 0}), "moving a part moves its image");
+
+   check(renamePart(project.spine.rig, torso, "body") && (rig.bones[bone].name == "body"), "renaming a part renames its own bone");
+   check(!renamePart(project.spine.rig, torso, "torso_2") && (rig.slots[torso].name == "body"), "a part cannot take a name in use");
+}
+
+void testRigParents()
+{
+   Project project = makeArmProject();
+   const Rig& rig = project.spine.rig;
+   check(rig.bones[boneOfPart(rig, "hand")].parent == boneOfPart(rig, "forearm"), "dropping a part on another attaches it");
+   check(!setParent(project, boneOfPart(rig, "torso"), boneOfPart(rig, "hand")), "a part cannot hang below its own hand");
+
+   // A head made before the neck it hangs on: the bones are put in order, the keys follow.
+   const int head = addPart(project, "head", 80, 80, {0, 450});
+   const int neck = addPart(project, "neck", 20, 30, {0, 405});
+   Animation nod;
+   nod.name = "nod";
+   nod.bones[rig.slots[head].bone].rotate = {{0, 15.0, {}}};
+   project.spine.animations.push_back(nod);
+   const std::vector<Vec2> before = allImageCorners(rig);
+   check(setParent(project, rig.slots[head].bone, rig.slots[neck].bone), "a part can hang on one made after it");
+   check(hasParentsFirst(rig), "bones stay ordered parents first");
+   check(sameCorners(before, allImageCorners(rig)), "attaching parts leaves every image in place");
+   const auto& keys = project.spine.animations[0].bones;
+   check((keys.size() == 1) && (keys.begin()->first == rig.findBone("head")), "keys stay with their bone when bones are reordered");
+}
+
+void testRigLimbs()
+{
+   Project project = makeArmProject();
+   Rig& rig = project.spine.rig;
+   const int hand = boneOfPart(rig, "hand");
+   const std::vector<Vec2> before = allImageCorners(rig);
+   const int constraint = markLimbEnd(project, hand);
+   check(constraint >= 0, "marking a hand sets up IK for the arm");
+   if (constraint < 0)
+   {
+      return;
+   }
+   const IkConstraintData& ik = rig.ikConstraints[constraint];
+   check(
+      (ik.bones == std::vector<int>{boneOfPart(rig, "upperarm"), boneOfPart(rig, "forearm")}) &&
+         (limbEndConstraint(rig, hand) == constraint),
+      "the IK chain is the two bones above the hand"
+   );
+   check(sameCorners(before, allImageCorners(rig)) && ikKeepsSetupPose(rig), "marking a hand moves nothing");
+
+   Pose reaching = setupPose(rig);
+   reaching.bones[ik.target].position = reaching.bones[ik.target].position + Vec2{20, 10};
+   const WorldPose world = solveWorld(rig, reaching);
+   check(samePoint(world.origin(hand), world.origin(ik.target)), "dragging the target brings the hand along");
+
+   check(markLimbEnd(project, boneOfPart(rig, "torso")) < 0, "a part without two bones above it is no hand");
+   const size_t bones = rig.bones.size();
+   unmarkLimbEnd(project, hand);
+   check(rig.ikConstraints.empty() && (rig.bones.size() == bones - 1), "unmarking a hand removes its IK and target");
+}
+
+void testRigDeleting()
+{
+   Project project = makeArmProject();
+   Rig& rig = project.spine.rig;
+   markLimbEnd(project, boneOfPart(rig, "hand"));
+   Animation wave;
+   wave.name = "wave";
+   wave.bones[boneOfPart(rig, "hand")].rotate = {{0, 30.0, {}}};
+   wave.attachments[rig.findSlot("hand")] = {{0, AttachmentName("hand"), {CurveType::Stepped, {}}}};
+   project.spine.animations.push_back(wave);
+   const Vec2 handCorner = imageCorner(rig, rig.findSlot("hand"));
+
+   deletePart(project, rig.findSlot("forearm"));
+   check((rig.findSlot("forearm") < 0) && (rig.findBone("forearm") < 0), "deleting a part removes it and its bone");
+   check(samePoint(imageCorner(rig, rig.findSlot("hand")), handCorner), "the parts below a deleted one stay in place");
+   check(rig.bones[boneOfPart(rig, "hand")].parent == boneOfPart(rig, "upperarm"), "they hang on the deleted part's parent");
+   check(rig.ikConstraints.empty() && (rig.findBone("hand_target") < 0), "IK that needed the deleted part goes with it");
+   const Animation& kept = project.spine.animations[0];
+   check(
+      kept.bones.contains(rig.findBone("hand")) && kept.attachments.contains(rig.findSlot("hand")) && hasParentsFirst(rig),
+      "keys stay with their parts after a delete"
+   );
+
+   moveInDrawOrder(project, rig.findSlot("hand"), 0);
+   check((rig.slots[0].name == "hand") && kept.attachments.contains(0), "changing the draw order keeps keys with their part");
+}
+
+void testRigSaving()
+{
+   const std::filesystem::path folder = std::filesystem::temp_directory_path() / "kinetik_tests" / "rig";
+   std::filesystem::remove_all(folder);
+   const std::filesystem::path skeleton = folder / "hero.json";
+   check(saveEmptySkeleton(skeleton), "a new character can be created");
+   const SpineLoadResult empty = loadSpineJson(skeleton, {});
+   check(empty.ok && (empty.document.rig.bones.size() == 1), "a new character opens with a root bone");
+
+   Project project = makeArmProject();
+   project.spine.original = empty.document.original;
+   markLimbEnd(project, boneOfPart(project.spine.rig, "hand"));
+   moveInDrawOrder(project, project.spine.rig.findSlot("torso"), 3);
+   check(saveSpineJson(project.spine, skeleton), "a built character saves as Spine JSON");
+   const SpineLoadResult loaded = loadSpineJson(skeleton, {});
+   check(loaded.ok, "the saved character loads again");
+   if (!loaded.ok)
+   {
+      return;
+   }
+   const Rig& before = project.spine.rig;
+   const Rig& after = loaded.document.rig;
+   bool sameStructure = (before.bones.size() == after.bones.size()) && (before.slots.size() == after.slots.size()) &&
+                        (after.ikConstraints.size() == 1) && (after.ikConstraints[0].bones == before.ikConstraints[0].bones);
+   for (size_t i = 0; sameStructure && (i < before.bones.size()); ++i)
+   {
+      sameStructure = (before.bones[i].name == after.bones[i].name) && (before.bones[i].parent == after.bones[i].parent);
+   }
+   for (size_t i = 0; sameStructure && (i < before.slots.size()); ++i)
+   {
+      sameStructure = (before.slots[i].name == after.slots[i].name) && (before.slots[i].bone == after.slots[i].bone);
+   }
+   check(sameStructure, "bones, parents, draw order and IK survive a save");
+   check(sameCorners(allImageCorners(before), allImageCorners(after)), "every image is where it was after a save");
+}
+
 int main(int argc, char** argv)
 {
    testIk();
@@ -642,6 +867,11 @@ int main(int argc, char** argv)
    testCycleTools();
    testKeyEdits();
    testEngineExport();
+   testRigParts();
+   testRigParents();
+   testRigLimbs();
+   testRigDeleting();
+   testRigSaving();
    for (int i = 1; i < argc; ++i)
    {
       if (std::filesystem::is_regular_file(argv[i]))

@@ -103,6 +103,8 @@ add_library(
     src/core/rasterizer.h
     src/core/rig.cpp
     src/core/rig.h
+    src/core/rig_building.cpp
+    src/core/rig_building.h
     src/exporters/aseprite_sheet.cpp
     src/exporters/aseprite_sheet.h
     src/exporters/engine_spriteset.cpp
@@ -119,6 +121,8 @@ add_library(
     src/io/project_settings.h
     src/io/spine_json.cpp
     src/io/spine_json.h
+    src/io/spine_rig_writer.cpp
+    src/io/spine_rig_writer.h
     src/pixel/frame_renderer.cpp
     src/pixel/frame_renderer.h
     src/pixel/palette.cpp

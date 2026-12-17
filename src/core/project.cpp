@@ -27,6 +27,17 @@ std::filesystem::file_time_type modificationTime(const std::filesystem::path& pa
    return std::filesystem::last_write_time(path, ignored);
 }
 
+// True if `file` exists and holds a picture other than `image`.
+bool isOtherImage(const std::filesystem::path& file, const Image& image)
+{
+   if (!std::filesystem::exists(file))
+   {
+      return false;
+   }
+   const auto existing = loadPng(file);
+   return !existing || (existing->width != image.width) || (existing->pixels != image.pixels);
+}
+
 double positiveModulo(double value, double modulus)
 {
    const double r = std::fmod(value, modulus);
@@ -121,6 +132,39 @@ const Image* Project::image(const std::string& name) const
 {
    const auto it = _images.find(name);
    return (it == _images.end()) ? nullptr : &it->second;
+}
+
+std::optional<std::string> Project::addImage(const std::filesystem::path& file)
+{
+   auto image = loadPng(file);
+   if (!image)
+   {
+      return std::nullopt;
+   }
+   std::error_code error;
+   std::filesystem::create_directories(spine.imagesFolder, error);
+   const bool isInImagesFolder = std::filesystem::equivalent(file.parent_path(), spine.imagesFolder, error);
+   const std::u8string stem = file.stem().u8string();
+   std::string name(stem.begin(), stem.end());
+   if (!isInImagesFolder)
+   {
+      // Another picture of the same name keeps its file; this one gets a numbered name.
+      const std::string base = name;
+      for (int number = 2; isOtherImage(spine.imagesFolder / (name + ".png"), *image); ++number)
+      {
+         name = base + "_" + std::to_string(number);
+      }
+      std::filesystem::copy_file(file, spine.imagesFolder / (name + ".png"), std::filesystem::copy_options::overwrite_existing, error);
+      if (error)
+      {
+         return std::nullopt;
+      }
+   }
+   const std::filesystem::path stored = spine.imagesFolder / (name + ".png");
+   _images[name] = std::move(*image);
+   _fileTimes[stored.string()] = modificationTime(stored);
+   loadPalette();
+   return name;
 }
 
 void Project::loadImages()

@@ -3,6 +3,7 @@
 #include <expected>
 #include <filesystem>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -39,6 +40,10 @@ public:
    std::filesystem::path resolve(const std::string& relative) const;
 
    const Image* image(const std::string& name) const;
+
+   // Brings a PNG into the project's images folder (copied there unless it already is) and
+   // loads it. Returns the image name parts refer to it by, or nothing if it cannot be read.
+   std::optional<std::string> addImage(const std::filesystem::path& file);
 
    // Reloads part images and the palette that changed on disk; true if anything changed.
    bool reloadChangedFiles();
