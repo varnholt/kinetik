@@ -14,4 +14,5 @@ The first release, built up feature by feature (see [ROADMAP.md](ROADMAP.md)).
 - IK like Spine: one-click elbow and knee flip (Shift+B) keyed per frame; mix, softness, stretch, compress and uniform.
 - Graph view (Ctrl+G): shape the motion between keys with bezier handles; easing plays exactly like the Spine runtimes.
 - Dopesheet: select keys by click, box, row or column; move, stretch, copy, paste and delete them; bones open into channel rows.
+- Graph: separate x and y easing (one click on the chain), pull a curve to bend it or raise a bump between equal keys, pinned bones side by side, Alt+wheel zooms the values.
 - Mix preview: play animations one after another with crossfades, and several at once on tracks with a strength, as a game runtime does.
