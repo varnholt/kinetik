@@ -282,16 +282,82 @@ void testCurveGraph()
    );
    check(near(channelValueAt(timelines, CurveChannel::TranslateY, 4), -4), "a channel reads its own value");
    check(near(channelValueAt(timelines, CurveChannel::ScaleX, 4), 1), "an unkeyed scale stays at one");
-   check(segmentCurve(timelines, CurveChannel::Rotate, 1) == nullptr, "the last key starts no segment");
+   dragHandle(timelines, CurveChannel::Rotate, 1, Handle::Out, {12, 50});
+   check(timelines.rotate[1].curve == Curve{}, "the last key starts no segment");
 
-   Curve& curve = *segmentCurve(timelines, CurveChannel::Rotate, 0);
-   moveHandle(curve, Handle::Out, 0.5, 0.0);
+   const Curve& curve = timelines.rotate[0].curve;
+   dragHandle(timelines, CurveChannel::Rotate, 0, Handle::Out, {5, 0});
    check(
       (curve.type == CurveType::Bezier) && (channelValueAt(timelines, CurveChannel::Rotate, 2) < 18), "dragging the out handle eases in"
    );
-   moveHandle(curve, Handle::In, 1.5, 1.0);
+   dragHandle(timelines, CurveChannel::Rotate, 0, Handle::In, {15, 90});
    check(near(curve.handles[2], 1.0), "a handle stays within its segment in time");
    check(near(channelValueAt(timelines, CurveChannel::Rotate, 10), 90), "shaping keeps the key values");
+}
+
+void testCurveBumps()
+{
+   BoneTimelines timelines;
+   setKey(timelines.rotate, 0, 0.0);
+   setKey(timelines.rotate, 10, 0.0);
+   dragHandle(timelines, CurveChannel::Rotate, 0, Handle::Out, {3, 20});
+   dragHandle(timelines, CurveChannel::Rotate, 0, Handle::In, {7, 20});
+   check(near(channelValueAt(timelines, CurveChannel::Rotate, 5), 15, 0.5), "handles raise a bump between two equal keys");
+   check(near(channelValueAt(timelines, CurveChannel::Rotate, 10), 0), "a bump keeps the key values");
+
+   const Curve straight;
+   bendSegment(timelines, CurveChannel::Rotate, 0, straight, 0.5, 12);
+   check(near(channelValueAt(timelines, CurveChannel::Rotate, 5), 12, 0.2), "pulling a flat curve makes a bump under the mouse");
+   bendSegment(timelines, CurveChannel::Rotate, 0, straight, 0.5, 0);
+   check(near(channelValueAt(timelines, CurveChannel::Rotate, 5), 0), "bending starts from the curve as it was");
+
+   setKey(timelines.rotate, 10, 30.0);
+   bendSegment(timelines, CurveChannel::Rotate, 0, straight, 0.5, 6);
+   check(near(channelValueAt(timelines, CurveChannel::Rotate, 5), 21, 0.3), "pulling a moving curve bends it the same way");
+
+   // A bezier is linear in its heights: Spine's absolute handles give the bump plus the easing.
+   const Curve bump{CurveType::Bezier, {0.2, 0.2, 0.7, 0.7}, {5, -3}};
+   bool matches = true;
+   for (double t = 0; t <= 1.0; t += 0.05)
+   {
+      const double spine = spineRuntimeBezier({0.2, 5, 0.7, -3}, t) - spineRuntimeBezier({0.2, 0, 0.7, 0}, t);
+      matches = matches && near(bump.valueAt(t, 0, 0), spine, 1e-6);
+   }
+   check(matches, "a bump plays like the Spine runtimes");
+}
+
+void testSeparateAxes()
+{
+   BoneTimelines timelines;
+   setKey(timelines.translate, 0, Vec2{0, 0});
+   setKey(timelines.translate, 10, Vec2{10, 10});
+   check(areAxesLinked(timelines, CurveChannel::TranslateY), "move keys start with x and y linked");
+   dragHandle(timelines, CurveChannel::TranslateY, 0, Handle::Out, {5, 0});
+   check(channelValueAt(timelines, CurveChannel::TranslateX, 2) < 1.8, "linked, shaping y shapes x too");
+
+   setAxesLinked(timelines, CurveChannel::TranslateY, false);
+   setSegmentEasing(timelines, CurveChannel::TranslateX, 0, Curve{});
+   check(
+      near(channelValueAt(timelines, CurveChannel::TranslateX, 2), 2) && (channelValueAt(timelines, CurveChannel::TranslateY, 2) < 1.8),
+      "unlinked, x and y ease on their own"
+   );
+   setSegmentEasing(timelines, CurveChannel::TranslateY, 0, Curve{CurveType::Stepped});
+   check(
+      areAxesLinked(timelines, CurveChannel::TranslateY) && near(channelValueAt(timelines, CurveChannel::TranslateX, 5), 0),
+      "holding a key holds x and y"
+   );
+
+   BoneTimelines walk;
+   setKey(walk.translate, 0, Vec2{0, 0});
+   setKey(walk.translate, 10, Vec2{10, 0});
+   dragHandle(walk, CurveChannel::TranslateY, 0, Handle::Out, {3, 4});
+   check(
+      !areAxesLinked(walk, CurveChannel::TranslateY) && (channelValueAt(walk, CurveChannel::TranslateY, 5) > 0.5) &&
+         near(channelValueAt(walk, CurveChannel::TranslateX, 5), 5),
+      "a bump on y unlinks it, so x keeps its easing"
+   );
+   setAxesLinked(walk, CurveChannel::TranslateY, true);
+   check(near(channelValueAt(walk, CurveChannel::TranslateY, 5), 0), "linking again drops y's own shape");
 }
 
 std::filesystem::path writeTemporary(const std::string& name, const std::string& text)
@@ -350,9 +416,10 @@ void testSpineRoundTrip()
    check(saved["animations"]["wave"].contains("events"), "events survive a save");
 
    SpineDocument shaped = loaded.document;
-   Curve& curve = shaped.animations.at(0).bones.at(1).rotate[0].curve;
-   moveHandle(curve, Handle::Out, 0.25, 1.4);
-   moveHandle(curve, Handle::In, 0.6, 1.1);
+   BoneTimelines& shapedArm = shaped.animations.at(0).bones.at(1);
+   const Curve& curve = shapedArm.rotate[0].curve;
+   dragHandle(shapedArm, CurveChannel::Rotate, 0, Handle::Out, {2.25, 14});
+   dragHandle(shapedArm, CurveChannel::Rotate, 0, Handle::In, {5.4, 11});
    const auto shapedPath = writeTemporary("roundtrip_shaped.json", toSpineJson(shaped).dump());
    const SpineLoadResult shapedAgain = loadSpineJson(shapedPath, {});
    const Curve& read = shapedAgain.document.animations.at(0).bones.at(1).rotate[0].curve;
@@ -363,6 +430,42 @@ void testSpineRoundTrip()
    }
    check(shapedAgain.ok && same, "a shaped curve with overshoot survives a save as a Spine bezier");
    check(!saved["ik"][0].contains("mix"), "an untouched IK constraint keeps its text");
+}
+
+void testSpineAxisCurves()
+{
+   // Frame 0 to 3 at 30 fps; x moves 0 -> 30 easing in, y stays at 0 with a bump; the scale
+   // key is written the way older Kinetik files are: y does not move and has no bump.
+   const std::string json = R"({
+      "skeleton": {"spine": "4.1.00"},
+      "bones": [{"name": "root"}, {"name": "hip", "parent": "root"}],
+      "animations": {"hop": {"bones": {"hip": {
+         "translate": [{"x": 0, "y": 0, "curve": [0.03, 0, 0.07, 30, 0.02, 8, 0.08, 8]}, {"time": 0.1, "x": 30, "y": 0}],
+         "scale": [{"x": 1, "y": 1, "curve": [0.04, 1.2, 0.06, 2, 0.04, 1, 0.06, 1]}, {"time": 0.1, "x": 2, "y": 1}]
+      }}}}
+   })";
+   const SpineLoadResult loaded = loadSpineJson(writeTemporary("axes.json", json), {});
+   if (!loaded.ok)
+   {
+      check(false, "a skeleton with separate x and y curves loads");
+      return;
+   }
+   const BoneTimelines& hip = loaded.document.animations.at(0).bones.at(1);
+   check(!areAxesLinked(hip, CurveChannel::TranslateY), "different x and y curves load unlinked");
+   check(channelValueAt(hip, CurveChannel::TranslateY, 1.5) > 4, "a bump on a still channel loads");
+   check(areAxesLinked(hip, CurveChannel::ScaleY), "a still channel without a bump stays linked");
+
+   const SpineLoadResult again = loadSpineJson(writeTemporary("axes_saved.json", toSpineJson(loaded.document).dump()), {});
+   const BoneTimelines& hipAgain = again.document.animations.at(0).bones.at(1);
+   bool same = again.ok;
+   for (double frame = 0; same && (frame <= 3); frame += 0.25)
+   {
+      for (CurveChannel channel : keyedChannels(hip))
+      {
+         same = same && near(channelValueAt(hip, channel, frame), channelValueAt(hipAgain, channel, frame), 1e-6);
+      }
+   }
+   check(same && !areAxesLinked(hipAgain, CurveChannel::TranslateY), "separate x and y curves and bumps survive a save");
 }
 
 void testSpineIkRoundTrip()
@@ -635,8 +738,11 @@ int main(int argc, char** argv)
    testCurves();
    testSpineBezierEvaluation();
    testCurveGraph();
+   testCurveBumps();
+   testSeparateAxes();
    testMixer();
    testSpineRoundTrip();
+   testSpineAxisCurves();
    testSpineIkRoundTrip();
    testShrink();
    testCycleTools();

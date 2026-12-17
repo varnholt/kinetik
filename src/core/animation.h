@@ -20,14 +20,25 @@ enum class CurveType
    Bezier
 };
 
+// Bezier handles that ease like a straight line.
+constexpr std::array<double, 4> linearBezierHandles{1.0 / 3.0, 1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0};
+
 // Easing from a key to the next one. Bezier handles are normalized: x is time (0..1), y is
 // progress (0..1, may overshoot).
 struct Curve
 {
    CurveType type = CurveType::Linear;
    std::array<double, 4> handles{0.0, 0.0, 1.0, 1.0};
+   // Value units added to the height of the out and the in handle of a bezier. Progress alone
+   // cannot shape a segment between two equal keys; these let it bulge (a bump) anyway, and the
+   // bump keeps its size when a key changes later.
+   std::array<double, 2> valueOffsets{0.0, 0.0};
 
+   // How far the value has come at normalized time t (0..1); ignores the value offsets.
    double progressAt(double t) const;
+   // The value at normalized time t of a segment from `from` to `to`, value offsets included.
+   double valueAt(double t, double from, double to) const;
+   bool hasValueOffsets() const;
 
    friend bool operator==(const Curve&, const Curve&) = default;
 };
@@ -46,8 +57,16 @@ struct Key
 {
    int frame = 0;
    Value value{};
-   Curve curve;
+   Curve curve;                  // easing towards the next key; of move and scale keys: x, and y while linked
+   std::optional<Curve> curveY;  // move and scale keys: y's own easing, once unlinked from x
 };
+
+// The easing of a key's y: its own one once unlinked, else the shared one.
+template <typename Value>
+const Curve& curveOfY(const Key<Value>& key)
+{
+   return key.curveY ? *key.curveY : key.curve;
+}
 
 template <typename Value>
 using Keys = std::vector<Key<Value>>;
@@ -164,6 +183,16 @@ Vec2 interpolate(Vec2 a, Vec2 b, double t);
 IkValue interpolate(const IkValue& a, const IkValue& b, double t);
 AttachmentName interpolate(const AttachmentName& a, const AttachmentName& b, double t);
 
+// The value at normalized time t between two neighbouring keys, eased by the first key's curves.
+template <typename Value>
+Value interpolateKeys(const Key<Value>& from, const Key<Value>& to, double t)
+{
+   return interpolate(from.value, to.value, from.curve.progressAt(t));
+}
+
+double interpolateKeys(const Key<double>& from, const Key<double>& to, double t);
+Vec2 interpolateKeys(const Key<Vec2>& from, const Key<Vec2>& to, double t);
+
 // Samples keys at a (possibly fractional) frame. Before the first key the first value holds,
 // after the last key the last value holds.
 template <typename Value>
@@ -184,8 +213,7 @@ std::optional<Value> sampleKeys(const Keys<Value>& keys, double frame)
       if (frame < to.frame)
       {
          const double span = static_cast<double>(to.frame - from.frame);
-         const double t = from.curve.progressAt((frame - from.frame) / span);
-         return interpolate(from.value, to.value, t);
+         return interpolateKeys(from, to, (frame - from.frame) / span);
       }
    }
    return keys.back().value;
@@ -206,6 +234,7 @@ void setKey(Keys<Value>& keys, int frame, const Value& value)
    if (it != keys.begin())
    {
       key.curve = std::prev(it)->curve;
+      key.curveY = std::prev(it)->curveY;
    }
    keys.insert(it, key);
 }

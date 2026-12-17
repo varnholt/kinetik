@@ -173,6 +173,7 @@ void setEasing(Animation& animation, const KeySelection& selection, const Curve&
             if (selection.contains({channel, target, k.frame}))
             {
                k.curve = curve;
+               k.curveY.reset();
             }
          }
       }
