@@ -1,5 +1,6 @@
 #include "editor/reference_sheet.h"
 
+#include <cmath>
 #include <fstream>
 
 #include <nlohmann/json.hpp>
@@ -65,4 +66,12 @@ const ReferenceAnimation* ReferenceSheet::animation(const std::string& name)
       a.frames.push_back(cropped(_sheet, e.x + i * e.width, e.y, e.width, e.height));
    }
    return &(_cache[name] = std::move(a));
+}
+
+Vec2 referenceOffsetInCell(const ReferenceAnimation& reference, Vec2 cellOrigin)
+{
+   // In float, as the editor draws with it.
+   const float x = std::floor(static_cast<float>(cellOrigin.x)) - static_cast<float>(reference.origin.x);
+   const float y = std::floor(static_cast<float>(cellOrigin.y)) - static_cast<float>(reference.origin.y);
+   return {x, y};
 }

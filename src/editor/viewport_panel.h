@@ -21,6 +21,8 @@ public:
    }
 
 private:
+   static constexpr int noAnimation = -2;  // matches no animation index; -1 is the setup pose
+
    enum class DragKind
    {
       None,
@@ -44,12 +46,24 @@ private:
 
    void fitWhenNeeded(Editor& editor, ImVec2 available, ImVec2 size);
    void drawCanvas(Editor& editor, ImDrawList* draw, ImVec2 size);
+   void drawOnionSkins(Editor& editor, ImDrawList* draw, ImVec2 canvasMax);
+   void drawReferenceGhost(Editor& editor, ImDrawList* draw);
+   void drawPixelGrid(Editor& editor, ImDrawList* draw, ImVec2 canvasMax);
+   void beginOverlayBox(const char* id);
+   void endOverlayBox();
    void drawViewToggles(Editor& editor, ImVec2 areaMin);
    void drawOnionSettings(Editor& editor);
    void drawZoomControls(ImVec2 areaMax);
    void drawStateBadge(Editor& editor, ImVec2 areaMin, ImVec2 areaMax);
    void drawOverlays(Editor& editor, ImDrawList* draw);
+   void drawMotionPath(Editor& editor, ImDrawList* draw);
+   void drawBones(Editor& editor, ImDrawList* draw);
    void handleMouse(Editor& editor);
+   void zoomWithWheel();
+   bool panWithMouse();
+   void updateHoveredBone(Editor& editor);
+   void startDrag(Editor& editor);
+   void continueDrag(Editor& editor);
    void handleNudges(Editor& editor);
    int boneUnderMouse(Editor& editor) const;
    ImVec2 toScreen(Vec2 rigPoint) const;
@@ -60,7 +74,7 @@ private:
    bool _userZoomed = false;
    ImVec2 _fittedArea{0, 0};
    ImVec2 _fittedSize{0, 0};
-   int _fittedAnimation = -2;
+   int _fittedAnimation = noAnimation;
    bool _canvasHovered = false;
    ImVec2 _pan{0, 0};
    ImVec2 _canvasOrigin{0, 0};
