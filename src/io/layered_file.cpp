@@ -30,6 +30,12 @@ bool isAsepriteFile(const std::filesystem::path& path)
 }
 }  // namespace
 
+const std::vector<std::string>& layeredFileKinds()
+{
+   static const std::vector<std::string> kinds{".psd", ".aseprite", ".ase"};
+   return kinds;
+}
+
 bool isLayeredFile(const std::filesystem::path& path)
 {
    return isPhotoshopFile(path) || isAsepriteFile(path);

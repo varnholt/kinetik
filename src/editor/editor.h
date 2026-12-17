@@ -16,6 +16,7 @@
 #include "core/project.h"
 #include "editor/editor_state.h"
 #include "editor/history.h"
+#include "editor/importers.h"
 #include "editor/reference_sheet.h"
 #include "editor/texture.h"
 
@@ -63,8 +64,13 @@ public:
    void openProject(const std::filesystem::path& path);
    // Files dropped onto the window: PNGs and folders of them become parts, anything else opens.
    void openDroppedFiles(const std::vector<std::filesystem::path>& files);
-   // Opens a project or Spine skeleton, or imports a Photoshop or Aseprite file as parts.
+   // Brings a file in with the importer for its kind (see importers()), else opens it as a project.
    void openFile(const std::filesystem::path& path);
+   // What the editor can bring in, by kind of file; add to it to read a new kind.
+   ImporterRegistry& importers()
+   {
+      return _importers;
+   }
    void choosePathToOpen();
 
    // Brings the layers of a drawing in as parts: into the open project, else into the project
@@ -297,6 +303,7 @@ private:
    void registerKeyCommands();     // the dopesheet's, in key_commands.cpp
    void registerSlotCommands();    // draw order, events and hitboxes, in slot_commands.cpp
    void registerImportCommands();  // in import_commands.cpp
+   void registerImporters();       // in import_commands.cpp
    void registerRigCommands();     // Rig mode's, in rig_mode.cpp
    void chooseCharacterLocation();
    void drawRigPathPopup();
@@ -365,6 +372,7 @@ private:
    std::map<int, Texture> _referenceTextures;
 
    std::vector<Command> _commands;
+   ImporterRegistry _importers;
    std::string _status;
    std::chrono::steady_clock::time_point _statusTime;
    bool _openRequested = false;

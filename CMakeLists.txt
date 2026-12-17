@@ -282,6 +282,8 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/ik_bend_button.cpp
         src/editor/ik_bend_button.h
         src/editor/import_commands.cpp
+        src/editor/importers.cpp
+        src/editor/importers.h
         src/editor/key_commands.cpp
         src/editor/main_toolbar.cpp
         src/editor/main_toolbar.h

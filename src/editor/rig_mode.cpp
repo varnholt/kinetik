@@ -1,5 +1,4 @@
 #include <algorithm>
-#include <cctype>
 #include <cmath>
 #include <filesystem>
 #include <string>
@@ -11,6 +10,7 @@
 #include "core/rig_building.h"
 #include "editor/editor.h"
 #include "editor/file_dialog.h"
+#include "editor/importers.h"
 #include "editor/rig_panel.h"
 #include "editor/theme.h"
 #include "editor/viewport_panel.h"
@@ -23,41 +23,6 @@ constexpr const char* newCharacterName = "character";
 constexpr const char* skeletonExtension = ".json";
 constexpr const char* projectExtension = ".kinetik.json";
 constexpr float pathFieldWidth = 420.0f;
-
-bool isPng(const std::filesystem::path& file)
-{
-   std::string extension = file.extension().string();
-   std::ranges::transform(extension, extension.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-   return extension == ".png";
-}
-
-// The PNGs among `files`; a folder stands for the PNGs in it, in name order.
-std::vector<std::filesystem::path> pngFiles(const std::vector<std::filesystem::path>& files)
-{
-   std::vector<std::filesystem::path> result;
-   for (const std::filesystem::path& file : files)
-   {
-      std::error_code error;
-      if (std::filesystem::is_directory(file, error))
-      {
-         std::vector<std::filesystem::path> inFolder;
-         for (const auto& entry : std::filesystem::directory_iterator(file, error))
-         {
-            if (entry.is_regular_file() && isPng(entry.path()))
-            {
-               inFolder.push_back(entry.path());
-            }
-         }
-         std::ranges::sort(inFolder);
-         result.insert(result.end(), inFolder.begin(), inFolder.end());
-      }
-      else if (isPng(file))
-      {
-         result.push_back(file);
-      }
-   }
-   return result;
-}
 
 // Paths typed into one field, separated by ';'.
 std::vector<std::filesystem::path> splitPaths(const std::string& text)
@@ -77,20 +42,6 @@ std::vector<std::filesystem::path> splitPaths(const std::string& text)
 }
 
 }  // namespace
-
-void Editor::openDroppedFiles(const std::vector<std::filesystem::path>& files)
-{
-   const std::vector<std::filesystem::path> images = pngFiles(files);
-   if (images.empty())
-   {
-      if (!files.empty())
-      {
-         openFile(files.front());
-      }
-      return;
-   }
-   addParts(images, _viewportPanel->partDropPoint());
-}
 
 void Editor::toggleRigMode()
 {
@@ -157,7 +108,7 @@ void Editor::addParts(const std::vector<std::filesystem::path>& files, Vec2 cent
       Image image;
    };
    std::vector<Added> added;
-   for (const std::filesystem::path& file : pngFiles(files))
+   for (const std::filesystem::path& file : filesOfKinds(files, partImageKinds()))
    {
       if (auto image = loadPng(file))
       {

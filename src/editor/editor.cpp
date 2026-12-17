@@ -116,6 +116,7 @@ Editor::Editor()
 {
    _recentFiles = loadRecentFiles();
    registerCommands();
+   registerImporters();
 }
 
 Editor::~Editor() = default;
@@ -1204,8 +1205,13 @@ void Editor::drawFileMenu()
    }
    drawMenuItem("Save");
    ImGui::Separator();
-   drawMenuItem("Add images as parts...");
-   drawMenuItem("Import layers from Photoshop or Aseprite...");
+   for (const Importer& importer : _importers.all())
+   {
+      if (!importer.fileMenuCommand.empty())
+      {
+         drawMenuItem(importer.fileMenuCommand);
+      }
+   }
    drawMenuItem("Update parts from the layered file");
    ImGui::Separator();
    drawMenuItem("Export...");
@@ -1305,12 +1311,19 @@ void Editor::drawWelcome()
    }
    ui::tooltip("Start from your own part images: drop them in, place the joints, connect them");
    ImGui::Dummy({0, theme::px(4)});
-   if (ImGui::Button(ICON_FA_LAYER_GROUP "  Start from a Photoshop or Aseprite file...", {width, 0}))
+   for (const Importer& importer : _importers.all())
    {
-      chooseLayeredFileToImport();
+      if (importer.startButton.empty())
+      {
+         continue;
+      }
+      if (ImGui::Button(importer.startButton.c_str(), {width, 0}))
+      {
+         runCommand(importer.fileMenuCommand);
+      }
+      ui::tooltip(importer.startTooltip.c_str());
+      ImGui::Dummy({0, theme::px(4)});
    }
-   ui::tooltip("Every layer becomes a part, in place, with a bone of its own to rig from");
-   ImGui::Dummy({0, theme::px(4)});
    ImGui::PushStyleColor(ImGuiCol_Text, theme::textFaint);
    ImGui::TextUnformatted("or drop any of these files onto this window");
    ImGui::PopStyleColor();
