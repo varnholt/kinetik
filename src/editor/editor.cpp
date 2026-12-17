@@ -38,6 +38,9 @@ constexpr double statusFadeSeconds = 1.0;
 constexpr double fileWatchSeconds = 1.0;
 constexpr int defaultCycleFrames = 8;
 constexpr int defaultCycleFps = 12;
+constexpr float welcomeWidth = 460.0f;
+constexpr float welcomeMargin = 40.0f;
+constexpr float welcomeHeightWithoutRecent = 220.0f;
 
 std::vector<std::string> loadRecentFiles()
 {
@@ -937,9 +940,9 @@ void Editor::drawWelcome()
 {
    ImGui::Begin(ViewportPanel::windowName);
    const ImVec2 available = ImGui::GetContentRegionAvail();
-   const float width = std::min(available.x - theme::px(40), theme::px(460));
+   const float width = std::min(available.x - theme::px(welcomeMargin), theme::px(welcomeWidth));
    const float listHeight = static_cast<float>(_recentFiles.size()) * (ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.y);
-   const float contentHeight = theme::px(220) + listHeight;
+   const float contentHeight = theme::px(welcomeHeightWithoutRecent) + listHeight;
    const float left = (available.x - width) * 0.5f;
    ImGui::SetCursorPos({ImGui::GetCursorPosX() + left, ImGui::GetCursorPosY() + std::max(0.0f, (available.y - contentHeight) * 0.4f)});
    ImGui::BeginGroup();

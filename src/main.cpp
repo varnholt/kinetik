@@ -115,14 +115,16 @@ public:
    // position is sent on every frame, after the backend's, which reports the real cursor.
    void feedInput(int frame) const
    {
+      ImGuiIO& io = ImGui::GetIO();
       const int offset = frame - firstInputFrame;
       if ((offset < 0) || _mouseSteps.empty())
       {
+         // Keeps the real cursor, wherever it is on the desktop, from hovering anything.
+         io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);
          return;
       }
       const int index = std::min(offset / framesPerInput, static_cast<int>(_mouseSteps.size()) - 1);
       const MouseStep& step = _mouseSteps[index];
-      ImGuiIO& io = ImGui::GetIO();
       io.AddMousePosEvent(step.x, step.y);
       const int phase = offset - index * framesPerInput;
       if ((step.button >= 0) && ((phase == 1) || (phase == 2)))
