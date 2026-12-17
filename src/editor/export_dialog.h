@@ -20,6 +20,7 @@ public:
 private:
    void drawDestination(Editor& editor);
    void drawFiles(Editor& editor);
+   void drawSkinChoice(Editor& editor);
    void drawResult(Editor& editor);
    void drawButtons(Editor& editor);
 
