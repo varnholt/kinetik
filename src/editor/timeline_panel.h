@@ -76,10 +76,16 @@ private:
          return origin.y + headerHeight + row * rowHeight - scroll.y;
       }
 
+      // The frame under a point on screen, also before frame 0 and past the loop end.
+      int frameUnder(float x) const
+      {
+         return static_cast<int>(std::floor((x - frameX(0)) / cellWidth));
+      }
+
       // The frame (0 to the loop end) and the row under a point on screen.
       int frameAt(float x, int frameCount) const
       {
-         return std::clamp(static_cast<int>(std::floor((x - frameX(0)) / cellWidth)), 0, frameCount);
+         return std::clamp(frameUnder(x), 0, frameCount);
       }
 
       int rowAt(float y) const
@@ -110,6 +116,7 @@ private:
    void startKeyDrag(Editor& editor, int frame);
    void finishDrag(Editor& editor, Animation& animation, const std::vector<KeyRow>& rows, const SheetLayout& layout, int mouseFrame);
    void drawMarquee(const SheetLayout& layout) const;
+   int keyDragFrame(const Animation& animation, const SheetLayout& layout) const;
    KeySelection applyKeyDrag(Animation& animation, const KeySelection& selection, int mouseFrame) const;
    void drawKeyMenu(Editor& editor, Animation& animation);
 
