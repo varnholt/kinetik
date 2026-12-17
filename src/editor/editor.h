@@ -21,6 +21,7 @@
 
 class ViewportPanel;
 class TimelinePanel;
+class CurvePanel;
 class PixelPanel;
 class PropertiesPanel;
 class PoseLibraryPanel;
@@ -199,6 +200,8 @@ public:
 
    void openCommandPalette(const std::string& query = {});
    void openExportDialog();
+   // Shows the Graph (curves) in the timeline's place, or the Timeline (keys) again.
+   void toggleGraph();
 
 private:
    static constexpr int noAnimation = -2;  // matches no animation index; -1 is the setup pose
@@ -218,6 +221,7 @@ private:
    void drawViewMenu();
    void drawMenuItem(std::string_view commandName);
    void drawDockspace();
+   void applyGraphToggle();
    void buildDefaultLayout(ImGuiID dockspace);
    void drawOpenPopup();
    void drawStatusBar();
@@ -268,11 +272,13 @@ private:
    char _openPath[1024] = {};
    std::vector<std::string> _recentFiles;
    bool _layoutResetRequested = false;
+   const char* _panelToFocus = nullptr;  // the Timeline or the Graph, after a switch
 
    std::unique_ptr<MainToolbar> _toolbar;
    std::unique_ptr<AnimationsPanel> _animationsPanel;
    std::unique_ptr<ViewportPanel> _viewportPanel;
    std::unique_ptr<TimelinePanel> _timelinePanel;
+   std::unique_ptr<CurvePanel> _curvePanel;
    std::unique_ptr<PixelPanel> _pixelPanel;
    std::unique_ptr<PropertiesPanel> _propertiesPanel;
    std::unique_ptr<PoseLibraryPanel> _poseLibraryPanel;

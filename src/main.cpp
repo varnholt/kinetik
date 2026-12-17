@@ -58,7 +58,7 @@ float displayScale(GLFWwindow* window)
 //   KINETIK_SNAPSHOT=<file.png>      saves the window after a few frames and quits
 //   KINETIK_SNAPSHOT_SIZE=<w>x<h>    window size in pixels
 //   KINETIK_SNAPSHOT_STATE=<steps>   comma-separated: animation=<name>, frame=<n>, bone=<name>,
-//                                        reference=<name>, palette=<query>, export, newcycle,
+//                                        reference=<name>, palette=<query>, export, newcycle, graph,
 //                                        and mouse input fed to the editor, one step after the
 //                                        other: hover=<x>:<y>, click=<x>:<y>, rclick=<x>:<y>
 //   KINETIK_UI_SCALE=<factor>        display scale instead of the monitor's
@@ -204,6 +204,10 @@ private:
       else if (name == "newcycle")
       {
          editor.openNewCyclePopup();
+      }
+      else if (name == "graph")
+      {
+         editor.toggleGraph();
       }
    }
 
