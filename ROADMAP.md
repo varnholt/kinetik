@@ -13,40 +13,47 @@ way to output the result, not the only one.
 - **Every release is usable.** Each one ends with a build on all three systems, updated docs and a
   short review before the next one starts.
 
-## Releases
+## Towards 1.0
 
-### 0.1: first public version ✅ when tagged
+**1.0 is done when Kinetik is on par with Spine or better**: every feature on
+[Spine's feature list](https://en.esotericsoftware.com/spine-in-depth#Features) has a counterpart
+that is at least as easy to use. The first release, 1.0, comes with the full feature set below. Features are built in parallel, one
+pull request each, merged into `main` when the build passes on all three systems. Work happens in
+batches so that features touching the same code don't collide.
+
+### Done
 
 - [x] Pose with IK, timeline, onion skin, pose library, live pixel preview
 - [x] Exports: sprite sheets, Aseprite JSON, GIFs, PNG frames; command line export
 - [x] Example character, artist docs, Windows / Linux / macOS builds
+- [x] Code review against the style rules, formatting checked like deceptus_engine
 - [x] Version shown in the Help menu
-- [x] Code review against the style rules merged, formatting checked like deceptus_engine
-- [ ] Tagged `v0.1.0`
 
-### 0.2: animating gets comfortable
+### Batch 1: animating
 
 - [ ] Elbow and knee direction: one click flips a limb's bend, stored per frame
 - [ ] Curve editor: shape the motion between two keys by dragging (Spine's Graph)
-- [ ] Dopesheet: every bone's keys in rows; select, move, copy and paste keys across frames
+- [ ] Dopesheet: select, move, copy and paste keys across frames and bones
 - [ ] Preview: blend one animation into another and play two at once (run + shoot)
 
-### 0.3: make your own character
+### Batch 2: your own character
 
 - [ ] Rig mode: drop in images, place pivots, connect bones, mark hands and feet
 - [ ] Import a layered Photoshop or Aseprite file as the parts, already in place
 - [ ] Skins: swap a whole set of parts (outfits, variants)
-- [ ] Keys for colour, transparency and draw order (hurt flash, a hand in front of the body)
-- [ ] Events on frames ("footstep", "hit"), exported with the animation
-- [ ] Bounding boxes for hits, exported
+- [ ] Keys for colour, transparency and draw order; events on frames; bounding boxes
 
-### 0.4: beyond pixel art
+### Batch 3: beyond pixel art
 
 - [ ] Smooth output: full-size frames, packed texture atlases, PNG sequences, video
-- [ ] Meshes: custom shapes for images, bent and stretched by dragging points
-- [ ] Weights: mesh points follow several bones, for soft bends at joints
+- [ ] Meshes and weights: images that bend, stretched by points that follow the bones
 - [ ] Paths: bones follow a drawn curve (tails, ropes, chains)
 - [ ] Follow-through: hair and clothes sway and settle by themselves
+
+### Release 1.0
+
+- [ ] Docs and pictures updated for every feature, README describes the whole tool
+- [ ] Version 1.0.0, CHANGELOG, tag `v1.0.0`
 
 ### Later
 
