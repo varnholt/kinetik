@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <optional>
 #include <string>
 
 #include <IconsFontAwesome6.h>
@@ -10,6 +12,7 @@
 #include "editor/editor.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
+#include "exporters/export_all.h"
 #include "pixel/frame_renderer.h"
 
 namespace
@@ -18,6 +21,11 @@ constexpr double defaultMixSeconds = 0.2;
 constexpr float maxMixSeconds = 2.0f;
 constexpr float mixDragSpeed = 0.01f;
 constexpr float mixFieldWidth = 64.0f;
+constexpr float minSpeed = 0.1f;
+constexpr float maxSpeed = 4.0f;
+constexpr float speedDragSpeed = 0.01f;
+constexpr float speedFieldWidth = 56.0f;
+constexpr float nameFieldWidth = 200.0f;
 constexpr float stageShare = 0.5f;  // of the panel height, above the track list
 constexpr float minimumStageHeight = 80.0f;
 
@@ -26,15 +34,15 @@ const std::vector<Animation>& animationsOf(Editor& editor)
    return editor.project().spine.animations;
 }
 
-// The longest track: after it the preview starts over when playback repeats.
-double longestTrackSeconds(const std::vector<Animation>& animations, const std::vector<MixTrack>& tracks)
+MixTrack trackOf(int animation)
 {
-   double seconds = 0;
-   for (const MixTrack& track : tracks)
-   {
-      seconds = std::max(seconds, trackSeconds(animations, track));
-   }
-   return seconds;
+   return {{{animation, defaultMixSeconds}}, 1.0};
+}
+
+// A mix of the animation selected in the editor, on one track.
+MixSetup mixOfSelectedAnimation(Editor& editor)
+{
+   return {"", {trackOf(std::max(0, editor.animationIndex()))}, 1.0};
 }
 
 // A combo of all animations. Returns true when the choice changed.
@@ -59,12 +67,56 @@ bool animationCombo(const char* id, const std::vector<Animation>& animations, in
 }
 }  // namespace
 
-void PreviewPanel::show(const std::vector<MixTrack>& tracks, double seconds)
+void PreviewPanel::show(Editor& editor, const std::vector<MixTrack>& tracks, double seconds)
 {
-   _tracks = tracks;
+   std::vector<MixSetup>& mixes = editor.project().mixSetups;
+   mixes.push_back({"", tracks, 1.0});
+   _selectedMix = mixes.size() - 1;
+   _isTabSelectRequested = true;
    _seconds = seconds;
    _isPlaying = false;
    _isFocusRequested = true;
+}
+
+MixSetup PreviewPanel::shownMix(Editor& editor) const
+{
+   const std::vector<MixSetup>& mixes = editor.project().mixSetups;
+   return mixes.empty() ? mixOfSelectedAnimation(editor) : mixes[std::min(_selectedMix, mixes.size() - 1)];
+}
+
+MixSetup& PreviewPanel::storedMix(Editor& editor)
+{
+   std::vector<MixSetup>& mixes = editor.project().mixSetups;
+   if (mixes.empty())
+   {
+      mixes.push_back(mixOfSelectedAnimation(editor));
+   }
+   _selectedMix = std::min(_selectedMix, mixes.size() - 1);
+   return mixes[_selectedMix];
+}
+
+void PreviewPanel::changeMix(Editor& editor, const char* label, const std::function<void(MixSetup&)>& change)
+{
+   editor.editMixes(label, [&] { change(storedMix(editor)); });
+}
+
+void PreviewPanel::dragMix(Editor& editor, bool isChanged, const char* label, const std::function<void(MixSetup&)>& change)
+{
+   if (ImGui::IsItemActivated())
+   {
+      _isDragRecorded = false;
+   }
+   if (!isChanged)
+   {
+      return;
+   }
+   if (!_isDragRecorded)
+   {
+      editor.beginEdit(label);
+      _isDragRecorded = true;
+   }
+   change(storedMix(editor));
+   editor.markUnsaved();
 }
 
 void PreviewPanel::draw(Editor& editor)
@@ -85,33 +137,159 @@ void PreviewPanel::draw(Editor& editor)
       ImGui::End();
       return;
    }
-   if (_tracks.empty())
-   {
-      addTrack(editor);
-   }
-   advance(editor);
-   drawTransport(editor);
+   drawMixTabs(editor);
+   // A copy: the buttons below may change the stored mix while it is drawn.
+   const MixSetup mix = shownMix(editor);
+   advance(editor, mix);
+   drawTransport(editor, mix);
    const float stageHeight = std::max(theme::px(minimumStageHeight), ImGui::GetContentRegionAvail().y * stageShare);
-   drawStage(editor, stageHeight);
-   drawTracks(editor);
+   drawStage(editor, mix, stageHeight);
+   drawTracks(editor, mix);
    ImGui::End();
 }
 
-void PreviewPanel::advance(Editor& editor)
+void PreviewPanel::drawMixTabs(Editor& editor)
+{
+   if (!ImGui::BeginTabBar("mixes", ImGuiTabBarFlags_FittingPolicyScroll))
+   {
+      return;
+   }
+   const std::vector<MixSetup>& mixes = editor.project().mixSetups;
+   _selectedMix = std::min(_selectedMix, mixes.empty() ? size_t{0} : mixes.size() - 1);
+   if (mixes.empty())
+   {
+      const std::string label = mixLabel(shownMix(editor), animationsOf(editor)) + "###draft";
+      if (ImGui::BeginTabItem(label.c_str()))
+      {
+         ImGui::EndTabItem();
+      }
+      ui::tooltip("Change anything below and this mix is kept in the project");
+   }
+   std::optional<size_t> closed;
+   for (size_t i = 0; i < mixes.size(); ++i)
+   {
+      ImGui::PushID(static_cast<int>(i));
+      bool isKept = true;
+      const ImGuiTabItemFlags flags = (_isTabSelectRequested && (i == _selectedMix)) ? ImGuiTabItemFlags_SetSelected : 0;
+      const std::string label = mixLabel(mixes[i], animationsOf(editor)) + "###mix";
+      const bool isSelected = ImGui::BeginTabItem(label.c_str(), &isKept, flags);
+      ui::tooltip("Double-click to rename; right-click to rename, duplicate or delete");
+      // A requested tab may take a frame to come to the front; until then the request wins.
+      if (isSelected && (i == _selectedMix))
+      {
+         _isTabSelectRequested = false;
+      }
+      else if (isSelected && !_isTabSelectRequested)
+      {
+         _selectedMix = i;
+      }
+      drawMixMenu(editor, i);
+      if (isSelected)
+      {
+         ImGui::EndTabItem();
+      }
+      if (!isKept)
+      {
+         closed = i;
+      }
+      ImGui::PopID();
+   }
+   if (ImGui::TabItemButton(ICON_FA_PLUS, ImGuiTabItemFlags_Trailing | ImGuiTabItemFlags_NoTooltip))
+   {
+      addMix(editor, mixOfSelectedAnimation(editor));
+   }
+   ui::tooltip("New mix of the selected animation, saved with the project");
+   ImGui::EndTabBar();
+   if (closed)
+   {
+      deleteMix(editor, *closed);
+   }
+}
+
+void PreviewPanel::drawMixMenu(Editor& editor, size_t index)
+{
+   if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+   {
+      ImGui::OpenPopup("mix menu");
+   }
+   if (!ImGui::BeginPopupContextItem("mix menu"))
+   {
+      return;
+   }
+   const MixSetup mix = editor.project().mixSetups[index];
+   if (ImGui::IsWindowAppearing())
+   {
+      std::snprintf(_nameText.data(), _nameText.size(), "%s", mix.name.c_str());
+      ImGui::SetKeyboardFocusHere();
+      _isTabSelectRequested = true;
+   }
+   // The menu's changes go to its own mix, which also becomes the shown one.
+   _selectedMix = index;
+   const MixSetup unnamed{"", mix.tracks, mix.speed};
+   const std::string automaticName = mixLabel(unnamed, animationsOf(editor));
+   ImGui::SetNextItemWidth(theme::px(nameFieldWidth));
+   const bool isRenamed = ImGui::InputTextWithHint("##name", automaticName.c_str(), _nameText.data(), _nameText.size());
+   dragMix(editor, isRenamed, "rename mix", [this](MixSetup& stored) { stored.name = _nameText.data(); });
+   if (ImGui::IsItemDeactivated() && ImGui::IsKeyPressed(ImGuiKey_Enter))
+   {
+      ImGui::CloseCurrentPopup();
+   }
+   ui::hint("Leave empty to name it after its animations.");
+   ImGui::Separator();
+   if (ImGui::MenuItem(ICON_FA_COPY "  Duplicate"))
+   {
+      addMix(editor, mix);
+   }
+   if (ImGui::MenuItem(ICON_FA_TRASH "  Delete"))
+   {
+      deleteMix(editor, index);
+   }
+   ImGui::EndPopup();
+}
+
+void PreviewPanel::addMix(Editor& editor, const MixSetup& mix)
+{
+   editor.editMixes(
+      "new mix",
+      [&]
+      {
+         storedMix(editor);  // keeps the draft as the first mix
+         editor.project().mixSetups.push_back(mix);
+      }
+   );
+   _selectedMix = editor.project().mixSetups.size() - 1;
+   _isTabSelectRequested = true;
+   _seconds = 0;
+}
+
+void PreviewPanel::deleteMix(Editor& editor, size_t index)
+{
+   std::vector<MixSetup>& mixes = editor.project().mixSetups;
+   if (index >= mixes.size())
+   {
+      return;
+   }
+   const std::string label = mixLabel(mixes[index], animationsOf(editor));
+   editor.editMixes("delete mix", [&] { mixes.erase(mixes.begin() + static_cast<std::ptrdiff_t>(index)); });
+   _selectedMix = std::min(_selectedMix, mixes.empty() ? size_t{0} : mixes.size() - 1);
+   editor.showStatus("Deleted the mix " + label + " (Ctrl+Z brings it back)");
+}
+
+void PreviewPanel::advance(Editor& editor, const MixSetup& mix)
 {
    if (!_isPlaying)
    {
       return;
    }
-   _seconds += ImGui::GetIO().DeltaTime * editor.view.playbackSpeed;
-   const double length = longestTrackSeconds(animationsOf(editor), _tracks);
+   _seconds += ImGui::GetIO().DeltaTime * mix.speed;
+   const double length = mixSeconds(animationsOf(editor), mix.tracks);
    if (editor.view.repeatPlayback && (length > 0.0) && (_seconds >= length))
    {
       _seconds = std::fmod(_seconds, length);
    }
 }
 
-void PreviewPanel::drawTransport(Editor& editor)
+void PreviewPanel::drawTransport(Editor& editor, const MixSetup& mix)
 {
    if (ui::iconButton(_isPlaying ? ICON_FA_PAUSE : ICON_FA_PLAY, _isPlaying ? "Pause the preview" : "Play the preview"))
    {
@@ -130,11 +308,30 @@ void PreviewPanel::drawTransport(Editor& editor)
    {
       editor.view.repeatPlayback = !editor.view.repeatPlayback;
    }
+   ImGui::SameLine();
+   float speed = static_cast<float>(mix.speed);
+   ImGui::SetNextItemWidth(theme::px(speedFieldWidth));
+   const bool isSpeedChanged =
+      ImGui::DragFloat("##speed", &speed, speedDragSpeed, minSpeed, maxSpeed, "%.2fx", ImGuiSliderFlags_AlwaysClamp);
+   dragMix(editor, isSpeedChanged, "mix speed", [speed](MixSetup& stored) { stored.speed = speed; });
+   ui::tooltip("Speed of this mix; its GIF plays at this speed too");
+   ImGui::SameLine();
+   if (ImGui::Button(ICON_FA_FILM "  GIF"))
+   {
+      saveGif(editor, mix);
+   }
+   ui::tooltip("Save this mix as an animated GIF in the export folder, with the GIF scale and background of Export");
 }
 
-void PreviewPanel::drawStage(Editor& editor, float height)
+void PreviewPanel::saveGif(Editor& editor, const MixSetup& mix)
 {
-   const Pose pose = mixTracks(editor.rig(), animationsOf(editor), _tracks, _seconds);
+   const ExportReport report = exportMixGifs(editor.project(), {&mix});
+   editor.showStatus(report.errors.empty() ? "Saved " + report.written.front().string() : report.errors.front());
+}
+
+void PreviewPanel::drawStage(Editor& editor, const MixSetup& mix, float height)
+{
+   const Pose pose = mixTracks(editor.rig(), animationsOf(editor), mix.tracks, _seconds);
    _sprite.upload(renderSprite(editor.project(), pose, editor.cell()));
 
    const ImVec2 available{ImGui::GetContentRegionAvail().x, height};
@@ -148,30 +345,30 @@ void PreviewPanel::drawStage(Editor& editor, float height)
    ImGui::Dummy(available);
 }
 
-void PreviewPanel::drawTracks(Editor& editor)
+void PreviewPanel::drawTracks(Editor& editor, const MixSetup& mix)
 {
    ImGui::BeginChild("tracks");
-   for (size_t i = 0; i < _tracks.size(); ++i)
+   for (size_t i = 0; i < mix.tracks.size(); ++i)
    {
       ImGui::PushID(static_cast<int>(i));
-      drawTrack(editor, i);
+      drawTrack(editor, mix.tracks[i], i);
       ImGui::PopID();
    }
-   if (_tracks.size() > 1)
+   if (mix.tracks.size() > 1)
    {
       ui::hint("A higher track takes over the bones it moves; strength blends it with the tracks below.");
    }
    if (ImGui::Button(ICON_FA_PLUS "  Add track"))
    {
-      addTrack(editor);
+      const int animation = std::max(0, editor.animationIndex());
+      changeMix(editor, "add mix track", [animation](MixSetup& stored) { stored.tracks.push_back(trackOf(animation)); });
    }
    ui::tooltip("Play another animation on top, e.g. a punch over a run");
    ImGui::EndChild();
 }
 
-void PreviewPanel::drawTrack(Editor& editor, size_t index)
+void PreviewPanel::drawTrack(Editor& editor, const MixTrack& track, size_t index)
 {
-   MixTrack& track = _tracks[index];
    const std::vector<Animation>& animations = animationsOf(editor);
    const ImGuiStyle& style = ImGui::GetStyle();
    const float removeWidth = ImGui::GetFrameHeight();
@@ -183,25 +380,29 @@ void PreviewPanel::drawTrack(Editor& editor, size_t index)
       ImGui::SameLine();
       float alpha = static_cast<float>(track.alpha);
       ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - removeWidth - style.ItemSpacing.x);
-      if (ImGui::SliderFloat("##strength", &alpha, 0.0f, 1.0f, "strength %.2f"))
-      {
-         track.alpha = alpha;
-      }
+      const bool isStrengthChanged = ImGui::SliderFloat("##strength", &alpha, 0.0f, 1.0f, "strength %.2f");
+      dragMix(editor, isStrengthChanged, "track strength", [index, alpha](MixSetup& stored) { stored.tracks[index].alpha = alpha; });
       ImGui::SameLine();
       if (ui::iconButton(ICON_FA_XMARK, "Remove this track"))
       {
-         _tracks.erase(_tracks.begin() + static_cast<std::ptrdiff_t>(index));
-         return;
+         changeMix(
+            editor,
+            "remove mix track",
+            [index](MixSetup& stored) { stored.tracks.erase(stored.tracks.begin() + static_cast<std::ptrdiff_t>(index)); }
+         );
       }
    }
 
    for (size_t i = 0; i < track.steps.size(); ++i)
    {
-      MixStep& step = track.steps[i];
+      MixStep step = track.steps[i];
       ImGui::PushID(static_cast<int>(i));
       const float mixWidth = theme::px(mixFieldWidth);
       ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - mixWidth - removeWidth - style.ItemSpacing.x * 2);
-      animationCombo("##animation", animations, &step.animation);
+      if (animationCombo("##animation", animations, &step.animation))
+      {
+         changeMix(editor, "change mix animation", [index, i, step](MixSetup& stored) { stored.tracks[index].steps[i] = step; });
+      }
       ImGui::SameLine();
       if (i == 0)
       {
@@ -211,10 +412,8 @@ void PreviewPanel::drawTrack(Editor& editor, size_t index)
       {
          ImGui::SetNextItemWidth(mixWidth);
          float mix = static_cast<float>(step.mixSeconds);
-         if (ImGui::DragFloat("##mix", &mix, mixDragSpeed, 0.0f, maxMixSeconds, "mix %.2fs"))
-         {
-            step.mixSeconds = mix;
-         }
+         const bool isMixChanged = ImGui::DragFloat("##mix", &mix, mixDragSpeed, 0.0f, maxMixSeconds, "mix %.2fs");
+         dragMix(editor, isMixChanged, "crossfade", [index, i, mix](MixSetup& stored) { stored.tracks[index].steps[i].mixSeconds = mix; });
          ui::tooltip("Crossfade from the animation above, in seconds");
       }
       ImGui::SameLine();
@@ -224,21 +423,23 @@ void PreviewPanel::drawTrack(Editor& editor, size_t index)
       }
       else if (ui::iconButton(ICON_FA_XMARK, "Remove this animation"))
       {
-         track.steps.erase(track.steps.begin() + static_cast<std::ptrdiff_t>(i));
-         ImGui::PopID();
-         return;
+         changeMix(
+            editor,
+            "remove mix animation",
+            [index, i](MixSetup& stored)
+            {
+               std::vector<MixStep>& steps = stored.tracks[index].steps;
+               steps.erase(steps.begin() + static_cast<std::ptrdiff_t>(i));
+            }
+         );
       }
       ImGui::PopID();
    }
    if (ImGui::Button(ICON_FA_ARROW_DOWN "  Then"))
    {
-      track.steps.push_back({track.steps.back().animation, defaultMixSeconds});
+      const int animation = track.steps.empty() ? std::max(0, editor.animationIndex()) : track.steps.back().animation;
+      const MixStep next{animation, defaultMixSeconds};
+      changeMix(editor, "add mix animation", [index, next](MixSetup& stored) { stored.tracks[index].steps.push_back(next); });
    }
    ui::tooltip("Play another animation after this one, with a crossfade");
-}
-
-void PreviewPanel::addTrack(Editor& editor)
-{
-   const int animation = std::max(0, editor.animationIndex());
-   _tracks.push_back({{{animation, defaultMixSeconds}}, 1.0});
 }

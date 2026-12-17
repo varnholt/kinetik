@@ -1,5 +1,6 @@
 #include "exporters/export_all.h"
 
+#include <cctype>
 #include <fstream>
 
 #include "exporters/aseprite_sheet.h"
@@ -34,6 +35,30 @@ std::string frameFileName(const std::string& name, int index)
    char number[16];
    std::snprintf(number, sizeof(number), "_%02d.png", index);
    return name + number;
+}
+
+// A file name from a mix's label: letters and digits kept, every other run of characters one '_'.
+std::string fileNameOf(const std::string& label)
+{
+   std::string name;
+   bool isGap = false;
+   for (const char c : label)
+   {
+      if (std::isalnum(static_cast<unsigned char>(c)) || (c == '-'))
+      {
+         if (isGap && !name.empty())
+         {
+            name += '_';
+         }
+         name += c;
+         isGap = false;
+      }
+      else
+      {
+         isGap = true;
+      }
+   }
+   return name;
 }
 
 void exportSheets(const Project& project, const std::vector<SheetRow>& rows, const std::filesystem::path& folder, ExportReport& report)
@@ -102,6 +127,30 @@ ExportReport exportAnimations(const Project& project, const std::vector<const An
    for (const Animation* animation : animations)
    {
       exportPerAnimation(project, *animation, folder, report);
+   }
+   return report;
+}
+
+std::filesystem::path mixGifPath(const Project& project, const MixSetup& mix)
+{
+   const std::string name = fileNameOf(mixLabel(mix, project.spine.animations));
+   return project.resolve(project.settings.exports.folder) / "gif" / ("mix_" + (name.empty() ? std::string("unnamed") : name) + ".gif");
+}
+
+ExportReport exportMixGifs(const Project& project, const std::vector<const MixSetup*>& mixes)
+{
+   const ExportSettings& e = project.settings.exports;
+   ExportReport report;
+   for (const MixSetup* mix : mixes)
+   {
+      const SpriteFrames sprites = renderMixSprites(project, *mix, e.mergeIdenticalFrames);
+      if (sprites.frames.empty())
+      {
+         report.errors.push_back("The mix " + mixLabel(*mix, project.spine.animations) + " plays no animation");
+         continue;
+      }
+      const std::filesystem::path path = mixGifPath(project, *mix);
+      record(report, saveAnimatedGif(path, sprites.frames, sprites.durationsMs, e.gifScale, e.gifBackground), path);
    }
    return report;
 }

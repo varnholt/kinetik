@@ -1,5 +1,6 @@
 #include "core/animation_mixer.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace
@@ -18,6 +19,11 @@ struct TrackPose
    std::vector<double> attachmentWeights;  // by slot
    std::vector<double> ikWeights;          // by IK constraint
 };
+
+bool isPlayable(const std::vector<Animation>& animations, const MixStep& step)
+{
+   return (step.animation >= 0) && (step.animation < static_cast<int>(animations.size()));
+}
 
 double keyedWeight(bool isKeyed)
 {
@@ -127,16 +133,13 @@ TrackPose crossfade(const TrackPose& from, const TrackPose& to, double progress)
 // What `track` sets at `seconds`, or nothing when it has no playable step.
 std::optional<TrackPose> sampleTrack(const Rig& rig, const std::vector<Animation>& animations, const MixTrack& track, double seconds)
 {
-   const auto isPlayable = [&animations](const MixStep& step)
-   { return (step.animation >= 0) && (step.animation < static_cast<int>(animations.size())); };
-
    std::optional<TrackPose> result;
    double stepStart = 0;
    double previousStart = 0;
    const MixStep* previous = nullptr;
    for (const MixStep& step : track.steps)
    {
-      if (!isPlayable(step))
+      if (!isPlayable(animations, step))
       {
          continue;
       }
@@ -199,7 +202,7 @@ double trackSeconds(const std::vector<Animation>& animations, const MixTrack& tr
    double seconds = 0;
    for (const MixStep& step : track.steps)
    {
-      if ((step.animation >= 0) && (step.animation < static_cast<int>(animations.size())))
+      if (isPlayable(animations, step))
       {
          seconds += playthroughSeconds(animations[step.animation]);
       }
@@ -218,4 +221,58 @@ Pose mixTracks(const Rig& rig, const std::vector<Animation>& animations, const s
       }
    }
    return pose;
+}
+
+double mixSeconds(const std::vector<Animation>& animations, const std::vector<MixTrack>& tracks)
+{
+   double seconds = 0;
+   for (const MixTrack& track : tracks)
+   {
+      seconds = std::max(seconds, trackSeconds(animations, track));
+   }
+   return seconds;
+}
+
+std::string mixLabel(const MixSetup& mix, const std::vector<Animation>& animations)
+{
+   if (!mix.name.empty())
+   {
+      return mix.name;
+   }
+   std::string label;
+   for (const MixTrack& track : mix.tracks)
+   {
+      std::string steps;
+      for (const MixStep& step : track.steps)
+      {
+         if (isPlayable(animations, step))
+         {
+            steps += (steps.empty() ? "" : " > ") + animations[step.animation].name;
+         }
+      }
+      if (!steps.empty())
+      {
+         label += (label.empty() ? "" : " + ") + steps;
+      }
+   }
+   return label.empty() ? std::string("empty mix") : label;
+}
+
+void forgetAnimation(std::vector<MixSetup>& mixes, int deletedAnimation)
+{
+   for (MixSetup& mix : mixes)
+   {
+      for (MixTrack& track : mix.tracks)
+      {
+         std::erase_if(track.steps, [deletedAnimation](const MixStep& step) { return step.animation == deletedAnimation; });
+         for (MixStep& step : track.steps)
+         {
+            if (step.animation > deletedAnimation)
+            {
+               --step.animation;
+            }
+         }
+      }
+      std::erase_if(mix.tracks, [](const MixTrack& track) { return track.steps.empty(); });
+   }
 }

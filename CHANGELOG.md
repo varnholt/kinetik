@@ -15,3 +15,4 @@ The first release, built up feature by feature (see [ROADMAP.md](ROADMAP.md)).
 - Graph view (Ctrl+G): shape the motion between keys with bezier handles; easing plays exactly like the Spine runtimes.
 - Dopesheet: select keys by click, box, row or column; move, stretch, copy, paste and delete them; bones open into channel rows.
 - Mix preview: play animations one after another with crossfades, and several at once on tracks with a strength, as a game runtime does.
+- Mix preview keeps several named mixes (tabs) in the project, each with its own speed, undoable; one click saves a mix as a GIF, and `kinetik_cli mix` writes them from scripts.
