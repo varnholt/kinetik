@@ -39,14 +39,14 @@ batches so that features touching the same code don't collide.
 ### Batch 1 follow-ups (gaps to Spine)
 
 - [ ] Curves: separate x and y easing for move and scale; a bump on a flat segment; several bones in the Graph at once; vertical zoom
-- [ ] Dopesheet: shift keys around the loop end
+- [x] Dopesheet: shift keys around the loop end
 - [x] Mix preview: save its setup in the project; export it as a GIF
-- [ ] Mirror tool copies all IK options (softness, stretch, bend), not only the mix
+- [x] Mirror tool copies all IK options (softness, stretch, bend), not only the mix
 
 ### Batch 2: your own character
 
 - [x] Rig mode: drop in images, place pivots, connect bones, mark hands and feet
-- [ ] Import a layered Photoshop or Aseprite file as the parts, already in place
+- [x] Import a layered Photoshop or Aseprite file as the parts, already in place
 - [x] Skins: swap a whole set of parts (outfits, variants)
 - [ ] Keys for colour, transparency and draw order; events on frames; bounding boxes
 

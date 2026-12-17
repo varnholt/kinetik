@@ -1,37 +1,28 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
-#include <cwchar>
 #include <filesystem>
 #include <string>
 #include <vector>
 
-#ifdef _WIN32
-// windows.h must come first: the other Windows headers rely on its definitions
-#include <windows.h>
-
-#include <commdlg.h>
-#endif
-
 #include <IconsFontAwesome6.h>
 
+#include "core/image.h"
 #include "core/rig_building.h"
 #include "editor/editor.h"
+#include "editor/file_dialog.h"
 #include "editor/rig_panel.h"
 #include "editor/theme.h"
 #include "editor/viewport_panel.h"
 #include "editor/widgets.h"
-#include "io/spine_rig_writer.h"
 
 namespace
 {
 constexpr double partSpacing = 24.0;  // art pixels between parts added together
-constexpr const char* newCharacterFileName = "character.json";
+constexpr const char* newCharacterName = "character";
 constexpr const char* skeletonExtension = ".json";
+constexpr const char* projectExtension = ".kinetik.json";
 constexpr float pathFieldWidth = 420.0f;
-#ifdef _WIN32
-constexpr DWORD multiSelectBufferLength = 64 * 1024;  // wide characters: room for many file names
-#endif
 
 bool isPng(const std::filesystem::path& file)
 {
@@ -85,19 +76,6 @@ std::vector<std::filesystem::path> splitPaths(const std::string& text)
    return paths;
 }
 
-#ifdef _WIN32
-// The files picked in a multi-select dialog: one path, or a folder followed by file names.
-std::vector<std::filesystem::path> pickedFiles(const wchar_t* buffer)
-{
-   const std::filesystem::path first(buffer);
-   std::vector<std::filesystem::path> files;
-   for (const wchar_t* name = buffer + first.native().size() + 1; *name != 0; name += std::wcslen(name) + 1)
-   {
-      files.push_back(first / name);
-   }
-   return files.empty() ? std::vector<std::filesystem::path>{first} : files;
-}
-#endif
 }  // namespace
 
 void Editor::openDroppedFiles(const std::vector<std::filesystem::path>& files)
@@ -107,13 +85,8 @@ void Editor::openDroppedFiles(const std::vector<std::filesystem::path>& files)
    {
       if (!files.empty())
       {
-         openProject(files.front());
+         openFile(files.front());
       }
-      return;
-   }
-   if (!hasProject())
-   {
-      showStatus("Start with File > New character, then drop your part images in");
       return;
    }
    addParts(images, _viewportPanel->partDropPoint());
@@ -181,22 +154,26 @@ void Editor::addParts(const std::vector<std::filesystem::path>& files, Vec2 cent
    struct Added
    {
       std::string name;
-      int width;
-      int height;
+      Image image;
    };
    std::vector<Added> added;
    for (const std::filesystem::path& file : pngFiles(files))
    {
-      if (const auto name = _project->addImage(file))
+      if (auto image = loadPng(file))
       {
-         const Image* image = _project->image(*name);
-         added.push_back({*name, image->width, image->height});
+         const std::u8string stem = file.stem().u8string();
+         added.push_back({std::string(stem.begin(), stem.end()), std::move(*image)});
       }
    }
    if (added.empty())
    {
       showStatus("No PNG image could be read there");
       return;
+   }
+   if (!hasProject())
+   {
+      newCharacter();  // images dropped on the start screen begin a character
+      centre = stageMiddle();
    }
    if (!_isRigMode)
    {
@@ -205,8 +182,13 @@ void Editor::addParts(const std::vector<std::filesystem::path>& files, Vec2 cent
    // Several images are laid out in a grid around the drop point, so none hides another.
    const int columns = static_cast<int>(std::ceil(std::sqrt(static_cast<double>(added.size()))));
    const int rows = static_cast<int>((added.size() + columns - 1) / columns);
-   const double cellWidth = std::ranges::max(added, {}, &Added::width).width + partSpacing;
-   const double cellHeight = std::ranges::max(added, {}, &Added::height).height + partSpacing;
+   double cellWidth = 0;
+   double cellHeight = 0;
+   for (const Added& part : added)
+   {
+      cellWidth = std::max(cellWidth, part.image.width + partSpacing);
+      cellHeight = std::max(cellHeight, part.image.height + partSpacing);
+   }
    int last = -1;
    editRig(
       (added.size() == 1) ? "add part" : "add parts",
@@ -217,8 +199,12 @@ void Editor::addParts(const std::vector<std::filesystem::path>& files, Vec2 cent
             const double column = static_cast<double>(i % columns) - (columns - 1) / 2.0;
             const double row = static_cast<double>(i / columns) - (rows - 1) / 2.0;
             const Vec2 position = centre + Vec2{column * cellWidth, -row * cellHeight};
-            last = addPart(*_project, added[i].name, added[i].width, added[i].height, position);
+            const int width = added[i].image.width;
+            const int height = added[i].image.height;
+            const std::string name = _project->addImage(added[i].name, std::move(added[i].image));
+            last = addPart(*_project, name, width, height, position);
          }
+         _project->loadPalette();  // the pixel preview needs the new colours
       }
    );
    selectPart(last);
@@ -230,67 +216,62 @@ void Editor::addParts(const std::vector<std::filesystem::path>& files, Vec2 cent
 
 void Editor::chooseImagesToAdd()
 {
-#ifdef _WIN32
-   std::vector<wchar_t> buffer(multiSelectBufferLength, 0);
-   OPENFILENAMEW ofn{};
-   ofn.lStructSize = sizeof(ofn);
-   ofn.lpstrFilter = L"PNG images (*.png)\0*.png\0";
-   ofn.lpstrFile = buffer.data();
-   ofn.nMaxFile = multiSelectBufferLength;
-   ofn.lpstrTitle = L"Add images as parts";
-   ofn.Flags = OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR | OFN_ALLOWMULTISELECT | OFN_EXPLORER;
-   if (GetOpenFileNameW(&ofn))
+   if (!hasNativeFileDialog())
    {
-      addParts(pickedFiles(buffer.data()), _viewportPanel->partDropPoint());
+      _rigPathRequest = RigPathRequest::AddImages;
+      return;
    }
-#else
-   _rigPathRequest = RigPathRequest::AddImages;
-#endif
+   const std::vector<std::filesystem::path> files = askForFilesToOpen(FileChoice::PartImages);
+   if (!files.empty())
+   {
+      addParts(files, _viewportPanel->partDropPoint());
+   }
 }
 
-void Editor::chooseNewCharacterPath()
+Vec2 Editor::stageMiddle()
 {
-#ifdef _WIN32
-   wchar_t file[MAX_PATH] = L"character.json";
-   OPENFILENAMEW ofn{};
-   ofn.lStructSize = sizeof(ofn);
-   ofn.lpstrFilter = L"Spine skeleton (*.json)\0*.json\0";
-   ofn.lpstrFile = file;
-   ofn.nMaxFile = MAX_PATH;
-   ofn.lpstrDefExt = L"json";
-   ofn.lpstrTitle = L"New character: where to keep it (its images go into a folder next to it)";
-   ofn.Flags = OFN_OVERWRITEPROMPT | OFN_NOCHANGEDIR;
-   if (GetSaveFileNameW(&ofn))
-   {
-      createCharacter(std::filesystem::path(file));
-   }
-#else
-   _rigPathRequest = RigPathRequest::NewCharacter;
-#endif
+   return {0, static_cast<double>(cell().height) * _project->settings.pixel.scale / 2};
 }
 
-void Editor::createCharacter(const std::filesystem::path& skeleton)
+void Editor::newCharacter()
+{
+   const std::filesystem::path untitled = std::filesystem::current_path() / (std::string(newCharacterName) + projectExtension);
+   setProject(Project::create(untitled, std::string(newCharacterName) + skeletonExtension));
+   _isUntitled = true;
+   toggleRigMode();
+   showStatus("New character: drop your part images onto the stage, or click Add images");
+}
+
+void Editor::chooseCharacterLocation()
+{
+   if (!hasNativeFileDialog())
+   {
+      _rigPathRequest = RigPathRequest::SaveCharacter;
+      return;
+   }
+   const std::wstring suggested = std::filesystem::path(std::string(newCharacterName) + skeletonExtension).wstring();
+   if (const auto file = askForFileToSave(FileChoice::Skeleton, suggested))
+   {
+      saveCharacterAs(*file);
+   }
+}
+
+void Editor::saveCharacterAs(const std::filesystem::path& skeleton)
 {
    std::filesystem::path file = skeleton;
    if (std::filesystem::is_directory(file))
    {
-      file /= newCharacterFileName;
+      file /= std::string(newCharacterName) + skeletonExtension;
    }
    if (file.extension() != skeletonExtension)
    {
       file += skeletonExtension;
    }
-   if (!saveEmptySkeleton(file))
-   {
-      showStatus("Could not create " + file.string() + ": check that the folder is writable");
-      return;
-   }
-   openProject(file);
-   if (hasProject())
-   {
-      toggleRigMode();
-      showStatus("New character: drop your part images onto the stage, or click Add images");
-   }
+   const std::filesystem::path projectFile = file.parent_path() / (file.stem().string() + projectExtension);
+   _project->moveTo(projectFile, file.filename().string());
+   _isUntitled = false;
+   saveProject();
+   rememberRecentFile(_project->projectFile().string());
 }
 
 void Editor::drawRigPathPopup()
@@ -300,7 +281,7 @@ void Editor::drawRigPathPopup()
       return;
    }
    const bool isAddingImages = _rigPathRequest == RigPathRequest::AddImages;
-   const char* title = isAddingImages ? "Add images" : "New character";
+   const char* title = isAddingImages ? "Add images" : "Save the new character";
    if (!ImGui::IsPopupOpen(title))
    {
       ImGui::OpenPopup(title);
@@ -313,7 +294,7 @@ void Editor::drawRigPathPopup()
    ImGui::SetNextItemWidth(theme::px(pathFieldWidth));
    ImGui::InputTextWithHint(
       "##path",
-      isAddingImages ? "PNG files or folders, separated by ;" : "folder or .json file for the new character",
+      isAddingImages ? "PNG files or folders, separated by ;" : "folder or .json file to save the character as",
       _rigPath,
       sizeof(_rigPath)
    );
@@ -323,7 +304,7 @@ void Editor::drawRigPathPopup()
       ImGui::CloseCurrentPopup();
    }
    ImGui::SameLine();
-   if (ui::primaryButton(isAddingImages ? "Add" : "Create"))
+   if (ui::primaryButton(isAddingImages ? "Add" : "Save"))
    {
       _rigPathRequest = RigPathRequest::None;
       ImGui::CloseCurrentPopup();
@@ -339,7 +320,7 @@ void Editor::drawRigPathPopup()
       }
       else
       {
-         createCharacter(paths.front());
+         saveCharacterAs(paths.front());
       }
    }
    ImGui::EndPopup();
@@ -406,7 +387,7 @@ void Editor::registerRigCommands()
    };
 
    add("Rig mode: build the character from images", "R", ImGuiKey_R, [this] { toggleRigMode(); }, hasProjectCheck);
-   add("New character...", "", 0, [this] { chooseNewCharacterPath(); }, [] { return true; });
+   add("New character", "", 0, [this] { newCharacter(); }, [] { return true; });
    add("Add images as parts...", "", 0, [this] { chooseImagesToAdd(); }, hasProjectCheck);
    add("Arrange tool (move parts, their joints and bones)", "V", ImGuiKey_V, [this] { rigTool = RigTool::Arrange; }, inRigMode);
    add("Bone tool (draw bones)", "N", ImGuiKey_N, [this] { rigTool = RigTool::Bones; }, inRigMode);

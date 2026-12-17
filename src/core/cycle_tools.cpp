@@ -79,6 +79,17 @@ void dropKeysEqualToSetup(const Rig& rig, Animation& animation)
    );
 }
 
+// The IK settings of a limb taken over from its counterpart. The bend, like the bones, trades
+// its change from the setup pose: a counterpart flipped against its setup flips this limb
+// against its own setup, so limbs rigged with opposite bends still swap correctly.
+IkValue mirroredIk(const IkConstraintData& mine, const IkConstraintData& theirs, const IkValue& source)
+{
+   IkValue result = source;
+   const bool isSourceFlipped = source.bendPositive != theirs.setup.bendPositive;
+   result.bendPositive = isSourceFlipped ? !mine.setup.bendPositive : mine.setup.bendPositive;
+   return result;
+}
+
 std::string replaceWord(const std::string& name, const std::string& from, const std::string& to)
 {
    const size_t at = name.find(from);
@@ -178,7 +189,7 @@ Pose mirroredPose(const Rig& rig, const Pose& pose)
       const int other = rig.findIkConstraint(counterpartName(rig.ikConstraints[i].name));
       if (other >= 0)
       {
-         result.ik[i].mix = pose.ik[other].mix;
+         result.ik[i] = mirroredIk(rig.ikConstraints[i], rig.ikConstraints[other], pose.ik[other]);
       }
    }
    return result;

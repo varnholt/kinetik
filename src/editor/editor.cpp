@@ -6,13 +6,6 @@
 #include <filesystem>
 #include <fstream>
 
-#ifdef _WIN32
-// windows.h must come first: the other Windows headers rely on its definitions
-#include <windows.h>
-
-#include <commdlg.h>
-#endif
-
 #include <IconsFontAwesome6.h>
 
 #include "core/cycle_tools.h"
@@ -20,6 +13,7 @@
 #include "editor/command_palette.h"
 #include "editor/curve_panel.h"
 #include "editor/export_dialog.h"
+#include "editor/file_dialog.h"
 #include "editor/main_toolbar.h"
 #include "editor/new_cycle_dialog.h"
 #include "editor/pixel_panel.h"
@@ -49,7 +43,7 @@ constexpr double fileWatchSeconds = 1.0;
 constexpr double repeatPauseMilliseconds = 500.0;
 constexpr float welcomeWidth = 460.0f;
 constexpr float welcomeMargin = 40.0f;
-constexpr float welcomeHeightWithoutRecent = 270.0f;
+constexpr float welcomeHeightWithoutRecent = 300.0f;
 constexpr float welcomeOpenButtonHeight = 1.4f;  // in frame heights
 constexpr float welcomeTopShare = 0.4f;          // share of the free height above the content
 constexpr float recentFolderGap = 24.0f;         // between a recent file's name and its folder
@@ -132,23 +126,30 @@ void Editor::openProject(const std::filesystem::path& path)
       showStatus(opened.error());
       return;
    }
-   _project = std::move(*opened);
+   setProject(std::move(*opened));
+
+   const std::string file = _project->projectFile().string();
+   rememberRecentFile(file);
+   showStatus("Opened " + file);
+}
+
+void Editor::setProject(Project project)
+{
+   _project = std::move(project);
    _history.clear();
    _pendingPose.reset();
    _isPlaying = false;
    _selectedBone = -1;
    _selectedPart = -1;
    _isRigMode = false;
+   _isUntitled = false;
    _shownSkinName = defaultSkinName;
    _revision = _savedRevision = _revision + 1;
    ++_renderRevision;
    _frameCache.clear();
    selectAnimation(_project->spine.animations.empty() ? -1 : 0);
    reloadReference();
-
-   const std::string file = _project->projectFile().string();
-   rememberRecentFile(file);
-   showStatus("Opened " + file);
+   rememberLayerSourceTime();
 }
 
 void Editor::rememberRecentFile(const std::string& file)
@@ -166,6 +167,11 @@ void Editor::saveProject()
 {
    if (!hasProject())
    {
+      return;
+   }
+   if (_isUntitled)
+   {
+      chooseCharacterLocation();
       return;
    }
    _project->storeTimings();
@@ -343,7 +349,15 @@ const Pose& Editor::pose()
 
 DocumentSnapshot Editor::snapshot(const std::string& label) const
 {
-   return {_project->spine.rig, _project->spine.animations, _project->poses, _project->mixSetups, label};
+   return {
+      _project->spine.rig,
+      _project->spine.animations,
+      _project->poses,
+      _project->mixSetups,
+      _project->images(),
+      _project->settings.layerSource,
+      label
+   };
 }
 
 void Editor::restoreSnapshot(DocumentSnapshot s)
@@ -352,6 +366,9 @@ void Editor::restoreSnapshot(DocumentSnapshot s)
    _project->spine.animations = std::move(s.animations);
    _project->poses = std::move(s.poses);
    _project->mixSetups = std::move(s.mixSetups);
+   _project->restoreImages(std::move(s.images));
+   _project->settings.layerSource = std::move(s.layerSource);
+   _frameCache.clear();
    if (_animationIndex >= static_cast<int>(_project->spine.animations.size()))
    {
       _animationIndex = static_cast<int>(_project->spine.animations.size()) - 1;
@@ -729,6 +746,7 @@ void Editor::watchFiles()
       invalidateRenders();
       showStatus("Part images changed on disk and were reloaded");
    }
+   updateFromChangedLayeredFile();
 }
 
 // --- UI ------------------------------------------------------------------------------------
@@ -773,21 +791,14 @@ void Editor::runCommand(std::string_view name)
 
 void Editor::choosePathToOpen()
 {
-#ifdef _WIN32
-   wchar_t file[MAX_PATH] = {};
-   OPENFILENAMEW ofn{};
-   ofn.lStructSize = sizeof(ofn);
-   ofn.lpstrFilter = L"Kinetik projects and Spine skeletons (*.json)\0*.json\0All files\0*.*\0";
-   ofn.lpstrFile = file;
-   ofn.nMaxFile = MAX_PATH;
-   ofn.Flags = OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR;
-   if (GetOpenFileNameW(&ofn))
+   if (!hasNativeFileDialog())
    {
-      openProject(std::filesystem::path(file));
+      _openRequested = true;
    }
-#else
-   _openRequested = true;
-#endif
+   else if (const auto file = askForFileToOpen(FileChoice::ProjectOrDrawing))
+   {
+      openFile(*file);
+   }
 }
 
 void Editor::addCommand(
@@ -812,6 +823,7 @@ void Editor::registerCommands()
    // First, so their shortcuts win while Rig mode is on and while keys are selected.
    registerRigCommands();
    registerKeyCommands();
+   registerImportCommands();
 
    add("Open project or Spine skeleton...", "Ctrl+O", ImGuiMod_Ctrl | ImGuiKey_O, [this] { choosePathToOpen(); }, always);
    add("Save", "Ctrl+S", ImGuiMod_Ctrl | ImGuiKey_S, [this] { saveProject(); }, hasProjectCheck);
@@ -1160,7 +1172,7 @@ void Editor::drawFileMenu()
    {
       return;
    }
-   drawMenuItem("New character...");
+   drawMenuItem("New character");
    drawMenuItem("Open project or Spine skeleton...");
    if (ImGui::BeginMenu("Open recent", !_recentFiles.empty()))
    {
@@ -1177,6 +1189,8 @@ void Editor::drawFileMenu()
    drawMenuItem("Save");
    ImGui::Separator();
    drawMenuItem("Add images as parts...");
+   drawMenuItem("Import layers from Photoshop or Aseprite...");
+   drawMenuItem("Update parts from the layered file");
    ImGui::Separator();
    drawMenuItem("Export...");
    ImGui::EndMenu();
@@ -1268,14 +1282,20 @@ void Editor::drawWelcome()
    }
    ui::tooltip("A project (*.kinetik.json, *.puppet.json) or a Spine skeleton (*.json)", "Ctrl+O");
    ImGui::Dummy({0, theme::px(2)});
-   if (ImGui::Button(ICON_FA_PERSON_CIRCLE_PLUS "  New character...", {width, ImGui::GetFrameHeight() * welcomeOpenButtonHeight}))
+   if (ImGui::Button(ICON_FA_PERSON_CIRCLE_PLUS "  New character", {width, ImGui::GetFrameHeight() * welcomeOpenButtonHeight}))
    {
-      chooseNewCharacterPath();
+      newCharacter();
    }
    ui::tooltip("Start from your own part images: drop them in, place the joints, connect them");
    ImGui::Dummy({0, theme::px(4)});
+   if (ImGui::Button(ICON_FA_LAYER_GROUP "  Start from a Photoshop or Aseprite file...", {width, 0}))
+   {
+      chooseLayeredFileToImport();
+   }
+   ui::tooltip("Every layer becomes a part, in place, with a bone of its own to rig from");
+   ImGui::Dummy({0, theme::px(4)});
    ImGui::PushStyleColor(ImGuiCol_Text, theme::textFaint);
-   ImGui::TextUnformatted("or drop a .kinetik.json or Spine .json file onto this window");
+   ImGui::TextUnformatted("or drop any of these files onto this window");
    ImGui::PopStyleColor();
    if (!_recentFiles.empty())
    {
@@ -1335,7 +1355,7 @@ void Editor::drawOpenPopup()
       return;
    }
    ImGui::SetNextItemWidth(theme::px(420));
-   ImGui::InputTextWithHint("##path", "path to a .kinetik.json or Spine .json", _openPath, sizeof(_openPath));
+   ImGui::InputTextWithHint("##path", "path to a .kinetik.json, Spine .json, .psd or .aseprite", _openPath, sizeof(_openPath));
    if (ImGui::Button("Cancel"))
    {
       ImGui::CloseCurrentPopup();
@@ -1343,7 +1363,7 @@ void Editor::drawOpenPopup()
    ImGui::SameLine();
    if (ui::primaryButton("Open"))
    {
-      openProject(_openPath);
+      openFile(_openPath);
       ImGui::CloseCurrentPopup();
    }
    ImGui::EndPopup();

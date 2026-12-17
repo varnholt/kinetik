@@ -8,12 +8,14 @@
 #include <functional>
 #include <map>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "core/animation_mixer.h"
 #include "core/curves.h"
 #include "core/cycle_tools.h"
 #include "core/key_edits.h"
+#include "core/layer_import.h"
 #include "core/pose.h"
 #include "core/project.h"
 #include "core/rasterizer.h"
@@ -22,9 +24,10 @@
 #include "exporters/engine_spriteset.h"
 #include "exporters/export_all.h"
 #include "exporters/frame_strip.h"
+#include "io/layered_file.h"
 #include "io/mix_setup_json.h"
 #include "io/spine_json.h"
-#include "io/spine_rig_writer.h"
+#include "layered_fixtures.h"
 #include "pixel/frame_renderer.h"
 #include "pixel/shrinker.h"
 
@@ -479,6 +482,29 @@ void testCycleTools()
    check(counterpartName("torso") == "torso", "unpaired bones stay");
 }
 
+void testMirrorIk()
+{
+   const Rig rig = makeLegRig();  // the front knee is rigged bending one way, the back knee the other
+   Pose pose = setupPose(rig);
+   pose.ik[0] = {.mix = 0.5, .softness = 10, .bendPositive = false, .compress = true, .stretch = true};
+   const Pose mirrored = mirroredPose(rig, pose);
+   const IkValue& back = mirrored.ik[1];
+   check(
+      near(back.mix, 0.5) && near(back.softness, 10) && back.stretch && back.compress, "mirroring hands every IK setting to the other limb"
+   );
+   check(back.bendPositive, "a knee flipped against its setup flips the other knee against its own setup");
+   const IkValue& front = mirrored.ik[0];
+   check(front.bendPositive && near(front.mix, 1) && !front.stretch, "the other limb's unflipped settings come back in its own setup bend");
+
+   Animation walk = newCycle("walk", 8, 80);
+   keyPose(rig, walk, 0, pose, KeyScope::Everything);
+   mirrorFirstHalf(rig, walk);
+   const Pose half = samplePose(rig, walk, 4);
+   check(
+      near(half.ik[1].softness, 10) && half.ik[1].stretch && half.ik[1].bendPositive, "the mirrored half carries the IK settings and bend"
+   );
+}
+
 void testEngineExport()
 {
    SheetRow row;
@@ -703,6 +729,31 @@ std::vector<int> rotateFrames(const Animation& a, int bone)
    return frames;
 }
 
+// Offsetting a closed loop's row plays the same cycle, `offset` frames later, and keeps the loop closed.
+void testOffsetCycle(int offset)
+{
+   Animation a = makeDopesheetAnimation();
+   setKey(a.bones[1].rotate, a.frameCount, 10.0);
+   const Animation before = a;
+   const KeySelection row = keysOfSelectedChannels(a, {{Channel::Rotate, 1, 4}});
+   check(row.size() == 4, "a key selects its whole row for an offset");
+   moveSelectedKeys(a, row, offset);
+   bool isSameCycle = true;
+   for (int f = 0; f <= a.frameCount; ++f)
+   {
+      const double original = *sampleKeys(before.bones.at(1).rotate, wrapFrame(f - offset, a.frameCount));
+      isSameCycle = isSameCycle && near(*sampleKeys(a.bones[1].rotate, f), original);
+   }
+   const auto& keys = a.bones[1].rotate;
+   const std::string by = " (by " + std::to_string(offset) + ")";
+   check(isSameCycle, "an offset cycle plays the same motion, shifted" + by);
+   check(
+      (keys.front().frame == 0) && (keys.back().frame == a.frameCount) && near(keys.front().value, keys.back().value),
+      "an offset loop stays closed" + by
+   );
+   check(rotateFrames(a, 2) == std::vector<int>{4}, "other rows keep their keys" + by);
+}
+
 void testKeyEdits()
 {
    Animation a = makeDopesheetAnimation();
@@ -713,12 +764,23 @@ void testKeyEdits()
    check(rotateFrames(a, 2) == std::vector<int>{4}, "unselected keys stay where they are");
 
    a = makeDopesheetAnimation();
+   a.loopMode = LoopMode::Once;
    moveSelectedKeys(a, {{Channel::Rotate, 1, 8}}, 20);
-   check(rotateFrames(a, 1) == std::vector<int>{0, 4, 12}, "moving stops at the loop end");
+   check(rotateFrames(a, 1) == std::vector<int>{0, 4, 12}, "in an animation played once, moving stops at the loop end");
    moveSelectedKeys(a, {{Channel::Rotate, 1, 12}}, -8);
    check(
       (rotateFrames(a, 1) == std::vector<int>{0, 4}) && near(a.bones[1].rotate[1].value, 30.0), "a moved key replaces the key it lands on"
    );
+
+   a = makeDopesheetAnimation();
+   moveSelectedKeys(a, {{Channel::Rotate, 1, 8}}, 6);
+   check(
+      (rotateFrames(a, 1) == std::vector<int>{0, 2, 4}) && near(a.bones[1].rotate[1].value, 30.0),
+      "in a loop, keys moved past the end wrap to the start"
+   );
+
+   testOffsetCycle(2);
+   testOffsetCycle(-3);
 
    a = makeDopesheetAnimation();
    scaleKeyTiming(a, {{Channel::Rotate, 1, 0}, {Channel::Rotate, 1, 4}, {Channel::Rotate, 1, 8}}, 0, 0.5);
@@ -853,9 +915,16 @@ int boneOfPart(const Rig& rig, const char* part)
 }
 
 // A torso with an arm hanging down its side: upper arm, forearm and hand, connected.
-Project makeArmProject()
+// Adds a torso with an arm to `project`; with images, they are added as part images too.
+void addArm(Project& project, bool withImages = false)
 {
-   Project project;
+   if (withImages)
+   {
+      for (const auto& [name, width, height] : {std::tuple{"torso", 100, 200}, {"upperarm", 30, 80}, {"forearm", 30, 70}, {"hand", 30, 30}})
+      {
+         project.addImage(name, filledImage(width, height, {200, 80, 60, 255}));
+      }
+   }
    addPart(project, "torso", 100, 200, {0, 300});
    addPart(project, "upperarm", 30, 80, {60, 330});
    addPart(project, "forearm", 30, 70, {60, 260});
@@ -867,6 +936,12 @@ Project makeArmProject()
    setParent(project, boneOfPart(rig, "upperarm"), boneOfPart(rig, "torso"));
    setParent(project, boneOfPart(rig, "forearm"), boneOfPart(rig, "upperarm"));
    setParent(project, boneOfPart(rig, "hand"), boneOfPart(rig, "forearm"));
+}
+
+Project makeArmProject()
+{
+   Project project;
+   addArm(project);
    return project;
 }
 
@@ -996,36 +1071,44 @@ void testRigSaving()
 {
    const std::filesystem::path folder = std::filesystem::temp_directory_path() / "kinetik_tests" / "rig";
    std::filesystem::remove_all(folder);
-   const std::filesystem::path skeleton = folder / "hero.json";
-   check(saveEmptySkeleton(skeleton), "a new character can be created");
-   const SpineLoadResult empty = loadSpineJson(skeleton, {});
-   check(empty.ok && (empty.document.rig.bones.size() == 1), "a new character opens with a root bone");
+   Project project = Project::create(folder / "hero.kinetik.json", "hero.json");
+   addArm(project, true);
+   Rig& rig = project.spine.rig;
+   markLimbEnd(project, boneOfPart(rig, "hand"));
+   moveInDrawOrder(project, rig.findSlot("torso"), 3);
+   const std::string otherHand = project.addImage("hand", filledImage(30, 30, {0, 0, 255, 255}));
+   check(otherHand == "hand_2", "a different picture with a part's name gets a numbered name");
+   check(project.addImage("hand", filledImage(30, 30, {200, 80, 60, 255})) == "hand", "the same picture again keeps its name");
+   check(project.save(), "a character built from nothing saves");
+   check(std::filesystem::exists(folder / "hero_images" / "hand.png"), "its part images are written next to it");
 
-   Project project = makeArmProject();
-   project.spine.original = empty.document.original;
-   markLimbEnd(project, boneOfPart(project.spine.rig, "hand"));
-   moveInDrawOrder(project, project.spine.rig.findSlot("torso"), 3);
-   check(saveSpineJson(project.spine, skeleton), "a built character saves as Spine JSON");
-   const SpineLoadResult loaded = loadSpineJson(skeleton, {});
-   check(loaded.ok, "the saved character loads again");
-   if (!loaded.ok)
+   const auto opened = Project::open(folder / "hero.kinetik.json");
+   check(opened.has_value(), "the saved character opens again");
+   if (!opened)
    {
       return;
    }
-   const Rig& before = project.spine.rig;
-   const Rig& after = loaded.document.rig;
-   bool sameStructure = (before.bones.size() == after.bones.size()) && (before.slots.size() == after.slots.size()) &&
-                        (after.ikConstraints.size() == 1) && (after.ikConstraints[0].bones == before.ikConstraints[0].bones);
-   for (size_t i = 0; sameStructure && (i < before.bones.size()); ++i)
+   const Rig& after = opened->spine.rig;
+   bool sameStructure = (rig.bones.size() == after.bones.size()) && (rig.slots.size() == after.slots.size()) &&
+                        (after.ikConstraints.size() == 1) && (after.ikConstraints[0].bones == rig.ikConstraints[0].bones);
+   for (size_t i = 0; sameStructure && (i < rig.bones.size()); ++i)
    {
-      sameStructure = (before.bones[i].name == after.bones[i].name) && (before.bones[i].parent == after.bones[i].parent);
+      sameStructure = (rig.bones[i].name == after.bones[i].name) && (rig.bones[i].parent == after.bones[i].parent);
    }
-   for (size_t i = 0; sameStructure && (i < before.slots.size()); ++i)
+   for (size_t i = 0; sameStructure && (i < rig.slots.size()); ++i)
    {
-      sameStructure = (before.slots[i].name == after.slots[i].name) && (before.slots[i].bone == after.slots[i].bone);
+      sameStructure = (rig.slots[i].name == after.slots[i].name) && (rig.slots[i].bone == after.slots[i].bone);
    }
    check(sameStructure, "bones, parents, draw order and IK survive a save");
-   check(sameCorners(allImageCorners(before), allImageCorners(after)), "every image is where it was after a save");
+   check(sameCorners(allImageCorners(rig), allImageCorners(after)), "every image is where it was after a save");
+   check(opened->image("torso") != nullptr, "the parts' images load with it");
+
+   Project moved = *opened;
+   moved.moveTo(folder / "elsewhere" / "hero.kinetik.json", "hero.json");
+   check(
+      moved.save() && std::filesystem::exists(folder / "elsewhere" / "hero_images" / "torso.png"),
+      "a character saved somewhere else takes its images along"
+   );
 }
 
 void testMixSetups()
@@ -1137,6 +1220,187 @@ void testMixProject()
    );
 }
 
+// A drawing whose pixels stop `margin` short of the layer's edges, as layers usually are.
+Image imageWithMargin(int width, int height, int margin, Rgba color)
+{
+   Image image(width, height);
+   for (int y = margin; y < height - margin; ++y)
+   {
+      for (int x = margin; x < width - margin; ++x)
+      {
+         image.at(x, y) = color;
+      }
+   }
+   return image;
+}
+
+const DrawnLayer* findLayer(const LayeredImage& drawing, const std::string& name)
+{
+   const auto it = std::ranges::find(drawing.layers, name, &DrawnLayer::name);
+   return (it == drawing.layers.end()) ? nullptr : &*it;
+}
+
+bool isAt(const DrawnLayer* layer, int left, int top, int width, int height)
+{
+   return (layer != nullptr) && (layer->left == left) && (layer->top == top) && (layer->image.width == width) &&
+          (layer->image.height == height);
+}
+
+std::vector<std::string> layerNames(const LayeredImage& drawing)
+{
+   std::vector<std::string> names;
+   for (const DrawnLayer& layer : drawing.layers)
+   {
+      names.push_back(layer.name);
+   }
+   return names;
+}
+
+void testPhotoshopLayers()
+{
+   const Rgba red{200, 0, 0, 255};
+   const Rgba blue{0, 0, 200, 255};
+   FixtureLayer crown{"crown", filledImage(10, 10, blue), 45, 0};
+   crown.opacity = 128;
+   const std::vector<FixtureLayer> layers{
+      {.name = "body", .image = filledImage(20, 30, red), .left = 40, .top = 40, .isCompressed = false},
+      {.name = "arm", .image = imageWithMargin(10, 30, 2, red), .left = 20, .top = 30},
+      {.name = "arm", .image = imageWithMargin(10, 30, 2, red), .left = 70, .top = 30},
+      {.name = "ghost", .image = filledImage(5, 5, red), .left = 0, .top = 0, .isVisible = false},
+      {.name = "brim", .image = filledImage(30, 4, blue), .left = 35, .top = 10},
+      crown,
+   };
+   const std::vector<FixtureGroup> groups{{"left", 1, 1}, {"right", 2, 2}, {"hat [merge]", 4, 5}};
+   const auto path = std::filesystem::temp_directory_path() / "kinetik_tests" / "layers.psd";
+   writeFile(path, photoshopFile(100, 80, layers, groups));
+
+   const auto drawing = loadLayeredFile(path);
+   check(drawing.has_value(), "a layered Photoshop file can be read");
+   if (!drawing)
+   {
+      return;
+   }
+   check((drawing->width == 100) && (drawing->height == 80), "the drawing keeps its canvas size");
+   check(
+      layerNames(*drawing) == std::vector<std::string>{"body", "left_arm", "right_arm", "hat"},
+      "visible layers become parts back to front; equal names take their group's name; hidden layers are left out"
+   );
+   check(isAt(findLayer(*drawing, "body"), 40, 40, 20, 30), "a raw layer keeps its place on the canvas");
+   check(isAt(findLayer(*drawing, "left_arm"), 22, 32, 6, 26), "a compressed layer is cropped to its drawn pixels, in place");
+   const DrawnLayer* hat = findLayer(*drawing, "hat");
+   check(isAt(hat, 35, 0, 30, 14), "a group tagged [merge] becomes one part around all its layers");
+   check(
+      (hat != nullptr) && near(hat->image.at(15, 5).a, 128, 1) && (hat->image.at(15, 12).a == 255), "layer opacity carries into the part"
+   );
+}
+
+void testAsepriteLayers()
+{
+   const Rgba green{0, 180, 0, 255};
+   const std::vector<FixtureLayer> layers{
+      {.name = "legs", .image = filledImage(16, 12, green), .left = 8, .top = 20, .isCompressed = false},
+      {.name = "upper", .isGroup = true},
+      {.name = "torso", .image = imageWithMargin(14, 14, 1, green), .left = 9, .top = 7, .groupLevel = 1},
+      {.name = "sword", .image = filledImage(4, 4, green), .left = 0, .top = 0, .isVisible = false},
+   };
+   const auto path = std::filesystem::temp_directory_path() / "kinetik_tests" / "layers.aseprite";
+   writeFile(path, asepriteFile(32, 32, layers));
+
+   const auto drawing = loadLayeredFile(path);
+   check(drawing.has_value(), "a layered Aseprite file can be read");
+   if (!drawing)
+   {
+      return;
+   }
+   check(layerNames(*drawing) == std::vector<std::string>{"legs", "torso"}, "Aseprite layers in groups become parts; hidden ones do not");
+   check(isAt(findLayer(*drawing, "legs"), 8, 20, 16, 12), "a raw Aseprite cel keeps its place");
+   check(isAt(findLayer(*drawing, "torso"), 10, 8, 12, 12), "a compressed Aseprite cel is unpacked and cropped in place");
+   check(drawing->isPixelArt, "Aseprite drawings count as pixel art");
+}
+
+// Where a part's image centre is in the setup pose (rig space).
+Vec2 partCentre(const Project& project, const std::string& slotName)
+{
+   const Rig& rig = project.spine.rig;
+   const int slot = rig.findSlot(slotName);
+   const RegionAttachment& part = rig.slots[slot].attachments.front();
+   return solveWorld(rig, setupPose(rig)).bones[rig.slots[slot].bone].apply(part.position);
+}
+
+std::vector<std::string> slotNames(const Rig& rig)
+{
+   std::vector<std::string> names;
+   for (const SlotData& slot : rig.slots)
+   {
+      names.push_back(slot.name);
+   }
+   return names;
+}
+
+DrawnLayer drawnLayer(const std::string& name, int left, int top, int width, int height)
+{
+   return {name, filledImage(width, height, {90, 60, 30, 255}), left, top};
+}
+
+void testLayerImport()
+{
+   const auto folder = std::filesystem::temp_directory_path() / "kinetik_tests" / "import";
+   std::filesystem::remove_all(folder);
+   std::filesystem::create_directories(folder);
+   Project project = Project::create(folder / "hero.kinetik.json", "hero.json");
+
+   LayeredImage drawing;
+   drawing.width = 100;
+   drawing.height = 100;
+   drawing.layers = {drawnLayer("body", 40, 40, 20, 40), drawnLayer("head", 35, 20, 30, 20)};
+   const LayerImportSummary first = importLayers(project, drawing, "hero.psd");
+   const Rig& rig = project.spine.rig;
+   check((first.added == 2) && (rig.bones.size() == 3) && (rig.bones[0].name == "root"), "each layer gets a bone on a new root");
+   check(slotNames(rig) == std::vector<std::string>{"body", "head"}, "parts keep the drawing's order");
+   const Vec2 body = partCentre(project, "body");
+   const Vec2 head = partCentre(project, "head");
+   check(
+      near(body.x, 0) && near(body.y, 40) && near(head.x, 0) && near(head.y, 70),
+      "parts sit where they were drawn, the root at the bottom middle"
+   );
+   check(near(rig.bones[1].position.y, 60) && near(rig.bones[1].length, 40), "a tall part hangs from its top edge");
+   check(near(rig.bones[2].position.y, 70), "a wide part turns around its centre");
+   check((project.image("head") != nullptr) && (project.image("head")->width == 30), "the parts' images are in the project");
+
+   // The artist rigs and animates, then redraws the head taller at the top and adds a neck.
+   project.spine.rig.bones[2].position.x += 5;
+   Animation blink;
+   blink.name = "blink";
+   blink.attachments[1] = {{0, AttachmentName("head"), {}}};
+   project.spine.animations.push_back(blink);
+   Skin helmet{"helmet", {}};
+   helmet.set(1, {.name = "head", .path = "head_helmet", .width = 30, .height = 20});
+   project.spine.rig.skins.push_back(helmet);
+   drawing.layers = {drawnLayer("body", 40, 40, 20, 40), drawnLayer("neck", 45, 36, 10, 6), drawnLayer("head", 35, 16, 30, 24)};
+   const LayerImportSummary second = importLayers(project, drawing, "hero.psd");
+   check((second.added == 1) && (second.updated == 1), "importing again adds new layers and updates changed ones only");
+   check(slotNames(rig) == std::vector<std::string>{"body", "neck", "head"}, "a new layer lands at its depth in the drawing");
+   check(rig.bones.size() == 4, "updating a part keeps its bone");
+   const Vec2 redrawn = partCentre(project, "head");
+   check(near(redrawn.x, 5) && near(redrawn.y, 72), "a redrawn part moves as far as its layer, and keeps the rig's changes");
+   check(project.image("head")->height == 24, "a redrawn part gets its new image");
+   check(project.spine.animations[0].attachments.contains(2), "keys follow their part when a part is inserted below it");
+   check(rig.skins[0].find(2, "head") != nullptr, "skins follow their part when a part is inserted below it");
+
+   check(project.save(), "an imported project saves");
+   const auto reopened = Project::open(folder / "hero.kinetik.json");
+   check(reopened.has_value(), "a saved import opens again");
+   if (!reopened)
+   {
+      return;
+   }
+   check(slotNames(reopened->spine.rig) == slotNames(rig), "the parts survive saving");
+   check((reopened->image("neck") != nullptr) && (reopened->image("neck")->height == 6), "part images are saved next to the skeleton");
+   Project again = *reopened;
+   const LayerImportSummary unchanged = importLayers(again, drawing, "hero.psd");
+   check((unchanged.added == 0) && (unchanged.updated == 0), "the drawing's layout is saved: importing it again changes nothing");
+}
+
 int main(int argc, char** argv)
 {
    testIk();
@@ -1153,6 +1417,7 @@ int main(int argc, char** argv)
    testSpineIkRoundTrip();
    testShrink();
    testCycleTools();
+   testMirrorIk();
    testKeyEdits();
    testEngineExport();
    testRigParts();
@@ -1163,6 +1428,9 @@ int main(int argc, char** argv)
    testSkinResolution();
    testSkinRoundTrip();
    testSkinExport();
+   testPhotoshopLayers();
+   testAsepriteLayers();
+   testLayerImport();
    for (int i = 1; i < argc; ++i)
    {
       if (std::filesystem::is_regular_file(argv[i]))

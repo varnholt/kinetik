@@ -30,7 +30,8 @@ void dropEmptyTimelines(Animation& animation);
 // The bone or slot on the other side of the body: front/back, left/right, _l/_r.
 std::string counterpartName(const std::string& name);
 
-// Swaps the pose of paired limbs (offsets from the setup pose trade places).
+// Swaps the pose of paired limbs (offsets from the setup pose trade places), with all their IK
+// settings: mix, softness, stretch, compress and the bend of the elbow or knee.
 Pose mirroredPose(const Rig& rig, const Pose& pose);
 
 // Fills the second half of a cycle with the first half, limbs swapped, and closes the loop:

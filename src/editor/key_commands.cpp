@@ -18,6 +18,15 @@ void Editor::registerKeyCommands()
    auto hasSelectedKeys = [this] { return (animation() != nullptr) && !selectedKeys.empty(); };
    auto moveBy = [this](int frames)
    { edit("move keys", [this, frames] { selectedKeys = moveSelectedKeys(*animation(), selectedKeys, frames); }); };
+   auto canOffsetCycle = [this] { return (animation() != nullptr) && !selectedKeys.empty() && (animation()->loopMode == LoopMode::Loop); };
+   // Shifts whole rows, so a limb's motion starts later or earlier in the cycle.
+   auto offsetCycleBy = [this](int frames)
+   {
+      edit(
+         "offset cycle",
+         [this, frames] { selectedKeys = moveSelectedKeys(*animation(), keysOfSelectedChannels(*animation(), selectedKeys), frames); }
+      );
+   };
    // Retimes around the first selected key, so the selection keeps its start.
    auto scaleBy = [this](double factor)
    {
@@ -74,6 +83,20 @@ void Editor::registerKeyCommands()
    );
    add("Move selected keys a frame earlier", "Alt+,", ImGuiMod_Alt | ImGuiKey_Comma, [moveBy] { moveBy(-1); }, hasSelectedKeys);
    add("Move selected keys a frame later", "Alt+.", ImGuiMod_Alt | ImGuiKey_Period, [moveBy] { moveBy(1); }, hasSelectedKeys);
+   add(
+      "Offset cycle of the selected rows a frame earlier",
+      "Alt+Shift+,",
+      ImGuiMod_Alt | ImGuiMod_Shift | ImGuiKey_Comma,
+      [offsetCycleBy] { offsetCycleBy(-1); },
+      canOffsetCycle
+   );
+   add(
+      "Offset cycle of the selected rows a frame later",
+      "Alt+Shift+.",
+      ImGuiMod_Alt | ImGuiMod_Shift | ImGuiKey_Period,
+      [offsetCycleBy] { offsetCycleBy(1); },
+      canOffsetCycle
+   );
    add("Stretch timing of selected keys (slower)", "", 0, [scaleBy] { scaleBy(stretchFactor); }, hasSelectedKeys);
    add("Squash timing of selected keys (faster)", "", 0, [scaleBy] { scaleBy(1.0 / stretchFactor); }, hasSelectedKeys);
 }

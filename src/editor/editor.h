@@ -61,7 +61,14 @@ public:
    void openProject(const std::filesystem::path& path);
    // Files dropped onto the window: PNGs and folders of them become parts, anything else opens.
    void openDroppedFiles(const std::vector<std::filesystem::path>& files);
+   // Opens a project or Spine skeleton, or imports a Photoshop or Aseprite file as parts.
+   void openFile(const std::filesystem::path& path);
    void choosePathToOpen();
+
+   // Brings the layers of a drawing in as parts: into the open project, else into the project
+   // next to the drawing, which is started if there is none.
+   void importLayeredFile(const std::filesystem::path& path);
+   void chooseLayeredFileToImport();
    void saveProject();
    void exportAll();
    const std::vector<std::string>& recentFiles() const
@@ -248,8 +255,14 @@ public:
    // Adds PNG files, and the PNGs in folders, as parts around `centre` (rig space).
    void addParts(const std::vector<std::filesystem::path>& files, Vec2 centre);
    void chooseImagesToAdd();
-   void chooseNewCharacterPath();
-   void createCharacter(const std::filesystem::path& skeleton);
+   // The middle of the sprite cell, in rig space: where parts go when nothing says otherwise.
+   Vec2 stageMiddle();
+
+   // Starts an empty character in Rig mode, without asking anything; the first save asks where
+   // to keep it.
+   void newCharacter();
+   // Saves the project as `skeleton` (a Spine .json) and its project file next to it.
+   void saveCharacterAs(const std::filesystem::path& skeleton);
 
 private:
    static constexpr int noAnimation = -2;  // matches no animation index; -1 is the setup pose
@@ -257,11 +270,17 @@ private:
    void
    addCommand(std::string name, std::string shortcutLabel, ImGuiKeyChord chord, std::function<void()> run, std::function<bool()> isEnabled);
    void registerCommands();
-   void registerKeyCommands();  // the dopesheet's, in key_commands.cpp
-   void registerRigCommands();  // Rig mode's, in rig_mode.cpp
+   void registerKeyCommands();     // the dopesheet's, in key_commands.cpp
+   void registerImportCommands();  // in import_commands.cpp
+   void registerRigCommands();     // Rig mode's, in rig_mode.cpp
+   void chooseCharacterLocation();
    void drawRigPathPopup();
    void deleteSelectedRigItem();
    void toggleSelectedLimbEnd();
+   void setProject(Project project);
+   bool openProjectFor(const std::filesystem::path& drawing);
+   void rememberLayerSourceTime();
+   void updateFromChangedLayeredFile();
    void handleShortcuts();
    void advancePlayback();
    void fillFrameCache();
@@ -308,6 +327,7 @@ private:
    double _endPauseMs = 0;  // time left on the last frame before a repeated once-only animation restarts
    std::chrono::steady_clock::time_point _lastTick = std::chrono::steady_clock::now();
    std::chrono::steady_clock::time_point _lastWatch = std::chrono::steady_clock::now();
+   std::filesystem::file_time_type _layerSourceTime;  // of the drawing the parts came from, when last imported
 
    std::unique_ptr<RenderedFrame> _currentFrame;
    bool _isCurrentFrameValid = false;
@@ -329,12 +349,13 @@ private:
    const char* _panelToFocus = nullptr;  // the Timeline or the Graph, after a switch
 
    bool _isRigMode = false;
+   bool _isUntitled = false;  // a new character that has no place on disk yet
    int _animationBeforeRig = -1;
    int _selectedPart = -1;
    enum class RigPathRequest
    {
       None,
-      NewCharacter,
+      SaveCharacter,
       AddImages
    };
    RigPathRequest _rigPathRequest = RigPathRequest::None;

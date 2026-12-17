@@ -3,7 +3,9 @@
 #include <expected>
 #include <filesystem>
 #include <map>
+#include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -13,6 +15,9 @@
 #include "io/project_settings.h"
 #include "io/spine_json.h"
 #include "pixel/palette.h"
+
+// Part images by name. Shared and never changed in place, so undo steps can hold them cheaply.
+using PartImages = std::map<std::string, std::shared_ptr<const Image>>;
 
 struct SavedPose
 {
@@ -30,7 +35,16 @@ public:
    // Opens a `.kinetik.json` (or an older `.puppet.json`), or a Spine `.json` (then the project file is created on save).
    static std::expected<Project, std::string> open(const std::filesystem::path& path);
 
-   bool save() const;
+   // A project without bones or parts yet, to be saved as `projectFile` and a Spine skeleton
+   // file `skeletonName` next to it; its images go into a folder named after the project.
+   static Project create(const std::filesystem::path& projectFile, const std::string& skeletonName);
+
+   // Writes the skeleton, the project file and the part images changed since the last save.
+   bool save();
+
+   // Gives a project that was never saved (or is saved elsewhere) its place on disk, as
+   // `create` would: the next save writes everything there, images included.
+   void moveTo(const std::filesystem::path& projectFile, const std::string& skeletonName);
 
    const std::filesystem::path& projectFile() const
    {
@@ -42,9 +56,23 @@ public:
 
    const Image* image(const std::string& name) const;
 
-   // Brings a PNG into the project's images folder (copied there unless it already is) and
-   // loads it. Returns the image name parts refer to it by, or nothing if it cannot be read.
-   std::optional<std::string> addImage(const std::filesystem::path& file);
+   // Adds a part image called `name`, or `name_2`, `name_3`, ... if another picture has that
+   // name; it is written to the images folder on the next save. Returns the name it got.
+   std::string addImage(const std::string& name, Image image);
+
+   // Replaces or adds a part image; it is written to the images folder on the next save.
+   void setImage(const std::string& name, Image image);
+   const PartImages& images() const
+   {
+      return _images;
+   }
+
+   // Puts back the images of an undo step.
+   void restoreImages(PartImages images);
+
+   // Reads the palette file, or takes the colours of the parts when there is none.
+   void loadPalette();
+
    // Loads the images of all attachments in every skin that are not loaded yet, e.g. after a
    // skin got a new part.
    void loadMissingImages();
@@ -72,11 +100,12 @@ public:
    void storeTimings();
 
 private:
-   void loadPalette();
+   bool saveChangedImages() const;
    void readPoses();
    nlohmann::ordered_json writePoses() const;
 
    std::filesystem::path _projectFile;
-   std::map<std::string, Image> _images;
+   PartImages _images;
+   std::set<std::string> _unsavedImages;
    std::map<std::string, std::filesystem::file_time_type> _fileTimes;
 };

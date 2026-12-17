@@ -11,6 +11,7 @@
 #include <filesystem>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <stb_image_write.h>
@@ -92,8 +93,8 @@ std::vector<MixTrack> parsePreviewTracks(const std::vector<Animation>& animation
 //   KINETIK_SNAPSHOT_STATE=<steps>   comma-separated: animation=<name>, frame=<n>, bone=<name>,
 //                                        reference=<name>, palette=<query>, export, newcycle, graph, skin=<name>,
 //                                        preview=<a>><b>;<c>@<seconds> (mix preview tracks),
-//                                        newcharacter=<file.json>, rig (Rig mode), parts=<png or
-//                                        folder>;<...> (added mid-stage), part=<name>, bonetool, save,
+//                                        newcharacter, saveas=<file.json>, rig (Rig mode), parts=<png or
+//                                        folder>;<...> (added mid-stage), part=<name>, bonetool, save (at the end),
 //                                        and mouse input fed to the editor, one step after the
 //                                        other: hover=<x>:<y>, click=<x>:<y>, rclick=<x>:<y>, and
 //                                        press=<x>:<y> ... release=<x>:<y> for a left-button drag
@@ -147,6 +148,20 @@ public:
             _mouseSteps.push_back(mouse);
             continue;
          }
+         if ((name == "save") || (name == "saveas"))
+         {
+            _finalSteps.emplace_back(name, value);  // after the mouse work
+            continue;
+         }
+         applyStep(editor, name, value);
+      }
+   }
+
+   // Saving, once the mouse steps are done.
+   void applyFinalSteps(Editor& editor)
+   {
+      for (const auto& [name, value] : _finalSteps)
+      {
          applyStep(editor, name, value);
       }
    }
@@ -205,7 +220,7 @@ private:
    {
       if (name == "newcharacter")
       {
-         editor.createCharacter(utf8Path(value.c_str()));
+         editor.newCharacter();
          return;
       }
       if (!editor.hasProject())
@@ -278,6 +293,10 @@ private:
       {
          editor.saveProject();
       }
+      else if (name == "saveas")
+      {
+         editor.saveCharacterAs(utf8Path(value.c_str()));
+      }
       else if (name == "skin")
       {
          editor.showSkin(editor.rig().findSkin(value).value_or(defaultSkin));
@@ -299,8 +318,7 @@ private:
       {
          files.push_back(utf8Path(path.c_str()));
       }
-      const double cellHeight = static_cast<double>(editor.cell().height) * editor.project().settings.pixel.scale;
-      editor.addParts(files, {0, cellHeight / 2});
+      editor.addParts(files, editor.stageMiddle());
    }
 
    const char* _path = std::getenv("KINETIK_SNAPSHOT");
@@ -308,6 +326,7 @@ private:
    int _height = initialHeight;
    std::string _state;
    std::vector<MouseStep> _mouseSteps;
+   std::vector<std::pair<std::string, std::string>> _finalSteps;
 };
 }  // namespace
 
@@ -353,7 +372,7 @@ int main(int argc, char** argv)
    glfwSetDropCallback(window, onDrop);
    if (argc > 1)
    {
-      editor.openProject(utf8Path(argv[1]));
+      editor.openFile(utf8Path(argv[1]));
    }
    snapshot.applyState(editor);
 
@@ -384,6 +403,7 @@ int main(int argc, char** argv)
       if (snapshot.isActive() && (++frame == snapshotFrame))
       {
          snapshot.save(width, height);
+         snapshot.applyFinalSteps(editor);
          glfwSetWindowShouldClose(window, GLFW_TRUE);
       }
       glfwSwapBuffers(window);

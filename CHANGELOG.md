@@ -15,6 +15,9 @@ The first release, built up feature by feature (see [ROADMAP.md](ROADMAP.md)).
 - Graph view (Ctrl+G): shape the motion between keys with bezier handles; easing plays exactly like the Spine runtimes.
 - Dopesheet: select keys by click, box, row or column; move, stretch, copy, paste and delete them; bones open into channel rows.
 - Mix preview: play animations one after another with crossfades, and several at once on tracks with a strength, as a game runtime does.
-- Rig mode (R): build a character from your own PNG parts. Drop them in, drag each joint into place, drop a part onto the one it hangs from, draw extra bones, set the draw order, and mark hands and feet to get IK. Saved as Spine JSON with the images.
+- Rig mode (R): build a character from your own PNG parts, no other tool needed. File > New character opens an empty stage; drop the parts in, drag each joint into place, drop a part onto the one it hangs from, draw extra bones, set the draw order, and mark hands and feet to get IK. Saved as Spine JSON with the images.
 - Mix preview keeps several named mixes (tabs) in the project, each with its own speed, undoable; one click saves a mix as a GIF, and `kinetik_cli mix` writes them from scripts.
+- Dopesheet: in a loop, keys moved past the end come back in at the start, and the loop stays closed; "offset cycle" (Alt+Shift+, and Alt+Shift+.) shifts whole rows, e.g. to let an arm trail the legs.
+- Mirror pose and mirrored half carry every IK setting (mix, softness, stretch, compress) and the elbow or knee bend.
 - Skins: outfits and variants as sets of parts; switch the shown skin in one click, pick a part's image from thumbnails, missing parts fall back to the default skin; export one skin or every skin into its own folder (`kinetik_cli --skin`).
+- Import layers: drop a Photoshop (.psd) or Aseprite file and every visible layer becomes a part, in place and in order, with a bone to rig from; saving the drawing again updates the parts and keeps the rig.

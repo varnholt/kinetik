@@ -148,6 +148,30 @@ Json writeTiming(const AnimationTiming& t)
    }
    return j;
 }
+LayerSource readLayerSource(const Json& j)
+{
+   LayerSource source;
+   source.file = j.value("file", "");
+   source.rootOnCanvas = readVec(j.value("root", Json()), {});
+   for (const auto& [name, box] : memberOrEmptyObject(j, "parts").items())
+   {
+      if (box.is_array() && (box.size() == 4))
+      {
+         source.parts[name] = {box[0].get<int>(), box[1].get<int>(), box[2].get<int>(), box[3].get<int>()};
+      }
+   }
+   return source;
+}
+
+Json writeLayerSource(const LayerSource& source)
+{
+   Json parts = Json::object();
+   for (const auto& [name, box] : source.parts)
+   {
+      parts[name] = Json::array({box.left, box.top, box.width, box.height});
+   }
+   return Json{{"file", source.file}, {"root", writeVec(source.rootOnCanvas)}, {"parts", parts}};
+}
 }  // namespace
 
 std::string loopModeName(LoopMode mode)
@@ -197,6 +221,7 @@ std::optional<ProjectSettings> loadProjectSettings(const std::filesystem::path& 
    {
       s.timings[name] = readTiming(timing, s.pixel.cell);
    }
+   s.layerSource = readLayerSource(j.value("layers", Json::object()));
    s.poses = j.value("poses", Json::array());
    s.mixes = j.value("mixes", Json::array());
    return s;
@@ -215,6 +240,10 @@ nlohmann::ordered_json toJson(const ProjectSettings& s)
       animations[name] = writeTiming(timing);
    }
    j["animations"] = animations;
+   if (!s.layerSource.file.empty())
+   {
+      j["layers"] = writeLayerSource(s.layerSource);
+   }
    j["poses"] = s.poses;
    j["mixes"] = s.mixes;
    return j;
