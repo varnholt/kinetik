@@ -1,0 +1,21 @@
+# Editing keys in the timeline
+
+![Keys of the root bone selected, pelvis opened into its channels](media/dopesheet.png)
+
+The timeline is a dopesheet: every diamond is a key. Selected keys turn blue.
+
+| Do | How |
+|---|---|
+| pick keys | click; **Shift**+click adds, **Ctrl**+click toggles |
+| pick many | drag a box on empty space |
+| pick a bone's keys | click its name |
+| pick a frame's keys | double-click the frame number |
+| see rotate, translate, scale | click the arrow before a bone |
+| move | drag the keys, or **Alt+,** / **Alt+.** one frame |
+| slower or faster | **Alt**+drag the first or last selected key |
+| copy, paste | **Ctrl+C**, then **Ctrl+V** on another frame (or with another bone selected) |
+| delete | **Delete** |
+| easing | right-click a key |
+| everything | **Ctrl+A** |
+
+With no keys selected, **Ctrl+C**, **Ctrl+V** and **Delete** work on the pose and the frame as before.

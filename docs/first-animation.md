@@ -70,6 +70,7 @@ Something looks off? Change that frame and play again.
 | **O** | show the frames before and after |
 | **Ctrl+Z** | undo |
 | **Ctrl+K** | find any command |
+| **Ctrl+A** | select all keys: then drag, copy or delete them ([more](dopesheet.md)) |
 
 ## Walking or running?
 
