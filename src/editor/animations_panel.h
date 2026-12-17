@@ -28,5 +28,6 @@ private:
 
    std::optional<int> _renaming;  // the animation whose name is being edited
    bool _renameFocus = false;
+   bool _contextMenuRequested = false;
    char _renameBuffer[128] = {};
 };

@@ -67,10 +67,10 @@ void AnimationsPanel::drawList(Editor& editor)
    {
       drawRow(editor, i);
    }
-   drawContextMenu(editor);
    ImGui::EndChild();
    ImGui::PopStyleVar(2);
    ImGui::PopStyleColor();
+   drawContextMenu(editor);
    ImGui::Spacing();
 }
 
@@ -106,7 +106,7 @@ void AnimationsPanel::drawRow(Editor& editor, int index)
    if (!isSetup && ImGui::IsItemClicked(ImGuiMouseButton_Right))
    {
       editor.selectAnimation(index);
-      ImGui::OpenPopup("animation menu");
+      _contextMenuRequested = true;
    }
    if (isSetup)
    {
@@ -150,6 +150,11 @@ void AnimationsPanel::drawRenameField(Editor& editor, int index)
 
 void AnimationsPanel::drawContextMenu(Editor& editor)
 {
+   if (_contextMenuRequested)
+   {
+      ImGui::OpenPopup("animation menu");
+      _contextMenuRequested = false;
+   }
    if (!ImGui::BeginPopup("animation menu"))
    {
       return;

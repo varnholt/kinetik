@@ -21,6 +21,9 @@ namespace
 constexpr int initialWidth = 1600;
 constexpr int initialHeight = 960;
 constexpr int snapshotFrames = 45;
+constexpr int firstInputFrame = 10;
+constexpr int framesPerInput = 6;
+constexpr int framesAfterInput = 40;
 Editor* droppedFilesTarget = nullptr;
 
 void onDrop(GLFWwindow*, int count, const char** paths)
@@ -47,7 +50,9 @@ float displayScale(GLFWwindow* window)
 //   PIXELPUPPET_SNAPSHOT=<file.png>      saves the window after a few frames and quits
 //   PIXELPUPPET_SNAPSHOT_SIZE=<w>x<h>    window size in pixels
 //   PIXELPUPPET_SNAPSHOT_STATE=<steps>   comma-separated: animation=<name>, frame=<n>, bone=<name>,
-//                                        reference=<name>, palette=<query>, export, newcycle
+//                                        reference=<name>, palette=<query>, export, newcycle,
+//                                        and mouse input fed to the editor, one step after the
+//                                        other: hover=<x>:<y>, click=<x>:<y>, rclick=<x>:<y>
 //   PIXELPUPPET_UI_SCALE=<factor>        display scale instead of the monitor's
 // The layout is never saved in snapshot runs.
 class Snapshot
@@ -80,7 +85,7 @@ public:
       return _height;
    }
 
-   void applyState(Editor& editor) const
+   void applyState(Editor& editor)
    {
       std::stringstream steps(_state);
       for (std::string step; std::getline(steps, step, ',');)
@@ -88,7 +93,41 @@ public:
          const size_t equals = step.find('=');
          const std::string name = step.substr(0, equals);
          const std::string value = (equals == std::string::npos) ? std::string() : step.substr(equals + 1);
+         if ((name == "hover") || (name == "click") || (name == "rclick"))
+         {
+            MouseStep mouse;
+            std::sscanf(value.c_str(), "%f:%f", &mouse.x, &mouse.y);
+            mouse.button = (name == "click") ? ImGuiMouseButton_Left : (name == "rclick") ? ImGuiMouseButton_Right : -1;
+            _mouseSteps.push_back(mouse);
+            continue;
+         }
          applyStep(editor, name, value);
+      }
+   }
+
+   // Frames to draw before the window is saved.
+   int frameCount() const
+   {
+      return std::max(snapshotFrames, firstInputFrame + static_cast<int>(_mouseSteps.size()) * framesPerInput + framesAfterInput);
+   }
+
+   // Feeds the mouse steps to ImGui: move, press, release, one step every few frames. The
+   // position is sent on every frame, after the backend's, which reports the real cursor.
+   void feedInput(int frame) const
+   {
+      const int offset = frame - firstInputFrame;
+      if ((offset < 0) || _mouseSteps.empty())
+      {
+         return;
+      }
+      const int index = std::min(offset / framesPerInput, static_cast<int>(_mouseSteps.size()) - 1);
+      const MouseStep& step = _mouseSteps[index];
+      ImGuiIO& io = ImGui::GetIO();
+      io.AddMousePosEvent(step.x, step.y);
+      const int phase = offset - index * framesPerInput;
+      if ((step.button >= 0) && ((phase == 1) || (phase == 2)))
+      {
+         io.AddMouseButtonEvent(step.button, phase == 1);
       }
    }
 
@@ -101,6 +140,13 @@ public:
    }
 
 private:
+   struct MouseStep
+   {
+      float x = 0;
+      float y = 0;
+      int button = -1;  // -1: only move there
+   };
+
    static void applyStep(Editor& editor, const std::string& name, const std::string& value)
    {
       if (!editor.hasProject())
@@ -155,6 +201,7 @@ private:
    int _width = initialWidth;
    int _height = initialHeight;
    std::string _state;
+   std::vector<MouseStep> _mouseSteps;
 };
 }  // namespace
 
@@ -164,7 +211,7 @@ int main(int argc, char** argv)
    {
       return 1;
    }
-   const Snapshot snapshot;
+   Snapshot snapshot;
    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 0);
    glfwWindowHint(GLFW_SCALE_TO_MONITOR, snapshot.isActive() ? GLFW_FALSE : GLFW_TRUE);
@@ -199,13 +246,18 @@ int main(int argc, char** argv)
    }
    snapshot.applyState(editor);
 
-   int snapshotCountdown = snapshotFrames;
+   const int snapshotFrame = snapshot.frameCount();
+   int frame = 0;
    std::string title;
    while (!glfwWindowShouldClose(window))
    {
       glfwPollEvents();
       ImGui_ImplOpenGL3_NewFrame();
       ImGui_ImplGlfw_NewFrame();
+      if (snapshot.isActive())
+      {
+         snapshot.feedInput(frame);
+      }
       ImGui::NewFrame();
       editor.drawFrame();
       ImGui::Render();
@@ -218,7 +270,7 @@ int main(int argc, char** argv)
       glClearColor(clear.x, clear.y, clear.z, 1.0f);
       glClear(GL_COLOR_BUFFER_BIT);
       ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-      if (snapshot.isActive() && (--snapshotCountdown == 0))
+      if (snapshot.isActive() && (++frame == snapshotFrame))
       {
          snapshot.save(width, height);
          glfwSetWindowShouldClose(window, GLFW_TRUE);
