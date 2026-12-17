@@ -11,7 +11,7 @@ body:
   - type: input
     attributes:
       label: Kinetik version
-      description: Shown in Help > About.
+      description: Shown at the bottom of the Help menu.
   - type: input
     attributes:
       label: Operating system

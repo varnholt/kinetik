@@ -1,5 +1,8 @@
 cmake_minimum_required(VERSION 3.25)
-project(kinetik LANGUAGES C CXX)
+project(
+    kinetik
+    VERSION 0.1.0
+    LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -119,6 +122,8 @@ add_library(
 target_include_directories(kinetik_core PUBLIC src ${tinyik_SOURCE_DIR}/include ${stb_SOURCE_DIR}
                                                ${gifh_SOURCE_DIR})
 target_link_libraries(kinetik_core PUBLIC nlohmann_json::nlohmann_json)
+# the version shown in the editor comes from project(VERSION) above, so a release changes one line
+target_compile_definitions(kinetik_core PUBLIC KINETIK_VERSION="${PROJECT_VERSION}")
 if(MSVC)
     target_compile_options(kinetik_core PUBLIC /W4 /permissive- /utf-8 /wd4100)
     target_compile_definitions(kinetik_core PUBLIC _CRT_SECURE_NO_WARNINGS NOMINMAX)

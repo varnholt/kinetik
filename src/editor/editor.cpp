@@ -989,6 +989,8 @@ void Editor::drawMenuBar()
    if (ImGui::BeginMenu("Help"))
    {
       drawMenuItem("Command palette");
+      ImGui::Separator();
+      ImGui::MenuItem("Kinetik " KINETIK_VERSION, nullptr, false, false);
       ImGui::EndMenu();
    }
    ImGui::PopStyleVar();

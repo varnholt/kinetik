@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.1.0
+## Unreleased (1.0)
 
-First public version.
+The first release, built up feature by feature (see [ROADMAP.md](ROADMAP.md)).
 
 - Pose a Spine cutout rig with IK: drag hands and feet, the limbs follow.
 - Live pixel-art preview of every frame, next to an optional reference sprite.
