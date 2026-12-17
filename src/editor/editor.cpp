@@ -18,6 +18,7 @@
 #include "core/cycle_tools.h"
 #include "editor/animations_panel.h"
 #include "editor/command_palette.h"
+#include "editor/curve_panel.h"
 #include "editor/export_dialog.h"
 #include "editor/main_toolbar.h"
 #include "editor/new_cycle_dialog.h"
@@ -101,6 +102,7 @@ Editor::Editor()
       _animationsPanel(std::make_unique<AnimationsPanel>()),
       _viewportPanel(std::make_unique<ViewportPanel>()),
       _timelinePanel(std::make_unique<TimelinePanel>()),
+      _curvePanel(std::make_unique<CurvePanel>()),
       _pixelPanel(std::make_unique<PixelPanel>()),
       _propertiesPanel(std::make_unique<PropertiesPanel>()),
       _poseLibraryPanel(std::make_unique<PoseLibraryPanel>()),
@@ -889,6 +891,7 @@ void Editor::registerCommands()
    );
    add("Toggle motion path", "P", ImGuiKey_P, [this] { view.showMotionPath = !view.showMotionPath; }, always);
    add("Fit the puppet into the stage", "Z", 0, [this] { _viewportPanel->requestFit(); }, hasProjectCheck);
+   add("Switch between keys and curves", "Ctrl+G", ImGuiMod_Ctrl | ImGuiKey_G, [this] { toggleGraph(); }, hasProjectCheck);
    add("Reset panel layout", "", 0, [this] { _layoutResetRequested = true; }, always);
    add("Command palette", "Ctrl+K", ImGuiMod_Ctrl | ImGuiKey_K, [this] { openCommandPalette(); }, always);
    for (const EasingPreset& preset : easingPresets())
@@ -937,6 +940,8 @@ void Editor::drawFrame()
       _viewportPanel->draw(*this);
       _pixelPanel->draw(*this);
       _timelinePanel->draw(*this);
+      _curvePanel->draw(*this);
+      applyGraphToggle();
       _propertiesPanel->draw(*this);
       _exportDialog->draw(*this);
    }
@@ -1014,9 +1019,33 @@ void Editor::buildDefaultLayout(ImGuiID dockspace)
    ImGui::DockBuilderDockWindow(PixelPanel::windowName, rightNode);
    ImGui::DockBuilderDockWindow(PropertiesPanel::windowName, propertiesNode);
    ImGui::DockBuilderDockWindow(TimelinePanel::windowName, bottomNode);
+   ImGui::DockBuilderDockWindow(CurvePanel::windowName, bottomNode);
    ImGui::DockBuilderFinish(dockspace);
-   // The Animations tab is the one shown first in the left column.
+   // The Animations and Timeline tabs are the ones shown first in their columns.
+   ImGui::SetWindowFocus(TimelinePanel::windowName);
    ImGui::SetWindowFocus(AnimationsPanel::windowName);
+}
+
+void Editor::toggleGraph()
+{
+   _panelToFocus = _curvePanel->isShown() ? TimelinePanel::windowName : CurvePanel::windowName;
+}
+
+// Runs after the panels each frame until the asked-for tab is on screen: before the first
+// frames the dock layout is still being built and can pick its own tab.
+void Editor::applyGraphToggle()
+{
+   if (_panelToFocus == nullptr)
+   {
+      return;
+   }
+   const bool wantsGraph = _panelToFocus == CurvePanel::windowName;
+   if (_curvePanel->isShown() == wantsGraph)
+   {
+      _panelToFocus = nullptr;
+      return;
+   }
+   ImGui::SetWindowFocus(_panelToFocus);
 }
 
 void Editor::drawMenuItem(std::string_view commandName)
@@ -1135,6 +1164,7 @@ void Editor::drawViewMenu()
    ImGui::MenuItem("Sprite cell", nullptr, &view.showCell);
    ImGui::Separator();
    drawMenuItem("Fit the puppet into the stage");
+   drawMenuItem("Switch between keys and curves");
    drawMenuItem("Reset panel layout");
    ImGui::EndMenu();
 }

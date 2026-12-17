@@ -85,6 +85,8 @@ add_library(
     src/core/affine.h
     src/core/animation.cpp
     src/core/animation.h
+    src/core/curves.cpp
+    src/core/curves.h
     src/core/cycle_tools.cpp
     src/core/cycle_tools.h
     src/core/image.cpp
@@ -174,6 +176,8 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/animations_panel.h
         src/editor/command_palette.cpp
         src/editor/command_palette.h
+        src/editor/curve_panel.cpp
+        src/editor/curve_panel.h
         src/editor/editor.cpp
         src/editor/editor.h
         src/editor/editor_state.h

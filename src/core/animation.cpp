@@ -4,7 +4,9 @@
 
 namespace
 {
-constexpr int bezierSolveSteps = 24;
+// Spine samples a bezier at ten even steps of the curve parameter and interpolates linearly in
+// between; doing the same keeps every frame identical to the Spine runtimes.
+constexpr int bezierSegments = 10;
 
 double cubic(double p1, double p2, double t)
 {
@@ -26,22 +28,21 @@ double Curve::progressAt(double t) const
          break;
    }
 
-   // Find the curve parameter whose x equals t (x is monotonic for handles in 0..1).
-   double low = 0.0;
-   double high = 1.0;
-   for (int i = 0; i < bezierSolveSteps; ++i)
+   double previousX = 0.0;
+   double previousY = 0.0;
+   for (int i = 1; i <= bezierSegments; ++i)
    {
-      const double mid = 0.5 * (low + high);
-      if (cubic(handles[0], handles[2], mid) < t)
+      const double s = static_cast<double>(i) / bezierSegments;
+      const double x = cubic(handles[0], handles[2], s);
+      const double y = cubic(handles[1], handles[3], s);
+      if ((x >= t) && (x > previousX))
       {
-         low = mid;
+         return previousY + (t - previousX) / (x - previousX) * (y - previousY);
       }
-      else
-      {
-         high = mid;
-      }
+      previousX = x;
+      previousY = y;
    }
-   return cubic(handles[1], handles[3], 0.5 * (low + high));
+   return previousY;
 }
 
 const std::vector<EasingPreset>& easingPresets()

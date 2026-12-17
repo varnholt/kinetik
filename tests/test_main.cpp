@@ -8,6 +8,7 @@
 #include <functional>
 #include <string>
 
+#include "core/curves.h"
 #include "core/cycle_tools.h"
 #include "core/key_edits.h"
 #include "core/pose.h"
@@ -208,6 +209,88 @@ void testCurves()
    check(near(*sampleKeys(keys, 20.0), 100.0), "the last key holds");
 }
 
+// The Spine runtimes' bezier: forward differencing to nine points, then straight lines between
+// them (CurveTimeline.setBezier and getBezierValue), written out for one segment from (0, 0)
+// to (1, 1).
+double spineRuntimeBezier(const std::array<double, 4>& h, double time)
+{
+   const double tmpx = (-h[0] * 2 + h[2]) * 0.03;
+   const double tmpy = (-h[1] * 2 + h[3]) * 0.03;
+   const double dddx = ((h[0] - h[2]) * 3 + 1) * 0.006;
+   const double dddy = ((h[1] - h[3]) * 3 + 1) * 0.006;
+   double ddx = tmpx * 2 + dddx;
+   double ddy = tmpy * 2 + dddy;
+   double dx = h[0] * 0.3 + tmpx + dddx * 0.16666667;
+   double dy = h[1] * 0.3 + tmpy + dddy * 0.16666667;
+   std::vector<double> xs{0};
+   std::vector<double> ys{0};
+   double x = dx;
+   double y = dy;
+   for (int i = 0; i < 9; ++i)
+   {
+      xs.push_back(x);
+      ys.push_back(y);
+      dx += ddx;
+      dy += ddy;
+      ddx += dddx;
+      ddy += dddy;
+      x += dx;
+      y += dy;
+   }
+   xs.push_back(1);
+   ys.push_back(1);
+   for (size_t i = 1; i < xs.size(); ++i)
+   {
+      if (xs[i] >= time)
+      {
+         return ys[i - 1] + (time - xs[i - 1]) / (xs[i] - xs[i - 1]) * (ys[i] - ys[i - 1]);
+      }
+   }
+   return 1;
+}
+
+void testSpineBezierEvaluation()
+{
+   for (const EasingPreset& preset : easingPresets())
+   {
+      if (preset.curve.type != CurveType::Bezier)
+      {
+         continue;
+      }
+      bool matches = true;
+      for (double t = 0; t <= 1.0; t += 0.05)
+      {
+         matches = matches && near(preset.curve.progressAt(t), spineRuntimeBezier(preset.curve.handles, t), 1e-6);
+      }
+      check(matches, std::string("\"") + preset.label + "\" eases like the Spine runtimes");
+   }
+}
+
+void testCurveGraph()
+{
+   BoneTimelines timelines;
+   setKey(timelines.rotate, 0, 0.0);
+   setKey(timelines.rotate, 10, 90.0);
+   setKey(timelines.translate, 0, Vec2{0, 0});
+   setKey(timelines.translate, 8, Vec2{16, -8});
+   check(
+      keyedChannels(timelines) == std::vector<CurveChannel>{CurveChannel::Rotate, CurveChannel::TranslateX, CurveChannel::TranslateY},
+      "the graph lists the keyed channels"
+   );
+   check(near(channelValueAt(timelines, CurveChannel::TranslateY, 4), -4), "a channel reads its own value");
+   check(near(channelValueAt(timelines, CurveChannel::ScaleX, 4), 1), "an unkeyed scale stays at one");
+   check(segmentCurve(timelines, CurveChannel::Rotate, 1) == nullptr, "the last key starts no segment");
+
+   Curve& curve = *segmentCurve(timelines, CurveChannel::Rotate, 0);
+   moveHandle(curve, Handle::Out, 0.5, 0.0);
+   check(
+      (curve.type == CurveType::Bezier) && (channelValueAt(timelines, CurveChannel::Rotate, 2) < 18), "dragging the out handle eases in"
+   );
+   moveHandle(curve, Handle::In, 1.5, 1.0);
+   check(near(curve.handles[2], 1.0), "a handle stays within its segment in time");
+   check(near(channelValueAt(timelines, CurveChannel::Rotate, 10), 90), "shaping keeps the key values");
+}
+
 std::filesystem::path writeTemporary(const std::string& name, const std::string& text)
 {
    const auto path = std::filesystem::temp_directory_path() / "kinetik_tests" / name;
@@ -262,6 +345,20 @@ void testSpineRoundTrip()
    check(saved["animations"]["wave"]["bones"]["arm"].contains("shear"), "unknown bone timelines survive a save");
    check(saved["animations"]["wave"]["slots"]["arm"].contains("rgba"), "unknown slot timelines survive a save");
    check(saved["animations"]["wave"].contains("events"), "events survive a save");
+
+   SpineDocument shaped = loaded.document;
+   Curve& curve = shaped.animations.at(0).bones.at(1).rotate[0].curve;
+   moveHandle(curve, Handle::Out, 0.25, 1.4);
+   moveHandle(curve, Handle::In, 0.6, 1.1);
+   const auto shapedPath = writeTemporary("roundtrip_shaped.json", toSpineJson(shaped).dump());
+   const SpineLoadResult shapedAgain = loadSpineJson(shapedPath, {});
+   const Curve& read = shapedAgain.document.animations.at(0).bones.at(1).rotate[0].curve;
+   bool same = (read.type == CurveType::Bezier);
+   for (size_t i = 0; i < read.handles.size(); ++i)
+   {
+      same = same && near(read.handles[i], curve.handles[i], 1e-3);
+   }
+   check(shapedAgain.ok && same, "a shaped curve with overshoot survives a save as a Spine bezier");
    check(!saved["ik"][0].contains("mix"), "an untouched IK constraint keeps its text");
 }
 
@@ -484,6 +581,8 @@ int main(int argc, char** argv)
    testNoScale();
    testPoseTool();
    testCurves();
+   testSpineBezierEvaluation();
+   testCurveGraph();
    testSpineRoundTrip();
    testSpineIkRoundTrip();
    testShrink();
