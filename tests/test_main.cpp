@@ -14,13 +14,16 @@
 #include "core/curves.h"
 #include "core/cycle_tools.h"
 #include "core/key_edits.h"
+#include "core/layer_import.h"
 #include "core/pose.h"
 #include "core/project.h"
 #include "exporters/engine_spriteset.h"
 #include "exporters/export_all.h"
 #include "exporters/frame_strip.h"
+#include "io/layered_file.h"
 #include "io/mix_setup_json.h"
 #include "io/spine_json.h"
+#include "layered_fixtures.h"
 #include "pixel/frame_renderer.h"
 #include "pixel/shrinker.h"
 
@@ -738,6 +741,190 @@ void testMixProject()
    );
 }
 
+Image filledImage(int width, int height, Rgba color)
+{
+   Image image(width, height);
+   image.clear(color);
+   return image;
+}
+
+// A drawing whose pixels stop `margin` short of the layer's edges, as layers usually are.
+Image imageWithMargin(int width, int height, int margin, Rgba color)
+{
+   Image image(width, height);
+   for (int y = margin; y < height - margin; ++y)
+   {
+      for (int x = margin; x < width - margin; ++x)
+      {
+         image.at(x, y) = color;
+      }
+   }
+   return image;
+}
+
+const DrawnLayer* findLayer(const LayeredImage& drawing, const std::string& name)
+{
+   const auto it = std::ranges::find(drawing.layers, name, &DrawnLayer::name);
+   return (it == drawing.layers.end()) ? nullptr : &*it;
+}
+
+bool isAt(const DrawnLayer* layer, int left, int top, int width, int height)
+{
+   return (layer != nullptr) && (layer->left == left) && (layer->top == top) && (layer->image.width == width) &&
+          (layer->image.height == height);
+}
+
+std::vector<std::string> layerNames(const LayeredImage& drawing)
+{
+   std::vector<std::string> names;
+   for (const DrawnLayer& layer : drawing.layers)
+   {
+      names.push_back(layer.name);
+   }
+   return names;
+}
+
+void testPhotoshopLayers()
+{
+   const Rgba red{200, 0, 0, 255};
+   const Rgba blue{0, 0, 200, 255};
+   FixtureLayer crown{"crown", filledImage(10, 10, blue), 45, 0};
+   crown.opacity = 128;
+   const std::vector<FixtureLayer> layers{
+      {.name = "body", .image = filledImage(20, 30, red), .left = 40, .top = 40, .isCompressed = false},
+      {.name = "arm", .image = imageWithMargin(10, 30, 2, red), .left = 20, .top = 30},
+      {.name = "arm", .image = imageWithMargin(10, 30, 2, red), .left = 70, .top = 30},
+      {.name = "ghost", .image = filledImage(5, 5, red), .left = 0, .top = 0, .isVisible = false},
+      {.name = "brim", .image = filledImage(30, 4, blue), .left = 35, .top = 10},
+      crown,
+   };
+   const std::vector<FixtureGroup> groups{{"left", 1, 1}, {"right", 2, 2}, {"hat [merge]", 4, 5}};
+   const auto path = std::filesystem::temp_directory_path() / "kinetik_tests" / "layers.psd";
+   writeFile(path, photoshopFile(100, 80, layers, groups));
+
+   const auto drawing = loadLayeredFile(path);
+   check(drawing.has_value(), "a layered Photoshop file can be read");
+   if (!drawing)
+   {
+      return;
+   }
+   check((drawing->width == 100) && (drawing->height == 80), "the drawing keeps its canvas size");
+   check(
+      layerNames(*drawing) == std::vector<std::string>{"body", "left_arm", "right_arm", "hat"},
+      "visible layers become parts back to front; equal names take their group's name; hidden layers are left out"
+   );
+   check(isAt(findLayer(*drawing, "body"), 40, 40, 20, 30), "a raw layer keeps its place on the canvas");
+   check(isAt(findLayer(*drawing, "left_arm"), 22, 32, 6, 26), "a compressed layer is cropped to its drawn pixels, in place");
+   const DrawnLayer* hat = findLayer(*drawing, "hat");
+   check(isAt(hat, 35, 0, 30, 14), "a group tagged [merge] becomes one part around all its layers");
+   check(
+      (hat != nullptr) && near(hat->image.at(15, 5).a, 128, 1) && (hat->image.at(15, 12).a == 255), "layer opacity carries into the part"
+   );
+}
+
+void testAsepriteLayers()
+{
+   const Rgba green{0, 180, 0, 255};
+   const std::vector<FixtureLayer> layers{
+      {.name = "legs", .image = filledImage(16, 12, green), .left = 8, .top = 20, .isCompressed = false},
+      {.name = "upper", .isGroup = true},
+      {.name = "torso", .image = imageWithMargin(14, 14, 1, green), .left = 9, .top = 7, .groupLevel = 1},
+      {.name = "sword", .image = filledImage(4, 4, green), .left = 0, .top = 0, .isVisible = false},
+   };
+   const auto path = std::filesystem::temp_directory_path() / "kinetik_tests" / "layers.aseprite";
+   writeFile(path, asepriteFile(32, 32, layers));
+
+   const auto drawing = loadLayeredFile(path);
+   check(drawing.has_value(), "a layered Aseprite file can be read");
+   if (!drawing)
+   {
+      return;
+   }
+   check(layerNames(*drawing) == std::vector<std::string>{"legs", "torso"}, "Aseprite layers in groups become parts; hidden ones do not");
+   check(isAt(findLayer(*drawing, "legs"), 8, 20, 16, 12), "a raw Aseprite cel keeps its place");
+   check(isAt(findLayer(*drawing, "torso"), 10, 8, 12, 12), "a compressed Aseprite cel is unpacked and cropped in place");
+   check(drawing->isPixelArt, "Aseprite drawings count as pixel art");
+}
+
+// Where a part's image centre is in the setup pose (rig space).
+Vec2 partCentre(const Project& project, const std::string& slotName)
+{
+   const Rig& rig = project.spine.rig;
+   const int slot = rig.findSlot(slotName);
+   const RegionAttachment& part = rig.slots[slot].attachments.front();
+   return solveWorld(rig, setupPose(rig)).bones[rig.slots[slot].bone].apply(part.position);
+}
+
+std::vector<std::string> slotNames(const Rig& rig)
+{
+   std::vector<std::string> names;
+   for (const SlotData& slot : rig.slots)
+   {
+      names.push_back(slot.name);
+   }
+   return names;
+}
+
+DrawnLayer drawnLayer(const std::string& name, int left, int top, int width, int height)
+{
+   return {name, filledImage(width, height, {90, 60, 30, 255}), left, top};
+}
+
+void testLayerImport()
+{
+   const auto folder = std::filesystem::temp_directory_path() / "kinetik_tests" / "import";
+   std::filesystem::remove_all(folder);
+   std::filesystem::create_directories(folder);
+   Project project = Project::create(folder / "hero.kinetik.json", "hero.json");
+
+   LayeredImage drawing;
+   drawing.width = 100;
+   drawing.height = 100;
+   drawing.layers = {drawnLayer("body", 40, 40, 20, 40), drawnLayer("head", 35, 20, 30, 20)};
+   const LayerImportSummary first = importLayers(project, drawing, "hero.psd");
+   const Rig& rig = project.spine.rig;
+   check((first.added == 2) && (rig.bones.size() == 3) && (rig.bones[0].name == "root"), "each layer gets a bone on a new root");
+   check(slotNames(rig) == std::vector<std::string>{"body", "head"}, "parts keep the drawing's order");
+   const Vec2 body = partCentre(project, "body");
+   const Vec2 head = partCentre(project, "head");
+   check(
+      near(body.x, 0) && near(body.y, 40) && near(head.x, 0) && near(head.y, 70),
+      "parts sit where they were drawn, the root at the bottom middle"
+   );
+   check(near(rig.bones[1].position.y, 60) && near(rig.bones[1].length, 40), "a tall part hangs from its top edge");
+   check(near(rig.bones[2].position.y, 70), "a wide part turns around its centre");
+   check((project.image("head") != nullptr) && (project.image("head")->width == 30), "the parts' images are in the project");
+
+   // The artist rigs and animates, then redraws the head taller at the top and adds a neck.
+   project.spine.rig.bones[2].position.x += 5;
+   Animation blink;
+   blink.name = "blink";
+   blink.attachments[1] = {{0, AttachmentName("head"), {}}};
+   project.spine.animations.push_back(blink);
+   drawing.layers = {drawnLayer("body", 40, 40, 20, 40), drawnLayer("neck", 45, 36, 10, 6), drawnLayer("head", 35, 16, 30, 24)};
+   const LayerImportSummary second = importLayers(project, drawing, "hero.psd");
+   check((second.added == 1) && (second.updated == 1), "importing again adds new layers and updates changed ones only");
+   check(slotNames(rig) == std::vector<std::string>{"body", "neck", "head"}, "a new layer lands at its depth in the drawing");
+   check(rig.bones.size() == 4, "updating a part keeps its bone");
+   const Vec2 redrawn = partCentre(project, "head");
+   check(near(redrawn.x, 5) && near(redrawn.y, 72), "a redrawn part moves as far as its layer, and keeps the rig's changes");
+   check(project.image("head")->height == 24, "a redrawn part gets its new image");
+   check(project.spine.animations[0].attachments.contains(2), "keys follow their part when a part is inserted below it");
+
+   check(project.save(), "an imported project saves");
+   const auto reopened = Project::open(folder / "hero.kinetik.json");
+   check(reopened.has_value(), "a saved import opens again");
+   if (!reopened)
+   {
+      return;
+   }
+   check(slotNames(reopened->spine.rig) == slotNames(rig), "the parts survive saving");
+   check((reopened->image("neck") != nullptr) && (reopened->image("neck")->height == 6), "part images are saved next to the skeleton");
+   Project again = *reopened;
+   const LayerImportSummary unchanged = importLayers(again, drawing, "hero.psd");
+   check((unchanged.added == 0) && (unchanged.updated == 0), "the drawing's layout is saved: importing it again changes nothing");
+}
+
 int main(int argc, char** argv)
 {
    testIk();
@@ -756,6 +943,9 @@ int main(int argc, char** argv)
    testCycleTools();
    testKeyEdits();
    testEngineExport();
+   testPhotoshopLayers();
+   testAsepriteLayers();
+   testLayerImport();
    for (int i = 1; i < argc; ++i)
    {
       if (std::filesystem::is_regular_file(argv[i]))

@@ -1,0 +1,18 @@
+#pragma once
+
+#include <string>
+
+#include "core/layered_image.h"
+#include "core/project.h"
+
+struct LayerImportSummary
+{
+   int added = 0;    // new parts, each with its own bone on the root
+   int updated = 0;  // parts that were there already and got the new image
+};
+
+// Brings the layers of a drawing into the project as parts. A layer whose name matches a part
+// replaces that part's image and keeps its bone, keys and draw order: the rig survives a
+// redrawn arm. Any other layer becomes a new part where it was drawn, in the drawing's order,
+// on a new bone of its own under the root. `sourceFile` is remembered for the next import.
+LayerImportSummary importLayers(Project& project, const LayeredImage& drawing, const std::string& sourceFile);

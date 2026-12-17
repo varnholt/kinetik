@@ -57,7 +57,14 @@ public:
    ~Editor();
 
    void openProject(const std::filesystem::path& path);
+   // Opens a project or Spine skeleton, or imports a Photoshop or Aseprite file as parts.
+   void openFile(const std::filesystem::path& path);
    void choosePathToOpen();
+
+   // Brings the layers of a drawing in as parts: into the open project, else into the project
+   // next to the drawing, which is started if there is none.
+   void importLayeredFile(const std::filesystem::path& path);
+   void chooseLayeredFileToImport();
    void saveProject();
    void exportAll();
    const std::vector<std::string>& recentFiles() const
@@ -219,7 +226,12 @@ private:
    void
    addCommand(std::string name, std::string shortcutLabel, ImGuiKeyChord chord, std::function<void()> run, std::function<bool()> isEnabled);
    void registerCommands();
-   void registerKeyCommands();  // the dopesheet's, in key_commands.cpp
+   void registerKeyCommands();     // the dopesheet's, in key_commands.cpp
+   void registerImportCommands();  // in import_commands.cpp
+   void setProject(Project project);
+   bool openProjectFor(const std::filesystem::path& drawing);
+   void rememberLayerSourceTime();
+   void updateFromChangedLayeredFile();
    void handleShortcuts();
    void advancePlayback();
    void fillFrameCache();
@@ -265,6 +277,7 @@ private:
    double _endPauseMs = 0;  // time left on the last frame before a repeated once-only animation restarts
    std::chrono::steady_clock::time_point _lastTick = std::chrono::steady_clock::now();
    std::chrono::steady_clock::time_point _lastWatch = std::chrono::steady_clock::now();
+   std::filesystem::file_time_type _layerSourceTime;  // of the drawing the parts came from, when last imported
 
    std::unique_ptr<RenderedFrame> _currentFrame;
    bool _isCurrentFrameValid = false;

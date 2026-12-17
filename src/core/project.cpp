@@ -22,6 +22,14 @@ bool hasProjectSuffix(const std::filesystem::path& path)
    return hasSuffix(path, projectSuffix) || hasSuffix(path, legacyProjectSuffix);
 }
 
+// "hero" for "hero.kinetik.json".
+std::string projectNameOf(const std::filesystem::path& projectFile)
+{
+   const std::string file = projectFile.filename().string();
+   const std::string suffix = projectSuffix;
+   return hasSuffix(projectFile, suffix) ? file.substr(0, file.size() - suffix.size()) : projectFile.stem().string();
+}
+
 std::filesystem::file_time_type modificationTime(const std::filesystem::path& path)
 {
    std::error_code ignored;
@@ -81,6 +89,19 @@ std::expected<Project, std::string> Project::open(const std::filesystem::path& p
    return project;
 }
 
+Project Project::create(const std::filesystem::path& projectFile, const std::string& skeletonName)
+{
+   Project project;
+   project._projectFile = std::filesystem::absolute(projectFile);
+   const std::string name = projectNameOf(project._projectFile);
+   const std::string imagesFolder = name + "_images";
+   project.settings.skeleton = skeletonName;
+   project.settings.exports.sheetName = name;
+   project.spine.imagesFolder = project._projectFile.parent_path() / imagesFolder;
+   project.spine.original = OrderedJson{{"skeleton", {{"images", "./" + imagesFolder + "/"}}}, {"bones", OrderedJson::array()}};
+   return project;
+}
+
 std::filesystem::path Project::skeletonFile() const
 {
    return resolve(settings.skeleton);
@@ -96,13 +117,42 @@ std::filesystem::path Project::resolve(const std::string& relative) const
    return p.is_absolute() ? p : (_projectFile.parent_path() / p).lexically_normal();
 }
 
-bool Project::save() const
+bool Project::save()
 {
-   Project copy = *this;
-   copy.storeTimings();
-   copy.settings.poses = writePoses();
-   copy.settings.mixes = mixSetupsToJson(mixSetups, spine.animations);
-   return saveSpineJson(spine, skeletonFile()) && saveProjectSettings(copy.settings, _projectFile);
+   storeTimings();
+   ProjectSettings written = settings;
+   written.poses = writePoses();
+   written.mixes = mixSetupsToJson(mixSetups, spine.animations);
+   if (!saveChangedImages() || !saveSpineJson(spine, skeletonFile()) || !saveProjectSettings(written, _projectFile))
+   {
+      return false;
+   }
+   for (const std::string& name : _unsavedImages)
+   {
+      const std::filesystem::path file = spine.imagesFolder / (name + ".png");
+      _fileTimes[file.string()] = modificationTime(file);
+   }
+   _unsavedImages.clear();
+   return true;
+}
+
+bool Project::saveChangedImages() const
+{
+   if (_unsavedImages.empty())
+   {
+      return true;
+   }
+   std::error_code error;
+   std::filesystem::create_directories(spine.imagesFolder, error);
+   for (const std::string& name : _unsavedImages)
+   {
+      const auto it = _images.find(name);
+      if ((it != _images.end()) && !savePng(*it->second, spine.imagesFolder / (name + ".png")))
+      {
+         return false;
+      }
+   }
+   return true;
 }
 
 void Project::storeTimings()
@@ -123,7 +173,26 @@ void Project::storeTimings()
 const Image* Project::image(const std::string& name) const
 {
    const auto it = _images.find(name);
-   return (it == _images.end()) ? nullptr : &it->second;
+   return (it == _images.end()) ? nullptr : it->second.get();
+}
+
+void Project::setImage(const std::string& name, Image image)
+{
+   _images[name] = std::make_shared<const Image>(std::move(image));
+   _unsavedImages.insert(name);
+}
+
+void Project::restoreImages(PartImages images)
+{
+   for (const auto& [name, image] : images)
+   {
+      const auto current = _images.find(name);
+      if ((current == _images.end()) || (current->second != image))
+      {
+         _unsavedImages.insert(name);
+      }
+   }
+   _images = std::move(images);
 }
 
 void Project::loadImages()
@@ -133,10 +202,14 @@ void Project::loadImages()
       for (const RegionAttachment& attachment : slot.attachments)
       {
          const std::string& name = attachment.imageName();
+         if (_unsavedImages.contains(name))
+         {
+            continue;  // newer than the file on disk
+         }
          const std::filesystem::path file = spine.imagesFolder / (name + ".png");
          if (auto image = loadPng(file))
          {
-            _images[name] = std::move(*image);
+            _images[name] = std::make_shared<const Image>(std::move(*image));
             _fileTimes[file.string()] = modificationTime(file);
          }
       }
@@ -156,7 +229,7 @@ void Project::loadPalette()
    Image all;
    for (const auto& [name, image] : _images)
    {
-      all.pixels.insert(all.pixels.end(), image.pixels.begin(), image.pixels.end());
+      all.pixels.insert(all.pixels.end(), image->pixels.begin(), image->pixels.end());
    }
    all.width = static_cast<int>(all.pixels.size());
    all.height = all.width > 0 ? 1 : 0;
@@ -178,7 +251,7 @@ bool Project::reloadChangedFiles()
    }
    if (changed)
    {
-      _images.clear();
+      std::erase_if(_images, [this](const auto& entry) { return !_unsavedImages.contains(entry.first); });
       loadImages();
       loadPalette();
    }
