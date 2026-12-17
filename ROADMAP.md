@@ -20,7 +20,8 @@ way to output the result, not the only one.
 - [x] Pose with IK, timeline, onion skin, pose library, live pixel preview
 - [x] Exports: sprite sheets, Aseprite JSON, GIFs, PNG frames; command line export
 - [x] Example character, artist docs, Windows / Linux / macOS builds
-- [ ] Code review against the style rules merged
+- [x] Version shown in the Help menu
+- [x] Code review against the style rules merged, formatting checked like deceptus_engine
 - [ ] Tagged `v0.1.0`
 
 ### 0.2: animating gets comfortable
@@ -29,7 +30,6 @@ way to output the result, not the only one.
 - [ ] Curve editor: shape the motion between two keys by dragging (Spine's Graph)
 - [ ] Dopesheet: every bone's keys in rows; select, move, copy and paste keys across frames
 - [ ] Preview: blend one animation into another and play two at once (run + shoot)
-- [ ] Version shown in Help > About
 
 ### 0.3: make your own character
 
