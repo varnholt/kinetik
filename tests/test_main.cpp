@@ -6,8 +6,11 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <map>
 #include <string>
+#include <vector>
 
+#include "core/animation_mixer.h"
 #include "core/curves.h"
 #include "core/cycle_tools.h"
 #include "core/key_edits.h"
@@ -574,6 +577,55 @@ void testKeyEdits()
    check(existingKeys(a, {{Channel::Rotate, 1, 5}, {Channel::Rotate, 1, 4}}).size() == 1, "a selection forgets keys that are gone");
 }
 
+// Two bones; "idle" turns both, "run" turns only the first, "punch" turns only the second.
+// Each animation holds one value for 10 frames of 0.1 s (1 s in all).
+std::vector<Animation> makeMixerAnimations()
+{
+   const auto holding = [](const char* name, std::map<int, double> rotations)
+   {
+      Animation animation;
+      animation.name = name;
+      animation.frameCount = 10;
+      animation.frameMilliseconds = 100;
+      for (const auto& [bone, degrees] : rotations)
+      {
+         animation.bones[bone].rotate = {{0, degrees, {}}};
+      }
+      return animation;
+   };
+   return {holding("idle", {{0, 10}, {1, 10}}), holding("run", {{0, 50}}), holding("punch", {{1, 90}})};
+}
+
+void testMixer()
+{
+   Rig rig;
+   rig.bones.push_back({"body", -1, {0, 0}, 0, {1, 1}, 10, ""});
+   rig.bones.push_back({"arm", 0, {10, 0}, 0, {1, 1}, 10, ""});
+   const std::vector<Animation> animations = makeMixerAnimations();
+   constexpr int idle = 0;
+   constexpr int run = 1;
+   constexpr int punch = 2;
+
+   const std::vector<MixTrack> idleThenRun{{{{idle, 0.2}, {run, 0.2}}, 1.0}};
+   check(near(trackSeconds(animations, idleThenRun[0]), 2.0), "a track lasts as long as its steps played once");
+   const Pose before = mixTracks(rig, animations, idleThenRun, 0.5);
+   check(near(before.bones[0].rotation, 10), "the first animation plays alone until the next one starts");
+   const Pose halfway = mixTracks(rig, animations, idleThenRun, 1.1);
+   check(near(halfway.bones[0].rotation, 30), "halfway through a crossfade a bone is halfway between both animations");
+   check(near(halfway.bones[1].rotation, 5), "a bone the next animation does not key fades back to the setup pose");
+   const Pose after = mixTracks(rig, animations, idleThenRun, 1.5);
+   check(near(after.bones[0].rotation, 50) && near(after.bones[1].rotation, 0), "after the crossfade only the new animation shows");
+   check(near(mixTracks(rig, animations, idleThenRun, 7.5).bones[0].rotation, 50), "the last animation keeps looping");
+
+   const std::vector<MixTrack> runAndPunch{{{{run, 0.2}}, 1.0}, {{{punch, 0.2}}, 1.0}};
+   const Pose layered = mixTracks(rig, animations, runAndPunch, 0.5);
+   check(near(layered.bones[0].rotation, 50), "a higher track leaves the bones it does not key to the track below");
+   check(near(layered.bones[1].rotation, 90), "a higher track overrides the bones it keys");
+
+   const std::vector<MixTrack> idleAndPunch{{{{idle, 0.2}}, 1.0}, {{{punch, 0.2}}, 0.25}};
+   check(near(mixTracks(rig, animations, idleAndPunch, 0.5).bones[1].rotation, 30), "track alpha blends the override with the track below");
+}
+
 int main(int argc, char** argv)
 {
    testIk();
@@ -583,6 +635,7 @@ int main(int argc, char** argv)
    testCurves();
    testSpineBezierEvaluation();
    testCurveGraph();
+   testMixer();
    testSpineRoundTrip();
    testSpineIkRoundTrip();
    testShrink();

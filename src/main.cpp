@@ -16,6 +16,7 @@
 #include <stb_image_write.h>
 
 #include "editor/editor.h"
+#include "editor/preview_panel.h"
 #include "editor/theme.h"
 
 namespace
@@ -54,11 +55,37 @@ float displayScale(GLFWwindow* window)
    return std::max(1.0f, x);
 }
 
+// Tracks for the mix preview from "<a>><b>;<c>": tracks split by ';', animations played one after
+// another split by '>'. Unknown names are skipped.
+std::vector<MixTrack> parsePreviewTracks(const std::vector<Animation>& animations, const std::string& text)
+{
+   std::vector<MixTrack> tracks;
+   std::istringstream trackStream(text);
+   std::string trackText;
+   while (std::getline(trackStream, trackText, ';'))
+   {
+      MixTrack track;
+      std::istringstream stepStream(trackText);
+      std::string name;
+      while (std::getline(stepStream, name, '>'))
+      {
+         const auto it = std::ranges::find(animations, name, &Animation::name);
+         if (it != animations.end())
+         {
+            track.steps.push_back({static_cast<int>(it - animations.begin())});
+         }
+      }
+      tracks.push_back(track);
+   }
+   return tracks;
+}
+
 // Developer aid, so the look of every screen can be checked without a person at the screen:
 //   KINETIK_SNAPSHOT=<file.png>      saves the window after a few frames and quits
 //   KINETIK_SNAPSHOT_SIZE=<w>x<h>    window size in pixels
 //   KINETIK_SNAPSHOT_STATE=<steps>   comma-separated: animation=<name>, frame=<n>, bone=<name>,
 //                                        reference=<name>, palette=<query>, export, newcycle, graph,
+//                                        preview=<a>><b>;<c>@<seconds> (mix preview tracks),
 //                                        and mouse input fed to the editor, one step after the
 //                                        other: hover=<x>:<y>, click=<x>:<y>, rclick=<x>:<y>
 //   KINETIK_UI_SCALE=<factor>        display scale instead of the monitor's
@@ -208,6 +235,12 @@ private:
       else if (name == "graph")
       {
          editor.toggleGraph();
+      }
+      else if (name == "preview")
+      {
+         const size_t at = value.find('@');
+         const double seconds = (at == std::string::npos) ? 0.0 : std::atof(value.c_str() + at + 1);
+         editor.previewPanel().show(parsePreviewTracks(editor.project().spine.animations, value.substr(0, at)), seconds);
       }
    }
 

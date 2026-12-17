@@ -1,0 +1,221 @@
+#include "core/animation_mixer.h"
+
+#include <cmath>
+
+namespace
+{
+// A mixed attachment or IK bend direction switches once it carries at least half the weight,
+// as with Spine's default attachment threshold.
+constexpr double switchThreshold = 0.5;
+
+// What one track sets, and how strongly (0 where none of its animations keys a value).
+struct TrackPose
+{
+   Pose pose;
+   std::vector<double> rotateWeights;      // by bone
+   std::vector<double> translateWeights;   // by bone
+   std::vector<double> scaleWeights;       // by bone
+   std::vector<double> attachmentWeights;  // by slot
+   std::vector<double> ikWeights;          // by IK constraint
+};
+
+double keyedWeight(bool isKeyed)
+{
+   return isKeyed ? 1.0 : 0.0;
+}
+
+double interpolateDegrees(double a, double b, double t)
+{
+   return a + wrapDegrees(b - a) * t;
+}
+
+// The frame a game shows `seconds` into the animation: loops repeat, once-only holds the end.
+int frameAt(const Animation& animation, double seconds)
+{
+   const std::vector<int> frames = animation.playbackFrames();
+   if (frames.empty())
+   {
+      return 0;
+   }
+   const int count = static_cast<int>(frames.size());
+   const int index = static_cast<int>(std::floor(seconds * millisecondsPerSecond / animation.frameMilliseconds));
+   if (animation.loopMode == LoopMode::Once)
+   {
+      return frames[std::clamp(index, 0, count - 1)];
+   }
+   return frames[wrapFrame(index, count)];
+}
+
+TrackPose sampleAnimation(const Rig& rig, const Animation& animation, double seconds)
+{
+   TrackPose sampled{samplePose(rig, animation, frameAt(animation, seconds)), {}, {}, {}, {}, {}};
+   sampled.rotateWeights.assign(rig.bones.size(), 0.0);
+   sampled.translateWeights.assign(rig.bones.size(), 0.0);
+   sampled.scaleWeights.assign(rig.bones.size(), 0.0);
+   sampled.attachmentWeights.assign(rig.slots.size(), 0.0);
+   sampled.ikWeights.assign(rig.ikConstraints.size(), 0.0);
+   for (const auto& [bone, timelines] : animation.bones)
+   {
+      if (bone < static_cast<int>(rig.bones.size()))
+      {
+         sampled.rotateWeights[bone] = keyedWeight(!timelines.rotate.empty());
+         sampled.translateWeights[bone] = keyedWeight(!timelines.translate.empty());
+         sampled.scaleWeights[bone] = keyedWeight(!timelines.scale.empty());
+      }
+   }
+   for (const auto& [slot, keys] : animation.attachments)
+   {
+      if (slot < static_cast<int>(rig.slots.size()))
+      {
+         sampled.attachmentWeights[slot] = keyedWeight(!keys.empty());
+      }
+   }
+   for (const auto& [constraint, keys] : animation.ik)
+   {
+      if (constraint < static_cast<int>(rig.ikConstraints.size()))
+      {
+         sampled.ikWeights[constraint] = keyedWeight(!keys.empty());
+      }
+   }
+   return sampled;
+}
+
+// Crossfades `to` over `from` (progress 0: only `from`, 1: only `to`). A value keyed by both
+// moves between the two; a value keyed by one only fades its weight in or out.
+TrackPose crossfade(const TrackPose& from, const TrackPose& to, double progress)
+{
+   TrackPose mixed = to;
+   const auto mixWeights = [progress](double fromWeight, double toWeight, double& weight, double& share)
+   {
+      const double fading = fromWeight * (1.0 - progress);
+      const double rising = toWeight * progress;
+      weight = fading + rising;
+      share = (weight > 0.0) ? (rising / weight) : 1.0;
+   };
+   double share = 0;
+   for (size_t i = 0; i < mixed.pose.bones.size(); ++i)
+   {
+      BoneLocal& bone = mixed.pose.bones[i];
+      const BoneLocal& fromBone = from.pose.bones[i];
+      mixWeights(from.rotateWeights[i], to.rotateWeights[i], mixed.rotateWeights[i], share);
+      bone.rotation = interpolateDegrees(fromBone.rotation, bone.rotation, share);
+      mixWeights(from.translateWeights[i], to.translateWeights[i], mixed.translateWeights[i], share);
+      bone.position = interpolate(fromBone.position, bone.position, share);
+      mixWeights(from.scaleWeights[i], to.scaleWeights[i], mixed.scaleWeights[i], share);
+      bone.scale = interpolate(fromBone.scale, bone.scale, share);
+   }
+   for (size_t i = 0; i < mixed.pose.attachments.size(); ++i)
+   {
+      mixWeights(from.attachmentWeights[i], to.attachmentWeights[i], mixed.attachmentWeights[i], share);
+      if (share < switchThreshold)
+      {
+         mixed.pose.attachments[i] = from.pose.attachments[i];
+      }
+   }
+   for (size_t i = 0; i < mixed.pose.ik.size(); ++i)
+   {
+      mixWeights(from.ikWeights[i], to.ikWeights[i], mixed.ikWeights[i], share);
+      mixed.pose.ik[i].mix = interpolate(from.pose.ik[i].mix, mixed.pose.ik[i].mix, share);
+      if (share < switchThreshold)
+      {
+         mixed.pose.ik[i].bendPositive = from.pose.ik[i].bendPositive;
+      }
+   }
+   return mixed;
+}
+
+// What `track` sets at `seconds`, or nothing when it has no playable step.
+std::optional<TrackPose> sampleTrack(const Rig& rig, const std::vector<Animation>& animations, const MixTrack& track, double seconds)
+{
+   const auto isPlayable = [&animations](const MixStep& step)
+   { return (step.animation >= 0) && (step.animation < static_cast<int>(animations.size())); };
+
+   std::optional<TrackPose> result;
+   double stepStart = 0;
+   double previousStart = 0;
+   const MixStep* previous = nullptr;
+   for (const MixStep& step : track.steps)
+   {
+      if (!isPlayable(step))
+      {
+         continue;
+      }
+      if ((previous != nullptr) && (seconds < stepStart))
+      {
+         break;
+      }
+      const double intoStep = seconds - stepStart;
+      result = sampleAnimation(rig, animations[step.animation], intoStep);
+      if ((previous != nullptr) && (intoStep < step.mixSeconds))
+      {
+         const TrackPose fading = sampleAnimation(rig, animations[previous->animation], seconds - previousStart);
+         result = crossfade(fading, *result, intoStep / step.mixSeconds);
+      }
+      previous = &step;
+      previousStart = stepStart;
+      stepStart += playthroughSeconds(animations[step.animation]);
+   }
+   return result;
+}
+
+// Lays `upper` over `lower`, each value by its weight times `alpha`.
+void layer(Pose& lower, const TrackPose& upper, double alpha)
+{
+   for (size_t i = 0; i < lower.bones.size(); ++i)
+   {
+      BoneLocal& bone = lower.bones[i];
+      const BoneLocal& over = upper.pose.bones[i];
+      bone.rotation = interpolateDegrees(bone.rotation, over.rotation, alpha * upper.rotateWeights[i]);
+      bone.position = interpolate(bone.position, over.position, alpha * upper.translateWeights[i]);
+      bone.scale = interpolate(bone.scale, over.scale, alpha * upper.scaleWeights[i]);
+   }
+   for (size_t i = 0; i < lower.attachments.size(); ++i)
+   {
+      if (alpha * upper.attachmentWeights[i] >= switchThreshold)
+      {
+         lower.attachments[i] = upper.pose.attachments[i];
+      }
+   }
+   for (size_t i = 0; i < lower.ik.size(); ++i)
+   {
+      const double weight = alpha * upper.ikWeights[i];
+      lower.ik[i].mix = interpolate(lower.ik[i].mix, upper.pose.ik[i].mix, weight);
+      if (weight >= switchThreshold)
+      {
+         lower.ik[i].bendPositive = upper.pose.ik[i].bendPositive;
+      }
+   }
+}
+}  // namespace
+
+double playthroughSeconds(const Animation& animation)
+{
+   const double frames = static_cast<double>(animation.playbackFrames().size());
+   return frames * animation.frameMilliseconds / millisecondsPerSecond;
+}
+
+double trackSeconds(const std::vector<Animation>& animations, const MixTrack& track)
+{
+   double seconds = 0;
+   for (const MixStep& step : track.steps)
+   {
+      if ((step.animation >= 0) && (step.animation < static_cast<int>(animations.size())))
+      {
+         seconds += playthroughSeconds(animations[step.animation]);
+      }
+   }
+   return seconds;
+}
+
+Pose mixTracks(const Rig& rig, const std::vector<Animation>& animations, const std::vector<MixTrack>& tracks, double seconds)
+{
+   Pose pose = setupPose(rig);
+   for (const MixTrack& track : tracks)
+   {
+      if (const auto sampled = sampleTrack(rig, animations, track, seconds))
+      {
+         layer(pose, *sampled, track.alpha);
+      }
+   }
+   return pose;
+}
