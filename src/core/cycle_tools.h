@@ -24,6 +24,9 @@ void keyBone(const Rig& rig, Animation& animation, int frame, int bone, const Bo
 
 void removeKeysAt(Animation& animation, int frame);
 
+// Removes the timelines that hold no keys any more, so they do not show as empty rows.
+void dropEmptyTimelines(Animation& animation);
+
 // The bone or slot on the other side of the body: front/back, left/right, _l/_r.
 std::string counterpartName(const std::string& name);
 
@@ -40,9 +43,6 @@ void closeLoop(const Rig& rig, Animation& animation);
 void insertFrames(Animation& animation, int at, int count);
 void deleteFrames(Animation& animation, int at, int count);
 void reverseAnimation(Animation& animation);
-
-// Moves all keys on `fromFrame` to `toFrame` (replacing keys there).
-void moveKeys(Animation& animation, int fromFrame, int toFrame);
 
 // Sets the easing of every key on `frame`.
 void setCurveAt(Animation& animation, int frame, const Curve& curve);

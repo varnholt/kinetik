@@ -733,13 +733,27 @@ void Editor::choosePathToOpen()
 #endif
 }
 
+void Editor::addCommand(
+   std::string name,
+   std::string shortcutLabel,
+   ImGuiKeyChord chord,
+   std::function<void()> run,
+   std::function<bool()> isEnabled
+)
+{
+   _commands.push_back({std::move(name), std::move(shortcutLabel), chord, std::move(run), std::move(isEnabled)});
+}
+
 void Editor::registerCommands()
 {
    auto hasProjectCheck = [this] { return hasProject(); };
    auto hasAnimation = [this] { return animation() != nullptr; };
    auto add = [this](std::string name, std::string label, ImGuiKeyChord chord, std::function<void()> run, std::function<bool()> enabled)
-   { _commands.push_back({std::move(name), std::move(label), chord, std::move(run), std::move(enabled)}); };
+   { addCommand(std::move(name), std::move(label), chord, std::move(run), std::move(enabled)); };
    auto always = [] { return true; };
+
+   // First, so Ctrl+C, Ctrl+V and Delete act on the selected keys when there are any.
+   registerKeyCommands();
 
    add("Open project or Spine skeleton...", "Ctrl+O", ImGuiMod_Ctrl | ImGuiKey_O, [this] { choosePathToOpen(); }, always);
    add("Save", "Ctrl+S", ImGuiMod_Ctrl | ImGuiKey_S, [this] { saveProject(); }, hasProjectCheck);
@@ -786,6 +800,7 @@ void Editor::registerCommands()
       [this]
       {
          clipboardPose = pose();
+         clipboardKeys.reset();
          showStatus("Pose copied");
       },
       hasProjectCheck

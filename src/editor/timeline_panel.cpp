@@ -1,5 +1,6 @@
 #include "editor/timeline_panel.h"
 
+#include <algorithm>
 #include <climits>
 #include <cmath>
 #include <string>
@@ -32,45 +33,64 @@ constexpr float playbackSpeedMaximum = 2.0f;
 
 constexpr ImVec4 sheetBackground{0.094f, 0.098f, 0.110f, 1.0f};
 const ImU32 outlineColor = IM_COL32(0, 0, 0, 160);
+const ImU32 selectedOutlineColor = IM_COL32_WHITE;
+constexpr float labelPadding = 8.0f;
+constexpr float marqueeRounding = 2.0f;
+constexpr float channelIndent = 1.5f;  // in font heights, under the bone's icon
 
 template <typename Value>
-void collectFrames(const Keys<Value>& keys, std::vector<int>& frames)
+void appendKeys(KeyRow& row, Channel channel, int target, const Keys<Value>& keys)
 {
    for (const auto& k : keys)
    {
-      frames.push_back(k.frame);
+      row.keys.push_back({channel, target, k.frame});
    }
 }
 
-std::vector<KeyRow> buildRows(const Rig& rig, const Animation& a)
+template <typename Value>
+void appendChannelRow(std::vector<KeyRow>& rows, const char* label, Channel channel, int bone, const Keys<Value>& keys)
+{
+   if (keys.empty())
+   {
+      return;
+   }
+   KeyRow row{label, {}, RowKind::BoneChannel, bone};
+   appendKeys(row, channel, bone, keys);
+   rows.push_back(row);
+}
+
+// The rows of the sheet: all keys, then one row per bone (with a row per channel when it is
+// expanded), slot and IK constraint.
+std::vector<KeyRow> buildRows(const Rig& rig, const Animation& a, const std::set<int>& expandedBones)
 {
    std::vector<KeyRow> rows;
-   KeyRow summary{"All keys", {}, RowKind::Summary};
+   rows.push_back({"All keys", allKeys(a), RowKind::Summary});
    for (const auto& [bone, t] : a.bones)
    {
-      KeyRow row{rig.bones[bone].name, {}, RowKind::Bone, bone};
-      collectFrames(t.rotate, row.frames);
-      collectFrames(t.translate, row.frames);
-      collectFrames(t.scale, row.frames);
+      KeyRow row{rig.bones[bone].name, {}, RowKind::Bone, bone, expandedBones.contains(bone)};
+      appendKeys(row, Channel::Rotate, bone, t.rotate);
+      appendKeys(row, Channel::Translate, bone, t.translate);
+      appendKeys(row, Channel::Scale, bone, t.scale);
       rows.push_back(row);
+      if (row.isExpanded)
+      {
+         appendChannelRow(rows, "rotate", Channel::Rotate, bone, t.rotate);
+         appendChannelRow(rows, "translate", Channel::Translate, bone, t.translate);
+         appendChannelRow(rows, "scale", Channel::Scale, bone, t.scale);
+      }
    }
    for (const auto& [slot, keys] : a.attachments)
    {
       KeyRow row{rig.slots[slot].name, {}, RowKind::Slot, slot};
-      collectFrames(keys, row.frames);
+      appendKeys(row, Channel::Attachment, slot, keys);
       rows.push_back(row);
    }
    for (const auto& [constraint, keys] : a.ik)
    {
       KeyRow row{rig.ikConstraints[constraint].name, {}, RowKind::Ik, constraint};
-      collectFrames(keys, row.frames);
+      appendKeys(row, Channel::Ik, constraint, keys);
       rows.push_back(row);
    }
-   for (const KeyRow& row : rows)
-   {
-      summary.frames.insert(summary.frames.end(), row.frames.begin(), row.frames.end());
-   }
-   rows.insert(rows.begin(), summary);
    return rows;
 }
 
@@ -82,6 +102,8 @@ const char* rowIcon(RowKind kind)
          return ICON_FA_DIAMOND;
       case RowKind::Bone:
          return ICON_FA_BONE;
+      case RowKind::BoneChannel:
+         return "";
       case RowKind::Slot:
          return ICON_FA_IMAGE;
       case RowKind::Ik:
@@ -90,9 +112,9 @@ const char* rowIcon(RowKind kind)
    return "";
 }
 
-void drawDiamond(ImDrawList* draw, ImVec2 c, float r, ImU32 color)
+void drawDiamond(ImDrawList* draw, ImVec2 c, float r, ImU32 color, ImU32 outline = outlineColor)
 {
-   draw->AddQuadFilled({c.x, c.y - r - 1}, {c.x + r + 1, c.y}, {c.x, c.y + r + 1}, {c.x - r - 1, c.y}, outlineColor);
+   draw->AddQuadFilled({c.x, c.y - r - 1}, {c.x + r + 1, c.y}, {c.x, c.y + r + 1}, {c.x - r - 1, c.y}, outline);
    draw->AddQuadFilled({c.x, c.y - r}, {c.x + r, c.y}, {c.x, c.y + r}, {c.x - r, c.y}, color);
 }
 
@@ -165,6 +187,15 @@ void drawHatching(ImDrawList* draw, ImVec2 min, ImVec2 max)
    draw->PopClipRect();
 }
 
+void commandMenuItem(Editor& editor, const char* label, const char* commandName)
+{
+   const Command* c = editor.findCommand(commandName);
+   if (ImGui::MenuItem(label, c->shortcutLabel.c_str(), false, c->isEnabled()))
+   {
+      c->run();
+   }
+}
+
 void commandButton(Editor& editor, const char* icon, const char* commandName, const char* tip)
 {
    const Command* c = editor.findCommand(commandName);
@@ -174,6 +205,32 @@ void commandButton(Editor& editor, const char* icon, const char* commandName, co
    }
 }
 }  // namespace
+
+std::vector<int> KeyRow::frames() const
+{
+   std::vector<int> result;
+   for (const KeyRef& k : keys)
+   {
+      result.push_back(k.frame);
+   }
+   std::ranges::sort(result);
+   const auto duplicates = std::ranges::unique(result);
+   result.erase(duplicates.begin(), duplicates.end());
+   return result;
+}
+
+KeySelection KeyRow::keysOn(int frame) const
+{
+   KeySelection result;
+   for (const KeyRef& k : keys)
+   {
+      if (k.frame == frame)
+      {
+         result.insert(k);
+      }
+   }
+   return result;
+}
 
 void TimelinePanel::draw(Editor& editor)
 {
@@ -185,6 +242,12 @@ void TimelinePanel::draw(Editor& editor)
       ImGui::End();
       return;
    }
+   if (a != _selectionAnimation)
+   {
+      editor.selectedKeys.clear();
+      _selectionAnimation = a;
+   }
+   editor.selectedKeys = existingKeys(*a, editor.selectedKeys);
    drawControls(editor, *a);
    drawSheet(editor, *a);
    ImGui::End();
@@ -325,8 +388,11 @@ void TimelinePanel::drawViewControls()
    ui::iconButton(
       ICON_FA_CIRCLE_QUESTION,
       "Click or drag on the frame strip to scrub.\n"
-      "Click a row name to select that bone.\n"
-      "Drag a key on \"All keys\" to retime the frame.\n"
+      "Click a key to select it; Shift or Ctrl+click adds, drag on empty space for a box.\n"
+      "Click a row name to select its bone and keys; the arrow shows rotate, translate and scale.\n"
+      "Double-click a frame number to select all its keys.\n"
+      "Drag selected keys to move them; Alt+drag the first or last key to stretch the timing.\n"
+      "Ctrl+C / Ctrl+V copy and paste keys (onto the selected bone), Delete removes them.\n"
       "Right-click a key for easing.\n"
       "The hatched last column is the loop end: it is never shown, the cycle blends into it.\n"
       "Ctrl+wheel zooms the frames, Shift+wheel scrolls sideways."
@@ -366,8 +432,18 @@ void TimelinePanel::drawSheet(Editor& editor, Animation& a)
    ImGui::BeginChild("sheet", {0, 0}, ImGuiChildFlags_Borders, flags);
    ImGui::PopStyleVar();
 
-   const std::vector<KeyRow> rows = buildRows(editor.rig(), a);
    const SheetLayout layout = computeLayout(editor, a);
+
+   // While keys are dragged, the sheet shows where they would land.
+   const bool isDraggingKeys = (_drag == Drag::MoveKeys) || (_drag == Drag::StretchKeys);
+   Animation dragged;
+   KeySelection shownSelection = editor.selectedKeys;
+   if (isDraggingKeys)
+   {
+      dragged = a;
+      shownSelection = applyKeyDrag(dragged, editor.selectedKeys, layout.frameAt(ImGui::GetMousePos().x, a.frameCount));
+   }
+   const std::vector<KeyRow> rows = buildRows(editor.rig(), isDraggingKeys ? dragged : a, _expandedBones);
 
    // The scrolled content, then one button over the visible part for the mouse.
    const ImVec2 content{layout.labelWidth + layout.cellWidth * (a.frameCount + 1), layout.headerHeight + layout.rowHeight * rows.size()};
@@ -383,7 +459,8 @@ void TimelinePanel::drawSheet(Editor& editor, Animation& a)
    ImDrawList* draw = ImGui::GetWindowDrawList();
    const ImVec2 visibleMax{layout.origin.x + layout.visible.x, layout.origin.y + layout.visible.y};
    draw->PushClipRect({layout.origin.x + layout.labelWidth, layout.origin.y + layout.headerHeight}, visibleMax, true);
-   drawRows(editor, a, rows, layout);
+   drawRows(editor, a, rows, shownSelection, layout);
+   drawMarquee(layout);
    draw->PopClipRect();
    draw->PushClipRect({layout.origin.x + layout.labelWidth, layout.origin.y}, visibleMax, true);
    drawHeader(editor, a, layout);
@@ -403,7 +480,13 @@ void TimelinePanel::drawSheet(Editor& editor, Animation& a)
    ImGui::PopStyleColor();
 }
 
-void TimelinePanel::drawRows(Editor& editor, const Animation& a, const std::vector<KeyRow>& rows, const SheetLayout& layout)
+void TimelinePanel::drawRows(
+   Editor& editor,
+   const Animation& a,
+   const std::vector<KeyRow>& rows,
+   const KeySelection& selection,
+   const SheetLayout& layout
+)
 {
    ImDrawList* draw = ImGui::GetWindowDrawList();
    const float left = layout.frameX(0);
@@ -437,21 +520,53 @@ void TimelinePanel::drawRows(Editor& editor, const Animation& a, const std::vect
    draw->AddRectFilled({endX, top}, {endX + layout.cellWidth, bottom}, IM_COL32(0, 0, 0, 60));
    drawHatching(draw, {endX, top}, {endX + layout.cellWidth, bottom});
 
+   // Keys: a frame's diamond is highlighted when any of its keys is selected.
    const float size = theme::px(keySize);
    for (size_t r = 0; r < rows.size(); ++r)
    {
       const float y = layout.rowY(static_cast<int>(r)) + layout.rowHeight * 0.5f;
       const bool summary = rows[r].kind == RowKind::Summary;
-      for (int f : rows[r].frames)
+      std::set<int> selectedFrames;
+      for (const KeyRef& k : rows[r].keys)
+      {
+         if (selection.contains(k))
+         {
+            selectedFrames.insert(k.frame);
+         }
+      }
+      for (int f : rows[r].frames())
       {
          const ImVec2 c{layout.frameX(f) + layout.cellWidth * 0.5f, y};
          const bool current = f == editor.frame();
-         drawDiamond(draw, c, current ? size + 1 : size, summary ? theme::color(theme::text) : theme::color(theme::key));
+         const float radius = current ? size + 1 : size;
+         if (selectedFrames.contains(f))
+         {
+            drawDiamond(draw, c, radius, theme::color(theme::accentHovered), selectedOutlineColor);
+         }
+         else
+         {
+            drawDiamond(draw, c, radius, summary ? theme::color(theme::text) : theme::color(theme::key));
+         }
       }
    }
    draw->AddLine(
       {frameX + layout.cellWidth * 0.5f, top}, {frameX + layout.cellWidth * 0.5f, bottom}, theme::color(theme::accent, 0.8f), 1.5f
    );
+}
+
+void TimelinePanel::drawMarquee(const SheetLayout& layout) const
+{
+   if (_drag != Drag::Marquee)
+   {
+      return;
+   }
+   const ImVec2 start{_marqueeStart.x + layout.origin.x - layout.scroll.x, _marqueeStart.y + layout.origin.y - layout.scroll.y};
+   const ImVec2 mouse = ImGui::GetMousePos();
+   const ImVec2 min{std::min(start.x, mouse.x), std::min(start.y, mouse.y)};
+   const ImVec2 max{std::max(start.x, mouse.x), std::max(start.y, mouse.y)};
+   ImDrawList* draw = ImGui::GetWindowDrawList();
+   draw->AddRectFilled(min, max, theme::color(theme::accent, 0.12f), theme::px(marqueeRounding));
+   draw->AddRect(min, max, theme::color(theme::accent, 0.8f), theme::px(marqueeRounding));
 }
 
 void TimelinePanel::drawHeader(Editor& editor, const Animation& a, const SheetLayout& layout)
@@ -516,15 +631,16 @@ void TimelinePanel::drawLabels(Editor& editor, const std::vector<KeyRow>& rows, 
    draw->AddRectFilled({left, layout.origin.y}, {right, bottom}, theme::color(theme::panelBackground));
 
    draw->PushClipRect({left, layout.origin.y + layout.headerHeight}, {right, bottom}, true);
-   const float padding = theme::px(8);
+   const float padding = theme::px(labelPadding);
+   const float iconWidth = ImGui::GetFontSize() * channelIndent;
    const ImVec2 mouse = ImGui::GetMousePos();
    for (size_t r = 0; r < rows.size(); ++r)
    {
       const KeyRow& row = rows[r];
       const float y = layout.rowY(static_cast<int>(r));
       const bool selected = (row.kind == RowKind::Bone) && (row.index == editor.selectedBone());
-      const bool hovered = (row.kind == RowKind::Bone) && (mouse.x >= left) && (mouse.x < right) && (mouse.y >= y) &&
-                           (mouse.y < y + layout.rowHeight) && ImGui::IsWindowHovered();
+      const bool hovered =
+         (mouse.x >= left) && (mouse.x < right) && (mouse.y >= y) && (mouse.y < y + layout.rowHeight) && ImGui::IsWindowHovered();
       if (selected || hovered)
       {
          draw->AddRectFilled(
@@ -532,11 +648,24 @@ void TimelinePanel::drawLabels(Editor& editor, const std::vector<KeyRow>& rows, 
          );
       }
       const float textY = y + (layout.rowHeight - ImGui::GetFontSize()) * 0.5f;
+      float textX = left + padding;
+      if (row.kind == RowKind::Bone)
+      {
+         draw->AddText({textX, textY}, theme::color(theme::textDim), row.isExpanded ? ICON_FA_CARET_DOWN : ICON_FA_CARET_RIGHT);
+         textX += ImGui::GetFontSize();
+      }
+      if (row.kind == RowKind::BoneChannel)
+      {
+         textX += ImGui::GetFontSize();
+      }
       const ImU32 iconColor = theme::color((row.kind == RowKind::Summary) ? theme::text : theme::textFaint);
-      draw->AddText({left + padding, textY}, iconColor, rowIcon(row.kind));
+      draw->AddText({textX, textY}, iconColor, rowIcon(row.kind));
       ImFont* font = (row.kind == RowKind::Summary) ? theme::boldFont() : ImGui::GetFont();
-      const ImU32 textColor = theme::color((row.kind == RowKind::Summary) || selected ? theme::text : theme::textDim);
-      draw->AddText(font, ImGui::GetFontSize(), {left + padding + ImGui::GetFontSize() * 1.5f, textY}, textColor, row.label.c_str());
+      const ImU32 textColor = theme::color(
+         ((row.kind == RowKind::Summary) || selected) ? theme::text
+                                                      : ((row.kind == RowKind::BoneChannel) ? theme::textFaint : theme::textDim)
+      );
+      draw->AddText(font, ImGui::GetFontSize(), {textX + iconWidth, textY}, textColor, row.label.c_str());
    }
    draw->PopClipRect();
 
@@ -558,69 +687,182 @@ void TimelinePanel::drawLabels(Editor& editor, const std::vector<KeyRow>& rows, 
 
 void TimelinePanel::handleSheetMouse(Editor& editor, Animation& a, const std::vector<KeyRow>& rows, const SheetLayout& layout, bool hovered)
 {
-   const ImVec2 mouse = ImGui::GetMousePos();
-   const int mouseFrame = std::clamp(static_cast<int>(std::floor((mouse.x - layout.frameX(0)) / layout.cellWidth)), 0, a.frameCount);
-   const int mouseRow = static_cast<int>(std::floor((mouse.y - layout.rowY(0)) / layout.rowHeight));
+   const ImGuiIO& io = ImGui::GetIO();
+   const ImVec2 mouse = io.MousePos;
+   const int mouseFrame = layout.frameAt(mouse.x, a.frameCount);
+   const int mouseRow = layout.rowAt(mouse.y);
    const bool inLabels = mouse.x < layout.origin.x + layout.labelWidth;
    const bool inHeader = mouse.y < layout.origin.y + layout.headerHeight;
    const bool onRow = (mouseRow >= 0) && (mouseRow < static_cast<int>(rows.size()));
+   const bool inKeys = !inLabels && !inHeader;
+   const KeySelection keysUnderMouse = (inKeys && onRow) ? rows[mouseRow].keysOn(mouseFrame) : KeySelection{};
 
-   if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+   if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && !inLabels && inHeader)
    {
-      if (inLabels && !inHeader && onRow && (rows[mouseRow].kind == RowKind::Bone))
+      editor.selectedKeys = keysOnFrame(a, mouseFrame);
+   }
+   else if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+   {
+      if (inLabels && !inHeader && onRow)
       {
-         editor.selectBone(rows[mouseRow].index);
+         handleLabelClick(editor, rows[mouseRow], mouse.x, layout);
       }
       else if (!inLabels && inHeader)
       {
-         _isScrubbing = true;
+         _drag = Drag::Scrub;
       }
-      else if (!inLabels && !inHeader)
+      else if (inKeys)
       {
          editor.setFrame(mouseFrame);
-         if (onRow && (rows[mouseRow].kind == RowKind::Summary) && a.hasKeyAt(mouseFrame))
+         if (!keysUnderMouse.empty())
          {
-            _dragFromFrame = mouseFrame;
+            handleKeyClick(editor, keysUnderMouse);
+            if (!io.KeyCtrl)
+            {
+               startKeyDrag(editor, mouseFrame);
+            }
+         }
+         else
+         {
+            if (!io.KeyShift && !io.KeyCtrl)
+            {
+               editor.selectedKeys.clear();
+            }
+            _drag = Drag::Marquee;
+            _marqueeStart = {mouse.x - layout.origin.x + layout.scroll.x, mouse.y - layout.origin.y + layout.scroll.y};
          }
       }
    }
-   if (_isScrubbing)
+
+   if (_drag == Drag::Scrub)
    {
       editor.setFrame(mouseFrame);
-      if (!ImGui::IsMouseDown(ImGuiMouseButton_Left))
-      {
-         _isScrubbing = false;
-      }
    }
-   if ((_dragFromFrame >= 0) && ImGui::IsMouseReleased(ImGuiMouseButton_Left))
+   if ((_drag != Drag::None) && !ImGui::IsMouseDown(ImGuiMouseButton_Left))
    {
-      if (mouseFrame != _dragFromFrame)
-      {
-         const int from = _dragFromFrame;
-         editor.edit("move keys", [&] { moveKeys(a, from, mouseFrame); });
-         editor.setFrame(mouseFrame);
-      }
-      _dragFromFrame = -1;
+      finishDrag(editor, a, rows, layout, mouseFrame);
    }
-   if (_dragFromFrame >= 0)
+   if ((_drag == Drag::MoveKeys) || (_drag == Drag::StretchKeys))
    {
-      drawDiamond(
-         ImGui::GetWindowDrawList(),
-         {layout.frameX(mouseFrame) + layout.cellWidth * 0.5f, layout.rowY(0) + layout.rowHeight * 0.5f},
-         theme::px(keySize) + 2,
-         theme::color(theme::key, 0.7f)
-      );
       ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
    }
-   if (hovered && !inLabels && !inHeader && ImGui::IsMouseClicked(ImGuiMouseButton_Right) && a.hasKeyAt(mouseFrame))
+   if (hovered && inKeys && ImGui::IsMouseClicked(ImGuiMouseButton_Right) && !keysUnderMouse.empty())
    {
+      if (!std::ranges::includes(editor.selectedKeys, keysUnderMouse))
+      {
+         editor.selectedKeys = keysUnderMouse;
+      }
       editor.setFrame(mouseFrame);
       ImGui::OpenPopup("key menu");
    }
-   if (hovered && inLabels && !inHeader && onRow && (rows[mouseRow].kind == RowKind::Bone))
+   if (hovered && inLabels && !inHeader && onRow)
    {
       ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
    }
+}
+
+// A click on a row name: the caret opens the bone's channels, the name selects the bone and the
+// row's keys (Shift or Ctrl adds them).
+void TimelinePanel::handleLabelClick(Editor& editor, const KeyRow& row, float mouseX, const SheetLayout& layout)
+{
+   const bool onCaret = mouseX < layout.origin.x + theme::px(labelPadding) + ImGui::GetFontSize();
+   if ((row.kind == RowKind::Bone) && onCaret)
+   {
+      if (!_expandedBones.erase(row.index))
+      {
+         _expandedBones.insert(row.index);
+      }
+      return;
+   }
+   if ((row.kind == RowKind::Bone) || (row.kind == RowKind::BoneChannel))
+   {
+      editor.selectBone(row.index);
+   }
+   const ImGuiIO& io = ImGui::GetIO();
+   if (!io.KeyShift && !io.KeyCtrl)
+   {
+      editor.selectedKeys.clear();
+   }
+   editor.selectedKeys.insert(row.keys.begin(), row.keys.end());
+}
+
+// Click picks the keys, Shift+click adds them, Ctrl+click toggles them.
+void TimelinePanel::handleKeyClick(Editor& editor, const KeySelection& clicked)
+{
+   KeySelection& selection = editor.selectedKeys;
+   const bool isSelected = std::ranges::includes(selection, clicked);
+   const ImGuiIO& io = ImGui::GetIO();
+   if (io.KeyCtrl && isSelected)
+   {
+      for (const KeyRef& k : clicked)
+      {
+         selection.erase(k);
+      }
+   }
+   else if (io.KeyCtrl || io.KeyShift)
+   {
+      selection.insert(clicked.begin(), clicked.end());
+   }
+   else if (!isSelected)
+   {
+      selection = clicked;
+   }
+}
+
+// Dragging moves the selection; Alt+dragging its first or last key stretches its timing.
+void TimelinePanel::startKeyDrag(Editor& editor, int frame)
+{
+   _dragStartFrame = frame;
+   _drag = Drag::MoveKeys;
+   const auto [first, last] = std::ranges::minmax(editor.selectedKeys, {}, &KeyRef::frame);
+   if (ImGui::GetIO().KeyAlt && (first.frame != last.frame))
+   {
+      _stretchPivotFrame = (frame == first.frame) ? last.frame : first.frame;
+      _drag = Drag::StretchKeys;
+   }
+}
+
+void TimelinePanel::finishDrag(Editor& editor, Animation& a, const std::vector<KeyRow>& rows, const SheetLayout& layout, int mouseFrame)
+{
+   if (_drag == Drag::Marquee)
+   {
+      const ImVec2 start{_marqueeStart.x + layout.origin.x - layout.scroll.x, _marqueeStart.y + layout.origin.y - layout.scroll.y};
+      const ImVec2 mouse = ImGui::GetMousePos();
+      const ImVec2 min{std::min(start.x, mouse.x), std::min(start.y, mouse.y)};
+      const ImVec2 max{std::max(start.x, mouse.x), std::max(start.y, mouse.y)};
+      for (size_t r = 0; r < rows.size(); ++r)
+      {
+         const float y = layout.rowY(static_cast<int>(r)) + layout.rowHeight * 0.5f;
+         for (const KeyRef& k : rows[r].keys)
+         {
+            const float x = layout.frameX(k.frame) + layout.cellWidth * 0.5f;
+            if ((x >= min.x) && (x <= max.x) && (y >= min.y) && (y <= max.y))
+            {
+               editor.selectedKeys.insert(k);
+            }
+         }
+      }
+   }
+   const bool isDraggingKeys = (_drag == Drag::MoveKeys) || (_drag == Drag::StretchKeys);
+   if (isDraggingKeys && (mouseFrame != _dragStartFrame))
+   {
+      const KeySelection dragged = editor.selectedKeys;
+      editor.edit(
+         (_drag == Drag::MoveKeys) ? "move keys" : "scale key timing", [&] { editor.selectedKeys = applyKeyDrag(a, dragged, mouseFrame); }
+      );
+      editor.setFrame(mouseFrame);
+   }
+   _drag = Drag::None;
+}
+
+KeySelection TimelinePanel::applyKeyDrag(Animation& a, const KeySelection& selection, int mouseFrame) const
+{
+   if (_drag == Drag::StretchKeys)
+   {
+      const double factor = static_cast<double>(mouseFrame - _stretchPivotFrame) / (_dragStartFrame - _stretchPivotFrame);
+      return scaleKeyTiming(a, selection, _stretchPivotFrame, std::max(0.0, factor));
+   }
+   return moveSelectedKeys(a, selection, mouseFrame - _dragStartFrame);
 }
 
 void TimelinePanel::drawKeyMenu(Editor& editor, Animation& a)
@@ -629,21 +871,17 @@ void TimelinePanel::drawKeyMenu(Editor& editor, Animation& a)
    {
       return;
    }
-   ImGui::TextDisabled("Easing of the keys on frame %d", editor.frame());
+   ImGui::TextDisabled("Easing of the selected keys");
    for (const EasingPreset& preset : easingPresets())
    {
       if (ImGui::MenuItem(preset.label))
       {
-         const int frame = editor.frame();
          const Curve curve = preset.curve;
-         editor.edit("set easing", [&] { setCurveAt(a, frame, curve); });
+         editor.edit("set easing", [&] { setEasing(a, editor.selectedKeys, curve); });
       }
    }
    ImGui::Separator();
-   if (ImGui::MenuItem(ICON_FA_ERASER "  Delete keys", "Delete"))
-   {
-      const int frame = editor.frame();
-      editor.edit("delete keys", [&] { removeKeysAt(a, frame); });
-   }
+   commandMenuItem(editor, ICON_FA_COPY "  Copy keys", "Copy keys");
+   commandMenuItem(editor, ICON_FA_ERASER "  Delete keys", "Delete selected keys");
    ImGui::EndPopup();
 }

@@ -1,9 +1,14 @@
 #pragma once
 
+#include <algorithm>
+#include <cmath>
+#include <set>
 #include <string>
 #include <vector>
 
 #include <imgui.h>
+
+#include "core/key_edits.h"
 
 class Editor;
 struct Animation;
@@ -14,17 +19,23 @@ enum class RowKind
 {
    Summary,
    Bone,
+   BoneChannel,  // rotate, translate or scale of an expanded bone
    Slot,
    Ik
 };
 
-// One row of the key sheet: its name and the frames that hold keys.
+// One row of the key sheet: its name and its keys.
 struct KeyRow
 {
    std::string label;
-   std::vector<int> frames;
+   std::vector<KeyRef> keys;
    RowKind kind = RowKind::Bone;
    int index = -1;  // bone, slot or constraint
+   bool isExpanded = false;
+
+   // The frames that hold keys, each once.
+   std::vector<int> frames() const;
+   KeySelection keysOn(int frame) const;
 };
 
 class TimelinePanel
@@ -61,6 +72,17 @@ private:
       {
          return origin.y + headerHeight + row * rowHeight - scroll.y;
       }
+
+      // The frame (0 to the loop end) and the row under a point on screen.
+      int frameAt(float x, int frameCount) const
+      {
+         return std::clamp(static_cast<int>(std::floor((x - frameX(0)) / cellWidth)), 0, frameCount);
+      }
+
+      int rowAt(float y) const
+      {
+         return static_cast<int>(std::floor((y - rowY(0)) / rowHeight));
+      }
    };
 
    void drawControls(Editor& editor, Animation& animation);
@@ -70,13 +92,38 @@ private:
    void drawViewControls();
    SheetLayout computeLayout(Editor& editor, const Animation& animation) const;
    void drawSheet(Editor& editor, Animation& animation);
-   void drawRows(Editor& editor, const Animation& animation, const std::vector<KeyRow>& rows, const SheetLayout& layout);
+   void drawRows(
+      Editor& editor,
+      const Animation& animation,
+      const std::vector<KeyRow>& rows,
+      const KeySelection& selection,
+      const SheetLayout& layout
+   );
    void drawHeader(Editor& editor, const Animation& animation, const SheetLayout& layout);
    void drawLabels(Editor& editor, const std::vector<KeyRow>& rows, const SheetLayout& layout);
    void handleSheetMouse(Editor& editor, Animation& animation, const std::vector<KeyRow>& rows, const SheetLayout& layout, bool hovered);
+   void handleLabelClick(Editor& editor, const KeyRow& row, float mouseX, const SheetLayout& layout);
+   void handleKeyClick(Editor& editor, const KeySelection& clicked);
+   void startKeyDrag(Editor& editor, int frame);
+   void finishDrag(Editor& editor, Animation& animation, const std::vector<KeyRow>& rows, const SheetLayout& layout, int mouseFrame);
+   void drawMarquee(const SheetLayout& layout) const;
+   KeySelection applyKeyDrag(Animation& animation, const KeySelection& selection, int mouseFrame) const;
    void drawKeyMenu(Editor& editor, Animation& animation);
 
-   int _dragFromFrame = -1;
-   bool _isScrubbing = false;
+   enum class Drag
+   {
+      None,
+      Scrub,
+      Marquee,
+      MoveKeys,
+      StretchKeys  // Alt+drag: retimes the selection around its other end
+   };
+
+   Drag _drag = Drag::None;
+   int _dragStartFrame = 0;
+   int _stretchPivotFrame = 0;
+   ImVec2 _marqueeStart;  // in sheet coordinates, so it stays put while the sheet scrolls
+   std::set<int> _expandedBones;
+   const Animation* _selectionAnimation = nullptr;
    float _cellWidth = 0;  // 0: the frames fill the panel's width
 };

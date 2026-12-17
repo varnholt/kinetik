@@ -12,6 +12,7 @@
 
 #include <imgui.h>
 
+#include "core/key_edits.h"
 #include "core/project.h"
 #include "editor/editor_state.h"
 #include "editor/history.h"
@@ -157,6 +158,9 @@ public:
    PoseTool tool = PoseTool::Pose;
    ViewOptions view;
    std::optional<Pose> clipboardPose;
+   // Keys picked in the dopesheet, and keys copied from it.
+   KeySelection selectedKeys;
+   std::optional<KeyClipboard> clipboardKeys;
 
    // --- playback ---------------------------------------------------------------------------
    bool isPlaying() const
@@ -199,7 +203,10 @@ public:
 private:
    static constexpr int noAnimation = -2;  // matches no animation index; -1 is the setup pose
 
+   void
+   addCommand(std::string name, std::string shortcutLabel, ImGuiKeyChord chord, std::function<void()> run, std::function<bool()> isEnabled);
    void registerCommands();
+   void registerKeyCommands();  // the dopesheet's, in key_commands.cpp
    void handleShortcuts();
    void advancePlayback();
    void fillFrameCache();

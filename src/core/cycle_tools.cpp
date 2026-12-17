@@ -29,13 +29,6 @@ Vec2 scaleRatio(Vec2 scale, Vec2 setup)
    return {(std::abs(setup.x) > epsilon) ? scale.x / setup.x : 1.0, (std::abs(setup.y) > epsilon) ? scale.y / setup.y : 1.0};
 }
 
-void dropEmptyTimelines(Animation& animation)
-{
-   std::erase_if(animation.bones, [](const auto& entry) { return entry.second.isEmpty(); });
-   std::erase_if(animation.attachments, [](const auto& entry) { return entry.second.empty(); });
-   std::erase_if(animation.ik, [](const auto& entry) { return entry.second.empty(); });
-}
-
 template <typename Value>
 void keyChannel(Keys<Value>& keys, int frame, const Value& value, bool changed, KeyScope scope)
 {
@@ -92,6 +85,13 @@ std::string replaceWord(const std::string& name, const std::string& from, const 
    return (at == std::string::npos) ? std::string() : name.substr(0, at) + to + name.substr(at + from.size());
 }
 }  // namespace
+
+void dropEmptyTimelines(Animation& animation)
+{
+   std::erase_if(animation.bones, [](const auto& entry) { return entry.second.isEmpty(); });
+   std::erase_if(animation.attachments, [](const auto& entry) { return entry.second.empty(); });
+   std::erase_if(animation.ik, [](const auto& entry) { return entry.second.empty(); });
+}
 
 void keyBone(const Rig& rig, Animation& animation, int frame, int bone, const BoneLocal& local)
 {
@@ -293,31 +293,6 @@ void reverseAnimation(Animation& animation)
          {
             keys[i].curve = curves[keys.size() - 2 - i];
          }
-      }
-   );
-}
-
-void moveKeys(Animation& animation, int fromFrame, int toFrame)
-{
-   if (fromFrame == toFrame)
-   {
-      return;
-   }
-   forEachKeyList(
-      animation,
-      [fromFrame, toFrame](auto& keys)
-      {
-         auto* key = findKey(keys, fromFrame);
-         if (key == nullptr)
-         {
-            return;
-         }
-         auto moved = *key;
-         removeKey(keys, fromFrame);
-         removeKey(keys, toFrame);
-         moved.frame = toFrame;
-         const auto it = std::ranges::lower_bound(keys, toFrame, {}, [](const auto& k) { return k.frame; });
-         keys.insert(it, moved);
       }
    );
 }
