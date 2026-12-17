@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cmath>
+#include <type_traits>
 #include <utility>
 
 namespace
@@ -16,6 +17,11 @@ bool differs(double a, double b)
 bool differs(Vec2 a, Vec2 b)
 {
    return differs(a.x, b.x) || differs(a.y, b.y);
+}
+
+bool differs(const Color& a, const Color& b)
+{
+   return differs(a.r, b.r) || differs(a.g, b.g) || differs(a.b, b.b) || differs(a.a, b.a);
 }
 
 bool differs(const IkValue& a, const IkValue& b)
@@ -77,7 +83,23 @@ void dropKeysEqualToSetup(const Rig& rig, Animation& animation)
          return std::ranges::all_of(entry.second, [&](const auto& k) { return !differs(k.value, setup); });
       }
    );
+   std::erase_if(
+      animation.colors,
+      [&rig](const auto& entry)
+      {
+         const Color& setup = rig.slots[entry.first].color;
+         return std::ranges::all_of(entry.second, [&](const auto& k) { return !differs(k.value, setup); });
+      }
+   );
+   const DrawOrder setupOrder = setupDrawOrder(static_cast<int>(rig.slots.size()));
+   if (std::ranges::all_of(animation.drawOrder, [&](const auto& k) { return k.value == setupOrder; }))
+   {
+      animation.drawOrder.clear();
+   }
 }
+
+template <typename Value>
+constexpr bool isEventKeys = std::is_same_v<std::remove_cvref_t<Value>, Keys<EventValue>>;
 
 std::string replaceWord(const std::string& name, const std::string& from, const std::string& to)
 {
@@ -91,6 +113,8 @@ void dropEmptyTimelines(Animation& animation)
    std::erase_if(animation.bones, [](const auto& entry) { return entry.second.isEmpty(); });
    std::erase_if(animation.attachments, [](const auto& entry) { return entry.second.empty(); });
    std::erase_if(animation.ik, [](const auto& entry) { return entry.second.empty(); });
+   std::erase_if(animation.colors, [](const auto& entry) { return entry.second.empty(); });
+   std::erase_if(animation.events, [](const auto& entry) { return entry.second.empty(); });
 }
 
 void keyBone(const Rig& rig, Animation& animation, int frame, int bone, const BoneLocal& local)
@@ -118,6 +142,14 @@ void keyPose(const Rig& rig, Animation& animation, int frame, const Pose& pose, 
    for (size_t i = 0; i < rig.ikConstraints.size(); ++i)
    {
       keyChannel(animation.ik[static_cast<int>(i)], frame, pose.ik[i], differs(pose.ik[i], current.ik[i]), scope);
+   }
+   for (size_t i = 0; (i < rig.slots.size()) && (i < pose.colors.size()); ++i)
+   {
+      keyChannel(animation.colors[static_cast<int>(i)], frame, pose.colors[i], differs(pose.colors[i], current.colors[i]), scope);
+   }
+   if (pose.drawOrder.size() == rig.slots.size())
+   {
+      keyChannel(animation.drawOrder, frame, pose.drawOrder, pose.drawOrder != current.drawOrder, scope);
    }
    if (scope == KeyScope::Everything)
    {
@@ -212,18 +244,35 @@ void mirrorFirstHalf(const Rig& rig, Animation& animation)
    {
       keyPose(rig, animation, frame, pose, KeyScope::Everything);
    }
+   // The second step fires the same events as the first (a footstep for the other foot).
+   for (auto& [event, keys] : animation.events)
+   {
+      const Keys<EventValue> firstHalf = keys;
+      for (const auto& key : firstHalf)
+      {
+         if (key.frame < half)
+         {
+            setKey(keys, key.frame + half, key.value);
+         }
+      }
+   }
    closeLoop(rig, animation);
 }
 
 void closeLoop(const Rig& rig, Animation& animation)
 {
    keyPose(rig, animation, animation.frameCount, samplePose(rig, animation, 0), KeyScope::ChangedOnly);
-   // Keys that were equal to the setup at frame 0 still need the closing key.
+   // Keys that were equal to the setup at frame 0 still need the closing key. Events are left
+   // out: the loop end is frame 0 again, an event there would fire twice.
    forEachKeyList(
       animation,
       [&animation](auto& keys)
       {
-         if (!keys.empty() && (keys.back().frame < animation.frameCount))
+         if constexpr (isEventKeys<decltype(keys)>)
+         {
+            return;
+         }
+         else if (!keys.empty() && (keys.back().frame < animation.frameCount))
          {
             setKey(keys, animation.frameCount, keys.front().value);
          }

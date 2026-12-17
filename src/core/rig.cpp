@@ -20,6 +20,23 @@ int Rig::findIkConstraint(const std::string& name) const
    return (it == ikConstraints.end()) ? -1 : static_cast<int>(it - ikConstraints.begin());
 }
 
+int Rig::findEvent(const std::string& name) const
+{
+   const auto it = std::ranges::find(events, name, &EventData::name);
+   return (it == events.end()) ? -1 : static_cast<int>(it - events.begin());
+}
+
+const BoundingBoxAttachment* Rig::findBoundingBox(int slot, const std::string& name) const
+{
+   if ((slot < 0) || (slot >= static_cast<int>(slots.size())))
+   {
+      return nullptr;
+   }
+   const auto& boxes = slots[slot].boundingBoxes;
+   const auto it = std::ranges::find(boxes, name, &BoundingBoxAttachment::name);
+   return (it == boxes.end()) ? nullptr : &*it;
+}
+
 const RegionAttachment* Rig::findAttachment(int slot, const std::string& name) const
 {
    if ((slot < 0) || (slot >= static_cast<int>(slots.size())))

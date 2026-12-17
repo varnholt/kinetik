@@ -1,5 +1,9 @@
 #include "exporters/engine_spriteset.h"
 
+#include <algorithm>
+
+#include "exporters/frame_metadata_json.h"
+
 nlohmann::ordered_json engineAnimationsJson(const std::vector<SheetRow>& rows, const PackedSheet& sheet, const std::string& texture)
 {
    using Json = nlohmann::ordered_json;
@@ -15,6 +19,18 @@ nlohmann::ordered_json engineAnimationsJson(const std::vector<SheetRow>& rows, c
          {"sprite_count", row.frames.size()},
          {"texture", texture},
       };
+      if (std::ranges::any_of(row.metadata, [](const FrameMetadata& m) { return !m.isEmpty(); }))
+      {
+         Json events = Json::array();
+         Json hitboxes = Json::array();
+         for (const FrameMetadata& metadata : row.metadata)
+         {
+            events.push_back(eventsJson(metadata.events));
+            hitboxes.push_back(hitboxesJson(metadata.hitboxes));
+         }
+         out[row.name]["frame_events"] = events;
+         out[row.name]["frame_hitboxes"] = hitboxes;
+      }
    }
    return out;
 }

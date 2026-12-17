@@ -13,12 +13,15 @@ struct BoneLocal
    Vec2 scale{1, 1};
 };
 
-// Local bone transforms, visible attachments and IK settings at one moment.
+// Local bone transforms, visible attachments, slot colours, draw order and IK settings at one
+// moment.
 struct Pose
 {
    std::vector<BoneLocal> bones;
    std::vector<AttachmentName> attachments;  // by slot
    std::vector<IkValue> ik;                  // by IK constraint
+   std::vector<Color> colors;                // by slot
+   DrawOrder drawOrder;                      // every slot, back to front
 };
 
 // World transforms of all bones (y up, root at the origin) after IK.
@@ -57,6 +60,6 @@ void aimBone(const Rig& rig, Pose& pose, int bone, Vec2 target);
 // Moves `bone` so its origin lands on `target` (world space).
 void moveBoneTo(const Rig& rig, Pose& pose, int bone, Vec2 target);
 
-// Blends two poses (t = 0 gives a, 1 gives b). Attachments and IK switches (bend, stretch,
-// compress) change at the halfway point.
+// Blends two poses (t = 0 gives a, 1 gives b). Colours blend; attachments, the draw order and IK
+// switches (bend, stretch, compress) change at the halfway point.
 Pose blendPoses(const Pose& a, const Pose& b, double t);

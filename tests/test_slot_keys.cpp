@@ -1,0 +1,311 @@
+// Tests for slot colours, draw order, events and hitboxes: how they render, key, round-trip
+// through Spine JSON and reach the sheet exports.
+
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <string>
+
+#include "check.h"
+#include "core/cycle_tools.h"
+#include "core/frame_metadata.h"
+#include "core/hitboxes.h"
+#include "core/key_edits.h"
+#include "core/rasterizer.h"
+#include "core/slot_edits.h"
+#include "exporters/aseprite_sheet.h"
+#include "exporters/engine_spriteset.h"
+#include "io/spine_json.h"
+
+namespace
+{
+constexpr int canvasSize = 8;
+const Rgba white{255, 255, 255, 255};
+const Rgba blue{0, 0, 255, 255};
+
+bool near(double a, double b, double tolerance = 1e-3)
+{
+   return std::abs(a - b) <= tolerance;
+}
+
+std::filesystem::path writeTemporary(const std::string& name, const std::string& text)
+{
+   const auto path = std::filesystem::temp_directory_path() / "kinetik_tests" / name;
+   std::filesystem::create_directories(path.parent_path());
+   std::ofstream(path) << text;
+   return path;
+}
+
+Image solid(Rgba color)
+{
+   Image image(canvasSize, canvasSize);
+   for (Rgba& p : image.pixels)
+   {
+      p = color;
+   }
+   return image;
+}
+
+// Two full-canvas squares on one bone: "back" (white) under "front" (blue).
+Rig makeTwoSlotRig()
+{
+   Rig rig;
+   rig.bones.push_back({"root", -1, {0, 0}, 0, {1, 1}, 0, ""});
+   for (const char* name : {"back", "front"})
+   {
+      SlotData slot;
+      slot.name = name;
+      slot.setupAttachment = name;
+      RegionAttachment region;
+      region.name = name;
+      region.width = canvasSize;
+      region.height = canvasSize;
+      slot.attachments.push_back(region);
+      rig.slots.push_back(slot);
+   }
+   return rig;
+}
+
+// The centre pixel of the two-slot rig drawn in `pose`.
+Rgba centreOf(const Rig& rig, const Pose& pose)
+{
+   static const Image whiteImage = solid(white);
+   static const Image blueImage = solid(blue);
+   Image canvas(canvasSize, canvasSize);
+   RenderOptions options;
+   options.view.d = -1;
+   options.view.tx = canvasSize / 2.0;
+   options.view.ty = canvasSize / 2.0;
+   renderPose(
+      rig, pose, solveWorld(rig, pose), [](const std::string& name) { return (name == "back") ? &whiteImage : &blueImage; }, options, canvas
+   );
+   return canvas.at(canvasSize / 2, canvasSize / 2);
+}
+
+void testRenderingColorAndOrder(const Check& check)
+{
+   const Rig rig = makeTwoSlotRig();
+   Animation a;
+   a.frameCount = 10;
+   check(centreOf(rig, samplePose(rig, a, 0)) == blue, "the front slot covers the back one");
+
+   setKeyHoldingBefore(a.drawOrder, 4, DrawOrder{1, 0}, setupDrawOrder(2));
+   check(centreOf(rig, samplePose(rig, a, 3)) == blue, "before a draw order key the setup order holds");
+   check(centreOf(rig, samplePose(rig, a, 4)) == white, "a draw order key brings the back slot to the front");
+
+   Animation tint;
+   tint.frameCount = 10;
+   setKeyHoldingBefore(tint.colors[1], 2, Color{1, 1, 1, 0}, Color{});
+   check(centreOf(rig, samplePose(rig, tint, 1)) == blue, "before a colour key the setup colour holds");
+   check(centreOf(rig, samplePose(rig, tint, 2)) == white, "an alpha of zero hides the slot");
+   setKey(tint.colors[1], 6, Color{1, 1, 1, 1});
+   const Rgba halfway = centreOf(rig, samplePose(rig, tint, 4));
+   check((halfway.r > 100) && (halfway.r < 155) && (halfway.b == 255), "colour keys fade into each other");
+
+   Rig tinted = makeTwoSlotRig();
+   tinted.slots[0].color = {1, 0, 0, 1};
+   Pose hidden = setupPose(tinted);
+   hidden.attachments[1].reset();
+   check(centreOf(tinted, hidden) == (Rgba{255, 0, 0, 255}), "a slot colour tints the image");
+}
+
+void testDrawOrderMoves(const Check& check)
+{
+   const DrawOrder order{0, 1, 2, 3};
+   check(movedInDrawOrder(order, {1}, DrawStep::Forward) == (DrawOrder{0, 2, 1, 3}), "bring forward moves one place");
+   check(movedInDrawOrder(order, {1}, DrawStep::Backward) == (DrawOrder{1, 0, 2, 3}), "send backward moves one place");
+   check(movedInDrawOrder(order, {0, 1}, DrawStep::ToFront) == (DrawOrder{2, 3, 0, 1}), "bring to front keeps the moved slots in order");
+   check(movedInDrawOrder(order, {3}, DrawStep::ToBack) == (DrawOrder{3, 0, 1, 2}), "send to back");
+   check(movedInDrawOrder(order, {3}, DrawStep::Forward) == order, "the front slot cannot move further forward");
+   check(movedToPosition(order, 0, 2) == (DrawOrder{1, 2, 0, 3}), "a dragged slot lands where it is dropped");
+   check(completeDrawOrder({2, 7, 2}, 3) == (DrawOrder{2, 0, 1}), "a draw order is completed with the missing slots");
+}
+
+void testEventKeys(const Check& check)
+{
+   const Rig rig = makeTwoSlotRig();
+   Animation walk;
+   walk.frameCount = 8;
+   setKey(walk.events[0], 1, EventValue{.intValue = 3});
+   setKey(walk.bones[0].rotate, 0, 0.0);
+   closeLoop(rig, walk);
+   check(walk.events[0].size() == 1, "closing the loop does not fire an event twice");
+   mirrorFirstHalf(rig, walk);
+   check((walk.events[0].size() == 2) && (walk.events[0][1].frame == 5), "the mirrored second step fires the same event");
+
+   const KeySelection moved = moveSelectedKeys(walk, {{Channel::Event, 0, 1}}, 1);
+   check(moved.contains({Channel::Event, 0, 2}) && (walk.events[0][0].value.intValue == 3), "event keys move like other keys");
+   insertFrames(walk, 0, 1);
+   check(walk.events[0][0].frame == 3, "inserting a frame moves the events after it");
+}
+
+void testSpineSlotTimelines(const Check& check)
+{
+   const std::string json = R"({
+      "skeleton": {"spine": "4.1.00"},
+      "bones": [{"name": "root"}, {"name": "arm", "parent": "root", "length": 20}],
+      "slots": [
+         {"name": "body", "bone": "root", "attachment": "body", "color": "ff808080"},
+         {"name": "arm", "bone": "arm", "attachment": "arm"},
+         {"name": "hit", "bone": "arm", "attachment": "hit"}
+      ],
+      "skins": [{"name": "default", "attachments": {
+         "body": {"body": {"width": 10, "height": 10}},
+         "arm": {"arm": {"width": 4, "height": 20}},
+         "hit": {"hit": {"type": "boundingbox", "vertexCount": 3, "vertices": [0, 0, 20, 0, 10, 5]},
+                 "weighted": {"type": "boundingbox", "vertexCount": 1, "vertices": [1, 0, 1, 2, 1]}}
+      }}],
+      "events": {"footstep": {"int": 1, "string": "grass"}, "spawn": {}},
+      "animations": {"swing": {
+         "slots": {
+            "body": {"alpha": [{"time": 0.1, "value": 0.5}]},
+            "arm": {"rgba": [{"color": "ffffffff", "curve": [0.05, 1, 0.1, 1, 0.05, 1, 0.1, 1, 0.05, 1, 0.1, 1, 0.05, 1, 0.1, 1]},
+                             {"time": 0.2, "color": "ff0000ff"}],
+                    "rgba2": [{"light": "ffffffff", "dark": "000000"}]}
+         },
+         "drawOrder": [{"time": 0.1, "offsets": [{"slot": "arm", "offset": -1}]}, {"time": 0.3}],
+         "events": [{"time": 0.1, "name": "footstep"}, {"time": 0.2, "name": "footstep", "int": 2}, {"time": 0.2, "name": "spawn"}]
+      }}
+   })";
+   const SpineLoadResult loaded = loadSpineJson(writeTemporary("slot_keys.json", json), {});
+   check(loaded.ok, "a skeleton with colour, draw order and event timelines loads");
+   if (!loaded.ok)
+   {
+      return;
+   }
+   const Rig& rig = loaded.document.rig;
+   check(near(rig.slots[0].color.g, 128.0 / 255.0) && near(rig.slots[0].color.a, 128.0 / 255.0), "the setup colour of a slot loads");
+   check((rig.slots[2].boundingBoxes.size() == 1) && near(rig.slots[2].boundingBoxes[0].vertices[1].x, 20), "bounding boxes load");
+   check((rig.events.size() == 2) && (rig.events[0].defaults.intValue == 1), "event definitions load");
+
+   const Animation& swing = loaded.document.animations.at(0);
+   const Pose before = samplePose(rig, swing, 2);
+   check(near(before.colors[0].a, 128.0 / 255.0), "before an alpha key the setup alpha holds");
+   check(near(samplePose(rig, swing, 3).colors[0].a, 0.5), "an alpha key keeps the setup colour's red, green and blue");
+   check(swing.colors.at(1)[0].curve.type == CurveType::Bezier, "colour keys keep their curves");
+   check(samplePose(rig, swing, 3).drawOrder == (DrawOrder{1, 0, 2}), "draw order offsets become an order");
+   check(samplePose(rig, swing, 9).drawOrder == setupDrawOrder(3), "a draw order key without offsets is the setup order");
+   check(
+      (swing.events.at(0).size() == 2) && (swing.events.at(0)[0].value.stringValue == "grass") &&
+         (swing.events.at(0)[1].value.intValue == 2),
+      "event keys load with their definition's values"
+   );
+
+   SpineDocument edited = loaded.document;
+   edited.rig.slots[2].boundingBoxes[0].vertices.push_back({0, 5});
+   edited.rig.slots[0].color = {};
+   setKey(edited.animations[0].drawOrder, 6, DrawOrder{2, 1, 0});
+   setKey(edited.animations[0].events[1], 6, EventValue{.stringValue = "bat"});
+   const OrderedJson saved = toSpineJson(edited);
+   check(!saved["slots"][0].contains("color"), "a white setup colour is left out");
+   check(saved["animations"]["swing"]["slots"]["arm"].contains("rgba2"), "two-colour tint keys survive a save");
+   check(saved["skins"][0]["attachments"]["hit"].contains("weighted"), "weighted bounding boxes survive a save");
+   const SpineLoadResult again = loadSpineJson(writeTemporary("slot_keys_saved.json", saved.dump()), {});
+   check(again.ok, "the saved skeleton loads again");
+   if (!again.ok)
+   {
+      return;
+   }
+   const Animation& swingAgain = again.document.animations.at(0);
+   check(again.document.rig.slots[2].boundingBoxes[0].vertices.size() == 4, "an edited bounding box survives a save");
+   check(swingAgain.colors.at(1)[0].curve == swing.colors.at(1)[0].curve, "colour curves survive a save");
+   check(samplePose(again.document.rig, swingAgain, 6).drawOrder == (DrawOrder{2, 1, 0}), "draw order keys survive a save");
+   check(swingAgain.events.at(1).back().value.stringValue == "bat", "events survive a save");
+   check(!saved["animations"]["swing"]["events"][1].contains("string"), "an event key leaves out its definition's values");
+}
+
+// A project with one bone and its 40 x 20 image, at four art pixels per sprite pixel.
+Project makeHitboxProject()
+{
+   Project project;
+   project.settings.pixel.scale = 4;
+   project.spine.rig.bones.push_back({"root", -1, {0, 0}, 0, {1, 1}, 0, ""});
+   project.spine.rig.bones.push_back({"fist", 0, {0, 0}, 0, {1, 1}, 0, ""});
+   SlotData slot;
+   slot.name = "fist";
+   slot.bone = 1;
+   slot.setupAttachment = "fist";
+   RegionAttachment region;
+   region.name = "fist";
+   region.width = 40;
+   region.height = 20;
+   slot.attachments.push_back(region);
+   project.spine.rig.slots.push_back(slot);
+   project.poses.push_back({"rest", setupPose(project.spine.rig)});
+   return project;
+}
+
+void testHitboxes(const Check& check)
+{
+   Project project = makeHitboxProject();
+   Animation punch;
+   punch.frameCount = 4;
+   setKey(punch.bones[1].translate, 2, Vec2{8, 0});
+   setKey(punch.events[0], 2, EventValue{.intValue = 5});
+   project.spine.rig.events.push_back({"hit", {}, {}});
+   project.spine.animations.push_back(punch);
+
+   const int slot = addHitbox(project, 1);
+   const Rig& rig = project.spine.rig;
+   check((rig.slots.size() == 2) && (rig.slots[slot].name == "fist_hitbox"), "a hitbox gets a slot of its own");
+   check(project.poses[0].pose.attachments.size() == 2, "saved poses learn about the new slot");
+   const Pose pose = setupPose(rig);
+   const std::vector<PlacedHitbox> shown = visibleHitboxes(rig, pose, solveWorld(rig, pose));
+   check((shown.size() == 1) && near(shown[0].points[1].x, 20) && near(shown[0].points[2].y, 10), "a new hitbox outlines the bone's image");
+
+   const Animation& animation = project.spine.animations[0];
+   const FrameMetadata frame = frameMetadata(project, animation, 2);
+   const CellLayout cell = project.cellOf(&animation);
+   check(
+      (frame.events.size() == 1) && (frame.events[0].name == "hit") && (frame.events[0].value.intValue == 5),
+      "a frame lists the events that fire on it"
+   );
+   check(
+      (frame.hitboxes.size() == 1) && near(frame.hitboxes[0].points[0].x, cell.origin.x - 5 + 2) &&
+         near(frame.hitboxes[0].points[0].y, cell.origin.y + 2.5),
+      "hitboxes are placed in sprite pixels of the frame"
+   );
+   const FrameMetadata mirrored = mirroredMetadata(frame, cell.width);
+   check(near(mirrored.hitboxes[0].points[0].x, cell.width - frame.hitboxes[0].points[0].x), "mirrored frames mirror their hitboxes");
+   check(frameMetadata(project, animation, 1).events.empty(), "frames without events list none");
+
+   SheetRow row;
+   row.name = "punch";
+   row.frames = {Image(cell.width, cell.height), Image(cell.width, cell.height)};
+   row.durationsMs = {100, 100};
+   row.cell = cell;
+   row.metadata = {FrameMetadata{}, frame};
+   const PackedSheet sheet = packRows({row});
+   const auto aseprite = asepriteSheetJson({row}, sheet, "sheet.png");
+   check(
+      !aseprite["frames"]["punch 0.png"].contains("events") && (aseprite["frames"]["punch 1.png"]["events"][0]["name"] == "hit"),
+      "the Aseprite JSON carries each frame's events"
+   );
+   check(aseprite["frames"]["punch 1.png"]["hitboxes"][0]["points"].size() == 4, "the Aseprite JSON carries each frame's hitboxes");
+   const auto engine = engineAnimationsJson({row}, sheet, "sheet.png");
+   check(engine["punch"]["frame_events"][1][0]["int"] == 5, "the engine JSON carries each frame's events");
+
+   setKey(project.spine.animations[0].colors[slot], 0, Color{0, 1, 0, 1});
+   removeHitbox(project, slot, "fist_hitbox");
+   check(project.spine.rig.slots.size() == 1, "removing the only hitbox of a slot removes the slot");
+   check(project.spine.animations[0].colors.empty() && (project.poses[0].pose.attachments.size() == 1), "its keys go with it");
+
+   Project reordered = makeHitboxProject();
+   addHitbox(reordered, 1);
+   setKey(reordered.spine.animations.emplace_back().attachments[0], 0, AttachmentName("fist"));
+   reorderSlots(reordered, {1, 0});
+   check(
+      (reordered.spine.rig.slots[0].name == "fist_hitbox") && reordered.spine.animations[0].attachments.contains(1),
+      "reordering the setup slots renumbers the keys"
+   );
+}
+}  // namespace
+
+void testSlotKeys(const Check& check)
+{
+   testRenderingColorAndOrder(check);
+   testDrawOrderMoves(check);
+   testEventKeys(check);
+   testSpineSlotTimelines(check);
+   testHitboxes(check);
+}

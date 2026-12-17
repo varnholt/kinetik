@@ -224,7 +224,9 @@ Pose setupPose(const Rig& rig)
    for (const SlotData& slot : rig.slots)
    {
       pose.attachments.push_back(slot.setupAttachment);
+      pose.colors.push_back(slot.color);
    }
+   pose.drawOrder = setupDrawOrder(static_cast<int>(rig.slots.size()));
    for (const IkConstraintData& ik : rig.ikConstraints)
    {
       pose.ik.push_back(ik.setup);
@@ -269,6 +271,17 @@ Pose samplePose(const Rig& rig, const Animation& animation, double frame)
       {
          pose.ik[constraint] = *value;
       }
+   }
+   for (const auto& [slot, keys] : animation.colors)
+   {
+      if (const auto color = sampleKeys(keys, frame); color && (slot < static_cast<int>(pose.colors.size())))
+      {
+         pose.colors[slot] = *color;
+      }
+   }
+   if (const auto order = sampleKeys(animation.drawOrder, std::floor(frame)))
+   {
+      pose.drawOrder = completeDrawOrder(*order, static_cast<int>(rig.slots.size()));
    }
    return pose;
 }
@@ -365,9 +378,14 @@ Pose blendPoses(const Pose& a, const Pose& b, double t)
    {
       result.ik[i] = interpolate(a.ik[i], b.ik[i], t);
    }
+   for (size_t i = 0; (i < result.colors.size()) && (i < b.colors.size()); ++i)
+   {
+      result.colors[i] = interpolate(a.colors[i], b.colors[i], t);
+   }
    if (t >= 0.5)
    {
       result.attachments = b.attachments;
+      result.drawOrder = b.drawOrder;
       for (size_t i = 0; (i < result.ik.size()) && (i < b.ik.size()); ++i)
       {
          result.ik[i].bendPositive = b.ik[i].bendPositive;

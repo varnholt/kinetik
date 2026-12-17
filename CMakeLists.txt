@@ -91,6 +91,10 @@ add_library(
     src/core/curves.h
     src/core/cycle_tools.cpp
     src/core/cycle_tools.h
+    src/core/frame_metadata.cpp
+    src/core/frame_metadata.h
+    src/core/hitboxes.cpp
+    src/core/hitboxes.h
     src/core/image.cpp
     src/core/image.h
     src/core/key_edits.cpp
@@ -103,12 +107,18 @@ add_library(
     src/core/rasterizer.h
     src/core/rig.cpp
     src/core/rig.h
+    src/core/slot_edits.cpp
+    src/core/slot_edits.h
+    src/core/slot_values.cpp
+    src/core/slot_values.h
     src/exporters/aseprite_sheet.cpp
     src/exporters/aseprite_sheet.h
     src/exporters/engine_spriteset.cpp
     src/exporters/engine_spriteset.h
     src/exporters/export_all.cpp
     src/exporters/export_all.h
+    src/exporters/frame_metadata_json.cpp
+    src/exporters/frame_metadata_json.h
     src/exporters/frame_strip.cpp
     src/exporters/frame_strip.h
     src/exporters/gif_export.cpp
@@ -229,7 +239,7 @@ target_link_libraries(kinetik_cli PRIVATE kinetik_core)
 
 if(KINETIK_BUILD_TESTS)
     enable_testing()
-    add_executable(kinetik_tests tests/test_main.cpp)
+    add_executable(kinetik_tests tests/check.h tests/test_main.cpp tests/test_slot_keys.cpp)
     target_link_libraries(kinetik_tests PRIVATE kinetik_core)
     add_test(NAME kinetik_tests COMMAND kinetik_tests)
 endif()

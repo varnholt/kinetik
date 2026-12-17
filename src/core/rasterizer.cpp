@@ -66,7 +66,17 @@ void compositeOver(Rgba& target, const Premultiplied& source)
    target = {channel(r), channel(g), channel(b), static_cast<uint8_t>(std::clamp(outA * 255.0f + 0.5f, 0.0f, 255.0f))};
 }
 
-void drawImage(const Image& image, const Affine& imageToCanvas, Image& canvas)
+// Spine's slot colour: the colour multiplies the pixel, its alpha fades it.
+Premultiplied tinted(const Premultiplied& p, const Color& color)
+{
+   const float alpha = static_cast<float>(color.a);
+   const float r = static_cast<float>(color.r) * alpha;
+   const float g = static_cast<float>(color.g) * alpha;
+   const float b = static_cast<float>(color.b) * alpha;
+   return {p.r * r, p.g * g, p.b * b, p.a * alpha};
+}
+
+void drawImage(const Image& image, const Affine& imageToCanvas, const Color& color, Image& canvas)
 {
    const std::array<Vec2, 4> corners{
       imageToCanvas.apply({0, 0}),
@@ -100,7 +110,8 @@ void drawImage(const Image& image, const Affine& imageToCanvas, Image& canvas)
          {
             continue;
          }
-         compositeOver(canvas.at(x, y), sampleBilinear(image, uv.x, uv.y));
+         const Premultiplied sample = sampleBilinear(image, uv.x, uv.y);
+         compositeOver(canvas.at(x, y), color.isWhite() ? sample : tinted(sample, color));
       }
    }
 }
@@ -127,10 +138,12 @@ void renderPose(
    Image& canvas
 )
 {
-   for (size_t s = 0; s < rig.slots.size(); ++s)
+   const int slotCount = static_cast<int>(rig.slots.size());
+   const DrawOrder order = completeDrawOrder(pose.drawOrder, slotCount);
+   for (int slot : order)
    {
-      const int slot = static_cast<int>(s);
-      if ((slot == options.hiddenSlot) || !pose.attachments[s])
+      const size_t s = static_cast<size_t>(slot);
+      if ((slot == options.hiddenSlot) || (s >= pose.attachments.size()) || !pose.attachments[s])
       {
          continue;
       }
@@ -144,6 +157,7 @@ void renderPose(
       {
          continue;
       }
-      drawImage(*image, attachmentToCanvas(*attachment, *image, world.bones[rig.slots[s].bone], options.view), canvas);
+      const Color color = (s < pose.colors.size()) ? pose.colors[s] : Color{};
+      drawImage(*image, attachmentToCanvas(*attachment, *image, world.bones[rig.slots[s].bone], options.view), color, canvas);
    }
 }

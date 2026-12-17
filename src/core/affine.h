@@ -8,6 +8,8 @@ struct Vec2
    double x{};
    double y{};
 
+   friend bool operator==(Vec2, Vec2) = default;
+
    friend Vec2 operator+(Vec2 a, Vec2 b)
    {
       return {a.x + b.x, a.y + b.y};

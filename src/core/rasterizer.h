@@ -17,7 +17,8 @@ struct RenderOptions
    int hiddenSlot = -1;  // e.g. the grid marker, which only marks the pixel grid
 };
 
-// Draws all visible attachments of `pose` in slot order with bilinear filtering.
+// Draws all visible attachments of `pose` in its draw order, tinted by the slot colours, with
+// bilinear filtering.
 void renderPose(
    const Rig& rig,
    const Pose& pose,

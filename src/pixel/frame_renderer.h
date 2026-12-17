@@ -2,6 +2,7 @@
 
 #include <vector>
 
+#include "core/frame_metadata.h"
 #include "core/image.h"
 #include "core/pose.h"
 #include "core/project.h"
@@ -20,8 +21,10 @@ struct SpriteFrames
    std::vector<Image> frames;
    std::vector<int> durationsMs;
    std::vector<int> sourceFrames;  // animation frame of each image
+   std::vector<FrameMetadata> metadata;
 };
 
 // All frames of one playthrough (ping-pong unrolled). With `mergeIdentical`, runs of equal
-// frames become one frame that lasts longer.
+// frames become one frame that lasts longer, unless an event fires on a frame or the hitboxes
+// move.
 SpriteFrames renderAnimationSprites(const Project& project, const Animation& animation, bool mergeIdentical);

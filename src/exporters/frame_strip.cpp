@@ -35,6 +35,7 @@ std::vector<SheetRow> buildSheetRows(const Project& project, const std::vector<c
       drawn.name = e.namePrefix + animation->name;
       drawn.frames = sprites.frames;
       drawn.durationsMs = sprites.durationsMs;
+      drawn.metadata = sprites.metadata;
       drawn.cell = project.cellOf(animation);
       drawn.loopMode = animation->loopMode;
       if (!e.bothDirections)
@@ -46,6 +47,10 @@ std::vector<SheetRow> buildSheetRows(const Project& project, const std::vector<c
       for (Image& frame : mirrored.frames)
       {
          frame = mirroredHorizontally(frame);
+      }
+      for (FrameMetadata& metadata : mirrored.metadata)
+      {
+         metadata = mirroredMetadata(metadata, drawn.cell.width);
       }
       mirrored.cell.origin.x = drawn.cell.width - drawn.cell.origin.x;
       SheetRow& right = animation->facesRight ? drawn : mirrored;

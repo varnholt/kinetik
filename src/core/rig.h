@@ -47,12 +47,32 @@ struct RegionAttachment
    }
 };
 
+// A polygon a game uses as a hitbox or hurtbox (Spine's bounding box attachment). It is never
+// drawn into the art; like any attachment it shows while its slot shows it.
+struct BoundingBoxAttachment
+{
+   std::string name;
+   std::vector<Vec2> vertices;  // corners in the slot's bone space
+
+   friend bool operator==(const BoundingBoxAttachment&, const BoundingBoxAttachment&) = default;
+};
+
 struct SlotData
 {
    std::string name;
    int bone = 0;
    std::optional<std::string> setupAttachment;
    std::vector<RegionAttachment> attachments;
+   std::vector<BoundingBoxAttachment> boundingBoxes;
+   Color color;  // the colour without animation
+};
+
+// An event animations can fire (footstep, hit, spawn), with the values its keys start from.
+struct EventData
+{
+   std::string name;
+   EventValue defaults;
+   std::string audio;  // a sound file the Spine runtimes can play with the event
 };
 
 struct IkConstraintData
@@ -75,11 +95,14 @@ struct Rig
    std::vector<BoneData> bones;  // parents always come before their children
    std::vector<SlotData> slots;  // draw order, back to front
    std::vector<IkConstraintData> ikConstraints;
+   std::vector<EventData> events;
 
    int findBone(const std::string& name) const;
    int findSlot(const std::string& name) const;
    int findIkConstraint(const std::string& name) const;
+   int findEvent(const std::string& name) const;
    const RegionAttachment* findAttachment(int slot, const std::string& name) const;
+   const BoundingBoxAttachment* findBoundingBox(int slot, const std::string& name) const;
 
    // True if `bone` is `ancestor` or lies below it.
    bool isDescendant(int bone, int ancestor) const;

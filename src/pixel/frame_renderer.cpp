@@ -34,15 +34,19 @@ SpriteFrames renderAnimationSprites(const Project& project, const Animation& ani
    const CellLayout cell = project.cellOf(&animation);
    const int frameMs = static_cast<int>(std::lround(animation.frameMilliseconds));
    std::vector<Image> unique(animation.frameCount);
+   std::vector<FrameMetadata> metadata(animation.frameCount);
    SpriteFrames result;
    for (int frame : animation.playbackFrames())
    {
       if (unique[frame].isEmpty())
       {
          unique[frame] = renderSprite(project, samplePose(project.spine.rig, animation, frame), cell);
+         metadata[frame] = frameMetadata(project, animation, frame);
       }
       const Image& image = unique[frame];
-      if (mergeIdentical && !result.frames.empty() && (result.frames.back().pixels == image.pixels))
+      const bool canMerge = !result.frames.empty() && (result.frames.back().pixels == image.pixels) && metadata[frame].events.empty() &&
+                            (result.metadata.back().hitboxes == metadata[frame].hitboxes);
+      if (mergeIdentical && canMerge)
       {
          result.durationsMs.back() += frameMs;
          continue;
@@ -50,6 +54,7 @@ SpriteFrames renderAnimationSprites(const Project& project, const Animation& ani
       result.frames.push_back(image);
       result.durationsMs.push_back(frameMs);
       result.sourceFrames.push_back(frame);
+      result.metadata.push_back(metadata[frame]);
    }
    return result;
 }
