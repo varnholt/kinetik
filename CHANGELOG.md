@@ -15,3 +15,4 @@ The first release, built up feature by feature (see [ROADMAP.md](ROADMAP.md)).
 - Graph view (Ctrl+G): shape the motion between keys with bezier handles; easing plays exactly like the Spine runtimes.
 - Dopesheet: select keys by click, box, row or column; move, stretch, copy, paste and delete them; bones open into channel rows.
 - Mix preview: play animations one after another with crossfades, and several at once on tracks with a strength, as a game runtime does.
+- Rig mode (R): build a character from your own PNG parts. Drop them in, drag each joint into place, drop a part onto the one it hangs from, draw extra bones, set the draw order, and mark hands and feet to get IK. Saved as Spine JSON with the images.
