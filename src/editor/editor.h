@@ -118,7 +118,16 @@ public:
    // Applies a changed pose: keys it (auto key), keeps it unkeyed, or edits the setup pose.
    void applyPose(const Pose& pose, const std::vector<int>& changedBones);
    void setAttachment(int slot, const AttachmentName& name);
+   // Keys an IK change like a pose change: on this frame (auto key), unkeyed (press K), or the setup.
    void setIkValue(int constraint, const IkValue& value);
+
+   // Spine's uniform switch belongs to the rig, not to a frame: it is never keyed.
+   void setIkUniform(int constraint, bool isUniform);
+
+   // The IK constraint of the selected bone (its target or a bone of its chain), or -1.
+   int selectedIkConstraint() const;
+   bool canFlipSelectedBend() const;
+   void flipSelectedBend();
    void keyCurrentPose();
 
    // Runs `change` as one undoable step and refreshes everything that depends on the document.

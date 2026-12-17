@@ -11,6 +11,7 @@
 namespace
 {
 constexpr float labelWidth = 84.0f;
+constexpr float maxSoftness = 100.0f;  // pixels of the large art; more is rarely useful
 }  // namespace
 
 void PropertiesPanel::draw(Editor& editor)
@@ -138,6 +139,31 @@ void PropertiesPanel::drawAttachments(Editor& editor)
    ImGui::Spacing();
 }
 
+bool PropertiesPanel::sliderOnRelease(const char* id, double& value, float min, float max, const char* format)
+{
+   const ImGuiID key = ImGui::GetID(id);
+   float shown = (_draggedSlider == key) ? _draggedValue : static_cast<float>(value);
+   ImGui::SetNextItemWidth(-FLT_MIN);
+   ImGui::SliderFloat(id, &shown, min, max, format);
+   if (ImGui::IsItemActive())
+   {
+      _draggedSlider = key;
+      _draggedValue = shown;
+      return false;
+   }
+   if (_draggedSlider != key)
+   {
+      return false;
+   }
+   _draggedSlider = 0;
+   const bool changed = ImGui::IsItemDeactivatedAfterEdit();
+   if (changed)
+   {
+      value = shown;
+   }
+   return changed;
+}
+
 void PropertiesPanel::drawIk(Editor& editor)
 {
    const Rig& rig = editor.rig();
@@ -152,24 +178,71 @@ void PropertiesPanel::drawIk(Editor& editor)
    }
    for (size_t i = 0; i < rig.ikConstraints.size(); ++i)
    {
+      const int constraint = static_cast<int>(i);
       IkValue value = pose.ik[i];
-      ImGui::PushID(static_cast<int>(i));
+      ImGui::PushID(constraint);
       ui::property(rig.ikConstraints[i].name.c_str());
-      if (ImGui::Checkbox("##bend", &value.bendPositive))
+      if (rig.ikConstraints[i].hasBend())
       {
-         editor.setIkValue(static_cast<int>(i), value);
+         if (ui::iconButton(ICON_FA_RIGHT_LEFT, "Flip the bend: the elbow or knee bends the other way", "Shift+B"))
+         {
+            value.bendPositive = !value.bendPositive;
+            editor.setIkValue(constraint, value);
+         }
+         ImGui::SameLine();
       }
-      ui::tooltip("Bend direction: flip it if an elbow or knee bends the wrong way.");
-      ImGui::SameLine();
-      float mix = static_cast<float>(value.mix);
-      ImGui::SetNextItemWidth(-FLT_MIN);
-      if (ImGui::SliderFloat("##mix", &mix, 0, 1, "mix %.2f") && ImGui::IsItemDeactivatedAfterEdit())
+      if (sliderOnRelease("##mix", value.mix, 0, 1, "mix %.2f"))
       {
-         value.mix = mix;
-         editor.setIkValue(static_cast<int>(i), value);
+         editor.setIkValue(constraint, value);
       }
       ui::tooltip("How strongly the IK pulls the limb to its target (1: fully)");
       ImGui::PopID();
    }
    ui::endProperties();
+   const int selected = editor.selectedIkConstraint();
+   if (selected < 0)
+   {
+      ui::hint("Select a hand or foot for its rarer IK options.");
+      return;
+   }
+   ImGui::Spacing();
+   ui::heading(rig.ikConstraints[selected].name.c_str());
+   if (ui::beginProperties("ikOptions", labelWidth))
+   {
+      drawIkOptions(editor, selected, pose.ik[selected]);
+      ui::endProperties();
+   }
+}
+
+// Spine's rarer IK options, shown only for the selected limb to keep the panel short.
+void PropertiesPanel::drawIkOptions(Editor& editor, int constraint, IkValue value)
+{
+   const IkConstraintData& ik = editor.rig().ikConstraints[constraint];
+   if (ik.hasBend())
+   {
+      ui::property("softness", "Eases the limb out before it locks straight, so it stops snapping (in pixels)");
+      if (sliderOnRelease("##softness", value.softness, 0, maxSoftness, "%.0f px"))
+      {
+         editor.setIkValue(constraint, value);
+      }
+   }
+   ui::property("stretch", "Grows the limb when the target is out of reach");
+   if (ImGui::Checkbox("##stretch", &value.stretch))
+   {
+      editor.setIkValue(constraint, value);
+   }
+   if (!ik.hasBend())
+   {
+      ui::property("compress", "Shrinks the bone when the target is closer than its length");
+      if (ImGui::Checkbox("##compress", &value.compress))
+      {
+         editor.setIkValue(constraint, value);
+      }
+   }
+   ui::property("uniform", "Stretch and compress scale the width too (the same for every frame)");
+   bool isUniform = ik.uniform;
+   if (ImGui::Checkbox("##uniform", &isUniform))
+   {
+      editor.setIkUniform(constraint, isUniform);
+   }
 }
