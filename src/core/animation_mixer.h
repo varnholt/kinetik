@@ -1,5 +1,6 @@
 #pragma once
 
+#include <string>
 #include <vector>
 
 #include "core/animation.h"
@@ -25,6 +26,14 @@ struct MixTrack
    double alpha = 1.0;
 };
 
+// A saved preview: what plays on which track, and how fast. Saved in the project file.
+struct MixSetup
+{
+   std::string name;  // empty: named after its animations
+   std::vector<MixTrack> tracks;
+   double speed = 1.0;
+};
+
 // Seconds one playthrough of `animation` lasts (ping-pong counts both directions).
 double playthroughSeconds(const Animation& animation);
 
@@ -33,3 +42,13 @@ double trackSeconds(const std::vector<Animation>& animations, const MixTrack& tr
 
 // The pose of all tracks `seconds` after they started. Track 0 plays over the setup pose.
 Pose mixTracks(const Rig& rig, const std::vector<Animation>& animations, const std::vector<MixTrack>& tracks, double seconds);
+
+// Seconds until the longest track has played once: then the mix starts over.
+double mixSeconds(const std::vector<Animation>& animations, const std::vector<MixTrack>& tracks);
+
+// The name to show for `mix`: its own, or its animations ("idle > run + punch": `>` plays one
+// after another, `+` on top).
+std::string mixLabel(const MixSetup& mix, const std::vector<Animation>& animations);
+
+// Takes a deleted animation out of the mixes: its steps go, later animations move up one index.
+void forgetAnimation(std::vector<MixSetup>& mixes, int deletedAnimation);

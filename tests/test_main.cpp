@@ -18,8 +18,11 @@
 #include "core/pose.h"
 #include "core/project.h"
 #include "exporters/engine_spriteset.h"
+#include "exporters/export_all.h"
 #include "exporters/frame_strip.h"
+#include "io/mix_setup_json.h"
 #include "io/spine_json.h"
+#include "pixel/frame_renderer.h"
 #include "pixel/shrinker.h"
 
 namespace
@@ -634,6 +637,115 @@ void testMixer()
    check(near(mixTracks(rig, animations, idleAndPunch, 0.5).bones[1].rotation, 30), "track alpha blends the override with the track below");
 }
 
+void testMixSetups()
+{
+   std::vector<Animation> animations = makeMixerAnimations();
+   constexpr int idle = 0;
+   constexpr int run = 1;
+   constexpr int punch = 2;
+   const MixSetup idleThenRun{"", {{{{idle, 0.2}, {run, 0.3}}, 1.0}}, 1.0};
+   const MixSetup runAndPunch{"", {{{{run, 0.2}}, 1.0}, {{{punch, 0.2}}, 0.5}}, 1.5};
+   check(mixLabel(idleThenRun, animations) == "idle > run", "a mix without a name is named after its animations in turn");
+   check(mixLabel(runAndPunch, animations) == "run + punch", "tracks on top of each other join with a plus");
+   check(mixLabel({"attack", {}, 1.0}, animations) == "attack", "a mix's own name wins");
+   check(near(mixSeconds(animations, runAndPunch.tracks), 1.0), "a mix lasts as long as its longest track");
+
+   const std::vector<MixSetup> mixes{idleThenRun, runAndPunch};
+   const auto json = mixSetupsToJson(mixes, animations);
+   std::ranges::reverse(animations);  // the Spine file's animations in another order
+   const std::vector<MixSetup> loaded = mixSetupsFromJson(json, animations);
+   const auto nameOf = [&animations](const MixSetup& mix, size_t track, size_t step)
+   { return animations[mix.tracks[track].steps[step].animation].name; };
+   check(
+      (loaded.size() == 2) && (nameOf(loaded[0], 0, 0) == "idle") && (nameOf(loaded[0], 0, 1) == "run") &&
+         (nameOf(loaded[1], 1, 0) == "punch"),
+      "saved mixes find their animations by name"
+   );
+   check(
+      near(loaded[0].tracks[0].steps[1].mixSeconds, 0.3) && near(loaded[1].tracks[1].alpha, 0.5) && near(loaded[1].speed, 1.5),
+      "crossfades, track strengths and speed survive a save"
+   );
+   animations.erase(animations.begin());  // "punch", now first
+   const std::vector<MixSetup> withoutPunch = mixSetupsFromJson(json, animations);
+   check(withoutPunch[1].tracks.size() == 1, "a track whose animation is gone is left out on loading");
+
+   std::vector<MixSetup> edited = mixes;
+   forgetAnimation(edited, idle);
+   check(
+      (edited[0].tracks[0].steps.size() == 1) && (edited[0].tracks[0].steps[0].animation == run - 1),
+      "deleting an animation takes it out of the mixes and moves later animations up"
+   );
+}
+
+// The example character copied to a temporary folder, so saving does not touch the original.
+std::filesystem::path copyExampleProject()
+{
+   const std::filesystem::path example(EXAMPLE_PROJECT_FILE);
+   const std::filesystem::path folder = std::filesystem::temp_directory_path() / "mix_preview_test";
+   std::filesystem::remove_all(folder);
+   std::filesystem::copy(example.parent_path().parent_path(), folder, std::filesystem::copy_options::recursive);
+   return folder / example.parent_path().filename() / example.filename();
+}
+
+int animationIndex(const Project& project, const std::string& name)
+{
+   const auto& animations = project.spine.animations;
+   return static_cast<int>(std::ranges::find(animations, name, &Animation::name) - animations.begin());
+}
+
+void testMixProject()
+{
+   const std::filesystem::path file = copyExampleProject();
+   auto project = Project::open(file);
+   check(project.has_value() && project->mixSetups.empty(), "a project saved before mixes existed still opens");
+   if (!project)
+   {
+      return;
+   }
+   const int idle = animationIndex(*project, "idle");
+   const int run = animationIndex(*project, "run");
+   const int punch = animationIndex(*project, "punch");
+   const MixSetup idleThenRun{"", {{{{idle, 0.2}, {run, 0.2}}, 1.0}}, 1.0};
+   project->mixSetups = {idleThenRun, {"run and punch", {{{{run, 0.2}}, 1.0}, {{{punch, 0.1}}, 0.8}}, 2.0}};
+   check(project->save(), "the project saves");
+   const auto reopened = Project::open(file);
+   check(
+      reopened.has_value() && (reopened->mixSetups.size() == 2) && (reopened->mixSetups[1].name == "run and punch") &&
+         (reopened->mixSetups[1].tracks.size() == 2) && (reopened->mixSetups[1].tracks[1].steps[0].animation == punch) &&
+         near(reopened->mixSetups[1].speed, 2.0),
+      "mixes are saved in the project and come back on opening it"
+   );
+
+   const SpriteFrames mixed = renderMixSprites(*project, idleThenRun, false);
+   const double stepMs = project->spine.animations[run].frameMilliseconds;  // the shorter of the two
+   const double mixMs = mixSeconds(project->spine.animations, idleThenRun.tracks) * millisecondsPerSecond;
+   check(mixed.frames.size() == static_cast<size_t>(std::ceil(mixMs / stepMs)), "a mix GIF has one frame per step of its faster animation");
+   const SpriteFrames idleAlone = renderAnimationSprites(*project, project->spine.animations[idle], false);
+   const SpriteFrames runAlone = renderAnimationSprites(*project, project->spine.animations[run], false);
+   check(mixed.frames.front().pixels == idleAlone.frames.front().pixels, "a mix GIF starts like its first animation");
+   // Halfway through the crossfade from idle into run.
+   const double crossfadeMs = project->spine.animations[idle].frameMilliseconds * project->spine.animations[idle].frameCount + 100.0;
+   const Image& blended = mixed.frames.at(static_cast<size_t>(std::ceil(crossfadeMs / stepMs)));
+   const auto isAmong = [&blended](const SpriteFrames& sprites)
+   { return std::ranges::any_of(sprites.frames, [&blended](const Image& frame) { return frame.pixels == blended.pixels; }); };
+   check(!isAmong(idleAlone) && !isAmong(runAlone), "a frame in the crossfade differs from every frame of both animations alone");
+
+   MixSetup fast = idleThenRun;
+   fast.speed = 2.0;
+   const SpriteFrames sped = renderMixSprites(*project, fast, false);
+   check(
+      (sped.frames.size() == mixed.frames.size()) && (std::abs((sped.durationsMs.front() * 2) - mixed.durationsMs.front()) <= 1),
+      "a faster mix shows the same frames for a shorter time"
+   );
+
+   const ExportReport report = exportMixGifs(*project, {&project->mixSetups[0]});
+   check(
+      report.errors.empty() && (report.written.size() == 1) && std::filesystem::exists(report.written[0]) &&
+         (report.written[0].filename() == "mix_idle_run.gif"),
+      "a mix GIF is written, named after the mix"
+   );
+}
+
 int main(int argc, char** argv)
 {
    testIk();
@@ -644,6 +756,8 @@ int main(int argc, char** argv)
    testSpineBezierEvaluation();
    testCurveGraph();
    testMixer();
+   testMixSetups();
+   testMixProject();
    testSpineRoundTrip();
    testSpineIkRoundTrip();
    testShrink();

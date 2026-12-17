@@ -40,7 +40,7 @@ batches so that features touching the same code don't collide.
 
 - [ ] Curves: separate x and y easing for move and scale; a bump on a flat segment; several bones in the Graph at once; vertical zoom
 - [ ] Dopesheet: shift keys around the loop end
-- [ ] Mix preview: save its setup in the project; export it as a GIF
+- [x] Mix preview: save its setup in the project; export it as a GIF
 - [ ] Mirror tool copies all IK options (softness, stretch, bend), not only the mix
 
 ### Batch 2: your own character

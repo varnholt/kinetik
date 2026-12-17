@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "core/animation_mixer.h"
 #include "core/image.h"
 #include "core/pose.h"
 #include "io/project_settings.h"
@@ -54,6 +55,7 @@ public:
    ProjectSettings settings;
    Palette palette;
    std::vector<SavedPose> poses;
+   std::vector<MixSetup> mixSetups;  // the mix preview's saved setups
 
    // Keeps the timing of each animation in the settings, ready for saving.
    void storeTimings();
