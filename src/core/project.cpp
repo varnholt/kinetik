@@ -36,6 +36,17 @@ std::filesystem::file_time_type modificationTime(const std::filesystem::path& pa
    return std::filesystem::last_write_time(path, ignored);
 }
 
+// True if `file` exists and holds a picture other than `image`.
+bool isOtherImage(const std::filesystem::path& file, const Image& image)
+{
+   if (!std::filesystem::exists(file))
+   {
+      return false;
+   }
+   const auto existing = loadPng(file);
+   return !existing || (existing->width != image.width) || (existing->pixels != image.pixels);
+}
+
 double positiveModulo(double value, double modulus)
 {
    const double r = std::fmod(value, modulus);
@@ -100,6 +111,20 @@ Project Project::create(const std::filesystem::path& projectFile, const std::str
    project.spine.imagesFolder = project._projectFile.parent_path() / imagesFolder;
    project.spine.original = OrderedJson{{"skeleton", {{"images", "./" + imagesFolder + "/"}}}, {"bones", OrderedJson::array()}};
    return project;
+}
+
+void Project::moveTo(const std::filesystem::path& projectFile, const std::string& skeletonName)
+{
+   const Project placed = create(projectFile, skeletonName);
+   _projectFile = placed._projectFile;
+   settings.skeleton = placed.settings.skeleton;
+   settings.exports.sheetName = placed.settings.exports.sheetName;
+   spine.imagesFolder = placed.spine.imagesFolder;
+   spine.original["skeleton"]["images"] = placed.spine.original["skeleton"]["images"];
+   for (const auto& [name, image] : _images)
+   {
+      _unsavedImages.insert(name);
+   }
 }
 
 std::filesystem::path Project::skeletonFile() const
@@ -193,6 +218,26 @@ void Project::restoreImages(PartImages images)
       }
    }
    _images = std::move(images);
+}
+
+std::string Project::addImage(const std::string& name, Image image)
+{
+   auto isTakenByOther = [this, &image](const std::string& candidate)
+   {
+      const auto loaded = _images.find(candidate);
+      if (loaded != _images.end())
+      {
+         return (loaded->second->width != image.width) || (loaded->second->pixels != image.pixels);
+      }
+      return isOtherImage(spine.imagesFolder / (candidate + ".png"), image);
+   };
+   std::string unique = name;
+   for (int number = 2; isTakenByOther(unique); ++number)
+   {
+      unique = name + "_" + std::to_string(number);
+   }
+   setImage(unique, std::move(image));
+   return unique;
 }
 
 void Project::loadMissingImages()

@@ -41,11 +41,22 @@ void MainToolbar::draw(Editor& editor)
    ImGui::PopStyleVar(3);
 
    ImGui::BeginDisabled(!editor.hasProject());
-   drawTools(editor);
+   drawRigToggle(editor);
+   ui::verticalSeparator();
+   if (editor.isRigMode())
+   {
+      drawRigTools(editor);
+   }
+   else
+   {
+      drawTools(editor);
+   }
    ui::verticalSeparator();
    drawHistory(editor);
    ui::verticalSeparator();
+   ImGui::BeginDisabled(editor.isRigMode());
    drawKeying(editor);
+   ImGui::EndDisabled();
    ImGui::EndDisabled();
    if (editor.hasProject() && !editor.rig().skins.empty())
    {
@@ -69,6 +80,40 @@ void MainToolbar::draw(Editor& editor)
    ImGui::EndDisabled();
    ui::tooltip("Export spritesheets, GIFs and frames", "Ctrl+E");
    ImGui::End();
+}
+
+// Rig mode builds the character, the rest of the editor animates it: one switch between them.
+void MainToolbar::drawRigToggle(Editor& editor)
+{
+   const bool on = editor.isRigMode();
+   ImGui::PushStyleColor(ImGuiCol_Button, on ? theme::accentSoft : ImVec4{0, 0, 0, 0});
+   ImGui::PushStyleColor(ImGuiCol_Text, on ? theme::accentHovered : theme::text);
+   if (ImGui::Button(ICON_FA_PERSON_RAYS "  Rig"))
+   {
+      editor.toggleRigMode();
+   }
+   ImGui::PopStyleColor(2);
+   ui::tooltip(
+      on ? "Rig mode is on: build the character. Click to go back to animating."
+         : "Rig mode: put your character together from images, place the joints, mark hands and feet",
+      "R"
+   );
+}
+
+void MainToolbar::drawRigTools(Editor& editor)
+{
+   static constexpr std::array<ui::Segment, 2> tools{{
+      {ICON_FA_ARROW_POINTER,
+       "Arrange: drag a part to move it, its round dot to place its joint, the end of its bone to turn it. Drop a loose part's dot onto "
+       "the part it hangs from.",
+       "V"},
+      {ICON_FA_BONE, "Draw bones: drag from a joint to draw a bone, for parts that need more bones than images.", "N"},
+   }};
+   int selected = static_cast<int>(editor.rigTool);
+   if (ui::segmented("rig tools", &selected, tools))
+   {
+      editor.rigTool = static_cast<RigTool>(selected);
+   }
 }
 
 void MainToolbar::drawTools(Editor& editor)

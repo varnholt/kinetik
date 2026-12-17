@@ -11,6 +11,7 @@
 #include <filesystem>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <stb_image_write.h>
@@ -37,10 +38,16 @@ Editor* droppedFilesTarget = nullptr;
 
 void onDrop(GLFWwindow*, int count, const char** paths)
 {
-   if ((droppedFilesTarget != nullptr) && (count > 0))
+   if (droppedFilesTarget == nullptr)
    {
-      droppedFilesTarget->openFile(utf8Path(paths[0]));
+      return;
    }
+   std::vector<std::filesystem::path> files;
+   for (int i = 0; i < count; ++i)
+   {
+      files.push_back(utf8Path(paths[i]));
+   }
+   droppedFilesTarget->openDroppedFiles(files);
 }
 
 float displayScale(GLFWwindow* window)
@@ -86,8 +93,11 @@ std::vector<MixTrack> parsePreviewTracks(const std::vector<Animation>& animation
 //   KINETIK_SNAPSHOT_STATE=<steps>   comma-separated: animation=<name>, frame=<n>, bone=<name>,
 //                                        reference=<name>, palette=<query>, export, newcycle, graph, skin=<name>,
 //                                        preview=<a>><b>;<c>@<seconds> (mix preview tracks),
+//                                        newcharacter, saveas=<file.json>, rig (Rig mode), parts=<png or
+//                                        folder>;<...> (added mid-stage), part=<name>, bonetool, save (at the end),
 //                                        and mouse input fed to the editor, one step after the
-//                                        other: hover=<x>:<y>, click=<x>:<y>, rclick=<x>:<y>
+//                                        other: hover=<x>:<y>, click=<x>:<y>, rclick=<x>:<y>, and
+//                                        press=<x>:<y> ... release=<x>:<y> for a left-button drag
 //   KINETIK_UI_SCALE=<factor>        display scale instead of the monitor's
 // The layout is never saved in snapshot runs.
 class Snapshot
@@ -128,14 +138,30 @@ public:
          const size_t equals = step.find('=');
          const std::string name = step.substr(0, equals);
          const std::string value = (equals == std::string::npos) ? std::string() : step.substr(equals + 1);
-         if ((name == "hover") || (name == "click") || (name == "rclick"))
+         if ((name == "hover") || (name == "click") || (name == "rclick") || (name == "press") || (name == "release"))
          {
             MouseStep mouse;
             std::sscanf(value.c_str(), "%f:%f", &mouse.x, &mouse.y);
-            mouse.button = (name == "click") ? ImGuiMouseButton_Left : (name == "rclick") ? ImGuiMouseButton_Right : -1;
+            mouse.button = (name == "rclick") ? ImGuiMouseButton_Right : ((name == "hover") ? -1 : ImGuiMouseButton_Left);
+            mouse.isPressing = name != "release";
+            mouse.isReleasing = name != "press";
             _mouseSteps.push_back(mouse);
             continue;
          }
+         if ((name == "save") || (name == "saveas"))
+         {
+            _finalSteps.emplace_back(name, value);  // after the mouse work
+            continue;
+         }
+         applyStep(editor, name, value);
+      }
+   }
+
+   // Saving, once the mouse steps are done.
+   void applyFinalSteps(Editor& editor)
+   {
+      for (const auto& [name, value] : _finalSteps)
+      {
          applyStep(editor, name, value);
       }
    }
@@ -162,9 +188,13 @@ public:
       const MouseStep& step = _mouseSteps[index];
       io.AddMousePosEvent(step.x, step.y);
       const int phase = offset - index * framesPerInput;
-      if ((step.button >= 0) && ((phase == 1) || (phase == 2)))
+      if ((step.button >= 0) && (phase == 1) && step.isPressing)
       {
-         io.AddMouseButtonEvent(step.button, phase == 1);
+         io.AddMouseButtonEvent(step.button, true);
+      }
+      if ((step.button >= 0) && (phase == 2) && step.isReleasing)
+      {
+         io.AddMouseButtonEvent(step.button, false);
       }
    }
 
@@ -181,11 +211,18 @@ private:
    {
       float x = 0;
       float y = 0;
-      int button = -1;  // -1: only move there
+      int button = -1;          // -1: only move there
+      bool isPressing = true;   // the button goes down here (false: it is down from a press step)
+      bool isReleasing = true;  // the button comes up here (false: it stays down for a drag)
    };
 
    static void applyStep(Editor& editor, const std::string& name, const std::string& value)
    {
+      if (name == "newcharacter")
+      {
+         editor.newCharacter();
+         return;
+      }
       if (!editor.hasProject())
       {
          return;
@@ -236,6 +273,30 @@ private:
       {
          editor.toggleGraph();
       }
+      else if (name == "rig")
+      {
+         editor.toggleRigMode();
+      }
+      else if (name == "parts")
+      {
+         addSnapshotParts(editor, value);
+      }
+      else if (name == "part")
+      {
+         editor.selectPart(editor.rig().findSlot(value));
+      }
+      else if (name == "bonetool")
+      {
+         editor.rigTool = RigTool::Bones;
+      }
+      else if (name == "save")
+      {
+         editor.saveProject();
+      }
+      else if (name == "saveas")
+      {
+         editor.saveCharacterAs(utf8Path(value.c_str()));
+      }
       else if (name == "skin")
       {
          editor.showSkin(editor.rig().findSkin(value).value_or(defaultSkin));
@@ -248,11 +309,24 @@ private:
       }
    }
 
+   // Parts from ';'-separated paths, around the middle of the sprite cell.
+   static void addSnapshotParts(Editor& editor, const std::string& value)
+   {
+      std::vector<std::filesystem::path> files;
+      std::istringstream paths(value);
+      for (std::string path; std::getline(paths, path, ';');)
+      {
+         files.push_back(utf8Path(path.c_str()));
+      }
+      editor.addParts(files, editor.stageMiddle());
+   }
+
    const char* _path = std::getenv("KINETIK_SNAPSHOT");
    int _width = initialWidth;
    int _height = initialHeight;
    std::string _state;
    std::vector<MouseStep> _mouseSteps;
+   std::vector<std::pair<std::string, std::string>> _finalSteps;
 };
 }  // namespace
 
@@ -329,6 +403,7 @@ int main(int argc, char** argv)
       if (snapshot.isActive() && (++frame == snapshotFrame))
       {
          snapshot.save(width, height);
+         snapshot.applyFinalSteps(editor);
          glfwSetWindowShouldClose(window, GLFW_TRUE);
       }
       glfwSwapBuffers(window);
