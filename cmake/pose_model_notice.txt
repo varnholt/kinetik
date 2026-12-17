@@ -1,0 +1,10 @@
+Pose model used by Motion from video
+
+models/rtmpose-m-body7-halpe26.onnx is RTMPose-m (body7, Halpe 26 keypoints) by OpenMMLab,
+from the MMPose project: https://github.com/open-mmlab/mmpose/tree/main/projects/rtmpose
+Downloaded from https://download.openmmlab.com/mmpose/v1/projects/rtmposev1/onnx_sdk/
+MMPose and its released models are licensed under the Apache License 2.0:
+https://www.apache.org/licenses/LICENSE-2.0
+
+The model runs with ONNX Runtime (MIT licence, see onnxruntime.txt and
+onnxruntime_third_party_notices.txt in this folder).

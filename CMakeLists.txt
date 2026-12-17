@@ -10,6 +10,8 @@ set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 
 option(KINETIK_BUILD_TESTS "Build the unit tests" ON)
 option(KINETIK_BUILD_EDITOR "Build the editor (needs OpenGL)" ON)
+option(KINETIK_POSE_TRACKING
+       "Motion from video: track people in videos (downloads ONNX Runtime and a pose model)" ON)
 
 include(FetchContent)
 set(FETCHCONTENT_QUIET ON)
@@ -155,6 +157,54 @@ else()
     target_compile_options(kinetik_core PUBLIC -Wall -Wextra)
 endif()
 
+# Motion from video: turning a filmed person into keys. Retargeting and key reduction always build;
+# reading videos and tracking poses depend on the system and on KINETIK_POSE_TRACKING.
+if(KINETIK_POSE_TRACKING)
+    include(cmake/pose_tracking.cmake)
+endif()
+add_library(
+    kinetik_motion STATIC
+    src/motion/body_mapping.cpp
+    src/motion/body_mapping.h
+    src/motion/body_measures.cpp
+    src/motion/body_measures.h
+    src/motion/body_track.cpp
+    src/motion/body_track.h
+    src/motion/key_reduction.cpp
+    src/motion/key_reduction.h
+    src/motion/motion_bake.cpp
+    src/motion/motion_bake.h
+    src/motion/motion_retarget.cpp
+    src/motion/motion_retarget.h
+    src/motion/motion_smoothing.cpp
+    src/motion/motion_smoothing.h
+    src/motion/motion_tracking.cpp
+    src/motion/motion_tracking.h
+    src/motion/pose_detector.h
+    src/motion/tracking_job.cpp
+    src/motion/tracking_job.h
+    src/motion/video_reader.cpp
+    src/motion/video_reader.h
+    src/motion/video_reader_ffmpeg.cpp)
+target_link_libraries(kinetik_motion PUBLIC kinetik_core)
+if(WIN32)
+    target_sources(kinetik_motion PRIVATE src/motion/video_reader_media_foundation.cpp)
+    target_link_libraries(kinetik_motion PRIVATE mfplat mfreadwrite mfuuid ole32)
+else()
+    target_sources(kinetik_motion PRIVATE src/motion/video_reader_no_system.cpp)
+endif()
+if(KINETIK_POSE_TRACKING)
+    target_sources(
+        kinetik_motion PRIVATE src/motion/executable_folder.cpp src/motion/executable_folder.h
+                               src/motion/pose_detector_onnx.cpp)
+    target_link_libraries(kinetik_motion PRIVATE onnxruntime)
+    target_compile_definitions(kinetik_motion
+                               PRIVATE POSE_MODEL_FILE_NAME="${POSE_MODEL_FILE_NAME}")
+    target_compile_definitions(kinetik_motion PUBLIC KINETIK_HAS_POSE_TRACKING)
+else()
+    target_sources(kinetik_motion PRIVATE src/motion/pose_detector_unavailable.cpp)
+endif()
+
 if(KINETIK_BUILD_EDITOR)
     FetchContent_MakeAvailable(glfw imgui inter_font icon_font icon_font_headers)
     find_package(OpenGL REQUIRED)
@@ -213,6 +263,8 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/key_commands.cpp
         src/editor/main_toolbar.cpp
         src/editor/main_toolbar.h
+        src/editor/motion_from_video_dialog.cpp
+        src/editor/motion_from_video_dialog.h
         src/editor/new_cycle_dialog.cpp
         src/editor/new_cycle_dialog.h
         src/editor/opengl.h
@@ -245,7 +297,10 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/widgets.h
         src/main.cpp)
     target_include_directories(kinetik PRIVATE ${icon_font_headers_SOURCE_DIR})
-    target_link_libraries(kinetik PRIVATE kinetik_core imgui_lib)
+    target_link_libraries(kinetik PRIVATE kinetik_core kinetik_motion imgui_lib)
+    if(KINETIK_POSE_TRACKING)
+        add_pose_tracking_files(kinetik)
+    endif()
     if(MSVC)
         set_target_properties(kinetik PROPERTIES LINK_FLAGS "/ENTRY:mainCRTStartup")
     endif()
@@ -258,8 +313,11 @@ target_link_libraries(kinetik_cli PRIVATE kinetik_core)
 if(KINETIK_BUILD_TESTS)
     enable_testing()
     add_executable(kinetik_tests tests/layered_fixtures.cpp tests/layered_fixtures.h
-                                 tests/test_main.cpp)
-    target_link_libraries(kinetik_tests PRIVATE kinetik_core)
+                                 tests/motion_tests.cpp tests/motion_tests.h tests/test_main.cpp)
+    target_link_libraries(kinetik_tests PRIVATE kinetik_core kinetik_motion)
+    if(KINETIK_POSE_TRACKING)
+        add_pose_tracking_files(kinetik_tests)
+    endif()
     target_compile_definitions(
         kinetik_tests
         PRIVATE EXAMPLE_PROJECT_FILE="${CMAKE_SOURCE_DIR}/examples/player/spine/player.kinetik.json"

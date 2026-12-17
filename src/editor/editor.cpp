@@ -15,6 +15,7 @@
 #include "editor/export_dialog.h"
 #include "editor/file_dialog.h"
 #include "editor/main_toolbar.h"
+#include "editor/motion_from_video_dialog.h"
 #include "editor/new_cycle_dialog.h"
 #include "editor/pixel_panel.h"
 #include "editor/pose_library_panel.h"
@@ -108,6 +109,7 @@ Editor::Editor()
       _exportDialog(std::make_unique<ExportDialog>()),
       _commandPalette(std::make_unique<CommandPalette>()),
       _newCycleDialog(std::make_unique<NewCycleDialog>()),
+      _motionFromVideoDialog(std::make_unique<MotionFromVideoDialog>()),
       _rigPanel(std::make_unique<RigPanel>())
 {
    _recentFiles = loadRecentFiles();
@@ -767,6 +769,14 @@ void Editor::openNewCyclePopup()
    _newCycleDialog->open();
 }
 
+void Editor::openMotionFromVideo(const std::filesystem::path& video)
+{
+   if (hasProject())
+   {
+      _motionFromVideoDialog->open(video);
+   }
+}
+
 void Editor::openExportDialog()
 {
    if (hasProject())
@@ -931,6 +941,7 @@ void Editor::registerCommands()
    );
    add("Reverse animation", "", 0, [this] { edit("reverse", [this] { reverseAnimation(*animation()); }); }, hasAnimation);
    add("New cycle...", "Ctrl+N", ImGuiMod_Ctrl | ImGuiKey_N, [this] { openNewCyclePopup(); }, hasProjectCheck);
+   add("Motion from video...", "", 0, [this] { openMotionFromVideo(); }, hasProjectCheck);
    add("Rename animation", "F2", ImGuiKey_F2, [this] { _animationsPanel->startRename(_animationIndex); }, hasAnimation);
    add(
       "Duplicate animation",
@@ -1023,6 +1034,7 @@ void Editor::drawFrame()
       _propertiesPanel->draw(*this);
       _rigPanel->draw(*this);
       _exportDialog->draw(*this);
+      _motionFromVideoDialog->draw(*this);
    }
    else
    {
@@ -1225,6 +1237,7 @@ void Editor::drawAnimationMenu()
       return;
    }
    drawMenuItem("New cycle...");
+   drawMenuItem("Motion from video...");
    drawMenuItem("Rename animation");
    drawMenuItem("Duplicate animation");
    drawMenuItem("Reverse animation");
