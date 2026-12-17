@@ -38,7 +38,7 @@ int toFrame(double seconds, double frameMs)
 }
 
 // The first value channel that changes between the two keys (0 if none does). Spine stores
-// handles per channel, four numbers each; the editor keeps one curve for all of them.
+// handles per channel, four numbers each; IK keys keep one curve for all of them.
 size_t firstChangingChannel(const OrderedJson& handles, std::span<const double> from, std::span<const double> to)
 {
    for (size_t c = 0; c < from.size(); ++c)
@@ -51,69 +51,185 @@ size_t firstChangingChannel(const OrderedJson& handles, std::span<const double> 
    return 0;
 }
 
-// Spine 4 stores bezier handles in absolute time and value; the editor keeps them normalized.
-Curve readCurve(const OrderedJson& key, double time0, double time1, std::span<const double> from, std::span<const double> to)
+// The span of one key's curve: when it starts and ends, and the values of each channel.
+struct CurveSpan
 {
-   Curve curve;
+   double time0 = 0;
+   double time1 = 0;
+   std::span<const double> from;
+   std::span<const double> to;
+};
+
+// One channel of Spine 4's absolute bezier handles (four numbers from `base`), normalized. A
+// channel whose keys are equal keeps the handles' heights as value offsets: its bump.
+Curve readBezierChannel(const OrderedJson& h, size_t base, const CurveSpan& span, size_t channel)
+{
+   const double duration = span.time1 - span.time0;
+   const double from = span.from[channel];
+   const double dv = span.to[channel] - from;
+   const double x1 = std::clamp((h[base + 0].get<double>() - span.time0) / duration, 0.0, 1.0);
+   const double x2 = std::clamp((h[base + 2].get<double>() - span.time0) / duration, 0.0, 1.0);
+   const double height1 = h[base + 1].get<double>() - from;
+   const double height2 = h[base + 3].get<double>() - from;
+   Curve curve{CurveType::Bezier, {x1, x1, x2, x2}};
+   if (std::abs(dv) > valueEpsilon)
+   {
+      curve.handles[1] = height1 / dv;
+      curve.handles[3] = height2 / dv;
+   }
+   else
+   {
+      curve.valueOffsets = {height1, height2};
+   }
+   return curve;
+}
+
+// The curve of a key whose curve is not a Spine 4 handle array (none, a name, Spine 3.8's
+// normalized numbers), or nothing if it is one.
+std::optional<Curve> readNamedCurve(const OrderedJson& key)
+{
    const auto it = key.find("curve");
    if (it == key.end())
    {
-      return curve;
+      return Curve{};
    }
    if (it->is_string())
    {
-      curve.type = (it->get<std::string>() == "stepped") ? CurveType::Stepped : CurveType::Linear;
-      return curve;
+      return Curve{(it->get<std::string>() == "stepped") ? CurveType::Stepped : CurveType::Linear};
    }
    if (it->is_number())
    {
       // Spine 3.8: normalized handles in curve, c2, c3, c4.
-      curve.type = CurveType::Bezier;
-      curve.handles = {it->get<double>(), numberOr(key, "c2", 0), numberOr(key, "c3", 1), numberOr(key, "c4", 1)};
-      return curve;
+      return Curve{CurveType::Bezier, {it->get<double>(), numberOr(key, "c2", 0), numberOr(key, "c3", 1), numberOr(key, "c4", 1)}};
    }
-   if (!it->is_array() || (it->size() < 4))
+   return std::nullopt;
+}
+
+bool hasHandleArray(const OrderedJson& key, const CurveSpan& span, size_t channels)
+{
+   const OrderedJson& h = key["curve"];
+   return h.is_array() && (h.size() >= channels * 4) && (span.time1 > span.time0);
+}
+
+// One curve for all channels (IK keys): the handles of the first channel that changes.
+Curve readSharedCurve(const OrderedJson& key, const CurveSpan& span)
+{
+   if (const std::optional<Curve> named = readNamedCurve(key))
    {
-      return curve;
+      return *named;
    }
-   const double span = time1 - time0;
-   if (span <= 0)
+   if (!hasHandleArray(key, span, 1))
    {
-      return curve;
+      return {};
    }
-   const auto& h = *it;
-   const size_t channel = firstChangingChannel(h, from, to);
-   const size_t base = channel * 4;
-   const double dv = to[channel] - from[channel];
-   const double x1 = (h[base + 0].get<double>() - time0) / span;
-   const double x2 = (h[base + 2].get<double>() - time0) / span;
-   const double y1 = (std::abs(dv) > valueEpsilon) ? (h[base + 1].get<double>() - from[channel]) / dv : x1;
-   const double y2 = (std::abs(dv) > valueEpsilon) ? (h[base + 3].get<double>() - from[channel]) / dv : x2;
-   curve.type = CurveType::Bezier;
-   curve.handles = {std::clamp(x1, 0.0, 1.0), y1, std::clamp(x2, 0.0, 1.0), y2};
+   const OrderedJson& h = key["curve"];
+   const size_t channel = firstChangingChannel(h, span.from, span.to);
+   Curve curve = readBezierChannel(h, channel * 4, span, channel);
+   curve.valueOffsets = {0.0, 0.0};  // a shared curve has no unit to bulge in
    return curve;
 }
 
-void writeCurve(OrderedJson& key, const Curve& curve, double time0, double time1, std::span<const double> from, std::span<const double> to)
+bool isNearlySame(const Curve& a, const Curve& b)
 {
-   if (curve.type == CurveType::Stepped)
+   constexpr double tolerance = 1e-6;  // values pass through the four-decimal key times
+   bool same = a.type == b.type;
+   for (size_t i = 0; i < a.handles.size(); ++i)
+   {
+      same = same && (std::abs(a.handles[i] - b.handles[i]) <= tolerance);
+   }
+   for (size_t i = 0; i < a.valueOffsets.size(); ++i)
+   {
+      same = same && (std::abs(a.valueOffsets[i] - b.valueOffsets[i]) <= tolerance);
+   }
+   return same;
+}
+
+template <typename Value>
+void readEasing(Key<Value>& key, const OrderedJson& k, const CurveSpan& span)
+{
+   key.curve = readSharedCurve(k, span);
+}
+
+void readEasing(Key<double>& key, const OrderedJson& k, const CurveSpan& span)
+{
+   const std::optional<Curve> named = readNamedCurve(k);
+   key.curve = named ? *named : (hasHandleArray(k, span, 1) ? readBezierChannel(k["curve"], 0, span, 0) : Curve{});
+}
+
+// Move and scale keys: x and y each have their own curve in Spine. They stay linked when they
+// are the same, or when one axis does not move and has no bump, so its curve shapes nothing.
+void readEasing(Key<Vec2>& key, const OrderedJson& k, const CurveSpan& span)
+{
+   if (const std::optional<Curve> named = readNamedCurve(k))
+   {
+      key.curve = *named;
+      return;
+   }
+   if (!hasHandleArray(k, span, 1))
+   {
+      return;
+   }
+   const OrderedJson& h = k["curve"];
+   const bool hasOwnY = hasHandleArray(k, span, 2);
+   const Curve x = readBezierChannel(h, 0, span, 0);
+   const Curve y = hasOwnY ? readBezierChannel(h, 4, span, 1) : x;
+   auto isShaping = [&span](const Curve& curve, size_t channel)
+   { return (std::abs(span.to[channel] - span.from[channel]) > valueEpsilon) || curve.hasValueOffsets(); };
+   if (!isShaping(x, 0) && isShaping(y, 1))
+   {
+      key.curve = y;
+      return;
+   }
+   key.curve = x;
+   if (isShaping(y, 1) && !isNearlySame(x, y))
+   {
+      key.curveY = y;
+   }
+}
+
+// The curve that eases each value channel of a key: x and y may differ, the rest share one.
+template <typename Value>
+std::vector<Curve> channelCurves(const Key<Value>& key, size_t channels)
+{
+   return std::vector<Curve>(channels, key.curve);
+}
+
+std::vector<Curve> channelCurves(const Key<Vec2>& key, size_t)
+{
+   return {key.curve, curveOfY(key)};
+}
+
+// Spine 4 writes absolute handles, four numbers per channel; a key holds as a whole.
+void writeCurves(OrderedJson& key, const std::vector<Curve>& curves, const CurveSpan& span)
+{
+   if (curves.front().type == CurveType::Stepped)
    {
       key["curve"] = "stepped";
       return;
    }
-   if (curve.type == CurveType::Linear)
+   if (std::ranges::all_of(curves, [](const Curve& c) { return c.type != CurveType::Bezier; }))
    {
       return;
    }
    OrderedJson handles = OrderedJson::array();
-   const double span = time1 - time0;
-   for (size_t c = 0; c < from.size(); ++c)
+   const double duration = span.time1 - span.time0;
+   for (size_t c = 0; c < span.from.size(); ++c)
    {
-      const double dv = to[c] - from[c];
-      handles.push_back(roundedTime(time0 + curve.handles[0] * span));
-      handles.push_back(from[c] + curve.handles[1] * dv);
-      handles.push_back(roundedTime(time0 + curve.handles[2] * span));
-      handles.push_back(from[c] + curve.handles[3] * dv);
+      const Curve& curve = curves[c];
+      const bool isBezier = curve.type == CurveType::Bezier;
+      const std::array<double, 4>& h = isBezier ? curve.handles : linearBezierHandles;
+      const double dv = span.to[c] - span.from[c];
+      double height1 = span.from[c] + h[1] * dv;
+      double height2 = span.from[c] + h[3] * dv;
+      if (isBezier && curve.hasValueOffsets())
+      {
+         height1 += curve.valueOffsets[0];
+         height2 += curve.valueOffsets[1];
+      }
+      handles.push_back(roundedTime(span.time0 + h[0] * duration));
+      handles.push_back(height1);
+      handles.push_back(roundedTime(span.time0 + h[2] * duration));
+      handles.push_back(height2);
    }
    key["curve"] = handles;
 }
@@ -352,9 +468,10 @@ Keys<Value> readKeys(const OrderedJson& keys, double frameMs, int channels, Read
       {
          std::array<double, 2> to{};
          readValue(keys[i + 1], to);
-         key.curve = readCurve(
-            k, numberOr(k, "time", 0), numberOr(keys[i + 1], "time", 0), std::span(from).first(channels), std::span(to).first(channels)
-         );
+         const CurveSpan span{
+            numberOr(k, "time", 0), numberOr(keys[i + 1], "time", 0), std::span(from).first(channels), std::span(to).first(channels)
+         };
+         readEasing(key, k, span);
       }
       else if (k.contains("curve") && k["curve"].is_string())
       {
@@ -487,7 +604,7 @@ OrderedJson writeKeys(const Keys<Value>& keys, double frameMs, WriteValue writeV
       {
          OrderedJson ignored = OrderedJson::object();
          const std::vector<double> to = writeValue(ignored, keys[i + 1].value);
-         writeCurve(k, keys[i].curve, time, keyTime(keys[i + 1].frame, frameMs), from, to);
+         writeCurves(k, channelCurves(keys[i], from.size()), {time, keyTime(keys[i + 1].frame, frameMs), from, to});
       }
       out.push_back(k);
    }
@@ -576,7 +693,8 @@ void writeAttachmentTimelines(const Animation& animation, const Rig& rig, Ordere
    OrderedJson usedSlots = OrderedJson::object();
    for (const auto& [slotName, timelines] : slots.items())
    {
-      if (!timelines.empty())
+      // Timelines of a part that was removed or renamed in Rig mode would point at nothing.
+      if (!timelines.empty() && (rig.findSlot(slotName) >= 0))
       {
          usedSlots[slotName] = timelines;
       }
@@ -642,30 +760,6 @@ void writeIfChanged(OrderedJson& out, const char* key, Value value, Value neutra
    out[key] = value;
 }
 
-void writeIkSetup(const Rig& rig, OrderedJson& root)
-{
-   if (!root.contains("ik"))
-   {
-      return;
-   }
-   const IkValue neutral;
-   for (OrderedJson& out : root["ik"])
-   {
-      const int constraint = rig.findIkConstraint(out.value("name", ""));
-      if (constraint < 0)
-      {
-         continue;
-      }
-      const IkConstraintData& ik = rig.ikConstraints[constraint];
-      writeIfChanged(out, "mix", ik.setup.mix, neutral.mix);
-      writeIfChanged(out, "softness", ik.setup.softness, neutral.softness);
-      writeIfChanged(out, "bendPositive", ik.setup.bendPositive, neutral.bendPositive);
-      writeIfChanged(out, "compress", ik.setup.compress, neutral.compress);
-      writeIfChanged(out, "stretch", ik.setup.stretch, neutral.stretch);
-      writeIfChanged(out, "uniform", ik.uniform, false);
-   }
-}
-
 bool holdsNumber(const OrderedJson& out, const char* key, double value)
 {
    const auto it = out.find(key);
@@ -714,6 +808,46 @@ OrderedJson entryNamed(const std::map<std::string, OrderedJson>& entries, const 
    return (it != entries.end()) ? it->second : OrderedJson{{"name", name}};
 }
 
+// The rig's IK constraints by name: new ones (e.g. a hand marked in Rig mode) are added,
+// removed ones dropped, and the others keep the fields the editor does not know.
+void writeIkSetup(const Rig& rig, OrderedJson& root)
+{
+   if (!root.contains("ik") && rig.ikConstraints.empty())
+   {
+      return;
+   }
+   const auto original = entriesByName(root.value("ik", OrderedJson::array()));
+   const IkValue neutral;
+   OrderedJson constraints = OrderedJson::array();
+   for (size_t i = 0; i < rig.ikConstraints.size(); ++i)
+   {
+      const IkConstraintData& ik = rig.ikConstraints[i];
+      OrderedJson out = entryNamed(original, ik.name);
+      if (!out.contains("order"))
+      {
+         out["order"] = i;
+      }
+      OrderedJson bones = OrderedJson::array();
+      for (int bone : ik.bones)
+      {
+         bones.push_back(rig.bones[bone].name);
+      }
+      if (out.value("bones", OrderedJson::array()) != bones)
+      {
+         out["bones"] = bones;
+      }
+      writeIfChanged(out, "target", rig.bones[ik.target].name, std::string());
+      writeIfChanged(out, "mix", ik.setup.mix, neutral.mix);
+      writeIfChanged(out, "softness", ik.setup.softness, neutral.softness);
+      writeIfChanged(out, "bendPositive", ik.setup.bendPositive, neutral.bendPositive);
+      writeIfChanged(out, "compress", ik.setup.compress, neutral.compress);
+      writeIfChanged(out, "stretch", ik.setup.stretch, neutral.stretch);
+      writeIfChanged(out, "uniform", ik.uniform, false);
+      constraints.push_back(out);
+   }
+   root["ik"] = constraints;
+}
+
 void writeBones(const Rig& rig, OrderedJson& root)
 {
    const auto original = entriesByName(root.value("bones", OrderedJson::array()));
@@ -731,6 +865,10 @@ void writeBones(const Rig& rig, OrderedJson& root)
       writeNumber(out, "rotation", b.rotation, 0);
       writeNumber(out, "scaleX", b.scale.x, 1);
       writeNumber(out, "scaleY", b.scale.y, 1);
+      if (!b.color.empty())
+      {
+         writeIfChanged(out, "color", b.color, std::string());
+      }
       bones.push_back(out);
    }
    root["bones"] = bones;

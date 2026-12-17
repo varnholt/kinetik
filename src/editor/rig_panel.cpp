@@ -1,0 +1,385 @@
+#include "editor/rig_panel.h"
+
+#include <algorithm>
+#include <cstdint>
+#include <vector>
+
+#include <IconsFontAwesome6.h>
+
+#include "core/rig_building.h"
+#include "editor/editor.h"
+#include "editor/theme.h"
+#include "editor/widgets.h"
+
+namespace
+{
+constexpr const char* partPayload = "RIG_PART";
+constexpr const char* bonePayload = "RIG_BONE";
+constexpr float labelWidth = 84.0f;
+constexpr float listShare = 0.4f;  // of the panel's free height, for the parts list
+constexpr int minimumListRows = 4;
+
+bool isOwnBone(const Rig& rig, int bone)
+{
+   const int slot = rig.findSlot(rig.bones[bone].name);
+   return (slot >= 0) && (rig.slots[slot].bone == bone);
+}
+
+// Hands and feet are marked in the lists by their own icon.
+const char* boneIcon(const Rig& rig, int bone)
+{
+   if (limbEndConstraint(rig, bone) >= 0)
+   {
+      return ICON_FA_HAND;
+   }
+   return isOwnBone(rig, bone) ? ICON_FA_IMAGE : ICON_FA_BONE;
+}
+}  // namespace
+
+void RigPanel::draw(Editor& editor)
+{
+   if (_isFocusRequested)
+   {
+      ImGui::SetWindowFocus(windowName);
+      _isFocusRequested = false;
+   }
+   ImGui::Begin(windowName);
+   if (!editor.isRigMode())
+   {
+      drawIntro(editor);
+      ImGui::End();
+      return;
+   }
+   drawActions(editor);
+   drawSelection(editor);
+   drawPartList(editor);
+   drawSkeleton(editor);
+   ImGui::End();
+}
+
+void RigPanel::drawIntro(Editor& editor)
+{
+   ImGui::Spacing();
+   ui::heading("Build your own character");
+   ui::hint("Rig mode puts your drawings together: drop in the part images, place each joint, and hang the parts on each other.");
+   ImGui::Spacing();
+   if (ui::primaryButton(ICON_FA_PERSON_RAYS "  Start Rig mode", {ImGui::GetContentRegionAvail().x, 0}))
+   {
+      editor.toggleRigMode();
+   }
+   ui::tooltip("Works on the setup pose; your animations follow the rig", "R");
+}
+
+void RigPanel::drawActions(Editor& editor)
+{
+   const float doneWidth = ImGui::CalcTextSize(ICON_FA_CHECK "  Done").x + (ImGui::GetStyle().FramePadding.x * 2);
+   const float addWidth = ImGui::GetContentRegionAvail().x - doneWidth - ImGui::GetStyle().ItemSpacing.x;
+   if (ui::primaryButton(ICON_FA_IMAGES "  Add images...", {addWidth, 0}))
+   {
+      editor.chooseImagesToAdd();
+   }
+   ui::tooltip("PNG images of the parts, one image per part. You can also drop them, or a folder of them, onto the stage.");
+   ImGui::SameLine();
+   if (ImGui::Button(ICON_FA_CHECK "  Done", {doneWidth, 0}))
+   {
+      editor.toggleRigMode();
+   }
+   ui::tooltip("Leave Rig mode and animate", "R");
+
+   ImGui::Spacing();
+}
+
+// The parts front to back, as the artist thinks of layers; dragging one onto another puts it there.
+void RigPanel::drawPartList(Editor& editor)
+{
+   if (!ui::section("Parts, front to back"))
+   {
+      return;
+   }
+   const int count = static_cast<int>(editor.rig().slots.size());
+   if (count == 0)
+   {
+      ui::hint("No parts yet: drop PNG images onto the stage.");
+      ImGui::Spacing();
+      return;
+   }
+   const float rowHeight = ImGui::GetFrameHeight();
+   const float wanted = (static_cast<float>(count) * rowHeight) + (ImGui::GetStyle().WindowPadding.y * 2);
+   const float height =
+      std::clamp(wanted, minimumListRows * rowHeight, std::max(minimumListRows * rowHeight, ImGui::GetContentRegionAvail().y * listShare));
+   ImGui::PushStyleColor(ImGuiCol_ChildBg, theme::appBackground);
+   ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0, theme::px(1)});
+   ImGui::BeginChild("parts", {0, height}, ImGuiChildFlags_Borders);
+   for (int slot = count - 1; slot >= 0; --slot)
+   {
+      drawPartRow(editor, slot);
+   }
+   ImGui::EndChild();
+   ImGui::PopStyleVar();
+   ImGui::PopStyleColor();
+   ImGui::Spacing();
+}
+
+void RigPanel::drawPartRow(Editor& editor, int slot)
+{
+   const Rig& rig = editor.rig();
+   ImGui::PushID(slot);
+   const std::string label = std::string(boneIcon(rig, rig.slots[slot].bone)) + "   " + rig.slots[slot].name;
+   if (ImGui::Selectable(label.c_str(), editor.selectedPart() == slot))
+   {
+      editor.selectPart(slot);
+   }
+   if (ImGui::BeginDragDropSource())
+   {
+      ImGui::SetDragDropPayload(partPayload, &slot, sizeof(slot));
+      ImGui::TextUnformatted(rig.slots[slot].name.c_str());
+      ImGui::EndDragDropSource();
+   }
+   if (ImGui::BeginDragDropTarget())
+   {
+      if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(partPayload))
+      {
+         const int moved = *static_cast<const int*>(payload->Data);
+         const std::string name = rig.slots[moved].name;
+         editor.editRig("change draw order", [&] { moveInDrawOrder(editor.project(), moved, slot); });
+         editor.selectPart(editor.rig().findSlot(name));
+      }
+      ImGui::EndDragDropTarget();
+   }
+   ui::tooltip("Drag up or down to draw it in front of or behind other parts", "Page Up / Down");
+   ImGui::PopID();
+}
+
+// The bones as a tree: what hangs on what. Dropping a bone onto another hangs it there.
+void RigPanel::drawSkeleton(Editor& editor)
+{
+   if (!ui::section("Skeleton"))
+   {
+      return;
+   }
+   const Rig& rig = editor.rig();
+   for (int bone = 0; bone < static_cast<int>(rig.bones.size()); ++bone)
+   {
+      if (rig.bones[bone].parent < 0)
+      {
+         drawBoneNode(editor, bone);
+      }
+   }
+   ImGui::Spacing();
+}
+
+void RigPanel::drawBoneNode(Editor& editor, int bone)
+{
+   const Rig& rig = editor.rig();
+   std::vector<int> children;
+   for (int child = 0; child < static_cast<int>(rig.bones.size()); ++child)
+   {
+      // IK targets are set up by the hand and foot switch and stay out of the way here.
+      if ((rig.bones[child].parent == bone) && !rig.isIkTarget(child))
+      {
+         children.push_back(child);
+      }
+   }
+   ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_SpanAvailWidth;
+   if (children.empty())
+   {
+      flags |= ImGuiTreeNodeFlags_Leaf;
+   }
+   if (editor.selectedBone() == bone)
+   {
+      flags |= ImGuiTreeNodeFlags_Selected;
+   }
+   const std::string label = std::string(boneIcon(rig, bone)) + "  " + rig.bones[bone].name;
+   const bool isOpen = ImGui::TreeNodeEx(reinterpret_cast<void*>(static_cast<intptr_t>(bone)), flags, "%s", label.c_str());
+   if (ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen())
+   {
+      editor.selectBone(bone);
+   }
+   if ((rig.bones[bone].parent >= 0) && ImGui::BeginDragDropSource())
+   {
+      ImGui::SetDragDropPayload(bonePayload, &bone, sizeof(bone));
+      ImGui::Text("Hang %s on...", rig.bones[bone].name.c_str());
+      ImGui::EndDragDropSource();
+   }
+   if (ImGui::BeginDragDropTarget())
+   {
+      if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(bonePayload))
+      {
+         attach(editor, *static_cast<const int*>(payload->Data), bone);
+      }
+      ImGui::EndDragDropTarget();
+   }
+   if (isOpen)
+   {
+      for (int child : children)
+      {
+         drawBoneNode(editor, child);
+      }
+      ImGui::TreePop();
+   }
+}
+
+void RigPanel::attach(Editor& editor, int bone, int parent)
+{
+   const Rig& rig = editor.rig();
+   const std::string name = rig.bones[bone].name;
+   const std::string parentName = rig.bones[parent].name;
+   if ((bone == parent) || rig.isDescendant(parent, bone))
+   {
+      editor.showStatus(name + " cannot hang on " + parentName + ", which hangs on it");
+      return;
+   }
+   editor.editRig("attach " + name, [&] { setParent(editor.project(), bone, parent); });
+   editor.selectBone(editor.rig().findBone(name));
+   editor.showStatus(name + " hangs on " + parentName + " now");
+}
+
+void RigPanel::drawSelection(Editor& editor)
+{
+   const int bone = editor.selectedBone();
+   const Rig& rig = editor.rig();
+   if ((bone < 0) || (bone >= static_cast<int>(rig.bones.size())))
+   {
+      ui::hint("Click a part on the stage or in a list to name it, hang it on another part, or make it a hand or foot.");
+      ImGui::Spacing();
+      return;
+   }
+   const std::string title = std::string("Selected  ") + rig.bones[bone].name + "###selected";
+   if (!ui::section(title.c_str()))
+   {
+      return;
+   }
+   if (ui::beginProperties("rig selection", labelWidth))
+   {
+      drawNameField(editor, bone);
+      drawParentChoice(editor, bone);
+      ui::endProperties();
+   }
+   drawLimbSwitch(editor, bone);
+   if (rig.bones[bone].parent >= 0)
+   {
+      ImGui::SameLine();
+      if (ImGui::Button(ICON_FA_TRASH "  Delete"))
+      {
+         editor.runCommand("Delete the selected part or bone");
+      }
+      ui::tooltip("Delete it; what hangs on it stays in place", "Delete");
+   }
+   ImGui::Spacing();
+   ui::hint("Drag the round dot to the joint it turns around, and the end of the bone to where the next part starts.");
+}
+
+void RigPanel::drawNameField(Editor& editor, int bone)
+{
+   const std::string& current = editor.rig().bones[bone].name;
+   if (_nameOf != current)
+   {
+      _name = current;
+      _nameOf = current;
+   }
+   ui::property("Name");
+   ImGui::SetNextItemWidth(-1);
+   if (_isRenameRequested)
+   {
+      ImGui::SetKeyboardFocusHere();
+      _isRenameRequested = false;
+   }
+   ui::inputText("##name", _name);
+   if (!ImGui::IsItemDeactivatedAfterEdit() || (_name == current))
+   {
+      return;
+   }
+   const std::string wanted = _name;
+   const int part = editor.selectedPart();
+   const Rig& rig = editor.rig();
+   const bool isTaken = ((rig.findBone(wanted) >= 0) && (rig.findBone(wanted) != bone)) ||
+                        ((part >= 0) && (rig.findSlot(wanted) >= 0) && (rig.findSlot(wanted) != part));
+   if (wanted.empty() || isTaken)
+   {
+      _name = current;
+      editor.showStatus(wanted.empty() ? std::string("A name cannot be empty") : "The name " + wanted + " is taken");
+      return;
+   }
+   editor.editRig(
+      "rename " + current,
+      [&]
+      {
+         Rig& edited = editor.project().spine.rig;
+         if (part >= 0)
+         {
+            renamePart(edited, part, wanted);
+         }
+         else
+         {
+            renameBone(edited, bone, wanted);
+         }
+      }
+   );
+}
+
+void RigPanel::drawParentChoice(Editor& editor, int bone)
+{
+   const Rig& rig = editor.rig();
+   const int parent = rig.bones[bone].parent;
+   if (parent < 0)
+   {
+      return;
+   }
+   ui::property("Hangs on", "The part or bone it moves with");
+   ImGui::SetNextItemWidth(-1);
+   if (!ImGui::BeginCombo("##parent", rig.bones[parent].name.c_str()))
+   {
+      return;
+   }
+   for (int candidate = 0; candidate < static_cast<int>(rig.bones.size()); ++candidate)
+   {
+      if (rig.isDescendant(candidate, bone) || rig.isIkTarget(candidate))
+      {
+         continue;
+      }
+      const std::string label = std::string(boneIcon(rig, candidate)) + "  " + rig.bones[candidate].name;
+      if (ImGui::Selectable(label.c_str(), candidate == parent) && (candidate != parent))
+      {
+         attach(editor, bone, candidate);
+         break;
+      }
+   }
+   ImGui::EndCombo();
+}
+
+void RigPanel::drawLimbSwitch(Editor& editor, int bone)
+{
+   const Rig& rig = editor.rig();
+   const bool isLimbEnd = limbEndConstraint(rig, bone) >= 0;
+   const bool isPossible = isLimbEnd || canBeLimbEnd(rig, bone);
+   ImGui::BeginDisabled(!isPossible);
+   if (isLimbEnd)
+   {
+      ImGui::PushStyleColor(ImGuiCol_Button, theme::accentSoft);
+      ImGui::PushStyleColor(ImGuiCol_Text, theme::accentHovered);
+   }
+   if (ImGui::Button(isLimbEnd ? ICON_FA_CHECK "  Hand or foot" : ICON_FA_HAND "  Hand or foot"))
+   {
+      editor.runCommand("Hand or foot: set up IK for the selected part");
+   }
+   if (isLimbEnd)
+   {
+      ImGui::PopStyleColor(2);
+   }
+   ImGui::EndDisabled();
+   if (isLimbEnd)
+   {
+      ui::tooltip("It is a hand or foot: in posing, drag its orange ring and the two parts above bend to follow. Click to undo that.", "H");
+   }
+   else if (isPossible)
+   {
+      ui::tooltip("Make it a hand or foot: the two parts above it (arm or leg) follow it with IK when you pose", "H");
+   }
+   else
+   {
+      if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+      {
+         ImGui::SetTooltip("A hand or foot hangs below two parts, like hand > forearm > upper arm. Hang those on each other first.");
+      }
+   }
+}

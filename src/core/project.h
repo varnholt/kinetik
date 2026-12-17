@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -41,6 +42,10 @@ public:
    // Writes the skeleton, the project file and the part images changed since the last save.
    bool save();
 
+   // Gives a project that was never saved (or is saved elsewhere) its place on disk, as
+   // `create` would: the next save writes everything there, images included.
+   void moveTo(const std::filesystem::path& projectFile, const std::string& skeletonName);
+
    const std::filesystem::path& projectFile() const
    {
       return _projectFile;
@@ -50,6 +55,10 @@ public:
    std::filesystem::path resolve(const std::string& relative) const;
 
    const Image* image(const std::string& name) const;
+
+   // Adds a part image called `name`, or `name_2`, `name_3`, ... if another picture has that
+   // name; it is written to the images folder on the next save. Returns the name it got.
+   std::string addImage(const std::string& name, Image image);
 
    // Replaces or adds a part image; it is written to the images folder on the next save.
    void setImage(const std::string& name, Image image);
