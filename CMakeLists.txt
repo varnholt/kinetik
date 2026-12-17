@@ -85,6 +85,8 @@ add_library(
     src/core/affine.h
     src/core/animation.cpp
     src/core/animation.h
+    src/core/animation_mixer.cpp
+    src/core/animation_mixer.h
     src/core/curves.cpp
     src/core/curves.h
     src/core/cycle_tools.cpp
