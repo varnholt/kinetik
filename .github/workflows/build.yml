@@ -73,6 +73,11 @@ jobs:
           mkdir kinetik
           cp build/kinetik${{ matrix.exe }} build/kinetik_cli${{ matrix.exe }} README.md LICENSE CHANGELOG.md kinetik/
           cp -r docs examples kinetik/
+          # motion from video: the pose model and the ONNX Runtime library, when the build has them
+          if [ -d build/models ]; then
+            cp -r build/models kinetik/
+            cp build/*onnxruntime* kinetik/
+          fi
           if [ "${{ matrix.name }}" = windows ]; then
             7z a -tzip kinetik-${{ matrix.name }}.zip kinetik > /dev/null
           else

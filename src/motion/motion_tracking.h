@@ -1,0 +1,32 @@
+#pragma once
+
+#include <atomic>
+#include <expected>
+#include <filesystem>
+#include <string>
+#include <vector>
+
+#include "core/image.h"
+#include "motion/body_track.h"
+
+// Reads a video and tracks the person in it, frame by frame. Slow (a few seconds for a short
+// clip), so it is meant to run on its own thread.
+
+// Clips are actions, not films: longer videos are tracked up to this length.
+constexpr double longestTrackedSeconds = 20.0;
+
+struct TrackingProgress
+{
+   std::atomic<int> framesDone = 0;
+   std::atomic<int> framesExpected = 0;
+};
+
+struct TrackedClip
+{
+   BodyTrack track;            // steadied, ready to drive a rig
+   std::vector<Image> frames;  // small pictures of the video, to show the track over
+};
+
+// Stops early, with an error, once `isCancelled` turns true.
+std::expected<TrackedClip, std::string>
+trackVideo(const std::filesystem::path& path, TrackingProgress& progress, const std::atomic<bool>& isCancelled);

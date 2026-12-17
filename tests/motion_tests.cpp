@@ -1,0 +1,479 @@
+#include "motion_tests.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <numbers>
+#include <string>
+#include <vector>
+
+#include "core/pose.h"
+#include "motion/body_mapping.h"
+#include "motion/key_reduction.h"
+#include "motion/motion_bake.h"
+#include "motion/motion_retarget.h"
+#include "motion/motion_smoothing.h"
+#include "motion/pose_detector.h"
+#include "motion/video_reader.h"
+
+namespace
+{
+MotionTestCounts counts;
+
+void check(bool condition, const std::string& what)
+{
+   ++counts.checks;
+   if (!condition)
+   {
+      ++counts.failures;
+      std::printf("FAILED: %s\n", what.c_str());
+   }
+}
+
+bool near(double a, double b, double tolerance)
+{
+   return std::abs(a - b) <= tolerance;
+}
+
+// A side-view character facing right, like the example player: IK legs, plain (FK) arms.
+struct Character
+{
+   Rig rig;
+   int pelvis = 0;
+   int torso = 0;
+   int head = 0;
+   int upperArmFront = 0;
+   int forearmFront = 0;
+   int thighFront = 0;
+   int shinFront = 0;
+   int bootFront = 0;
+   int thighBack = 0;
+   int shinBack = 0;
+};
+
+Character makeCharacter()
+{
+   Character c;
+   Rig& rig = c.rig;
+   auto add = [&](const char* name, int parent, Vec2 position, double rotation, double length)
+   {
+      rig.bones.push_back({name, parent, position, rotation, {1, 1}, length, ""});
+      return static_cast<int>(rig.bones.size()) - 1;
+   };
+   add("root", -1, {}, 0, 0);
+   c.pelvis = add("pelvis", 0, {0, 95}, 90, 10);
+   c.torso = add("torso", c.pelvis, {10, 0}, 0, 80);
+   c.head = add("head", c.torso, {80, 0}, 0, 30);
+   c.upperArmFront = add("upperarm_front", c.torso, {75, 0}, 180, 40);
+   c.forearmFront = add("forearm_front", c.upperArmFront, {40, 0}, 0, 35);
+   const int upperArmBack = add("upperarm_back", c.torso, {75, 0}, 180, 40);
+   add("forearm_back", upperArmBack, {40, 0}, 0, 35);
+   c.thighFront = add("thigh_front", c.pelvis, {0, 0}, 180, 48);
+   c.shinFront = add("shin_front", c.thighFront, {48, 0}, 0, 47);
+   c.bootFront = add("boot_front", c.shinFront, {47, 0}, 90, 20);
+   c.thighBack = add("thigh_back", c.pelvis, {0, 0}, 180, 48);
+   c.shinBack = add("shin_back", c.thighBack, {48, 0}, 0, 47);
+   add("boot_back", c.shinBack, {47, 0}, 90, 20);
+   const int footFront = add("ik_foot_front", 0, {}, 0, 0);
+   const int footBack = add("ik_foot_back", 0, {}, 0, 0);
+   const WorldPose world = solveWorld(rig, setupPose(rig));
+   rig.bones[footFront].position = world.tip(c.shinFront, 47);
+   rig.bones[footBack].position = world.tip(c.shinBack, 47);
+   rig.ikConstraints.push_back({.name = "leg_front_ik", .bones = {c.thighFront, c.shinFront}, .target = footFront, .setup = {}});
+   rig.ikConstraints.push_back({.name = "leg_back_ik", .bones = {c.thighBack, c.shinBack}, .target = footBack, .setup = {}});
+   return c;
+}
+
+// A person walking to the right (or left) across the picture, filmed from the side: one step
+// cycle per `period` seconds. Angles are measured from straight down, forwards positive.
+struct WalkShape
+{
+   double period = 1.0;
+   double seconds = 3.0;
+   double framesPerSecond = 30.0;
+   double speed = 0;  // video pixels per second
+   bool facesRight = true;
+   double thighSwing = 25;  // degrees
+};
+
+constexpr double torsoLength = 100;
+constexpr double thighLength = 50;
+constexpr double shinLength = 50;
+constexpr double upperArmLength = 40;
+constexpr double forearmLength = 35;
+
+double thighAngle(const WalkShape& shape, double t, bool isLeft)
+{
+   const double phase = 2 * std::numbers::pi * t / shape.period;
+   return (isLeft ? 1.0 : -1.0) * shape.thighSwing * std::sin(phase);
+}
+
+double kneeBend(const WalkShape& shape, double t, bool isLeft)
+{
+   const double phase = 2 * std::numbers::pi * t / shape.period + (isLeft ? 0.0 : std::numbers::pi);
+   return 20 + 15 * std::cos(phase);
+}
+
+// A direction `degrees` forwards from straight down, in video space (y down).
+Vec2 downwards(double degrees, double forward)
+{
+   const double r = degreesToRadians(degrees);
+   return {std::sin(r) * forward, std::cos(r)};
+}
+
+BodyTrack makeWalk(const WalkShape& shape)
+{
+   BodyTrack track;
+   track.framesPerSecond = shape.framesPerSecond;
+   track.videoWidth = 640;
+   track.videoHeight = 480;
+   const double forward = shape.facesRight ? 1.0 : -1.0;
+   const int frames = static_cast<int>(shape.seconds * shape.framesPerSecond);
+   for (int f = 0; f < frames; ++f)
+   {
+      const double t = f / shape.framesPerSecond;
+      const double phase = 2 * std::numbers::pi * t / shape.period;
+      BodyFrame body;
+      auto set = [&](Joint joint, Vec2 position) { body[joint] = {position, 0.9}; };
+      const Vec2 hips{320 + forward * shape.speed * t, 300 + 3 * std::cos(2 * phase)};
+      const Vec2 neck = hips + Vec2{forward * 5, -torsoLength};
+      set(Joint::HipCentre, hips);
+      set(Joint::Neck, neck);
+      set(Joint::HeadTop, neck + Vec2{0, -30});
+      set(Joint::Nose, neck + Vec2{forward * 12, -15});
+      set(Joint::LeftEar, neck + Vec2{0, -15});
+      set(Joint::RightEar, neck + Vec2{0, -15});
+      for (const bool isLeft : {true, false})
+      {
+         const double thigh = thighAngle(shape, t, isLeft);
+         const Vec2 knee = hips + downwards(thigh, forward) * thighLength;
+         const Vec2 ankle = knee + downwards(thigh - kneeBend(shape, t, isLeft), forward) * shinLength;
+         const double arm = -thigh * 0.8;
+         const Vec2 shoulder = neck + Vec2{0, 5};
+         const Vec2 elbow = shoulder + downwards(arm, forward) * upperArmLength;
+         set(isLeft ? Joint::LeftHip : Joint::RightHip, hips);
+         set(isLeft ? Joint::LeftKnee : Joint::RightKnee, knee);
+         set(isLeft ? Joint::LeftAnkle : Joint::RightAnkle, ankle);
+         set(isLeft ? Joint::LeftHeel : Joint::RightHeel, ankle + Vec2{-forward * 4, 6});
+         set(isLeft ? Joint::LeftBigToe : Joint::RightBigToe, ankle + Vec2{forward * 16, 6});
+         set(isLeft ? Joint::LeftShoulder : Joint::RightShoulder, shoulder);
+         set(isLeft ? Joint::LeftElbow : Joint::RightElbow, elbow);
+         set(isLeft ? Joint::LeftWrist : Joint::RightWrist, elbow + downwards(arm + 30, forward) * forearmLength);
+      }
+      track.frames.push_back(body);
+   }
+   return track;
+}
+
+double worldAngle(const Rig& rig, const Animation& animation, double frame, int bone)
+{
+   const WorldPose world = solveWorld(rig, samplePose(rig, animation, frame));
+   return directionDegrees(world.bones[bone].applyToDirection({1, 0}));
+}
+
+RetargetPlan planFor(const Character& c, const BodyTrack& track, bool keepsTravel = false)
+{
+   const BodyMapping mapping = autoMapBody(c.rig, nearSideOf(measureBody(track)));
+   RetargetSettings settings;
+   settings.keepsTravel = keepsTravel;
+   settings.endSeconds = track.lastSeconds();
+   return planRetarget(c.rig, mapping, track, settings);
+}
+
+void testKeyReduction()
+{
+   std::vector<double> ramp;
+   for (int i = 0; i <= 20; ++i)
+   {
+      ramp.push_back(i * 3.0);
+   }
+   check(framesToKeep(ramp, 0.01) == std::vector<int>{0, 20}, "a steady turn needs a key at its start and end only");
+
+   std::vector<double> wave;
+   for (int i = 0; i <= 48; ++i)
+   {
+      wave.push_back(30 * std::sin(i * 2 * std::numbers::pi / 48));
+   }
+   const double tolerance = 0.5;
+   const std::vector<int> kept = framesToKeep(wave, tolerance);
+   double worst = 0;
+   for (size_t k = 0; k + 1 < kept.size(); ++k)
+   {
+      for (int i = kept[k]; i <= kept[k + 1]; ++i)
+      {
+         const double t = static_cast<double>(i - kept[k]) / (kept[k + 1] - kept[k]);
+         worst = std::max(worst, std::abs(wave[i] - (wave[kept[k]] + (wave[kept[k + 1]] - wave[kept[k]]) * t)));
+      }
+   }
+   check(worst <= tolerance, "reduced keys stay within the tolerance of every frame");
+   check(kept.size() < wave.size() / 2, "a smooth swing needs far fewer keys than frames");
+   check(std::ranges::find(kept, 12) != kept.end() && std::ranges::find(kept, 36) != kept.end(), "the peaks of a swing are kept");
+}
+
+// Adds tracker-like jitter (up to 3 video pixels) to every joint.
+void shake(BodyTrack& track)
+{
+   unsigned seed = 12345;
+   auto noise = [&]
+   {
+      seed = seed * 1103515245u + 12345u;
+      return (static_cast<double>((seed >> 16) % 1000) / 1000.0 - 0.5) * 6.0;
+   };
+   for (BodyFrame& body : track.frames)
+   {
+      for (JointSample& joint : body.joints)
+      {
+         joint.position = joint.position + Vec2{noise(), noise()};
+      }
+   }
+}
+
+double kneeError(const BodyTrack& track, const BodyTrack& truth)
+{
+   double sum = 0;
+   for (size_t f = 0; f < track.frames.size(); ++f)
+   {
+      const double e = lengthOf(track.frames[f][Joint::RightKnee].position - truth.frames[f][Joint::RightKnee].position);
+      sum += e * e;
+   }
+   return std::sqrt(sum / static_cast<double>(track.frames.size()));
+}
+
+void testSmoothing()
+{
+   BodyTrack still = makeWalk({});
+   std::ranges::fill(still.frames, still.frames.front());
+   const BodyTrack stillTruth = still;
+   shake(still);
+   const double stillBefore = kneeError(still, stillTruth);
+   steadyTrack(still);
+   check(kneeError(still, stillTruth) < stillBefore * 0.5, "smoothing removes most of the jitter of a joint at rest");
+
+   BodyTrack walk = makeWalk({});
+   const BodyTrack truth = walk;
+   shake(walk);
+   walk.frames[40][Joint::LeftWrist].confidence = 0.05;
+   walk.frames[40][Joint::LeftWrist].position = {0, 0};
+   const double before = kneeError(walk, truth);
+   steadyTrack(walk);
+   check(kneeError(walk, truth) < before * 0.9, "smoothing steadies a swinging leg without flattening its swing");
+   check(
+      lengthOf(walk.frames[40][Joint::LeftWrist].position - truth.frames[40][Joint::LeftWrist].position) < 5,
+      "a joint lost for a frame is filled in from its neighbours"
+   );
+}
+
+void testMapping()
+{
+   const Character c = makeCharacter();
+   const BodyMapping facingRight = autoMapBody(c.rig, NearSide::Left);
+   check(facingRight[BodyPart::LeftThigh] == c.thighFront, "front limbs follow the near side (left, facing right)");
+   check(facingRight[BodyPart::RightThigh] == c.thighBack, "back limbs follow the far side");
+   check(facingRight[BodyPart::LeftForearm] == c.forearmFront, "forearms are found by name");
+   check(facingRight[BodyPart::LeftFoot] == c.bootFront, "boots count as feet");
+   check(
+      (facingRight[BodyPart::Hips] == c.pelvis) && (facingRight[BodyPart::Torso] == c.torso) && (facingRight[BodyPart::Head] == c.head),
+      "pelvis, torso and head are found"
+   );
+   const BodyMapping facingLeft = autoMapBody(c.rig, NearSide::Right);
+   check(facingLeft[BodyPart::RightThigh] == c.thighFront, "facing left, the right side is the near one");
+
+   Rig generic;
+   generic.bones.push_back({"root", -1, {}, 0, {1, 1}, 0, ""});
+   generic.bones.push_back({"UpperArmL", 0, {}, 0, {1, 1}, 10, ""});
+   generic.bones.push_back({"elbowBendThing", 1, {10, 0}, 0, {1, 1}, 10, ""});
+   generic.bones.push_back({"leg.R", 0, {}, 0, {1, 1}, 10, ""});
+   generic.bones.push_back({"lower_part", 3, {10, 0}, 0, {1, 1}, 10, ""});
+   const BodyMapping named = autoMapBody(generic, NearSide::Left);
+   check(named[BodyPart::LeftUpperArm] == 1, "camel case names with a side letter are understood");
+   check(named[BodyPart::RightThigh] == 3, "a leg with a dotted side is a thigh");
+   check(named[BodyPart::RightShin] == 4, "a limb's lower bone is found below it when its name says nothing");
+}
+
+void testWalkRetarget()
+{
+   const Character c = makeCharacter();
+   const WalkShape shape;
+   const BodyTrack walk = makeWalk(shape);
+   const RetargetPlan plan = planFor(c, walk);
+   check(!plan.isMirrored, "a person facing like the rig is not mirrored");
+
+   BakeSettings bake;
+   bake.framesPerSecond = 15;
+   bake.detail = 1.0;
+   const Animation animation = bakeMotion(c.rig, plan, walk, bake);
+   double worstThigh = 0;
+   double worstArm = 0;
+   for (int frame = 0; frame < animation.frameCount; ++frame)
+   {
+      const double t = std::min(frame / bake.framesPerSecond, walk.lastSeconds());
+      const double thigh = worldAngle(c.rig, animation, frame, c.thighFront);
+      worstThigh = std::max(worstThigh, std::abs(wrapDegrees(thigh - (-90 + thighAngle(shape, t, true)))));
+      const double arm = worldAngle(c.rig, animation, frame, c.upperArmFront);
+      worstArm = std::max(worstArm, std::abs(wrapDegrees(arm - (-90 - 0.8 * thighAngle(shape, t, true)))));
+   }
+   check(worstThigh < 4, "the front thigh swings like the near leg (worst " + std::to_string(worstThigh) + " degrees)");
+   check(worstArm < 1, "the front arm swings like the near arm (worst " + std::to_string(worstArm) + " degrees)");
+   const Pose middle = samplePose(c.rig, animation, 7);
+   check(!middle.ik[0].bendPositive, "a knee bending forwards on a right-facing rig is Spine's negative bend");
+
+   const WorldPose world = solveWorld(c.rig, samplePose(c.rig, animation, 0));
+   const double lowestAnkle = std::min(world.tip(c.shinFront, 47).y, world.tip(c.shinBack, 47).y);
+   check(near(lowestAnkle, 0.0, 4.0), "the feet stay on the rig's ground (ankle at " + std::to_string(lowestAnkle) + ")");
+}
+
+void testWalkLoopAndDetail()
+{
+   const Character c = makeCharacter();
+   const BodyTrack walk = makeWalk({});
+   // From a stride (legs apart): half a cycle later the other leg is in front, which is no loop.
+   const double stride = 0.25;
+   const LoopMatch loop = findLoop(walk, stride, walk.lastSeconds());
+   check(near(loop.endSeconds, stride + 1.0, 1.5 / 30), "one step cycle is found as the loop (" + std::to_string(loop.endSeconds) + " s)");
+   check(isCleanLoop(loop), "a steady walk loops cleanly");
+
+   RetargetSettings settings;
+   settings.startSeconds = stride;
+   settings.endSeconds = loop.endSeconds;
+   const BodyMapping mapping = autoMapBody(c.rig, NearSide::Left);
+   const RetargetPlan plan = planRetarget(c.rig, mapping, walk, settings);
+   BakeSettings bake;
+   bake.framesPerSecond = 12;
+   bake.isLoop = true;
+   bake.detail = 1.0;
+   const Animation detailed = bakeMotion(c.rig, plan, walk, bake);
+   check((detailed.frameCount == 12) && (detailed.loopMode == LoopMode::Loop), "a one-second loop at 12 fps has 12 frames");
+   const Pose first = samplePose(c.rig, detailed, 0);
+   const Pose end = samplePose(c.rig, detailed, 12);
+   check(near(first.bones[c.torso].rotation, end.bones[c.torso].rotation, 1e-9), "the loop closes on its first pose");
+
+   bake.detail = 0.0;
+   const Animation coarse = bakeMotion(c.rig, plan, walk, bake);
+   check(keyCount(coarse) < keyCount(detailed), "less detail gives fewer keys");
+   const int channels = static_cast<int>(plan.turnedBones.size() + plan.movedBones.size());
+   check(keyCount(coarse) < channels * 13 / 2, "at low detail, at most about half the frames carry keys");
+}
+
+void testTravelAndFacing()
+{
+   const Character c = makeCharacter();
+   WalkShape shape;
+   shape.speed = 120;
+   const BodyTrack walk = makeWalk(shape);
+   BakeSettings bake;
+   bake.framesPerSecond = 12;
+   bake.detail = 1.0;
+   const Animation inPlace = bakeMotion(c.rig, planFor(c, walk, false), walk, bake);
+   const Animation travelling = bakeMotion(c.rig, planFor(c, walk, true), walk, bake);
+   const double scale = (48.0 + 47.0) / (thighLength + shinLength);
+   const int last = travelling.frameCount - 1;
+   const Vec2 travelled = *sampleKeys(travelling.bones.at(c.pelvis).translate, last);
+   const auto pelvisKeys = inPlace.bones.find(c.pelvis);
+   const Vec2 stayed = (pelvisKeys == inPlace.bones.end()) ? Vec2{} : sampleKeys(pelvisKeys->second.translate, last).value_or(Vec2{});
+   check(near(travelled.x, shape.speed * 3.0 * scale * last / (last + 1.0), 8), "kept travel moves the hips along with the person");
+   check(std::abs(stayed.x) < 4, "in place, the hips stay over the setup position");
+
+   WalkShape leftwards = shape;
+   leftwards.facesRight = false;
+   const BodyTrack mirroredWalk = makeWalk(leftwards);
+   const RetargetPlan mirroredPlan = planFor(c, mirroredWalk, false);
+   check(mirroredPlan.isMirrored, "a person facing away from the rig's direction is mirrored");
+   const Animation turned = bakeMotion(c.rig, mirroredPlan, mirroredWalk, bake);
+   double worst = 0;
+   for (int frame = 0; frame < inPlace.frameCount; ++frame)
+   {
+      // Filmed from the other side, the camera sees the right leg: it is the rig's front leg now.
+      worst = std::max(worst, std::abs(worldAngle(c.rig, turned, frame, c.thighFront) - worldAngle(c.rig, inPlace, frame, c.thighBack)));
+   }
+   check(worst < 1, "a walk filmed from the other side gives the same movement (worst " + std::to_string(worst) + " degrees)");
+}
+
+void testPlaceMotion()
+{
+   Animation target;
+   target.frameCount = 12;
+   for (const int frame : {0, 5, 10})
+   {
+      setKey(target.bones[1].rotate, frame, 1.0 * frame);
+   }
+   Animation motion;
+   motion.frameCount = 3;
+   setKey(motion.bones[1].rotate, 0, 100.0);
+   setKey(motion.bones[1].rotate, 2, 200.0);
+   placeMotion(target, motion, 4);
+   std::vector<int> frames;
+   for (const auto& key : target.bones[1].rotate)
+   {
+      frames.push_back(key.frame);
+   }
+   check(frames == std::vector<int>{0, 4, 6, 10}, "placed motion replaces the keys in its range only");
+   check(near(*sampleKeys(target.bones[1].rotate, 6), 200, 1e-9), "placed keys land at their offset");
+}
+
+// Writes a short test clip with FFmpeg when it is installed, and reads it back.
+void testVideoReader()
+{
+   const std::filesystem::path clip = std::filesystem::temp_directory_path() / "kinetik_motion_test.mp4";
+   const std::string command =
+      "ffmpeg -v error -y -f lavfi -i testsrc=size=160x120:rate=10 -t 1 -pix_fmt yuv420p \"" + clip.string() + "\"";
+   if (std::system(command.c_str()) != 0)
+   {
+      std::printf("  (FFmpeg not installed: the video reader is not checked)\n");
+      return;
+   }
+   auto reader = openVideo(clip, 80);
+   check(reader.has_value(), "a video file opens");
+   if (!reader)
+   {
+      return;
+   }
+   check(((*reader)->info().width == 80) && ((*reader)->info().height == 60), "frames are scaled to the size asked for");
+   check(near((*reader)->info().framesPerSecond, 10, 0.01), "the frame rate is read");
+   int frames = 0;
+   while ((*reader)->nextFrame())
+   {
+      ++frames;
+   }
+   check(frames == 10, "every frame is read (" + std::to_string(frames) + ")");
+   reader->reset();
+   std::filesystem::remove(clip);
+}
+
+void testPoseDetector()
+{
+   auto detector = createPoseDetector();
+#ifdef KINETIK_HAS_POSE_TRACKING
+   check(detector.has_value(), "the pose model loads" + (detector ? std::string() : ": " + detector.error()));
+   if (detector)
+   {
+      Image empty(320, 240);
+      empty.clear({40, 40, 40, 255});
+      const BodyFrame body = (*detector)->detect(empty);
+      int seen = 0;
+      for (const JointSample& joint : body.joints)
+      {
+         seen += isSeen(joint) ? 1 : 0;
+      }
+      check(seen < jointCount / 2, "an empty picture shows no person");
+   }
+#else
+   check(!detector.has_value() && !detector.error().empty(), "without pose tracking, the detector says what is missing");
+#endif
+}
+}  // namespace
+
+MotionTestCounts runMotionTests()
+{
+   testKeyReduction();
+   testSmoothing();
+   testMapping();
+   testWalkRetarget();
+   testWalkLoopAndDetail();
+   testTravelAndFacing();
+   testPlaceMotion();
+   testVideoReader();
+   testPoseDetector();
+   return counts;
+}

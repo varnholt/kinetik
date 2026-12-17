@@ -4,6 +4,7 @@
 #include "editor/editor.h"
 #include "editor/file_dialog.h"
 #include "io/layered_file.h"
+#include "motion/video_reader.h"
 
 namespace
 {
@@ -76,6 +77,10 @@ void Editor::openFile(const std::filesystem::path& path)
    if (isLayeredFile(path))
    {
       importLayeredFile(path);
+   }
+   else if (isVideoFile(path) && hasProject())
+   {
+      openMotionFromVideo(path);
    }
    else
    {

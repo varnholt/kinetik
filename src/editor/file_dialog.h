@@ -11,7 +11,8 @@ enum class FileChoice
    ProjectOrDrawing,  // a project, a Spine skeleton, or a layered drawing
    LayeredDrawing,    // a Photoshop or Aseprite file
    PartImages,        // PNG images to add as parts
-   Skeleton           // where to save a new character's Spine skeleton
+   Skeleton,          // where to save a new character's Spine skeleton
+   Video              // a film of a move, for motion from video
 };
 
 // False where the editor asks for a path itself, in a popup.

@@ -33,6 +33,7 @@ class ExportDialog;
 class CommandPalette;
 class NewCycleDialog;
 class EventPopup;
+class MotionFromVideoDialog;
 class RigPanel;
 
 struct Command
@@ -239,6 +240,8 @@ public:
 
    void showStatus(const std::string& message);
    void openNewCyclePopup();
+   // Opens Motion from video; with a video, starts tracking it.
+   void openMotionFromVideo(const std::filesystem::path& video = {});
 
    void openCommandPalette(const std::string& query = {});
    void openExportDialog();
@@ -397,5 +400,6 @@ private:
    std::unique_ptr<CommandPalette> _commandPalette;
    std::unique_ptr<NewCycleDialog> _newCycleDialog;
    std::unique_ptr<EventPopup> _eventPopup;
+   std::unique_ptr<MotionFromVideoDialog> _motionFromVideoDialog;
    std::unique_ptr<RigPanel> _rigPanel;
 };
