@@ -1,0 +1,9 @@
+#pragma once
+
+#include <nlohmann/json.hpp>
+
+#include "exporters/frame_strip.h"
+
+// Animation list in the game engine's format (data/sprites/animations.json): per animation
+// the sheet texture, cell size, frame offset, origin and per-frame durations in ms.
+nlohmann::ordered_json engineAnimationsJson(const std::vector<SheetRow>& rows, const PackedSheet& sheet, const std::string& texture);

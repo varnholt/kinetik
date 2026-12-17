@@ -1,0 +1,57 @@
+#pragma once
+
+#include <cstdint>
+#include <filesystem>
+#include <optional>
+#include <vector>
+
+struct Rgba
+{
+   uint8_t r{};
+   uint8_t g{};
+   uint8_t b{};
+   uint8_t a{};
+
+   friend bool operator==(const Rgba&, const Rgba&) = default;
+};
+
+// Straight-alpha RGBA8 image, rows top to bottom.
+struct Image
+{
+   int width = 0;
+   int height = 0;
+   std::vector<Rgba> pixels;
+
+   Image() = default;
+   Image(int w, int h);
+
+   bool isEmpty() const
+   {
+      return (width == 0) || (height == 0);
+   }
+
+   Rgba& at(int x, int y)
+   {
+      return pixels[static_cast<size_t>(y) * width + x];
+   }
+
+   const Rgba& at(int x, int y) const
+   {
+      return pixels[static_cast<size_t>(y) * width + x];
+   }
+
+   void clear(Rgba color = {});
+};
+
+std::optional<Image> loadPng(const std::filesystem::path& path);
+bool savePng(const Image& image, const std::filesystem::path& path);
+
+// Copies `source` into `target` at (x, y); pixels outside the target are dropped.
+void blit(const Image& source, Image& target, int x, int y);
+
+// Draws `source` over `target` at (x, y) with alpha blending.
+void blendOver(const Image& source, Image& target, int x, int y);
+
+Image mirroredHorizontally(const Image& image);
+Image scaledNearest(const Image& image, int factor);
+Image cropped(const Image& image, int x, int y, int w, int h);

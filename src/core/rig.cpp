@@ -1,0 +1,55 @@
+#include "core/rig.h"
+
+#include <algorithm>
+
+int Rig::findBone(const std::string& name) const
+{
+   const auto it = std::ranges::find(bones, name, &BoneData::name);
+   return (it == bones.end()) ? -1 : static_cast<int>(it - bones.begin());
+}
+
+int Rig::findSlot(const std::string& name) const
+{
+   const auto it = std::ranges::find(slots, name, &SlotData::name);
+   return (it == slots.end()) ? -1 : static_cast<int>(it - slots.begin());
+}
+
+const RegionAttachment* Rig::findAttachment(int slot, const std::string& name) const
+{
+   if ((slot < 0) || (slot >= static_cast<int>(slots.size())))
+   {
+      return nullptr;
+   }
+   const auto& attachments = slots[slot].attachments;
+   const auto it = std::ranges::find(attachments, name, &RegionAttachment::name);
+   return (it == attachments.end()) ? nullptr : &*it;
+}
+
+bool Rig::isDescendant(int bone, int ancestor) const
+{
+   for (int b = bone; b >= 0; b = bones[b].parent)
+   {
+      if (b == ancestor)
+      {
+         return true;
+      }
+   }
+   return false;
+}
+
+bool Rig::isIkTarget(int bone) const
+{
+   return std::ranges::any_of(ikConstraints, [bone](const IkConstraintData& ik) { return ik.target == bone; });
+}
+
+int Rig::ikEndingAt(int bone) const
+{
+   for (size_t i = 0; i < ikConstraints.size(); ++i)
+   {
+      if (!ikConstraints[i].bones.empty() && (ikConstraints[i].bones.back() == bone))
+      {
+         return static_cast<int>(i);
+      }
+   }
+   return -1;
+}

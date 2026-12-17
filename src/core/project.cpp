@@ -1,0 +1,283 @@
+#include "core/project.h"
+
+#include <cmath>
+
+namespace
+{
+constexpr const char* projectSuffix = ".puppet.json";
+
+bool hasProjectSuffix(const std::filesystem::path& path)
+{
+   const std::string name = path.filename().string();
+   const std::string suffix = projectSuffix;
+   return (name.size() > suffix.size()) && (name.compare(name.size() - suffix.size(), suffix.size(), suffix) == 0);
+}
+
+std::filesystem::file_time_type modificationTime(const std::filesystem::path& path)
+{
+   std::error_code ignored;
+   return std::filesystem::last_write_time(path, ignored);
+}
+
+double positiveModulo(double value, double modulus)
+{
+   const double r = std::fmod(value, modulus);
+   return (r < 0) ? r + modulus : r;
+}
+}  // namespace
+
+std::expected<Project, std::string> Project::open(const std::filesystem::path& path)
+{
+   Project project;
+   std::filesystem::path skeleton;
+   if (hasProjectSuffix(path))
+   {
+      const auto settings = loadProjectSettings(path);
+      if (!settings)
+      {
+         return std::unexpected("Cannot read project file " + path.string());
+      }
+      project.settings = *settings;
+      project._projectFile = std::filesystem::absolute(path);
+      skeleton = project.resolve(settings->skeleton);
+   }
+   else
+   {
+      skeleton = std::filesystem::absolute(path);
+      const std::string stem = path.stem().string();
+      project._projectFile = skeleton.parent_path() / (stem + projectSuffix);
+      if (std::filesystem::exists(project._projectFile))
+      {
+         return open(project._projectFile);
+      }
+      project.settings.skeleton = skeleton.filename().string();
+      project.settings.exports.sheetName = stem;
+   }
+
+   SpineLoadResult loaded = loadSpineJson(skeleton, project.settings.timings);
+   if (!loaded.ok)
+   {
+      return std::unexpected(loaded.error);
+   }
+   project.spine = std::move(loaded.document);
+   project.loadImages();
+   project.loadPalette();
+   project.readPoses();
+   return project;
+}
+
+std::filesystem::path Project::skeletonFile() const
+{
+   return resolve(settings.skeleton);
+}
+
+std::filesystem::path Project::resolve(const std::string& relative) const
+{
+   if (relative.empty())
+   {
+      return {};
+   }
+   const std::filesystem::path p(relative);
+   return p.is_absolute() ? p : (_projectFile.parent_path() / p).lexically_normal();
+}
+
+bool Project::save() const
+{
+   Project copy = *this;
+   copy.storeTimings();
+   copy.settings.poses = writePoses();
+   return saveSpineJson(spine, skeletonFile()) && saveProjectSettings(copy.settings, _projectFile);
+}
+
+void Project::storeTimings()
+{
+   settings.timings.clear();
+   for (const Animation& a : spine.animations)
+   {
+      AnimationTiming t;
+      t.frameMilliseconds = a.frameMilliseconds;
+      t.frameCount = a.frameCount;
+      t.loopMode = a.loopMode;
+      t.facesRight = a.facesRight;
+      t.cell = a.cell;
+      settings.timings[a.name] = t;
+   }
+}
+
+const Image* Project::image(const std::string& name) const
+{
+   const auto it = _images.find(name);
+   return (it == _images.end()) ? nullptr : &it->second;
+}
+
+void Project::loadImages()
+{
+   for (const SlotData& slot : spine.rig.slots)
+   {
+      for (const RegionAttachment& attachment : slot.attachments)
+      {
+         const std::string& name = attachment.imageName();
+         const std::filesystem::path file = spine.imagesFolder / (name + ".png");
+         if (auto image = loadPng(file))
+         {
+            _images[name] = std::move(*image);
+            _fileTimes[file.string()] = modificationTime(file);
+         }
+      }
+   }
+}
+
+void Project::loadPalette()
+{
+   const std::filesystem::path file = resolve(settings.pixel.palette);
+   if (auto loaded = loadPaletteJson(file))
+   {
+      palette = std::move(*loaded);
+      _fileTimes[file.string()] = modificationTime(file);
+      return;
+   }
+   // Without a palette file, use the colours of the parts themselves.
+   Image all;
+   for (const auto& [name, image] : _images)
+   {
+      all.pixels.insert(all.pixels.end(), image.pixels.begin(), image.pixels.end());
+   }
+   all.width = static_cast<int>(all.pixels.size());
+   all.height = all.width > 0 ? 1 : 0;
+   constexpr int maxAutoColors = 64;
+   palette = paletteFromImage(all, maxAutoColors);
+}
+
+bool Project::reloadChangedFiles()
+{
+   bool changed = false;
+   for (auto& [file, time] : _fileTimes)
+   {
+      const auto now = modificationTime(file);
+      if (now != time)
+      {
+         time = now;
+         changed = true;
+      }
+   }
+   if (changed)
+   {
+      _images.clear();
+      loadImages();
+      loadPalette();
+   }
+   return changed;
+}
+
+CellLayout Project::cellOf(const Animation* animation) const
+{
+   return ((animation != nullptr) && animation->cell) ? *animation->cell : settings.pixel.cell;
+}
+
+int Project::markerSlot() const
+{
+   return spine.rig.findSlot(settings.pixel.markerSlot);
+}
+
+// The pixel grid offset that puts the marker attachment's top-left corner on a block corner.
+Vec2 Project::gridPhase() const
+{
+   if (settings.pixel.gridPhase)
+   {
+      return *settings.pixel.gridPhase;
+   }
+   const int slot = markerSlot();
+   if ((slot < 0) || !spine.rig.slots[slot].setupAttachment)
+   {
+      return {};
+   }
+   const RegionAttachment* marker = spine.rig.findAttachment(slot, *spine.rig.slots[slot].setupAttachment);
+   if (marker == nullptr)
+   {
+      return {};
+   }
+   const WorldPose world = solveWorld(spine.rig, setupPose(spine.rig));
+   const Affine local = Affine::fromTransform(marker->position, marker->rotation, marker->scale);
+   const Vec2 topLeft = (world.bones[spine.rig.slots[slot].bone] * local).apply({-marker->width / 2.0, marker->height / 2.0});
+   const double s = settings.pixel.scale;
+   return {positiveModulo(-std::round(topLeft.x), s), positiveModulo(std::round(topLeft.y), s)};
+}
+
+Affine Project::canvasView(const CellLayout& cell) const
+{
+   const double s = settings.pixel.scale;
+   const Vec2 phase = gridPhase();
+   // The root sits in sprite pixel `origin` (rounded down), shifted by the grid phase.
+   Affine view;
+   view.d = -1;
+   view.tx = std::floor(cell.origin.x) * s + phase.x;
+   view.ty = std::floor(cell.origin.y) * s + phase.y;
+   return view;
+}
+
+void Project::readPoses()
+{
+   const Rig& rig = spine.rig;
+   for (const auto& p : settings.poses)
+   {
+      SavedPose saved;
+      saved.name = p.value("name", "pose");
+      saved.pose = setupPose(rig);
+      for (const auto& [boneName, b] : p.value("bones", nlohmann::ordered_json::object()).items())
+      {
+         const int bone = rig.findBone(boneName);
+         if (bone < 0)
+         {
+            continue;
+         }
+         saved.pose.bones[bone].position = {b.value("x", 0.0), b.value("y", 0.0)};
+         saved.pose.bones[bone].rotation = b.value("rotation", 0.0);
+         saved.pose.bones[bone].scale = {b.value("scaleX", 1.0), b.value("scaleY", 1.0)};
+      }
+      for (const auto& [slotName, a] : p.value("attachments", nlohmann::ordered_json::object()).items())
+      {
+         const int slot = rig.findSlot(slotName);
+         if (slot >= 0)
+         {
+            saved.pose.attachments[slot] = a.is_string() ? AttachmentName(a.get<std::string>()) : AttachmentName();
+         }
+      }
+      for (const auto& [ikName, v] : p.value("ik", nlohmann::ordered_json::object()).items())
+      {
+         const auto it = std::ranges::find(rig.ikConstraints, ikName, &IkConstraintData::name);
+         if (it != rig.ikConstraints.end())
+         {
+            saved.pose.ik[it - rig.ikConstraints.begin()] = {v.value("mix", 1.0), v.value("bendPositive", true)};
+         }
+      }
+      poses.push_back(saved);
+   }
+}
+
+nlohmann::ordered_json Project::writePoses() const
+{
+   using Json = nlohmann::ordered_json;
+   const Rig& rig = spine.rig;
+   Json out = Json::array();
+   for (const SavedPose& saved : poses)
+   {
+      Json bones = Json::object();
+      for (size_t i = 0; i < rig.bones.size(); ++i)
+      {
+         const BoneLocal& b = saved.pose.bones[i];
+         bones[rig.bones[i].name] = Json{{"x", b.position.x}, {"y", b.position.y}, {"rotation", b.rotation}, {"scaleX", b.scale.x}, {"scaleY", b.scale.y}};
+      }
+      Json attachments = Json::object();
+      for (size_t i = 0; i < rig.slots.size(); ++i)
+      {
+         attachments[rig.slots[i].name] = saved.pose.attachments[i] ? Json(*saved.pose.attachments[i]) : Json(nullptr);
+      }
+      Json ik = Json::object();
+      for (size_t i = 0; i < rig.ikConstraints.size(); ++i)
+      {
+         ik[rig.ikConstraints[i].name] = Json{{"mix", saved.pose.ik[i].mix}, {"bendPositive", saved.pose.ik[i].bendPositive}};
+      }
+      out.push_back(Json{{"name", saved.name}, {"bones", bones}, {"attachments", attachments}, {"ik", ik}});
+   }
+   return out;
+}

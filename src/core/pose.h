@@ -1,0 +1,61 @@
+#pragma once
+
+#include <vector>
+
+#include "core/affine.h"
+#include "core/animation.h"
+#include "core/rig.h"
+
+struct BoneLocal
+{
+   Vec2 position;
+   double rotation = 0;
+   Vec2 scale{1, 1};
+};
+
+// Local bone transforms, visible attachments and IK settings at one moment.
+struct Pose
+{
+   std::vector<BoneLocal> bones;
+   std::vector<AttachmentName> attachments;  // by slot
+   std::vector<IkValue> ik;                  // by IK constraint
+};
+
+// World transforms of all bones (y up, root at the origin) after IK.
+struct WorldPose
+{
+   std::vector<Affine> bones;
+
+   Vec2 origin(int bone) const
+   {
+      return {bones[bone].tx, bones[bone].ty};
+   }
+
+   Vec2 tip(int bone, double length) const
+   {
+      return bones[bone].apply({length, 0});
+   }
+};
+
+Pose setupPose(const Rig& rig);
+Pose samplePose(const Rig& rig, const Animation& animation, double frame);
+
+// Forward kinematics, then IK constraints in order. The pose's local rotations of
+// IK-driven bones are not changed; use `bakeIk` to read them back.
+WorldPose solveWorld(const Rig& rig, const Pose& pose);
+
+// Local rotations as the IK left them, so they can be keyed as plain rotations.
+Pose bakeIk(const Rig& rig, const Pose& pose);
+
+// Rotates `bone` and up to `chainLength - 1` of its ancestors so the bone's tip reaches
+// `target` (world space). Used by the pose tool for chains without an IK constraint.
+void reachWithChain(const Rig& rig, Pose& pose, int bone, int chainLength, Vec2 target);
+
+// Rotates `bone` so its axis points at `target` (world space).
+void aimBone(const Rig& rig, Pose& pose, int bone, Vec2 target);
+
+// Moves `bone` so its origin lands on `target` (world space).
+void moveBoneTo(const Rig& rig, Pose& pose, int bone, Vec2 target);
+
+// Blends two poses (t = 0 gives a, 1 gives b). Attachments switch at the halfway point.
+Pose blendPoses(const Pose& a, const Pose& b, double t);

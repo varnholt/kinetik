@@ -1,0 +1,70 @@
+#pragma once
+
+#include <expected>
+#include <filesystem>
+#include <map>
+#include <string>
+#include <vector>
+
+#include "core/image.h"
+#include "core/pose.h"
+#include "io/project_settings.h"
+#include "io/spine_json.h"
+#include "pixel/palette.h"
+
+struct SavedPose
+{
+   std::string name;
+   Pose pose;
+};
+
+// A rig, its animations, its part images and the pixel/export settings, as one unit.
+//
+// On disk: a Spine 4.x JSON skeleton with its images folder, plus `<name>.puppet.json` next
+// to it for everything Spine does not hold (pixel conversion, timing, exports, poses).
+class Project
+{
+public:
+   // Opens a `.puppet.json`, or a Spine `.json` (then the project file is created on save).
+   static std::expected<Project, std::string> open(const std::filesystem::path& path);
+
+   bool save() const;
+
+   const std::filesystem::path& projectFile() const
+   {
+      return _projectFile;
+   }
+
+   std::filesystem::path skeletonFile() const;
+   std::filesystem::path resolve(const std::string& relative) const;
+
+   const Image* image(const std::string& name) const;
+
+   // Reloads part images and the palette that changed on disk; true if anything changed.
+   bool reloadChangedFiles();
+
+   CellLayout cellOf(const Animation* animation) const;
+
+   // Rig space (y up, root at 0) to large-art canvas pixels for a cell.
+   Affine canvasView(const CellLayout& cell) const;
+   int markerSlot() const;
+   Vec2 gridPhase() const;
+
+   SpineDocument spine;
+   ProjectSettings settings;
+   Palette palette;
+   std::vector<SavedPose> poses;
+
+   // Keeps the timing of each animation in the settings, ready for saving.
+   void storeTimings();
+
+private:
+   void loadImages();
+   void loadPalette();
+   void readPoses();
+   nlohmann::ordered_json writePoses() const;
+
+   std::filesystem::path _projectFile;
+   std::map<std::string, Image> _images;
+   std::map<std::string, std::filesystem::file_time_type> _fileTimes;
+};

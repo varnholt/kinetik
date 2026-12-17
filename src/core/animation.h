@@ -1,0 +1,176 @@
+#pragma once
+
+#include <algorithm>
+#include <array>
+#include <map>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "core/affine.h"
+
+// Animations are authored on a frame grid, because the result is pixel-art frames. A cycle
+// of N frames shows frames 0 .. N-1; a key at frame N closes the loop (it is interpolated
+// towards, never shown). Values are offsets from the setup pose, as in Spine.
+
+enum class CurveType
+{
+   Linear,
+   Stepped,
+   Bezier
+};
+
+// Easing from a key to the next one. Bezier handles are normalized: x is time (0..1), y is
+// progress (0..1, may overshoot).
+struct Curve
+{
+   CurveType type = CurveType::Linear;
+   std::array<double, 4> handles{0.0, 0.0, 1.0, 1.0};
+
+   double progressAt(double t) const;
+
+   friend bool operator==(const Curve&, const Curve&) = default;
+};
+
+struct EasingPreset
+{
+   const char* label;
+   Curve curve;
+};
+
+// Named easings offered in the editor. All are Spine-compatible curves.
+const std::vector<EasingPreset>& easingPresets();
+
+template <typename Value>
+struct Key
+{
+   int frame = 0;
+   Value value{};
+   Curve curve;
+};
+
+template <typename Value>
+using Keys = std::vector<Key<Value>>;
+
+struct IkValue
+{
+   double mix = 1;
+   bool bendPositive = true;
+};
+
+struct BoneTimelines
+{
+   Keys<double> rotate;
+   Keys<Vec2> translate;
+   Keys<Vec2> scale;
+
+   bool isEmpty() const
+   {
+      return rotate.empty() && translate.empty() && scale.empty();
+   }
+};
+
+using AttachmentName = std::optional<std::string>;
+
+enum class LoopMode
+{
+   Loop,
+   PingPong,
+   Once
+};
+
+// The sprite cell of an animation: size in sprite pixels and where the rig's root lands.
+struct CellLayout
+{
+   int width = 72;
+   int height = 48;
+   Vec2 origin{36, 48};
+
+   friend bool operator==(const CellLayout&, const CellLayout&) = default;
+};
+
+struct Animation
+{
+   std::string name;
+   int frameCount = 12;
+   double frameMilliseconds = 1000.0 / 12.0;
+   LoopMode loopMode = LoopMode::Loop;
+   bool facesRight = true;            // the drawn direction; the other one is exported mirrored
+   std::optional<CellLayout> cell;    // empty: the project's cell
+
+   std::map<int, BoneTimelines> bones;              // by bone index
+   std::map<int, Keys<AttachmentName>> attachments; // by slot index
+   std::map<int, Keys<IkValue>> ik;                 // by IK constraint index
+
+   int lastKeyFrame() const;
+   bool hasKeyAt(int frame) const;
+
+   // The frames shown in order for one playthrough (ping-pong returns without repeating ends).
+   std::vector<int> playbackFrames() const;
+};
+
+// Interpolation helpers ------------------------------------------------------------------
+
+double interpolate(double a, double b, double t);
+Vec2 interpolate(Vec2 a, Vec2 b, double t);
+IkValue interpolate(const IkValue& a, const IkValue& b, double t);
+AttachmentName interpolate(const AttachmentName& a, const AttachmentName& b, double t);
+
+// Samples keys at a (possibly fractional) frame. Before the first key the first value holds,
+// after the last key the last value holds.
+template <typename Value>
+std::optional<Value> sampleKeys(const Keys<Value>& keys, double frame)
+{
+   if (keys.empty())
+   {
+      return std::nullopt;
+   }
+   if (frame <= keys.front().frame)
+   {
+      return keys.front().value;
+   }
+   for (size_t i = 0; i + 1 < keys.size(); ++i)
+   {
+      const Key<Value>& from = keys[i];
+      const Key<Value>& to = keys[i + 1];
+      if (frame < to.frame)
+      {
+         const double span = static_cast<double>(to.frame - from.frame);
+         const double t = from.curve.progressAt((frame - from.frame) / span);
+         return interpolate(from.value, to.value, t);
+      }
+   }
+   return keys.back().value;
+}
+
+// Sets (or replaces) the key at `frame`, keeping keys sorted. New keys take the easing of the
+// key before them, so a whole animation keeps the style that was chosen.
+template <typename Value>
+void setKey(Keys<Value>& keys, int frame, const Value& value)
+{
+   const auto it = std::ranges::lower_bound(keys, frame, {}, &Key<Value>::frame);
+   if ((it != keys.end()) && (it->frame == frame))
+   {
+      it->value = value;
+      return;
+   }
+   Key<Value> key{frame, value, {}};
+   if (it != keys.begin())
+   {
+      key.curve = std::prev(it)->curve;
+   }
+   keys.insert(it, key);
+}
+
+template <typename Value>
+Key<Value>* findKey(Keys<Value>& keys, int frame)
+{
+   const auto it = std::ranges::find(keys, frame, &Key<Value>::frame);
+   return (it == keys.end()) ? nullptr : &*it;
+}
+
+template <typename Value>
+bool removeKey(Keys<Value>& keys, int frame)
+{
+   return std::erase_if(keys, [frame](const Key<Value>& k) { return k.frame == frame; }) > 0;
+}

@@ -1,0 +1,107 @@
+#include "exporters/export_all.h"
+
+#include <fstream>
+
+#include "exporters/aseprite_sheet.h"
+#include "exporters/engine_spriteset.h"
+#include "exporters/frame_strip.h"
+#include "exporters/gif_export.h"
+#include "pixel/frame_renderer.h"
+
+namespace
+{
+bool writeJson(const std::filesystem::path& path, const nlohmann::ordered_json& json)
+{
+   std::ofstream out(path);
+   out << json.dump(1) << '\n';
+   return static_cast<bool>(out);
+}
+
+void record(ExportReport& report, bool ok, const std::filesystem::path& path)
+{
+   if (ok)
+   {
+      report.written.push_back(path);
+   }
+   else
+   {
+      report.errors.push_back("Could not write " + path.string());
+   }
+}
+
+std::string frameFileName(const std::string& name, int index)
+{
+   char number[16];
+   std::snprintf(number, sizeof(number), "_%02d.png", index);
+   return name + number;
+}
+
+void exportSheets(const Project& project, const std::vector<SheetRow>& rows, const std::filesystem::path& folder, ExportReport& report)
+{
+   const ExportSettings& e = project.settings.exports;
+   const PackedSheet sheet = packRows(rows);
+   const std::string imageFile = e.sheetName + ".png";
+   record(report, savePng(sheet.image, folder / imageFile), folder / imageFile);
+   if (e.engineSpriteset)
+   {
+      const auto path = folder / (e.sheetName + "_animations.json");
+      record(report, writeJson(path, engineAnimationsJson(rows, sheet, e.engineTexture)), path);
+   }
+   if (e.asepriteSheet)
+   {
+      const auto path = folder / (e.sheetName + ".aseprite.json");
+      record(report, writeJson(path, asepriteSheetJson(rows, sheet, imageFile)), path);
+   }
+}
+
+void exportPerAnimation(const Project& project, const Animation& animation, const std::filesystem::path& folder, ExportReport& report)
+{
+   const ExportSettings& e = project.settings.exports;
+   const SpriteFrames sprites = renderAnimationSprites(project, animation, e.mergeIdenticalFrames);
+   if (e.gifs)
+   {
+      const auto path = folder / "gif" / (animation.name + ".gif");
+      record(report, saveAnimatedGif(path, sprites.frames, sprites.durationsMs, e.gifScale, e.gifBackground), path);
+   }
+   if (e.spriteFrames)
+   {
+      for (size_t i = 0; i < sprites.frames.size(); ++i)
+      {
+         const auto path = folder / "frames" / animation.name / frameFileName(animation.name, static_cast<int>(i));
+         record(report, savePng(sprites.frames[i], path), path);
+      }
+   }
+   if (e.largeFrames)
+   {
+      const CellLayout cell = project.cellOf(&animation);
+      for (int f = 0; f < animation.frameCount; ++f)
+      {
+         const auto path = folder / "large" / animation.name / frameFileName(animation.name, f);
+         record(report, savePng(renderLarge(project, samplePose(project.spine.rig, animation, f), cell, true), path), path);
+      }
+   }
+}
+}  // namespace
+
+ExportReport exportAnimations(const Project& project, const std::vector<const Animation*>& animations)
+{
+   ExportReport report;
+   const std::filesystem::path folder = project.resolve(project.settings.exports.folder);
+   std::error_code error;
+   std::filesystem::create_directories(folder, error);
+   if (error)
+   {
+      report.errors.push_back("Cannot create " + folder.string() + ": " + error.message());
+      return report;
+   }
+   const ExportSettings& e = project.settings.exports;
+   if (e.engineSpriteset || e.asepriteSheet)
+   {
+      exportSheets(project, buildSheetRows(project, animations), folder, report);
+   }
+   for (const Animation* animation : animations)
+   {
+      exportPerAnimation(project, *animation, folder, report);
+   }
+   return report;
+}
