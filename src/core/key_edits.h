@@ -48,8 +48,15 @@ KeySelection keysOnFrame(const Animation& animation, int frame);
 // The keys of `selection` that still exist (undo or other edits may have removed some).
 KeySelection existingKeys(const Animation& animation, const KeySelection& selection);
 
-// Moves the selected keys by `frameOffset` frames, keeping their spacing and keeping them
-// between frame 0 and the loop end. Keys they land on are replaced. Returns the moved keys.
+// Every key of the channels that hold a selected key: the whole rows of the selection.
+KeySelection keysOfSelectedChannels(const Animation& animation, const KeySelection& selection);
+
+// Moves the selected keys by `frameOffset` frames, keeping their spacing. Keys they land on are
+// replaced. Returns the moved keys.
+// In a looping animation keys pass the loop end and come back in at the start (and the other
+// way round), so a cycle can be offset without rebuilding it. A closed loop stays closed: its
+// first and last frame keep the same pose, with a key at frame 0 added where the shift leaves
+// none. Otherwise keys stop at frame 0 and at the loop end.
 KeySelection moveSelectedKeys(Animation& animation, const KeySelection& selection, int frameOffset);
 
 // Stretches (factor > 1) or squashes (factor < 1) the timing of the selected keys around

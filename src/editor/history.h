@@ -15,6 +15,8 @@ struct DocumentSnapshot
    std::vector<Animation> animations;
    std::vector<SavedPose> poses;
    std::vector<MixSetup> mixSetups;
+   PartImages images;
+   LayerSource layerSource;
    std::string label;
 };
 

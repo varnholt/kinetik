@@ -5,6 +5,7 @@
 #include <functional>
 #include <iterator>
 #include <type_traits>
+#include <utility>
 
 #include "core/cycle_tools.h"
 
@@ -93,6 +94,99 @@ KeySelection retimeSelectedKeys(Animation& animation, const KeySelection& select
    dropEmptyTimelines(animation);
    return retimed;
 }
+
+// The key a looping list passes through at the loop seam: between its last key and its first
+// key, which comes again one loop later. The seam splits that stretch, so it takes its easing.
+template <typename Value>
+Key<Value> seamKey(const Keys<Value>& keys, int loopEnd)
+{
+   const Key<Value>& last = keys.back();
+   const Key<Value>& first = keys.front();
+   const double span = static_cast<double>(first.frame + loopEnd - last.frame);
+   Key<Value> seam = last;
+   seam.frame = 0;
+   seam.value = interpolateKeys(last, first, (loopEnd - last.frame) / span);
+   return seam;
+}
+
+// Keys frame 0 at the loop end again, after a key at frame 0 where there is none yet.
+template <typename Value>
+void closeSeam(Keys<Value>& keys, int loopEnd)
+{
+   if (keys.front().frame != 0)
+   {
+      keys.insert(keys.begin(), seamKey(keys, loopEnd));
+   }
+   Key<Value> end = keys.front();
+   end.frame = loopEnd;
+   placeKey(keys, end);
+}
+
+// Moves the selected keys of one list by `offset` frames around the loop. In a closed loop the
+// key at the loop end repeats the key at frame 0, so the two move as one.
+template <typename Value>
+KeySelection shiftChannelAroundLoop(Keys<Value>& keys, Channel channel, int target, const KeySelection& selection, int offset, int loopEnd)
+{
+   std::set<int> frames;
+   for (const auto& k : keys)
+   {
+      if (selection.contains({channel, target, k.frame}))
+      {
+         frames.insert(k.frame);
+      }
+   }
+   if (frames.empty())
+   {
+      return {};
+   }
+   const bool isClosed = (keys.size() > 1) && (keys.front().frame == 0) && (keys.back().frame == loopEnd);
+   if (isClosed)
+   {
+      if (frames.erase(loopEnd) > 0)
+      {
+         frames.insert(0);
+      }
+      keys.pop_back();
+   }
+   const auto moving = std::ranges::stable_partition(keys, [&](const Key<Value>& k) { return !frames.contains(k.frame); });
+   const Keys<Value> taken(moving.begin(), moving.end());
+   keys.erase(moving.begin(), moving.end());
+
+   KeySelection shifted;
+   for (auto key : taken)
+   {
+      key.frame = wrapFrame(key.frame + offset, loopEnd);
+      placeKey(keys, key);
+      shifted.insert({channel, target, key.frame});
+   }
+   if (isClosed)
+   {
+      closeSeam(keys, loopEnd);
+      if (shifted.contains({channel, target, 0}))
+      {
+         shifted.insert({channel, target, loopEnd});
+      }
+   }
+   return shifted;
+}
+
+KeySelection shiftSelectedKeysAroundLoop(Animation& animation, const KeySelection& selection, int offset)
+{
+   KeySelection shifted;
+   forEachChannel(
+      animation,
+      [&](Channel channel, int target, auto& keys)
+      { shifted.merge(shiftChannelAroundLoop(keys, channel, target, selection, offset, animation.frameCount)); }
+   );
+   return shifted;
+}
+
+KeySelection moveSelectedKeysWithinLoop(Animation& animation, const KeySelection& selection, int frameOffset)
+{
+   const auto [first, last] = std::ranges::minmax(selection, {}, &KeyRef::frame);
+   const int offset = std::clamp(frameOffset, -first.frame, animation.frameCount - last.frame);
+   return retimeSelectedKeys(animation, selection, [offset](int frame) { return frame + offset; });
+}
 }  // namespace
 
 bool isBoneChannel(Channel channel)
@@ -136,15 +230,29 @@ KeySelection existingKeys(const Animation& animation, const KeySelection& select
    return existing;
 }
 
+KeySelection keysOfSelectedChannels(const Animation& animation, const KeySelection& selection)
+{
+   const auto channelOf = [](const KeyRef& k) { return std::pair{k.channel, k.target}; };
+   std::set<std::pair<Channel, int>> channels;
+   std::ranges::transform(selection, std::inserter(channels, channels.end()), channelOf);
+   KeySelection rows;
+   std::ranges::copy_if(
+      allKeys(animation), std::inserter(rows, rows.end()), [&](const KeyRef& k) { return channels.contains(channelOf(k)); }
+   );
+   return rows;
+}
+
 KeySelection moveSelectedKeys(Animation& animation, const KeySelection& selection, int frameOffset)
 {
    if (selection.empty())
    {
       return selection;
    }
-   const auto [first, last] = std::ranges::minmax(selection, {}, &KeyRef::frame);
-   const int offset = std::clamp(frameOffset, -first.frame, animation.frameCount - last.frame);
-   return retimeSelectedKeys(animation, selection, [offset](int frame) { return frame + offset; });
+   if (animation.loopMode == LoopMode::Loop)
+   {
+      return shiftSelectedKeysAroundLoop(animation, selection, frameOffset);
+   }
+   return moveSelectedKeysWithinLoop(animation, selection, frameOffset);
 }
 
 KeySelection scaleKeyTiming(Animation& animation, const KeySelection& selection, int pivotFrame, double factor)

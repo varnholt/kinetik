@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <fstream>
+#include <map>
 
 #include "io/json_member.h"
 
@@ -782,6 +783,119 @@ void writeIkSetup(const Rig& rig, OrderedJson& root)
    }
 }
 
+bool holdsNumber(const OrderedJson& out, const char* key, double value)
+{
+   const auto it = out.find(key);
+   return (it != out.end()) && it->is_number() && (std::abs(it->get<double>() - value) <= valueEpsilon);
+}
+
+// Numbers the document already holds stay as they are written, so saving changes only what changed.
+void writeNumber(OrderedJson& out, const char* key, double value)
+{
+   if (!holdsNumber(out, key, value))
+   {
+      out[key] = value;
+   }
+}
+
+// As above, but a neutral value is left out, as Spine does.
+void writeNumber(OrderedJson& out, const char* key, double value, double neutral)
+{
+   if (std::abs(value - neutral) > valueEpsilon)
+   {
+      writeNumber(out, key, value);
+   }
+   else
+   {
+      out.erase(key);
+   }
+}
+
+// The entries of a named list ("bones", "slots") by name, so fields the editor does not know survive.
+std::map<std::string, OrderedJson> entriesByName(const OrderedJson& list)
+{
+   std::map<std::string, OrderedJson> entries;
+   if (list.is_array())
+   {
+      for (const auto& entry : list)
+      {
+         entries[entry.value("name", "")] = entry;
+      }
+   }
+   return entries;
+}
+
+OrderedJson entryNamed(const std::map<std::string, OrderedJson>& entries, const std::string& name)
+{
+   const auto it = entries.find(name);
+   return (it != entries.end()) ? it->second : OrderedJson{{"name", name}};
+}
+
+void writeBones(const Rig& rig, OrderedJson& root)
+{
+   const auto original = entriesByName(root.value("bones", OrderedJson::array()));
+   OrderedJson bones = OrderedJson::array();
+   for (const BoneData& b : rig.bones)
+   {
+      OrderedJson out = entryNamed(original, b.name);
+      if (b.parent >= 0)
+      {
+         out["parent"] = rig.bones[b.parent].name;
+      }
+      writeNumber(out, "length", b.length, 0);
+      writeNumber(out, "x", b.position.x, 0);
+      writeNumber(out, "y", b.position.y, 0);
+      writeNumber(out, "rotation", b.rotation, 0);
+      writeNumber(out, "scaleX", b.scale.x, 1);
+      writeNumber(out, "scaleY", b.scale.y, 1);
+      bones.push_back(out);
+   }
+   root["bones"] = bones;
+}
+
+void writeSlots(const Rig& rig, OrderedJson& root)
+{
+   const auto original = entriesByName(root.value("slots", OrderedJson::array()));
+   OrderedJson slots = OrderedJson::array();
+   for (const SlotData& s : rig.slots)
+   {
+      OrderedJson out = entryNamed(original, s.name);
+      out["bone"] = rig.bones[s.bone].name;
+      if (s.setupAttachment)
+      {
+         out["attachment"] = *s.setupAttachment;
+      }
+      else
+      {
+         out.erase("attachment");
+      }
+      slots.push_back(out);
+   }
+   root["slots"] = slots;
+}
+
+OrderedJson& defaultSkinAttachmentsForWriting(OrderedJson& root)
+{
+   OrderedJson& skins = root["skins"];
+   if (skins.is_object())
+   {
+      return skins["default"];  // Spine 3.x
+   }
+   if (!skins.is_array())
+   {
+      skins = OrderedJson::array();
+   }
+   for (auto& skin : skins)
+   {
+      if (skin.value("name", "") == "default")
+      {
+         return skin["attachments"];
+      }
+   }
+   skins.push_back(OrderedJson{{"name", "default"}, {"attachments", OrderedJson::object()}});
+   return skins.back()["attachments"];
+}
+
 void writeRegion(const RegionAttachment& region, OrderedJson& out)
 {
    writeIfChanged(out, "path", region.path, std::string());
@@ -790,8 +904,44 @@ void writeRegion(const RegionAttachment& region, OrderedJson& out)
    writeIfChanged(out, "rotation", region.rotation, 0.0);
    writeIfChanged(out, "scaleX", region.scale.x, 1.0);
    writeIfChanged(out, "scaleY", region.scale.y, 1.0);
-   out["width"] = region.width;
-   out["height"] = region.height;
+   writeNumber(out, "width", region.width);
+   writeNumber(out, "height", region.height);
+}
+
+// Region attachments come from the rig; other kinds (meshes, bounding boxes) are kept as they are.
+void writeDefaultSkin(const Rig& rig, OrderedJson& root)
+{
+   OrderedJson& attachments = defaultSkinAttachmentsForWriting(root);
+   if (!attachments.is_object())
+   {
+      attachments = OrderedJson::object();
+   }
+   for (auto it = attachments.begin(); it != attachments.end();)
+   {
+      it = (rig.findSlot(it.key()) < 0) ? attachments.erase(it) : std::next(it);
+   }
+   for (const SlotData& slot : rig.slots)
+   {
+      OrderedJson& entries = attachments[slot.name];
+      if (!entries.is_object())
+      {
+         entries = OrderedJson::object();
+      }
+      for (auto it = entries.begin(); it != entries.end();)
+      {
+         const bool isInRig = std::ranges::any_of(slot.attachments, [&it](const RegionAttachment& r) { return r.name == it.key(); });
+         it = (isRegion(*it) && !isInRig) ? entries.erase(it) : std::next(it);
+      }
+      for (const RegionAttachment& region : slot.attachments)
+      {
+         OrderedJson& out = entries[region.name];
+         if (!out.is_object())
+         {
+            out = OrderedJson::object();
+         }
+         writeRegion(region, out);
+      }
+   }
 }
 
 // The attachments of a non-default skin: the file's own entries in their order, region
@@ -921,35 +1071,15 @@ OrderedJson toSpineJson(const SpineDocument& document)
    OrderedJson root = document.original.is_object() ? document.original : OrderedJson::object();
    const Rig& rig = document.rig;
 
-   if (!root.contains("skeleton"))
+   if (!root["skeleton"].contains("spine"))
    {
-      root["skeleton"] = OrderedJson{{"spine", writtenSpineVersion}};
+      root["skeleton"]["spine"] = writtenSpineVersion;
    }
    root["skeleton"]["fps"] = document.skeletonFps;
 
-   OrderedJson& bones = root["bones"];
-   for (size_t i = 0; (i < rig.bones.size()) && (i < bones.size()); ++i)
-   {
-      const BoneData& b = rig.bones[i];
-      OrderedJson& out = bones[i];
-      auto setOrErase = [&out](const char* key, double value, double neutral)
-      {
-         if (std::abs(value - neutral) > valueEpsilon)
-         {
-            out[key] = value;
-         }
-         else
-         {
-            out.erase(key);
-         }
-      };
-      setOrErase("x", b.position.x, 0);
-      setOrErase("y", b.position.y, 0);
-      setOrErase("rotation", b.rotation, 0);
-      setOrErase("scaleX", b.scale.x, 1);
-      setOrErase("scaleY", b.scale.y, 1);
-   }
-
+   writeBones(rig, root);
+   writeSlots(rig, root);
+   writeDefaultSkin(rig, root);
    writeIkSetup(rig, root);
    writeSkins(rig, root);
 
