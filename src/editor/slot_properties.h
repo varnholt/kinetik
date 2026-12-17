@@ -1,0 +1,24 @@
+#pragma once
+
+#include <imgui.h>
+
+#include "core/slot_values.h"
+
+class Editor;
+
+// The Properties panel's sections for slots: the colour of the selected bone's parts, their
+// hitboxes, and the draw order of all parts on this frame.
+class SlotProperties
+{
+public:
+   void drawColors(Editor& editor);
+   void drawDrawOrder(Editor& editor);
+   void drawHitboxes(Editor& editor);
+
+private:
+   void drawColorRow(Editor& editor, int slot, const Color& color);
+   void drawOrderButtons(Editor& editor);
+   void drawOrderList(Editor& editor, const DrawOrder& order);
+
+   bool _hasPickerChange = false;  // the open colour picker has recorded its undo step
+};

@@ -31,6 +31,7 @@ class MainToolbar;
 class ExportDialog;
 class CommandPalette;
 class NewCycleDialog;
+class EventPopup;
 
 struct Command
 {
@@ -133,6 +134,26 @@ public:
    void flipSelectedBend();
    void keyCurrentPose();
 
+   // --- slots, events and hitboxes (slot_commands.cpp) ----------------------------------------
+   // Keys a slot colour like a pose change: on this frame (auto key), unkeyed, or the setup.
+   void setSlotColor(int slot, const Color& color);
+   // The same without an undo step, for a colour picker that recorded one with beginEdit.
+   void applySlotColor(int slot, const Color& color);
+   // Keys the draw order on this frame, or makes it the setup order (that renumbers the slots).
+   void setDrawOrder(const DrawOrder& order);
+   // Moves the selected bone's slots in the draw order shown on this frame.
+   void moveSelectedInDrawOrder(DrawStep step);
+   bool hasSelectedSlots() const;
+   // Fires `name` on `frame` with `value`; a new name becomes a new event of the rig.
+   void setEvent(int frame, const std::string& name, const EventValue& value);
+   void removeEvent(int event, int frame);
+   // Opens the small editor for the event on `frame`; `event` -1 adds a new one.
+   void openEventPopup(int frame, int event = -1);
+   void addHitboxToSelectedBone();
+   void removeHitbox(int slot, const std::string& name);
+   // Changes a hitbox's corners while it is dragged; the drag records its undo step (beginEdit).
+   void setHitboxCorners(int slot, const std::string& name, const std::vector<Vec2>& corners);
+
    // Runs `change` as one undoable step and refreshes everything that depends on the document.
    void edit(const std::string& label, const std::function<void()>& change);
    void documentChanged();
@@ -214,7 +235,8 @@ private:
    void
    addCommand(std::string name, std::string shortcutLabel, ImGuiKeyChord chord, std::function<void()> run, std::function<bool()> isEnabled);
    void registerCommands();
-   void registerKeyCommands();  // the dopesheet's, in key_commands.cpp
+   void registerKeyCommands();   // the dopesheet's, in key_commands.cpp
+   void registerSlotCommands();  // draw order, events and hitboxes, in slot_commands.cpp
    void handleShortcuts();
    void advancePlayback();
    void fillFrameCache();
@@ -291,4 +313,5 @@ private:
    std::unique_ptr<ExportDialog> _exportDialog;
    std::unique_ptr<CommandPalette> _commandPalette;
    std::unique_ptr<NewCycleDialog> _newCycleDialog;
+   std::unique_ptr<EventPopup> _eventPopup;
 };

@@ -59,12 +59,18 @@ void appendChannelRow(std::vector<KeyRow>& rows, const char* label, Channel chan
    rows.push_back(row);
 }
 
-// The rows of the sheet: all keys, then one row per bone (with a row per channel when it is
-// expanded), slot and IK constraint.
+// The rows of the sheet: all keys, the events a game gets, then one row per bone (with a row
+// per channel when it is expanded), slot, IK constraint and slot colour, and the draw order.
 std::vector<KeyRow> buildRows(const Rig& rig, const Animation& a, const std::set<int>& expandedBones)
 {
    std::vector<KeyRow> rows;
    rows.push_back({"All keys", allKeys(a), RowKind::Summary});
+   for (const auto& [event, keys] : a.events)
+   {
+      KeyRow row{rig.events[event].name, {}, RowKind::Event, event};
+      appendKeys(row, Channel::Event, event, keys);
+      rows.push_back(row);
+   }
    for (const auto& [bone, t] : a.bones)
    {
       KeyRow row{rig.bones[bone].name, {}, RowKind::Bone, bone, expandedBones.contains(bone)};
@@ -91,6 +97,18 @@ std::vector<KeyRow> buildRows(const Rig& rig, const Animation& a, const std::set
       appendKeys(row, Channel::Ik, constraint, keys);
       rows.push_back(row);
    }
+   for (const auto& [slot, keys] : a.colors)
+   {
+      KeyRow row{rig.slots[slot].name + " colour", {}, RowKind::Color, slot};
+      appendKeys(row, Channel::Color, slot, keys);
+      rows.push_back(row);
+   }
+   if (!a.drawOrder.empty())
+   {
+      KeyRow row{"Draw order", {}, RowKind::DrawOrder, 0};
+      appendKeys(row, Channel::DrawOrder, 0, a.drawOrder);
+      rows.push_back(row);
+   }
    return rows;
 }
 
@@ -108,6 +126,12 @@ const char* rowIcon(RowKind kind)
          return ICON_FA_IMAGE;
       case RowKind::Ik:
          return ICON_FA_LINK;
+      case RowKind::Color:
+         return ICON_FA_PALETTE;
+      case RowKind::DrawOrder:
+         return ICON_FA_LAYER_GROUP;
+      case RowKind::Event:
+         return ICON_FA_FLAG;
    }
    return "";
 }
@@ -366,6 +390,8 @@ void TimelinePanel::drawCycleTools(Editor& editor)
    commandButton(editor, ICON_FA_SQUARE_MINUS, "Delete this frame", "Delete this frame");
    ImGui::SameLine();
    commandButton(editor, ICON_FA_ERASER, "Delete keys on this frame", "Delete the keys on this frame");
+   ImGui::SameLine();
+   commandButton(editor, ICON_FA_FLAG, "Add event on this frame...", "Add an event on this frame: footstep, hit, spawn...");
 }
 
 void TimelinePanel::drawViewControls()
@@ -394,6 +420,7 @@ void TimelinePanel::drawViewControls()
       "Drag selected keys to move them; Alt+drag the first or last key to stretch the timing.\n"
       "Ctrl+C / Ctrl+V copy and paste keys (onto the selected bone), Delete removes them.\n"
       "Right-click a key for easing.\n"
+      "Double-click in an event row to add or edit an event; Shift+E adds one on the current frame.\n"
       "The hatched last column is the loop end: it is never shown, the cycle blends into it.\n"
       "Ctrl+wheel zooms the frames, Shift+wheel scrolls sideways."
    );
@@ -697,9 +724,15 @@ void TimelinePanel::handleSheetMouse(Editor& editor, Animation& a, const std::ve
    const bool inKeys = !inLabels && !inHeader;
    const KeySelection keysUnderMouse = (inKeys && onRow) ? rows[mouseRow].keysOn(mouseFrame) : KeySelection{};
 
+   const bool isOnEventRow = onRow && (rows[mouseRow].kind == RowKind::Event);
    if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && !inLabels && inHeader)
    {
       editor.selectedKeys = keysOnFrame(a, mouseFrame);
+   }
+   else if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && inKeys && isOnEventRow)
+   {
+      _drag = Drag::None;
+      editor.openEventPopup(mouseFrame, keysUnderMouse.empty() ? -1 : rows[mouseRow].index);
    }
    else if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
    {
@@ -881,6 +914,11 @@ void TimelinePanel::drawKeyMenu(Editor& editor, Animation& a)
       }
    }
    ImGui::Separator();
+   const auto event = std::ranges::find(editor.selectedKeys, Channel::Event, &KeyRef::channel);
+   if ((editor.selectedKeys.size() == 1) && (event != editor.selectedKeys.end()) && ImGui::MenuItem(ICON_FA_FLAG "  Edit event..."))
+   {
+      editor.openEventPopup(event->frame, event->target);
+   }
    commandMenuItem(editor, ICON_FA_COPY "  Copy keys", "Copy keys");
    commandMenuItem(editor, ICON_FA_ERASER "  Delete keys", "Delete selected keys");
    ImGui::EndPopup();

@@ -19,6 +19,7 @@
 #include "editor/animations_panel.h"
 #include "editor/command_palette.h"
 #include "editor/curve_panel.h"
+#include "editor/event_popup.h"
 #include "editor/export_dialog.h"
 #include "editor/main_toolbar.h"
 #include "editor/new_cycle_dialog.h"
@@ -110,7 +111,8 @@ Editor::Editor()
       _previewPanel(std::make_unique<PreviewPanel>()),
       _exportDialog(std::make_unique<ExportDialog>()),
       _commandPalette(std::make_unique<CommandPalette>()),
-      _newCycleDialog(std::make_unique<NewCycleDialog>())
+      _newCycleDialog(std::make_unique<NewCycleDialog>()),
+      _eventPopup(std::make_unique<EventPopup>())
 {
    _recentFiles = loadRecentFiles();
    registerCommands();
@@ -758,6 +760,7 @@ void Editor::registerCommands()
 
    // First, so Ctrl+C, Ctrl+V and Delete act on the selected keys when there are any.
    registerKeyCommands();
+   registerSlotCommands();
 
    add("Open project or Spine skeleton...", "Ctrl+O", ImGuiMod_Ctrl | ImGuiKey_O, [this] { choosePathToOpen(); }, always);
    add("Save", "Ctrl+S", ImGuiMod_Ctrl | ImGuiKey_S, [this] { saveProject(); }, hasProjectCheck);
@@ -946,6 +949,7 @@ void Editor::drawFrame()
       _curvePanel->draw(*this);
       applyGraphToggle();
       _propertiesPanel->draw(*this);
+      _eventPopup->draw(*this);
       _exportDialog->draw(*this);
    }
    else

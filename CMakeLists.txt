@@ -193,10 +193,14 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/editor.cpp
         src/editor/editor.h
         src/editor/editor_state.h
+        src/editor/event_popup.cpp
+        src/editor/event_popup.h
         src/editor/export_dialog.cpp
         src/editor/export_dialog.h
         src/editor/history.cpp
         src/editor/history.h
+        src/editor/hitbox_overlay.cpp
+        src/editor/hitbox_overlay.h
         src/editor/ik_bend_button.cpp
         src/editor/ik_bend_button.h
         src/editor/key_commands.cpp
@@ -215,6 +219,9 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/properties_panel.h
         src/editor/reference_sheet.cpp
         src/editor/reference_sheet.h
+        src/editor/slot_commands.cpp
+        src/editor/slot_properties.cpp
+        src/editor/slot_properties.h
         src/editor/texture.cpp
         src/editor/texture.h
         src/editor/theme.cpp

@@ -78,6 +78,11 @@ Vec2 ViewportPanel::toRig(ImVec2 screen) const
    return _view.inverse().apply(canvas);
 }
 
+StageMapping ViewportPanel::stageMapping() const
+{
+   return {[this](Vec2 p) { return toScreen(p); }, [this](ImVec2 p) { return toRig(p); }};
+}
+
 void ViewportPanel::draw(Editor& editor)
 {
    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
@@ -294,6 +299,11 @@ void ViewportPanel::drawViewToggles(Editor& editor, ImVec2 areaMin)
    {
       v.showMotionPath = !v.showMotionPath;
    }
+   ImGui::SameLine();
+   if (ui::toggleButton(ICON_FA_VECTOR_SQUARE, v.showHitboxes, "Hitboxes: add one to the selected bone in Properties", "H"))
+   {
+      v.showHitboxes = !v.showHitboxes;
+   }
    endOverlayBox();
 }
 
@@ -391,6 +401,7 @@ void ViewportPanel::drawOverlays(Editor& editor, ImDrawList* draw)
    {
       drawMotionPath(editor, draw);
    }
+   _hitboxes.draw(editor, draw, stageMapping());
    if (editor.view.showBones)
    {
       drawBones(editor, draw);
@@ -489,6 +500,11 @@ void ViewportPanel::handleMouse(Editor& editor)
    if (_canvasHovered)
    {
       zoomWithWheel();
+   }
+   if ((_drag.kind == DragKind::None) && _hitboxes.handleMouse(editor, stageMapping(), _canvasHovered))
+   {
+      _hoverBone = -1;
+      return;
    }
    if (panWithMouse())
    {

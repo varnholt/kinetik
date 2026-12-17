@@ -18,7 +18,10 @@ void PropertiesPanel::draw(Editor& editor)
 {
    ImGui::Begin(windowName);
    drawBone(editor);
+   _slots.drawColors(editor);
    drawAttachments(editor);
+   _slots.drawHitboxes(editor);
+   _slots.drawDrawOrder(editor);
    drawIk(editor);
    ImGui::End();
 }
