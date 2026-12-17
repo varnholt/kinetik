@@ -16,3 +16,4 @@ The first release, built up feature by feature (see [ROADMAP.md](ROADMAP.md)).
 - Dopesheet: select keys by click, box, row or column; move, stretch, copy, paste and delete them; bones open into channel rows.
 - Mix preview: play animations one after another with crossfades, and several at once on tracks with a strength, as a game runtime does.
 - Mix preview keeps several named mixes (tabs) in the project, each with its own speed, undoable; one click saves a mix as a GIF, and `kinetik_cli mix` writes them from scripts.
+- Import layers: drop a Photoshop (.psd) or Aseprite file and every visible layer becomes a part, in place and in order, with a bone to rig from; saving the drawing again updates the parts and keeps the rig.
