@@ -339,10 +339,10 @@ void reverseAnimation(Animation& animation)
       [end](auto& keys)
       {
          // Reversing swaps which key owns each segment's easing.
-         std::vector<Curve> curves;
+         std::vector<std::pair<Curve, std::optional<Curve>>> curves;
          for (const auto& k : keys)
          {
-            curves.push_back(k.curve);
+            curves.emplace_back(k.curve, k.curveY);
          }
          for (auto& k : keys)
          {
@@ -351,7 +351,7 @@ void reverseAnimation(Animation& animation)
          std::ranges::reverse(keys);
          for (size_t i = 0; i + 1 < keys.size(); ++i)
          {
-            keys[i].curve = curves[keys.size() - 2 - i];
+            std::tie(keys[i].curve, keys[i].curveY) = curves[keys.size() - 2 - i];
          }
       }
    );
@@ -366,6 +366,7 @@ void setCurveAt(Animation& animation, int frame, const Curve& curve)
          if (auto* key = findKey(keys, frame))
          {
             key->curve = curve;
+            key->curveY.reset();
          }
       }
    );

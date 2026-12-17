@@ -124,8 +124,10 @@ Key<Value> seamKey(const Keys<Value>& keys, int loopEnd)
    const Key<Value>& last = keys.back();
    const Key<Value>& first = keys.front();
    const double span = static_cast<double>(first.frame + loopEnd - last.frame);
-   const double progress = last.curve.progressAt((loopEnd - last.frame) / span);
-   return {0, interpolate(last.value, first.value, progress), last.curve};
+   Key<Value> seam = last;
+   seam.frame = 0;
+   seam.value = interpolateKeys(last, first, (loopEnd - last.frame) / span);
+   return seam;
 }
 
 // Keys frame 0 at the loop end again, after a key at frame 0 where there is none yet.
@@ -136,7 +138,9 @@ void closeSeam(Keys<Value>& keys, int loopEnd)
    {
       keys.insert(keys.begin(), seamKey(keys, loopEnd));
    }
-   placeKey(keys, {loopEnd, keys.front().value, keys.front().curve});
+   Key<Value> end = keys.front();
+   end.frame = loopEnd;
+   placeKey(keys, end);
 }
 
 // Moves the selected keys of one list by `offset` frames around the loop. In a closed loop the
@@ -298,6 +302,7 @@ void setEasing(Animation& animation, const KeySelection& selection, const Curve&
             if (selection.contains({channel, target, k.frame}))
             {
                k.curve = curve;
+               k.curveY.reset();
             }
          }
       }
