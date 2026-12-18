@@ -14,6 +14,8 @@
 #include <live_link_client.h>
 
 #include "check.h"
+#include "core/key_edits.h"
+#include "core/rig_building.h"
 #include "editor/act_out_panel.h"
 #include "editor/auto_rig_dialog.h"
 #include "editor/editor.h"
@@ -321,6 +323,54 @@ void testShownSkinIsRemembered(const Check& check)
    check(reopened.hasProject() && (reopened.shownSkin() == 0), "the skin shown when saving is shown again after opening");
 }
 
+// Renaming a part keeps its colour keys through saving and opening.
+void testRenamedPartKeepsColorKeys(const Check& check)
+{
+   const auto folder = emptyTestFolder("renamed_part");
+   const std::filesystem::path example = std::filesystem::path(EXAMPLE_PROJECT_FILE).parent_path().parent_path();
+   std::filesystem::copy(example, folder, std::filesystem::copy_options::recursive);
+   const auto projectFile = folder / "spine" / std::filesystem::path(EXAMPLE_PROJECT_FILE).filename();
+   {
+      Editor editor(folder);
+      editor.openProject(projectFile);
+      setKey(editor.project().spine.animations[0].colors[0], 1, Color{1, 0, 0, 0.5});
+      editor.editRig("rename", [&] { renamePart(editor.project().spine.rig, 0, "renamed_part"); });
+      editor.saveProject();
+   }
+   Editor reopened(folder);
+   reopened.openProject(projectFile);
+   const Animation& animation = reopened.project().spine.animations[0];
+   const int slot = reopened.rig().findSlot("renamed_part");
+   check((slot >= 0) && animation.colors.contains(slot) && !animation.colors.at(slot).empty(), "a renamed part keeps its colour keys");
+}
+
+// Save as writes the character with its images to a new place, and goes on there.
+void testSaveAs(const Check& check)
+{
+   const auto folder = emptyTestFolder("save_as");
+   Editor editor(folder);
+   editor.openProject(EXAMPLE_PROJECT_FILE);
+   const size_t animations = editor.project().spine.animations.size();
+   editor.saveCharacterAs(folder / "copy" / "hero.json");
+   check(editor.project().projectFile() == folder / "copy" / "hero.kinetik.json", "the editor goes on with the saved copy");
+
+   Editor reopened(folder);
+   reopened.openProject(folder / "copy" / "hero.kinetik.json");
+   check(reopened.hasProject() && (reopened.project().spine.animations.size() == animations), "the copy opens with every animation");
+   const auto pngCount = [](const std::filesystem::path& imageFolder)
+   {
+      std::error_code error;
+      return std::ranges::count_if(
+         std::filesystem::directory_iterator(imageFolder, error), [](const auto& entry) { return entry.path().extension() == ".png"; }
+      );
+   };
+   check(
+      (pngCount(reopened.project().spine.imagesFolder) > 0) &&
+         (pngCount(reopened.project().spine.imagesFolder) == pngCount(Project::open(EXAMPLE_PROJECT_FILE)->spine.imagesFolder)),
+      "the copy has the part images"
+   );
+}
+
 // The live link's port and reach, and the recent files, are there again in the next session.
 void testSettingsAreRemembered(const Check& check)
 {
@@ -343,6 +393,8 @@ void testEditor(const Check& check)
    testSettingsAreRemembered(check);
    testExportRunsInTheBackground(check);
    testShownSkinIsRemembered(check);
+   testRenamedPartKeepsColorKeys(check);
+   testSaveAs(check);
    Editor editor(emptyTestFolder("editor"));
    testEditorShortcuts(check, editor);
    testImporters(check, editor);

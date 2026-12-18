@@ -75,6 +75,9 @@ void Editor::registerCommands()
 
    addCommand("Open project or Spine skeleton...", "Ctrl+O", ImGuiMod_Ctrl | ImGuiKey_O, [this] { choosePathToOpen(); }, always);
    addCommand("Save", "Ctrl+S", ImGuiMod_Ctrl | ImGuiKey_S, [this] { saveProject(); }, hasProjectCheck);
+   addCommand(
+      "Save as...", "Ctrl+Shift+S", ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_S, [this] { chooseCharacterLocation(); }, hasProjectCheck
+   );
    addCommand("Export...", "Ctrl+E", ImGuiMod_Ctrl | ImGuiKey_E, [this] { openExportDialog(); }, hasProjectCheck);
    addCommand("Export all animations now (last settings)", "", 0, [this] { exportAll(); }, hasProjectCheck);
    addCommand("Live link: send edits to running games", "", 0, [this] { _liveLinkPanel->setOn(*this, !_liveLinkPanel->isOn()); }, always);
@@ -304,6 +307,7 @@ void Editor::buildMainMenu()
       }
    );
    m.addItem("File", "Save");
+   m.addItem("File", "Save as...");
    m.addSeparator("File");
    for (const Importer& importer : _importers.all())
    {
