@@ -212,8 +212,11 @@ public:
    {
       std::vector<unsigned char> pixels(static_cast<size_t>(framebufferWidth) * framebufferHeight * 4);
       glReadPixels(0, 0, framebufferWidth, framebufferHeight, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+      // OpenGL rows run bottom-up. The flip is global to the PNG writer: it is switched off again,
+      // or the part images a later save step writes would come out upside down.
       stbi_flip_vertically_on_write(1);
       stbi_write_png(_path, framebufferWidth, framebufferHeight, 4, pixels.data(), framebufferWidth * 4);
+      stbi_flip_vertically_on_write(0);
    }
 
 private:
