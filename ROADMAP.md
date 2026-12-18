@@ -65,7 +65,7 @@ batches so that features touching the same code don't collide.
 - [x] Live link to any game: edits show up in the running game at once, through a small open protocol with drop-in clients for common engines (Godot, Unity, plain C++), not tied to one game
 - [x] Act it out: drag bones while the animation plays and Kinetik records the movement as keys
 - [ ] Motion paths: see and drag the arc a hand or foot travels, right in the viewport
-- [ ] Plugins: exporters, importers, panels and commands from outside, as compiled add-ons or scripts
+- [x] Plugins: exporters, importers, panels and commands from outside, as compiled add-ons or scripts
 
 ### Release 1.0
 

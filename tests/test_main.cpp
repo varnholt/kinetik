@@ -1651,6 +1651,7 @@ int main(int argc, char** argv)
    testRetarget(check);
    testLiveLink(check);
    testActOut(check);
+   testPlugins(check);
 #ifdef KINETIK_HAS_EDITOR
    testEditor(check);
 #endif

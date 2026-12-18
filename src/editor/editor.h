@@ -38,6 +38,7 @@ class CopyAnimationsDialog;
 class RigPanel;
 class LiveLinkPanel;
 class ActOutPanel;
+class EditorPlugins;
 
 // A rendered frame: the large art and its sprite, as images and textures.
 struct RenderedFrame
@@ -314,6 +315,12 @@ public:
       return _panels;
    }
 
+   // The plugins: scripts and add-ons from the plugin folders.
+   EditorPlugins& plugins()
+   {
+      return *_plugins;
+   }
+
    // The menu bar; add a command to a menu with mainMenu().addItem("Animation", "<command name>").
    MainMenu& mainMenu()
    {
@@ -504,4 +511,5 @@ private:
    NewCycleDialog* _newCycleDialog = nullptr;
    LiveLinkPanel* _liveLinkPanel = nullptr;
    ActOutPanel* _actOutPanel = nullptr;
+   std::unique_ptr<EditorPlugins> _plugins;  // last, so plugins go before what they registered into
 };
