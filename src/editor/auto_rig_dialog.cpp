@@ -96,7 +96,7 @@ void AutoRigDialog::reset()
    _picture = {};
    _wholeName.clear();
    _cut = {};
-   _keepWhole = false;
+   _pieces = Pieces::Cut;
    _preview = {};
    _previewOrigin = {};
 }
@@ -181,7 +181,7 @@ void AutoRigDialog::updatePreview()
    }
    else
    {
-      _preview = _keepWhole ? _picture : composed(_cut, true);
+      _preview = (_pieces == Pieces::Cut) ? composed(_cut, true) : _picture;
    }
    cropToDrawing();
    _texture.upload(_preview);
@@ -228,8 +228,9 @@ AutoRigPlan AutoRigDialog::plan() const
    {
       return result;
    }
-   if (_keepWhole)
+   if (_pieces != Pieces::Cut)
    {
+      result.bends = (_pieces == Pieces::Bend);
       result.proposal = withWholePicture(result.proposal, _wholeName, _picture);
       result.drawing = {_picture.width, _picture.height, false, {{_wholeName, _picture, 0, 0}}};
    }
@@ -280,16 +281,20 @@ void AutoRigDialog::draw(Editor& editor)
       }
       if (!_picture.isEmpty())
       {
-         if (ImGui::RadioButton("Cut into parts", !_keepWhole))
+         const std::pair<Pieces, const char*> choices[] = {
+            {Pieces::Cut, "Cut into parts"}, {Pieces::Bend, "One picture that bends"}, {Pieces::Whole, "Keep the picture stiff"}
+         };
+         for (const auto& [pieces, label] : choices)
          {
-            _keepWhole = false;
-            updatePreview();
-         }
-         ImGui::SameLine();
-         if (ImGui::RadioButton("Keep the picture whole", _keepWhole))
-         {
-            _keepWhole = true;
-            updatePreview();
+            if (pieces != Pieces::Cut)
+            {
+               ImGui::SameLine();
+            }
+            if (ImGui::RadioButton(label, _pieces == pieces))
+            {
+               _pieces = pieces;
+               updatePreview();
+            }
          }
       }
       const float buttonsHeight = (ImGui::GetFrameHeightWithSpacing() * 2) + (ImGui::GetStyle().ItemSpacing.y * 2);

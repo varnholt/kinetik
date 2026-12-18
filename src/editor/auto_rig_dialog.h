@@ -20,6 +20,7 @@ struct AutoRigPlan
    LayeredImage drawing;
    RigProposal proposal;
    int replacedPart = -1;  // a project's single picture part that the cut parts replace
+   bool bends = false;     // the whole picture becomes one mesh that bends with the bones
 };
 
 // The Auto-rig dialog: shows the bones and parts Kinetik suggests for a character picture over
@@ -63,7 +64,13 @@ private:
    Image _picture;          // the flat picture, when there is one
    std::string _wholeName;  // the part the picture is when kept whole
    LayeredImage _cut;       // the picture cut along the bones
-   bool _keepWhole = false;
+   enum class Pieces
+   {
+      Cut,   // parts cut along the bones
+      Bend,  // one picture that bends with the bones (a mesh)
+      Whole  // one stiff picture
+   };
+   Pieces _pieces = Pieces::Cut;
    Image _preview;
    Vec2 _previewOrigin;  // the drawing's pixel at the preview's top left
    Texture _texture;

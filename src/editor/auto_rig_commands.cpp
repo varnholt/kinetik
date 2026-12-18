@@ -4,6 +4,8 @@
 
 #include <IconsFontAwesome6.h>
 
+#include "core/mesh_edits.h"
+#include "core/mesh_generation.h"
 #include "core/rig_building.h"
 #include "editor/auto_rig_dialog.h"
 #include "editor/editor.h"
@@ -27,6 +29,19 @@ std::string describe(const AutoRigPlan& plan, const Rig& rig)
       text += ", " + std::to_string(limbEnds) + " hands and feet with IK";
    }
    return text + " - " + std::to_string(rig.bones.size()) + " bones in the rig; fix anything in Rig mode";
+}
+// The whole picture becomes a mesh weighted to the suggested bones.
+void makePictureBend(Project& project, const RigProposal& proposal)
+{
+   for (const PartOnBone& part : proposal.parts)
+   {
+      Rig& rig = project.spine.rig;
+      const int slot = rig.findSlot(part.part);
+      if ((slot >= 0) && !rig.slots[slot].attachments.empty())
+      {
+         makeBendable(project, slot, rig.slots[slot].attachments.front(), defaultMeshDetail);
+      }
+   }
 }
 }  // namespace
 
@@ -75,6 +90,10 @@ void Editor::applyAutoRig(const AutoRigPlan& plan)
    else
    {
       importAndRig(rigged, plan.drawing, plan.proposal, layerSource);
+   }
+   if (plan.bends)
+   {
+      makePictureBend(rigged, plan.proposal);
    }
    editRig("auto-rig", [this, &rigged] { *_project = std::move(rigged); });
    _frameCache.clear();

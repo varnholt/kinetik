@@ -198,6 +198,17 @@ void testAutoRigCommands(const Check& check)
    check(partsOnBones, "each cut part hangs on its bone");
    editor.undo();
    check(editor.rig().slots.size() == 1, "undo brings the whole picture back");
+
+   AutoRigPlan bending = whole;
+   bending.source.clear();
+   bending.replacedPart = 0;
+   bending.bends = true;
+   editor.applyAutoRig(bending);
+   const Rig& bent = editor.rig();
+   check(
+      (bent.slots.size() == 1) && bent.slots[0].attachments.front().mesh.has_value(),
+      "the picture can be one mesh that bends with the bones"
+   );
 }
 
 void testEditor(const Check& check)
