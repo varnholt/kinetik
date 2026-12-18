@@ -2,17 +2,29 @@
 
 #include <string>
 
+#include "editor/panel.h"
+
 class Editor;
 
 // Rig mode's panel: add images, the picked part's name, parent, hand or foot switch and delete,
 // the parts in draw order (drag to reorder) and the skeleton (drag a bone onto another to
 // attach it).
-class RigPanel
+class RigPanel : public Panel
 {
 public:
+   const char* title() const override
+   {
+      return windowName;
+   }
+
+   DockPlace dockPlace() const override
+   {
+      return DockPlace::Left;
+   }
+
    static constexpr const char* windowName = "Rig";
 
-   void draw(Editor& editor);
+   void draw(Editor& editor) override;
 
    // Brings the panel to the front, e.g. when Rig mode starts.
    void requestFocus()

@@ -15,13 +15,14 @@
 #include "editor/theme.h"
 #include "editor/widgets.h"
 #include "exporters/export_all.h"
+#include "exporters/exporter_registry.h"
 
 namespace
 {
-constexpr const char* popupName = "Export";
 constexpr float dialogWidth = 560.0f;
 constexpr float labelWidth = 130.0f;
 constexpr float buttonWidth = 110.0f;
+constexpr std::string_view gifExporterId = "gif";
 
 void showInExplorer(const std::filesystem::path& folder)
 {
@@ -43,7 +44,7 @@ void ExportDialog::draw(Editor& editor)
 {
    if (_openRequested)
    {
-      ImGui::OpenPopup(popupName);
+      ImGui::OpenPopup(windowName);
       _openRequested = false;
       _written = -1;
       _lastError.clear();
@@ -52,7 +53,7 @@ void ExportDialog::draw(Editor& editor)
    ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Appearing, {0.5f, 0.5f});
    ImGui::SetNextWindowSize({theme::px(dialogWidth), 0});
    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {theme::px(18), theme::px(14)});
-   const bool open = ImGui::BeginPopupModal(popupName, nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings);
+   const bool open = ImGui::BeginPopupModal(windowName, nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings);
    ImGui::PopStyleVar();
    if (!open)
    {
@@ -104,9 +105,30 @@ void ExportDialog::drawFiles(Editor& editor)
    {
       return;
    }
-   ImGui::Checkbox("Engine spriteset (sheet + animations JSON)", &e.engineSpriteset);
-   ImGui::Checkbox("Aseprite / TexturePacker JSON", &e.asepriteSheet);
-   ImGui::Checkbox("GIF per animation", &e.gifs);
+   for (const auto& exporter : exporters())
+   {
+      const std::string label(exporter->label());
+      bool isChosen = exporter->isChosen(e);
+      if (ImGui::Checkbox(label.c_str(), &isChosen))
+      {
+         exporter->setChosen(e, isChosen);
+      }
+      if (exporter->id() == gifExporterId)
+      {
+         drawGifScale(e);
+      }
+   }
+   ImGui::Spacing();
+   ui::heading("Options");
+   ImGui::Checkbox("Both directions (_r, and mirrored _l)", &e.bothDirections);
+   ImGui::Checkbox("Merge repeated frames into longer ones", &e.mergeIdenticalFrames);
+   drawSkinChoice(editor);
+   ImGui::Spacing();
+}
+
+// Next to the GIF checkbox: how much bigger than the sprites the GIFs are.
+void ExportDialog::drawGifScale(ExportSettings& e)
+{
    ImGui::SameLine(ImGui::GetContentRegionAvail().x * 0.55f);
    ImGui::BeginDisabled(!e.gifs);
    ImGui::AlignTextToFramePadding();
@@ -115,14 +137,6 @@ void ExportDialog::drawFiles(Editor& editor)
    ImGui::SetNextItemWidth(-FLT_MIN);
    ImGui::SliderInt("##gifscale", &e.gifScale, 1, 8, "%dx");
    ImGui::EndDisabled();
-   ImGui::Checkbox("Sprite PNG per frame", &e.spriteFrames);
-   ImGui::Checkbox("Large-art PNG per frame", &e.largeFrames);
-   ImGui::Spacing();
-   ui::heading("Options");
-   ImGui::Checkbox("Both directions (_r, and mirrored _l)", &e.bothDirections);
-   ImGui::Checkbox("Merge repeated frames into longer ones", &e.mergeIdenticalFrames);
-   drawSkinChoice(editor);
-   ImGui::Spacing();
 }
 
 void ExportDialog::drawSkinChoice(Editor& editor)

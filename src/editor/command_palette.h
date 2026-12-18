@@ -3,13 +3,27 @@
 #include <string>
 #include <vector>
 
+#include "editor/panel.h"
+
 class Editor;
 struct Command;
 
 // Ctrl+K: every command with its shortcut, filtered as you type.
-class CommandPalette
+class CommandPalette : public Panel
 {
 public:
+   static constexpr const char* windowName = "Commands";
+
+   const char* title() const override
+   {
+      return windowName;
+   }
+
+   bool needsProject() const override
+   {
+      return false;
+   }
+
    void open(const std::string& query = {});
 
    bool isOpen() const
@@ -17,7 +31,7 @@ public:
       return _isOpen;
    }
 
-   void draw(Editor& editor);
+   void draw(Editor& editor) override;
 
 private:
    struct Match

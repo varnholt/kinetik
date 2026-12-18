@@ -5,15 +5,10 @@
 #include <vector>
 
 #include "core/project.h"
+#include "exporters/exporter.h"
 
-struct ExportReport
-{
-   std::vector<std::filesystem::path> written;
-   std::vector<std::string> errors;
-};
-
-// Writes every export the project's settings ask for, for the given animations and skins:
-// engine spriteset (sheet + animations JSON), Aseprite JSON, GIFs, PNG frames. The default skin
+// Writes every export format the project's settings choose (see exporter_registry.h), for the
+// given animations and skins. The default skin
 // goes into the export folder, every other skin into a folder of its name inside it, with the
 // same file names, so a game can swap a whole skin by its folder.
 ExportReport exportAnimations(const Project& project, const std::vector<const Animation*>& animations, const std::vector<int>& skins);

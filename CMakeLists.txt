@@ -120,18 +120,26 @@ add_library(
     src/core/slot_edits.h
     src/core/slot_values.cpp
     src/core/slot_values.h
+    src/exporters/animation_exporters.cpp
+    src/exporters/animation_exporters.h
     src/exporters/aseprite_sheet.cpp
     src/exporters/aseprite_sheet.h
     src/exporters/engine_spriteset.cpp
     src/exporters/engine_spriteset.h
     src/exporters/export_all.cpp
     src/exporters/export_all.h
+    src/exporters/exporter.cpp
+    src/exporters/exporter.h
+    src/exporters/exporter_registry.cpp
+    src/exporters/exporter_registry.h
     src/exporters/frame_metadata_json.cpp
     src/exporters/frame_metadata_json.h
     src/exporters/frame_strip.cpp
     src/exporters/frame_strip.h
     src/exporters/gif_export.cpp
     src/exporters/gif_export.h
+    src/exporters/sheet_exporters.cpp
+    src/exporters/sheet_exporters.h
     src/exporters/stb_impl.cpp
     src/io/aseprite_reader.cpp
     src/io/aseprite_reader.h
@@ -249,17 +257,23 @@ if(KINETIK_BUILD_EDITOR)
     target_include_directories(imgui_lib PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends)
     target_link_libraries(imgui_lib PUBLIC glfw OpenGL::GL)
 
-    add_executable(
-        kinetik WIN32
+    # The editor without its window, so the tests can check its commands and importers.
+    add_library(
+        kinetik_editor STATIC
         ${EMBEDDED_FONT_SOURCES}
         src/editor/animations_panel.cpp
         src/editor/animations_panel.h
         src/editor/command_palette.cpp
         src/editor/command_palette.h
+        src/editor/commands.cpp
+        src/editor/commands.h
         src/editor/curve_panel.cpp
         src/editor/curve_panel.h
+        src/editor/dock_layout.cpp
+        src/editor/document.cpp
         src/editor/editor.cpp
         src/editor/editor.h
+        src/editor/editor_commands.cpp
         src/editor/editor_state.h
         src/editor/event_popup.cpp
         src/editor/event_popup.h
@@ -267,6 +281,7 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/export_dialog.h
         src/editor/file_dialog.cpp
         src/editor/file_dialog.h
+        src/editor/frame_cache.cpp
         src/editor/history.cpp
         src/editor/history.h
         src/editor/hitbox_overlay.cpp
@@ -274,7 +289,11 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/ik_bend_button.cpp
         src/editor/ik_bend_button.h
         src/editor/import_commands.cpp
+        src/editor/importers.cpp
+        src/editor/importers.h
         src/editor/key_commands.cpp
+        src/editor/main_menu.cpp
+        src/editor/main_menu.h
         src/editor/main_toolbar.cpp
         src/editor/main_toolbar.h
         src/editor/motion_from_video_dialog.cpp
@@ -282,8 +301,10 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/new_cycle_dialog.cpp
         src/editor/new_cycle_dialog.h
         src/editor/opengl.h
+        src/editor/panel.h
         src/editor/pixel_panel.cpp
         src/editor/pixel_panel.h
+        src/editor/playback.cpp
         src/editor/pose_library_panel.cpp
         src/editor/pose_library_panel.h
         src/editor/preview_panel.cpp
@@ -302,6 +323,8 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/slot_commands.cpp
         src/editor/slot_properties.cpp
         src/editor/slot_properties.h
+        src/editor/start_screen.cpp
+        src/editor/status_bar.cpp
         src/editor/texture.cpp
         src/editor/texture.h
         src/editor/theme.cpp
@@ -311,10 +334,12 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/viewport_panel.cpp
         src/editor/viewport_panel.h
         src/editor/widgets.cpp
-        src/editor/widgets.h
-        src/main.cpp)
-    target_include_directories(kinetik PRIVATE ${icon_font_headers_SOURCE_DIR})
-    target_link_libraries(kinetik PRIVATE kinetik_core kinetik_motion imgui_lib)
+        src/editor/widgets.h)
+    target_include_directories(kinetik_editor PUBLIC ${icon_font_headers_SOURCE_DIR})
+    target_link_libraries(kinetik_editor PUBLIC kinetik_core kinetik_motion imgui_lib)
+
+    add_executable(kinetik WIN32 src/main.cpp)
+    target_link_libraries(kinetik PRIVATE kinetik_editor)
     if(KINETIK_POSE_TRACKING)
         add_pose_tracking_files(kinetik)
     endif()
@@ -346,5 +371,10 @@ if(KINETIK_BUILD_TESTS)
         kinetik_tests
         PRIVATE EXAMPLE_PROJECT_FILE="${CMAKE_SOURCE_DIR}/examples/player/spine/player.kinetik.json"
     )
+    if(KINETIK_BUILD_EDITOR)
+        target_sources(kinetik_tests PRIVATE tests/test_editor.cpp)
+        target_link_libraries(kinetik_tests PRIVATE kinetik_editor)
+        target_compile_definitions(kinetik_tests PRIVATE KINETIK_HAS_EDITOR)
+    endif()
     add_test(NAME kinetik_tests COMMAND kinetik_tests)
 endif()

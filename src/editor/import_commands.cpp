@@ -1,8 +1,12 @@
 #include <system_error>
 
+#include <IconsFontAwesome6.h>
+
 #include "core/layer_import.h"
 #include "editor/editor.h"
 #include "editor/file_dialog.h"
+#include "editor/importers.h"
+#include "editor/viewport_panel.h"
 #include "io/layered_file.h"
 #include "motion/video_reader.h"
 
@@ -10,6 +14,7 @@ namespace
 {
 constexpr const char* importLayersCommand = "Import layers from Photoshop or Aseprite...";
 constexpr const char* updateFromLayersCommand = "Update parts from the layered file";
+constexpr const char* addImagesCommand = "Add images as parts...";  // one of Rig mode's commands
 
 std::filesystem::file_time_type modificationTime(const std::filesystem::path& path)
 {
@@ -72,19 +77,71 @@ void Editor::registerImportCommands()
    );
 }
 
+// The kinds of file the editor brings in. The File menu lists their commands in this order.
+void Editor::registerImporters()
+{
+   _importers.add(
+      {.name = "Images as parts",
+       .fileKinds = partImageKinds(),
+       .takesManyFiles = true,
+       .import = [](Editor& editor, const std::vector<std::filesystem::path>& files)
+       { editor.addParts(files, editor._viewportPanel->partDropPoint()); },
+       .fileMenuCommand = addImagesCommand}
+   );
+   _importers.add(
+      {.name = "Layers of a Photoshop or Aseprite file",
+       .fileKinds = layeredFileKinds(),
+       .import = [](Editor& editor, const std::vector<std::filesystem::path>& files) { editor.importLayeredFile(files.front()); },
+       .fileMenuCommand = importLayersCommand,
+       .startButton = ICON_FA_LAYER_GROUP "  Start from a Photoshop or Aseprite file...",
+       .startTooltip = "Every layer becomes a part, in place, with a bone of its own to rig from"}
+   );
+   _importers.add(
+      {.name = "Motion from a video",
+       .fileKinds = videoFileKinds(),
+       .needsProject = true,
+       .import = [](Editor& editor, const std::vector<std::filesystem::path>& files) { editor.openMotionFromVideo(files.front()); }}
+   );
+   _importers.add(
+      {.name = "Kinetik project or Spine skeleton",
+       .fileKinds = {".json"},
+       .import = [](Editor& editor, const std::vector<std::filesystem::path>& files) { editor.openProject(files.front()); }}
+   );
+}
+
+// Anything no importer reads is tried as a project, which explains what it could not read.
 void Editor::openFile(const std::filesystem::path& path)
 {
-   if (isLayeredFile(path))
+   if (const Importer* importer = _importers.forFile(path, hasProject()))
    {
-      importLayeredFile(path);
-   }
-   else if (isVideoFile(path) && hasProject())
-   {
-      openMotionFromVideo(path);
+      importer->import(*this, {path});
    }
    else
    {
       openProject(path);
+   }
+}
+
+// Files dropped together go to the first importer that takes many files and reads some of them
+// (PNGs and folders of them become parts); otherwise the first file opens on its own.
+void Editor::openDroppedFiles(const std::vector<std::filesystem::path>& files)
+{
+   for (const Importer& importer : _importers.all())
+   {
+      if (!importer.takesManyFiles || (importer.needsProject && !hasProject()))
+      {
+         continue;
+      }
+      const std::vector<std::filesystem::path> matching = filesOfKinds(files, importer.fileKinds);
+      if (!matching.empty())
+      {
+         importer.import(*this, matching);
+         return;
+      }
+   }
+   if (!files.empty())
+   {
+      openFile(files.front());
    }
 }
 

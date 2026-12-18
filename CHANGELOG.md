@@ -25,3 +25,4 @@ The first release, built up feature by feature (see [ROADMAP.md](ROADMAP.md)).
 - Motion from video: film a move, and pose tracking on your own PC (RTMPose with ONNX Runtime, nothing uploaded) turns it into keys on the rig: side-by-side preview of the tracked skeleton and the character, trim, find the cycle, one detail slider for how many keys, facing and travel options, new animation or replace frames, undoable.
 - Colour and draw order keys: tint, fade or flash a part, and put an arm behind the body on one frame (Ctrl+] and Ctrl+[).
 - Events on frames (footstep, hit) with optional values, and hitboxes on bones; both go to Spine JSON and, per frame, into the sheet JSON exports.
+- Show and hide hitboxes with Shift+H; H alone marks a hand or foot in Rig mode.

@@ -10,7 +10,6 @@
 
 namespace
 {
-constexpr const char* popupName = "New cycle";
 constexpr float dialogWidth = 440.0f;
 constexpr float labelWidth = 110.0f;
 constexpr float buttonWidth = 96.0f;
@@ -26,12 +25,12 @@ void NewCycleDialog::draw(Editor& editor)
 {
    if (_openRequested)
    {
-      ImGui::OpenPopup(popupName);
+      ImGui::OpenPopup(windowName);
       _openRequested = false;
    }
    ImGui::SetNextWindowSize({theme::px(dialogWidth), 0});
    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {theme::px(16), theme::px(14)});
-   const bool open = ImGui::BeginPopupModal(popupName, nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings);
+   const bool open = ImGui::BeginPopupModal(windowName, nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings);
    ImGui::PopStyleVar();
    if (!open)
    {

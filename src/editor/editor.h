@@ -14,17 +14,17 @@
 
 #include "core/key_edits.h"
 #include "core/project.h"
+#include "editor/commands.h"
 #include "editor/editor_state.h"
 #include "editor/history.h"
+#include "editor/importers.h"
+#include "editor/main_menu.h"
+#include "editor/panel.h"
 #include "editor/reference_sheet.h"
 #include "editor/texture.h"
 
 class ViewportPanel;
-class TimelinePanel;
 class CurvePanel;
-class PixelPanel;
-class PropertiesPanel;
-class PoseLibraryPanel;
 class SkinsPanel;
 class PreviewPanel;
 class AnimationsPanel;
@@ -35,15 +35,6 @@ class NewCycleDialog;
 class EventPopup;
 class MotionFromVideoDialog;
 class RigPanel;
-
-struct Command
-{
-   std::string name;
-   std::string shortcutLabel;
-   ImGuiKeyChord chord = 0;
-   std::function<void()> run;
-   std::function<bool()> isEnabled;
-};
 
 // A rendered frame: the large art and its sprite, as images and textures.
 struct RenderedFrame
@@ -63,8 +54,13 @@ public:
    void openProject(const std::filesystem::path& path);
    // Files dropped onto the window: PNGs and folders of them become parts, anything else opens.
    void openDroppedFiles(const std::vector<std::filesystem::path>& files);
-   // Opens a project or Spine skeleton, or imports a Photoshop or Aseprite file as parts.
+   // Brings a file in with the importer for its kind (see importers()), else opens it as a project.
    void openFile(const std::filesystem::path& path);
+   // What the editor can bring in, by kind of file; add to it to read a new kind.
+   ImporterRegistry& importers()
+   {
+      return _importers;
+   }
    void choosePathToOpen();
 
    // Brings the layers of a drawing in as parts: into the open project, else into the project
@@ -80,7 +76,7 @@ public:
    void drawFrame();
    std::string windowTitle() const;
 
-   // --- document ---------------------------------------------------------------------------
+   // --- document (document.cpp) ------------------------------------------------------------------
    bool hasProject() const
    {
       return _project.has_value();
@@ -131,7 +127,7 @@ public:
       return _pendingPose.has_value();
    }
 
-   // --- editing ----------------------------------------------------------------------------
+   // --- editing ----------------------------------------------------------------------------------
    // Records an undo step; call once at the start of a gesture or command.
    void beginEdit(const std::string& label);
 
@@ -150,7 +146,7 @@ public:
    void flipSelectedBend();
    void keyCurrentPose();
 
-   // --- slots, events and hitboxes (slot_commands.cpp) ----------------------------------------
+   // --- slots, events and hitboxes (slot_commands.cpp) -------------------------------------------
    // Keys a slot colour like a pose change: on this frame (auto key), unkeyed, or the setup.
    void setSlotColor(int slot, const Color& color);
    // The same without an undo step, for a colour picker that recorded one with beginEdit.
@@ -206,7 +202,7 @@ public:
    KeySelection selectedKeys;
    std::optional<KeyClipboard> clipboardKeys;
 
-   // --- playback ---------------------------------------------------------------------------
+   // --- playback (playback.cpp) ------------------------------------------------------------------
    bool isPlaying() const
    {
       return _isPlaying;
@@ -214,7 +210,7 @@ public:
 
    void togglePlay();
 
-   // --- rendering --------------------------------------------------------------------------
+   // --- rendering (frame_cache.cpp) --------------------------------------------------------------
    RenderedFrame& currentFrame();
    // A cached frame of the current animation, or null while it is still being rendered.
    RenderedFrame* cachedFrame(int frame);
@@ -228,11 +224,24 @@ public:
    // The reference frame shown at the current frame (it loops on its own length).
    Texture* referenceTexture(int* index = nullptr);
 
-   // --- commands and messages --------------------------------------------------------------
+   // --- commands (editor_commands.cpp) and messages (status_bar.cpp) -----------------------------
    const std::vector<Command>& commands() const
    {
       return _commands;
    }
+
+   // Adds a command to the palette and, with a chord, to the shortcuts. It runs only in `context`
+   // and while `isEnabled` says so. Shortcuts run the first enabled command on a chord, so a command
+   // that `goesBefore` another on the same chord is added before it.
+   void addCommand(
+      std::string name,
+      std::string shortcutLabel,
+      ImGuiKeyChord chord,
+      std::function<void()> run,
+      std::function<bool()> isEnabled,
+      CommandContext context = CommandContext::Everywhere,
+      std::string goesBefore = {}
+   );
 
    // The command with this name from the palette, or null.
    const Command* findCommand(std::string_view name) const;
@@ -252,7 +261,21 @@ public:
       return *_previewPanel;
    }
 
-   // --- rig mode (rig_mode.cpp) --------------------------------------------------------------
+   // Adds a panel or dialog; it is drawn after the ones added before it.
+   void addPanel(std::unique_ptr<Panel> panel);
+
+   const std::vector<std::unique_ptr<Panel>>& panels() const
+   {
+      return _panels;
+   }
+
+   // The menu bar; add a command to a menu with mainMenu().addItem("Animation", "<command name>").
+   MainMenu& mainMenu()
+   {
+      return _mainMenu;
+   }
+
+   // --- rig mode (rig_mode.cpp) ------------------------------------------------------------------
    // Rig mode builds the character itself: parts, pivots, bones, draw order, hands and feet. It
    // works on the setup pose; picking an animation leaves it.
    bool isRigMode() const
@@ -291,12 +314,25 @@ public:
 private:
    static constexpr int noAnimation = -2;  // matches no animation index; -1 is the setup pose
 
-   void
-   addCommand(std::string name, std::string shortcutLabel, ImGuiKeyChord chord, std::function<void()> run, std::function<bool()> isEnabled);
+   // Adds a built-in panel and keeps a typed pointer for the editor's own calls.
+   template <class PanelType>
+   PanelType* addBuiltInPanel()
+   {
+      auto panel = std::make_unique<PanelType>();
+      PanelType* added = panel.get();
+      addPanel(std::move(panel));
+      return added;
+   }
+
+   bool isContextActive(CommandContext context) const;
+   static std::vector<std::string> loadRecentFiles();
+   void addBuiltInPanels();
+   void buildMainMenu();  // in editor_commands.cpp
    void registerCommands();
    void registerKeyCommands();     // the dopesheet's, in key_commands.cpp
    void registerSlotCommands();    // draw order, events and hitboxes, in slot_commands.cpp
    void registerImportCommands();  // in import_commands.cpp
+   void registerImporters();       // in import_commands.cpp
    void registerRigCommands();     // Rig mode's, in rig_mode.cpp
    void chooseCharacterLocation();
    void drawRigPathPopup();
@@ -310,12 +346,6 @@ private:
    void advancePlayback();
    void fillFrameCache();
    void renderInto(RenderedFrame& rendered, const Pose& shownPose);
-   void drawMenuBar();
-   void drawFileMenu();
-   void drawEditMenu();
-   void drawAnimationMenu();
-   void drawViewMenu();
-   void drawMenuItem(std::string_view commandName);
    void drawDockspace();
    void applyGraphToggle();
    void buildDefaultLayout(ImGuiID dockspace);
@@ -365,6 +395,8 @@ private:
    std::map<int, Texture> _referenceTextures;
 
    std::vector<Command> _commands;
+   MainMenu _mainMenu;
+   ImporterRegistry _importers;
    std::string _status;
    std::chrono::steady_clock::time_point _statusTime;
    bool _openRequested = false;
@@ -387,19 +419,17 @@ private:
    char _rigPath[1024] = {};
 
    std::unique_ptr<MainToolbar> _toolbar;
-   std::unique_ptr<AnimationsPanel> _animationsPanel;
-   std::unique_ptr<ViewportPanel> _viewportPanel;
-   std::unique_ptr<TimelinePanel> _timelinePanel;
-   std::unique_ptr<CurvePanel> _curvePanel;
-   std::unique_ptr<PixelPanel> _pixelPanel;
-   std::unique_ptr<PropertiesPanel> _propertiesPanel;
-   std::unique_ptr<PoseLibraryPanel> _poseLibraryPanel;
-   std::unique_ptr<SkinsPanel> _skinsPanel;
-   std::unique_ptr<PreviewPanel> _previewPanel;
-   std::unique_ptr<ExportDialog> _exportDialog;
-   std::unique_ptr<CommandPalette> _commandPalette;
-   std::unique_ptr<NewCycleDialog> _newCycleDialog;
-   std::unique_ptr<EventPopup> _eventPopup;
-   std::unique_ptr<MotionFromVideoDialog> _motionFromVideoDialog;
-   std::unique_ptr<RigPanel> _rigPanel;
+   std::vector<std::unique_ptr<Panel>> _panels;  // in drawing order
+   // The built-in panels and dialogs the editor itself calls; owned by _panels.
+   AnimationsPanel* _animationsPanel = nullptr;
+   SkinsPanel* _skinsPanel = nullptr;
+   ViewportPanel* _viewportPanel = nullptr;
+   PreviewPanel* _previewPanel = nullptr;
+   CurvePanel* _curvePanel = nullptr;
+   EventPopup* _eventPopup = nullptr;
+   RigPanel* _rigPanel = nullptr;
+   ExportDialog* _exportDialog = nullptr;
+   MotionFromVideoDialog* _motionFromVideoDialog = nullptr;
+   CommandPalette* _commandPalette = nullptr;
+   NewCycleDialog* _newCycleDialog = nullptr;
 };

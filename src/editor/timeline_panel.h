@@ -9,6 +9,7 @@
 #include <imgui.h>
 
 #include "core/key_edits.h"
+#include "editor/panel.h"
 
 class Editor;
 struct Animation;
@@ -41,12 +42,22 @@ struct KeyRow
    KeySelection keysOn(int frame) const;
 };
 
-class TimelinePanel
+class TimelinePanel : public Panel
 {
 public:
+   const char* title() const override
+   {
+      return windowName;
+   }
+
+   DockPlace dockPlace() const override
+   {
+      return DockPlace::Bottom;
+   }
+
    static constexpr const char* windowName = "Timeline";
 
-   void draw(Editor& editor);
+   void draw(Editor& editor) override;
 
 private:
    // Where the parts of the sheet are on screen this frame.

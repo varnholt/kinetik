@@ -5,6 +5,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "core/image.h"
 
@@ -30,7 +31,10 @@ public:
    virtual std::optional<Image> nextFrame() = 0;
 };
 
-// True for the file types people film with (mp4, mov, webm, ...), by their extension.
+// The extensions of the file types people film with (.mp4, .mov, .webm, ...).
+const std::vector<std::string>& videoFileKinds();
+
+// True for the file types people film with, by their extension.
 bool isVideoFile(const std::filesystem::path& path);
 
 // Opens a video with the system's own decoder where there is one (Windows), else with FFmpeg

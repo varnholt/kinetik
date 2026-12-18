@@ -1,12 +1,14 @@
 // Unit tests for the core: IK, curves, Spine round trip, pixel shrink, cycle tools, exports.
 // Optional argument: a project file; then the rig's IK is checked against its setup pose.
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <functional>
 #include <map>
+#include <memory>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -24,6 +26,7 @@
 #include "core/skins.h"
 #include "exporters/engine_spriteset.h"
 #include "exporters/export_all.h"
+#include "exporters/exporter_registry.h"
 #include "exporters/frame_strip.h"
 #include "io/layered_file.h"
 #include "io/mix_setup_json.h"
@@ -793,6 +796,96 @@ void testSkinExport()
    check(plain && blue && (plain->pixels != blue->pixels), "each skin's frames show its own images");
 }
 
+// A format from outside, as a plugin would add one: a text file per animation.
+class FrameCountExporter : public Exporter
+{
+public:
+   std::string_view id() const override
+   {
+      return "frame_count";
+   }
+
+   std::string_view label() const override
+   {
+      return "Frame count per animation";
+   }
+
+   std::vector<std::string_view> fileKinds() const override
+   {
+      return {".txt"};
+   }
+
+   bool isChosen(const ExportSettings& settings) const override
+   {
+      return settings.sheetName == "counted";
+   }
+
+   void setChosen(ExportSettings&, bool) const override
+   {
+   }
+
+   void exportAnimation(ExportJob& job, const Animation& animation) const override
+   {
+      const auto path = job.folder() / (animation.name + ".txt");
+      std::ofstream(path) << animation.frameCount;
+      job.record(true, path);
+   }
+};
+
+void testExporterRegistry()
+{
+   std::vector<std::string_view> ids;
+   for (const auto& exporter : exporters())
+   {
+      check(!exporter->label().empty() && !exporter->fileKinds().empty(), "every export format has a label and file kinds");
+      check(std::ranges::find(ids, exporter->id()) == ids.end(), "export format ids are unique");
+      ids.push_back(exporter->id());
+      ExportSettings settings;
+      exporter->setChosen(settings, true);
+      const bool isChosenAfterChoosing = exporter->isChosen(settings);
+      exporter->setChosen(settings, false);
+      check(isChosenAfterChoosing && !exporter->isChosen(settings), "choosing an export format is kept in the settings");
+   }
+   check(ids == std::vector<std::string_view>{"engine", "aseprite", "gif", "frames", "large"}, "the built-in export formats, in order");
+   check((findExporter("gif") != nullptr) && (findExporter("nothing") == nullptr), "export formats are found by id");
+
+   const auto folder = std::filesystem::temp_directory_path() / "kinetik_tests" / "exporter_registry";
+   std::filesystem::remove_all(folder);
+   std::filesystem::create_directories(folder / "parts");
+   savePng(filledImage(16, 16, {200, 40, 40, 255}), folder / "parts" / "torso.png");
+   std::ofstream(folder / "rig.json") << R"({
+      "skeleton": {"images": "./parts/"},
+      "bones": [{"name": "root"}],
+      "slots": [{"name": "torso", "bone": "root", "attachment": "torso"}],
+      "skins": [{"name": "default", "attachments": {"torso": {"torso": {"y": 8, "width": 16, "height": 16}}}}],
+      "animations": {"idle": {}}
+   })";
+   auto project = Project::open(folder / "rig.json");
+   check(project.has_value(), "a project for the export formats opens");
+   if (!project)
+   {
+      return;
+   }
+   for (const auto& exporter : exporters())
+   {
+      exporter->setChosen(project->settings.exports, exporter->id() == "gif");
+   }
+   const std::vector<const Animation*> animations{&project->spine.animations[0]};
+   const ExportReport gifOnly = exportAnimations(*project, animations, {defaultSkin});
+   check(
+      gifOnly.errors.empty() && (gifOnly.written.size() == 1) && (gifOnly.written[0].extension() == ".gif"),
+      "an export writes only the chosen formats"
+   );
+
+   addExporter(std::make_unique<FrameCountExporter>());
+   project->settings.exports.sheetName = "counted";
+   const ExportReport counted = exportAnimations(*project, animations, {defaultSkin});
+   check(
+      (counted.written.size() == 2) && (counted.written[1].filename() == "idle.txt") && std::filesystem::exists(counted.written[1]),
+      "an added export format runs with the built-in ones"
+   );
+}
+
 void testProject(const std::filesystem::path& path)
 {
    const auto project = Project::open(path);
@@ -1543,10 +1636,14 @@ int main(int argc, char** argv)
    testSkinResolution();
    testSkinRoundTrip();
    testSkinExport();
+   testExporterRegistry();
    testPhotoshopLayers();
    testAsepriteLayers();
    testLayerImport();
    testSlotKeys(check);
+#ifdef KINETIK_HAS_EDITOR
+   testEditor(check);
+#endif
    const MotionTestCounts motion = runMotionTests();
    checks += motion.checks;
    failures += motion.failures;

@@ -1,5 +1,4 @@
 #include <algorithm>
-#include <cctype>
 #include <cmath>
 #include <filesystem>
 #include <string>
@@ -11,6 +10,7 @@
 #include "core/rig_building.h"
 #include "editor/editor.h"
 #include "editor/file_dialog.h"
+#include "editor/importers.h"
 #include "editor/rig_panel.h"
 #include "editor/theme.h"
 #include "editor/viewport_panel.h"
@@ -23,41 +23,6 @@ constexpr const char* newCharacterName = "character";
 constexpr const char* skeletonExtension = ".json";
 constexpr const char* projectExtension = ".kinetik.json";
 constexpr float pathFieldWidth = 420.0f;
-
-bool isPng(const std::filesystem::path& file)
-{
-   std::string extension = file.extension().string();
-   std::ranges::transform(extension, extension.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-   return extension == ".png";
-}
-
-// The PNGs among `files`; a folder stands for the PNGs in it, in name order.
-std::vector<std::filesystem::path> pngFiles(const std::vector<std::filesystem::path>& files)
-{
-   std::vector<std::filesystem::path> result;
-   for (const std::filesystem::path& file : files)
-   {
-      std::error_code error;
-      if (std::filesystem::is_directory(file, error))
-      {
-         std::vector<std::filesystem::path> inFolder;
-         for (const auto& entry : std::filesystem::directory_iterator(file, error))
-         {
-            if (entry.is_regular_file() && isPng(entry.path()))
-            {
-               inFolder.push_back(entry.path());
-            }
-         }
-         std::ranges::sort(inFolder);
-         result.insert(result.end(), inFolder.begin(), inFolder.end());
-      }
-      else if (isPng(file))
-      {
-         result.push_back(file);
-      }
-   }
-   return result;
-}
 
 // Paths typed into one field, separated by ';'.
 std::vector<std::filesystem::path> splitPaths(const std::string& text)
@@ -77,20 +42,6 @@ std::vector<std::filesystem::path> splitPaths(const std::string& text)
 }
 
 }  // namespace
-
-void Editor::openDroppedFiles(const std::vector<std::filesystem::path>& files)
-{
-   const std::vector<std::filesystem::path> images = pngFiles(files);
-   if (images.empty())
-   {
-      if (!files.empty())
-      {
-         openFile(files.front());
-      }
-      return;
-   }
-   addParts(images, _viewportPanel->partDropPoint());
-}
 
 void Editor::toggleRigMode()
 {
@@ -157,7 +108,7 @@ void Editor::addParts(const std::vector<std::filesystem::path>& files, Vec2 cent
       Image image;
    };
    std::vector<Added> added;
-   for (const std::filesystem::path& file : pngFiles(files))
+   for (const std::filesystem::path& file : filesOfKinds(files, partImageKinds()))
    {
       if (auto image = loadPng(file))
       {
@@ -370,8 +321,6 @@ void Editor::toggleSelectedLimbEnd()
 
 void Editor::registerRigCommands()
 {
-   auto add = [this](std::string name, std::string label, ImGuiKeyChord chord, std::function<void()> run, std::function<bool()> enabled)
-   { addCommand(std::move(name), std::move(label), chord, std::move(run), std::move(enabled)); };
    auto hasProjectCheck = [this] { return hasProject(); };
    auto inRigMode = [this] { return _isRigMode; };
    // The root holds everything and stays.
@@ -386,14 +335,41 @@ void Editor::registerRigCommands()
       selectPart(std::clamp(part + step, 0, static_cast<int>(rig().slots.size()) - 1));
    };
 
-   add("Rig mode: build the character from images", "R", ImGuiKey_R, [this] { toggleRigMode(); }, hasProjectCheck);
-   add("New character", "", 0, [this] { newCharacter(); }, [] { return true; });
-   add("Add images as parts...", "", 0, [this] { chooseImagesToAdd(); }, hasProjectCheck);
-   add("Arrange tool (move parts, their joints and bones)", "V", ImGuiKey_V, [this] { rigTool = RigTool::Arrange; }, inRigMode);
-   add("Bone tool (draw bones)", "N", ImGuiKey_N, [this] { rigTool = RigTool::Bones; }, inRigMode);
-   add("Delete the selected part or bone", "Delete", ImGuiKey_Delete, [this] { deleteSelectedRigItem(); }, canDelete);
-   add("Rename the selected part or bone", "F2", ImGuiKey_F2, [this] { _rigPanel->startRename(); }, hasBone);
-   add("Hand or foot: set up IK for the selected part", "H", ImGuiKey_H, [this] { toggleSelectedLimbEnd(); }, hasBone);
-   add("Bring the selected part forward", "Page Up", ImGuiKey_PageUp, [moveInOrder] { moveInOrder(1); }, hasPart);
-   add("Send the selected part backward", "Page Down", ImGuiKey_PageDown, [moveInOrder] { moveInOrder(-1); }, hasPart);
+   addCommand("Rig mode: build the character from images", "R", ImGuiKey_R, [this] { toggleRigMode(); }, hasProjectCheck);
+   addCommand("New character", "", 0, [this] { newCharacter(); }, [] { return true; });
+   addCommand("Add images as parts...", "", 0, [this] { chooseImagesToAdd(); }, hasProjectCheck);
+   addCommand(
+      "Arrange tool (move parts, their joints and bones)",
+      "V",
+      ImGuiKey_V,
+      [this] { rigTool = RigTool::Arrange; },
+      inRigMode,
+      CommandContext::RigMode
+   );
+   addCommand("Bone tool (draw bones)", "N", ImGuiKey_N, [this] { rigTool = RigTool::Bones; }, inRigMode, CommandContext::RigMode);
+   addCommand(
+      "Delete the selected part or bone", "Delete", ImGuiKey_Delete, [this] { deleteSelectedRigItem(); }, canDelete, CommandContext::RigMode
+   );
+   addCommand(
+      "Rename the selected part or bone", "F2", ImGuiKey_F2, [this] { _rigPanel->startRename(); }, hasBone, CommandContext::RigMode
+   );
+   addCommand(
+      "Hand or foot: set up IK for the selected part",
+      "H",
+      ImGuiKey_H,
+      [this] { toggleSelectedLimbEnd(); },
+      hasBone,
+      CommandContext::RigMode
+   );
+   addCommand(
+      "Bring the selected part forward", "Page Up", ImGuiKey_PageUp, [moveInOrder] { moveInOrder(1); }, hasPart, CommandContext::RigMode
+   );
+   addCommand(
+      "Send the selected part backward",
+      "Page Down",
+      ImGuiKey_PageDown,
+      [moveInOrder] { moveInOrder(-1); },
+      hasPart,
+      CommandContext::RigMode
+   );
 }

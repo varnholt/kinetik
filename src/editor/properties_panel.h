@@ -3,18 +3,29 @@
 #include <imgui.h>
 
 #include "core/animation.h"
+#include "editor/panel.h"
 #include "editor/slot_properties.h"
 
 class Editor;
 
 // The selected bone's transform, attachment swaps per slot, and the IK settings: bend and mix
 // for every limb, the rarer Spine options for the selected one.
-class PropertiesPanel
+class PropertiesPanel : public Panel
 {
 public:
+   const char* title() const override
+   {
+      return windowName;
+   }
+
+   DockPlace dockPlace() const override
+   {
+      return DockPlace::RightLower;
+   }
+
    static constexpr const char* windowName = "Properties";
 
-   void draw(Editor& editor);
+   void draw(Editor& editor) override;
 
 private:
    void drawBone(Editor& editor);

@@ -167,34 +167,45 @@ void Editor::setHitboxCorners(int slot, const std::string& name, const std::vect
 
 void Editor::registerSlotCommands()
 {
-   auto add = [this](std::string name, std::string label, ImGuiKeyChord chord, std::function<void()> run, std::function<bool()> enabled)
-   { addCommand(std::move(name), std::move(label), chord, std::move(run), std::move(enabled)); };
    auto hasSlots = [this] { return hasSelectedSlots(); };
    auto hasAnimation = [this] { return animation() != nullptr; };
 
-   add(
+   addCommand(
       "Bring to front",
       "Ctrl+Shift+]",
       ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_RightBracket,
       [this] { moveSelectedInDrawOrder(DrawStep::ToFront); },
       hasSlots
    );
-   add("Bring forward", "Ctrl+]", ImGuiMod_Ctrl | ImGuiKey_RightBracket, [this] { moveSelectedInDrawOrder(DrawStep::Forward); }, hasSlots);
-   add("Send backward", "Ctrl+[", ImGuiMod_Ctrl | ImGuiKey_LeftBracket, [this] { moveSelectedInDrawOrder(DrawStep::Backward); }, hasSlots);
-   add(
+   addCommand(
+      "Bring forward", "Ctrl+]", ImGuiMod_Ctrl | ImGuiKey_RightBracket, [this] { moveSelectedInDrawOrder(DrawStep::Forward); }, hasSlots
+   );
+   addCommand(
+      "Send backward", "Ctrl+[", ImGuiMod_Ctrl | ImGuiKey_LeftBracket, [this] { moveSelectedInDrawOrder(DrawStep::Backward); }, hasSlots
+   );
+   addCommand(
       "Send to back",
       "Ctrl+Shift+[",
       ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_LeftBracket,
       [this] { moveSelectedInDrawOrder(DrawStep::ToBack); },
       hasSlots
    );
-   add("Add event on this frame...", "Shift+E", ImGuiMod_Shift | ImGuiKey_E, [this] { openEventPopup(_frame); }, hasAnimation);
-   add(
+   addCommand(
+      "Add event on this frame...",
+      "Shift+E",
+      ImGuiMod_Shift | ImGuiKey_E,
+      [this] { openEventPopup(_frame); },
+      hasAnimation,
+      CommandContext::Animating
+   );
+   addCommand(
       "Add a hitbox to the selected bone",
       "",
       0,
       [this] { addHitboxToSelectedBone(); },
       [this] { return hasProject() && (_selectedBone >= 0); }
    );
-   add("Toggle hitboxes", "H", ImGuiKey_H, [this] { view.showHitboxes = !view.showHitboxes; }, [] { return true; });
+   addCommand(
+      "Toggle hitboxes", "Shift+H", ImGuiMod_Shift | ImGuiKey_H, [this] { view.showHitboxes = !view.showHitboxes; }, [] { return true; }
+   );
 }
