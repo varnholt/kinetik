@@ -70,6 +70,8 @@ Each kind of extension is one class or one registration; nothing else has to cha
 - **Command**: `Editor::addCommand(name, shortcut label, chord, run, isEnabled, context)`. Put it
   into a menu with `editor.mainMenu().addItem("Animation", name)`. Changes to the document go
   through `Editor::edit("label", ...)` so they can be undone.
+- **From outside**: Lua scripts and compiled add-ons in a plugins folder reach the same four
+  through `src/plugins` (see [plugins/README.md](plugins/README.md)).
 
 ### Tests
 

@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 
 #include <nlohmann/json.hpp>
@@ -55,6 +56,7 @@ struct ExportSettings
    double smoothScale = 1.0;  // size of the smooth output; 1: the art's own size
    std::string videoFormat = "mp4";
    AtlasSettings atlas;
+   std::set<std::string> pluginFormats;  // the ids of the plugin export formats chosen
 };
 
 // A sprite sheet with a JSON animation list to compare against (the game's own frames).

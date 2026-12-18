@@ -5,6 +5,8 @@
 //    kinetik_cli mix <project> [--skin <name>] [mix ...]
 //    kinetik_cli retarget <from project> <to project> [animation ...]
 //
+// --plugins <folder> loads the plugins in a folder first, so their export formats can be chosen.
+//
 // Without --skin, export writes the skins the project's export settings ask for; frame and mix
 // render the default skin. Export writes the formats chosen in the project's export settings, or
 // the ones --format names.
@@ -22,6 +24,7 @@
 #include "exporters/export_all.h"
 #include "exporters/exporter_registry.h"
 #include "pixel/frame_renderer.h"
+#include "plugins/plugin_manager.h"
 
 namespace
 {
@@ -33,6 +36,7 @@ int printUsage()
       "  kinetik_cli frame <project> [--skin <name>] <animation> <frame> <sprite.png> [large.png]\n"
       "  kinetik_cli mix <project> [--skin <name>] [mix ...]   GIFs of the mix preview's saved mixes\n"
       "  kinetik_cli retarget <from project> <to project> [animation ...]   copies animations, all by default\n"
+      "  --plugins <folder>   loads the plugins in a folder first, for their export formats\n"
       "export formats, as the project's export settings or --format choose them:"
    );
    for (const auto& exporter : exporters())
@@ -215,6 +219,18 @@ int main(int argc, char** argv)
       return 1;
    }
    std::vector<std::string> rest(argv + 3, argv + argc);
+   PluginManager plugins(nullptr);
+   if (const std::optional<std::string> folder = takeOption(rest, "--plugins"))
+   {
+      plugins.loadFolders({*folder});
+      for (const auto& plugin : plugins.plugins())
+      {
+         if (!plugin->error().empty())
+         {
+            std::fprintf(stderr, "plugin %s: %s\n", plugin->name().c_str(), plugin->error().c_str());
+         }
+      }
+   }
    const std::optional<std::string> skinName = takeOption(rest, "--skin");
    const std::optional<std::string> formats = takeOption(rest, "--format");
    if (formats && !chooseFormats(project->settings.exports, *formats))
