@@ -110,6 +110,8 @@ add_library(
     src/core/path_edits.h
     src/core/paths.cpp
     src/core/paths.h
+    src/core/physics.cpp
+    src/core/physics.h
     src/core/pose.cpp
     src/core/pose.h
     src/core/project.cpp
@@ -128,6 +130,8 @@ add_library(
     src/core/slot_values.h
     src/core/smooth_frames.cpp
     src/core/smooth_frames.h
+    src/core/sway.cpp
+    src/core/sway.h
     src/exporters/animated_png.cpp
     src/exporters/animated_png.h
     src/exporters/animation_exporters.cpp
@@ -353,6 +357,9 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/slot_properties.h
         src/editor/start_screen.cpp
         src/editor/status_bar.cpp
+        src/editor/sway_commands.cpp
+        src/editor/sway_properties.cpp
+        src/editor/sway_properties.h
         src/editor/texture.cpp
         src/editor/texture.h
         src/editor/theme.cpp
@@ -391,6 +398,7 @@ if(KINETIK_BUILD_TESTS)
         tests/motion_tests.h
         tests/test_main.cpp
         tests/test_paths.cpp
+        tests/test_physics.cpp
         tests/test_slot_keys.cpp
         tests/test_smooth_output.cpp)
     target_link_libraries(kinetik_tests PRIVATE kinetik_core kinetik_motion)

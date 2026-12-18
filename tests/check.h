@@ -12,6 +12,9 @@ void testSlotKeys(const Check& check);
 // Paths and path constraints (test_paths.cpp).
 void testPaths(const Check& check);
 
+// Follow-through: physics constraints, their simulation, baking and Spine files (test_physics.cpp).
+void testPhysics(const Check& check);
+
 // Texture atlases, smooth frames, PNG sequences and videos (test_smooth_output.cpp).
 void testSmoothOutput(const Check& check);
 

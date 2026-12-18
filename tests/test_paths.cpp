@@ -379,6 +379,7 @@ void testRoundTrip(const Check& check)
       "slots": [{"name": "rope", "bone": "root", "attachment": "rope"}],
       "ik": [{"name": "aim", "order": 2, "bones": ["tail2"], "target": "handle"}],
       "transform": [{"name": "keep", "order": 0, "bones": ["handle"], "target": "root"}],
+      "physics": [{"name": "sway", "order": 1, "bone": "handle", "rotate": 1}],
       "path": [{"name": "rope_follow", "order": 5, "bones": ["tail1", "tail2"], "target": "rope", "spacingMode": "fixed",
                 "rotateMode": "chainScale", "position": 0.1, "spacing": 60, "mixRotate": 0.5, "mixX": 0.75}],
       "skins": [{"name": "default", "attachments": {"rope": {"rope": {"type": "path", "lengths": [300, 300], "vertexCount": 6,
@@ -420,6 +421,7 @@ void testRoundTrip(const Check& check)
       saved["transform"][0]["order"] == 0 && saved["ik"][0]["order"] == 1 && saved["path"][0]["order"] == 2,
       "constraint orders are written without gaps"
    );
+   check(saved["physics"][0]["order"] == 3, "physics runs after IK and paths, as in the editor");
    const SpineLoadResult again = loadSpineJson(writeTemporary("paths_saved.json", saved.dump()), {});
    check(again.ok, "the saved skeleton loads again");
    if (!again.ok)

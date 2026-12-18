@@ -324,6 +324,28 @@ void setEasing(Animation& animation, const KeySelection& selection, const Curve&
    );
 }
 
+namespace
+{
+// Puts `key` into the list of `channel`, replacing a key on its frame. A function of its own,
+// not a lambda inside forEachChannel's generic lambda: MSVC crashes compiling that nesting.
+template <typename KeyType>
+void placeKeyIn(Animation& animation, Channel channel, int target, const KeyType& key)
+{
+   visitChannel(
+      animation,
+      channel,
+      target,
+      [&](auto& list)
+      {
+         if constexpr (std::is_same_v<typename std::decay_t<decltype(list)>::value_type, KeyType>)
+         {
+            placeKey(list, key);
+         }
+      }
+   );
+}
+}  // namespace
+
 KeyClipboard copyKeys(const Animation& animation, const KeySelection& selection)
 {
    KeyClipboard clipboard;
@@ -343,18 +365,7 @@ KeyClipboard copyKeys(const Animation& animation, const KeySelection& selection)
             if (copied.contains({channel, target, key.frame}))
             {
                key.frame -= first;
-               visitChannel(
-                  clipboard.keys,
-                  channel,
-                  target,
-                  [&](auto& list)
-                  {
-                     if constexpr (std::is_same_v<std::decay_t<decltype(list)>, std::decay_t<decltype(keys)>>)
-                     {
-                        list.push_back(key);
-                     }
-                  }
-               );
+               placeKeyIn(clipboard.keys, channel, target, key);
             }
          }
       }
@@ -381,18 +392,7 @@ KeySelection pasteKeys(Animation& animation, const KeyClipboard& clipboard, int 
             {
                continue;
             }
-            visitChannel(
-               animation,
-               channel,
-               destination,
-               [&](auto& list)
-               {
-                  if constexpr (std::is_same_v<std::decay_t<decltype(list)>, std::decay_t<decltype(keys)>>)
-                  {
-                     placeKey(list, key);
-                  }
-               }
-            );
+            placeKeyIn(animation, channel, destination, key);
             pasted.insert({channel, destination, key.frame});
          }
       }

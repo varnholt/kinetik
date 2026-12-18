@@ -28,3 +28,4 @@ The first release, built up feature by feature (see [ROADMAP.md](ROADMAP.md)).
 - Show and hide hitboxes with Shift+H; H alone marks a hand or foot in Rig mode.
 - Paths: draw a curve in Rig mode (Shift+P), one click makes a tail or rope follow it; position, spacing and mixes are keyed, solved exactly like the Spine runtimes and kept in Spine JSON.
 - Smooth output: one-click export presets; Spine JSON with a packed texture atlas any Spine runtime loads; full-size anti-aliased PNG sequences; MP4 or WebM videos through FFmpeg when installed, animated PNG otherwise (`kinetik_cli export --format`).
+- Follow-through: one click makes hair, cloth, tails and ears sway and settle (Spine 4.2 physics), with styles and plain sliders, the same in every export, and baked to keys on request.

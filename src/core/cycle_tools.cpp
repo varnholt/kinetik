@@ -158,6 +158,7 @@ void dropEmptyTimelines(Animation& animation)
    std::erase_if(animation.paths, [](const auto& entry) { return entry.second.isEmpty(); });
    std::erase_if(animation.colors, [](const auto& entry) { return entry.second.empty(); });
    std::erase_if(animation.events, [](const auto& entry) { return entry.second.empty(); });
+   std::erase_if(animation.physics, [](const auto& entry) { return entry.second.isEmpty(); });
 }
 
 void keyBone(const Rig& rig, Animation& animation, int frame, int bone, const BoneLocal& local)

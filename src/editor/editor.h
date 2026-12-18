@@ -127,6 +127,12 @@ public:
       return _pendingPose.has_value();
    }
 
+   // The pose drawn on the stage: pose(), with the sway of swaying bones (follow-through) while
+   // the animation shows its keys.
+   const Pose& shownPose();
+   // Every frame of the animation with its sway, as exports render it; empty when nothing sways.
+   const std::vector<Pose>& swayedFrames();
+
    // --- editing ----------------------------------------------------------------------------------
    // Records an undo step; call once at the start of a gesture or command.
    void beginEdit(const std::string& label);
@@ -351,6 +357,7 @@ private:
    void registerImportCommands();  // in import_commands.cpp
    void registerImporters();       // in import_commands.cpp
    void registerRigCommands();     // Rig mode's, in rig_mode.cpp
+   void registerSwayCommands();    // follow-through, in sway_commands.cpp
    void chooseCharacterLocation();
    void drawRigPathPopup();
    void deleteSelectedRigItem();
@@ -406,6 +413,9 @@ private:
    std::map<int, std::unique_ptr<RenderedFrame>> _frameCache;
    uint64_t _frameCacheRevision = 0;
    int _frameCacheAnimation = noAnimation;
+   std::vector<Pose> _swayedFrames;
+   uint64_t _swayedRevision = 0;
+   int _swayedAnimation = noAnimation;
 
    ReferenceSheet _reference;
    std::string _referenceTexturesOf;

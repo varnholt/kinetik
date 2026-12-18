@@ -15,6 +15,7 @@
 #include <string_view>
 #include <vector>
 
+#include "core/physics.h"
 #include "core/project.h"
 #include "exporters/export_all.h"
 #include "exporters/exporter_registry.h"
@@ -149,7 +150,7 @@ int runFrame(const Project& project, const std::vector<std::string>& args, int s
       std::fprintf(stderr, "no animation %s\n", args[0].c_str());
       return 1;
    }
-   const Pose pose = samplePose(project.spine.rig, *animation, std::stoi(args[1]));
+   const Pose pose = framePose(project.spine.rig, *animation, std::stoi(args[1]));
    const CellLayout cell = project.cellOf(animation);
    bool ok = savePng(renderSprite(project, pose, cell, skin), args[2]);
    if (args.size() > 3)

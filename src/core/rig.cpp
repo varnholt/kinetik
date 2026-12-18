@@ -62,6 +62,18 @@ int Rig::findEvent(const std::string& name) const
    return (it == events.end()) ? -1 : static_cast<int>(it - events.begin());
 }
 
+int Rig::findPhysicsConstraint(const std::string& name) const
+{
+   const auto it = std::ranges::find(physicsConstraints, name, &PhysicsConstraintData::name);
+   return (it == physicsConstraints.end()) ? -1 : static_cast<int>(it - physicsConstraints.begin());
+}
+
+int Rig::physicsConstraintOn(int bone) const
+{
+   const auto it = std::ranges::find(physicsConstraints, bone, &PhysicsConstraintData::bone);
+   return (it == physicsConstraints.end()) ? -1 : static_cast<int>(it - physicsConstraints.begin());
+}
+
 const BoundingBoxAttachment* Rig::findBoundingBox(int slot, const std::string& name) const
 {
    if ((slot < 0) || (slot >= static_cast<int>(slots.size())))
