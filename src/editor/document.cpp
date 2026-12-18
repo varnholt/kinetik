@@ -76,7 +76,7 @@ void Editor::setProject(Project project)
    _selectedPart = -1;
    _isRigMode = false;
    _isUntitled = false;
-   _shownSkinName = defaultSkinName;
+   _shownSkinName = _project->settings.shownSkin.empty() ? std::string(defaultSkinName) : _project->settings.shownSkin;
    _revision = _savedRevision = _revision + 1;
    ++_renderRevision;
    _frameCache.clear();

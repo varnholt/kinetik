@@ -255,6 +255,7 @@ std::optional<ProjectSettings> loadProjectSettings(const std::filesystem::path& 
    s.reference.sheet = reference.value("sheet", "");
    s.reference.animations = reference.value("animations", "");
    s.reference.animation = reference.value("animation", "");
+   s.shownSkin = j.value("shown_skin", "");
    for (const auto& [name, timing] : memberOrEmptyObject(j, "animations").items())
    {
       s.timings[name] = readTiming(timing, s.pixel.cell);
@@ -272,6 +273,10 @@ nlohmann::ordered_json toJson(const ProjectSettings& s)
    j["pixel"] = writePixel(s.pixel);
    j["export"] = writeExports(s.exports);
    j["reference"] = Json{{"sheet", s.reference.sheet}, {"animations", s.reference.animations}, {"animation", s.reference.animation}};
+   if (!s.shownSkin.empty())
+   {
+      j["shown_skin"] = s.shownSkin;
+   }
    Json animations = Json::object();
    for (const auto& [name, timing] : s.timings)
    {

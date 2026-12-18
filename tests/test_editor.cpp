@@ -302,6 +302,25 @@ void testExportRunsInTheBackground(const Check& check)
    check(editor.statusMessage().starts_with("Export cancelled"), "the status bar says the export was cancelled");
 }
 
+// The skin on screen is saved with the project and shown again when it opens.
+void testShownSkinIsRemembered(const Check& check)
+{
+   const auto folder = emptyTestFolder("shown_skin");
+   const std::filesystem::path example = std::filesystem::path(EXAMPLE_PROJECT_FILE).parent_path().parent_path();
+   std::filesystem::copy(example, folder, std::filesystem::copy_options::recursive);
+   const auto projectFile = folder / "spine" / std::filesystem::path(EXAMPLE_PROJECT_FILE).filename();
+   {
+      Editor editor(folder);
+      editor.openProject(projectFile);
+      editor.project().spine.rig.skins.push_back({"armour", {}});
+      editor.showSkin(0);
+      editor.saveProject();
+   }
+   Editor reopened(folder);
+   reopened.openProject(projectFile);
+   check(reopened.hasProject() && (reopened.shownSkin() == 0), "the skin shown when saving is shown again after opening");
+}
+
 // The live link's port and reach, and the recent files, are there again in the next session.
 void testSettingsAreRemembered(const Check& check)
 {
@@ -323,6 +342,7 @@ void testEditor(const Check& check)
    testShortcutClashRules(check);
    testSettingsAreRemembered(check);
    testExportRunsInTheBackground(check);
+   testShownSkinIsRemembered(check);
    Editor editor(emptyTestFolder("editor"));
    testEditorShortcuts(check, editor);
    testImporters(check, editor);

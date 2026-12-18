@@ -130,6 +130,7 @@ int Editor::shownSkin() const
 void Editor::showSkin(int skin)
 {
    _shownSkinName = rig().skinName(skin);
+   _project->settings.shownSkin = (skin == defaultSkin) ? std::string() : _shownSkinName;
    _frameCache.clear();
    invalidateRenders();
 }
