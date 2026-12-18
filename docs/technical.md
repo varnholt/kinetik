@@ -54,6 +54,11 @@ Pose tracking runs RTMPose-m (OpenMMLab, Halpe 26 keypoints) with ONNX Runtime; 
 downloads both (`KINETIK_POSE_TRACKING`, on by default). Windows reads videos with Media
 Foundation, macOS and Linux with the `ffmpeg` and `ffprobe` programs.
 
+The live camera reads webcams with Media Foundation on Windows and Video4Linux2 (YUYV pictures)
+on Linux; one file per system in `src/motion/camera_*.cpp`. Pictures are tracked at 640 pixels on
+their own thread; a picture that arrives while the last one is still tracked replaces it, so the
+character never lags behind. macOS has no camera module yet.
+
 ## Live link and plugins
 
 - Live link protocol and clients: [link/PROTOCOL.md](../link/PROTOCOL.md)

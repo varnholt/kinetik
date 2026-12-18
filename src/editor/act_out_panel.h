@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <vector>
@@ -18,11 +19,19 @@ inline constexpr const char* record = "Act it out: record dragged bones";
 }
 
 // Acting out: the animation plays (slower if wanted, after a count-in) and every bone the artist
-// drags on the stage is recorded as keys. Each pass over the loop is one undo step and can add
-// another limb on top of the last. Afterwards a small window offers the detail of the last pass.
+// drags on the stage, or moves in front of the live camera, is recorded as keys. Each pass over
+// the loop is one undo step and can add another limb on top of the last. Afterwards a small
+// window offers the detail of the last pass.
 class ActOutPanel : public Panel
 {
 public:
+   // Who moves the bones while recording.
+   enum class Performer
+   {
+      Mouse,  // the artist drags them on the stage
+      Camera  // the person in front of the live camera
+   };
+
    const char* title() const override
    {
       return "Act it out";
@@ -43,13 +52,26 @@ public:
    }
 
    // Starts recording the current animation from its first frame, after a short count-in.
-   void start(Editor& editor, bool withCountIn = true);
+   void start(Editor& editor, bool withCountIn = true, Performer performer = Performer::Mouse);
    // Ends recording; a pass in progress still becomes keys.
    void stop(Editor& editor);
 
-   // A drag on the stage while recording: the pose the artist holds on the frame shown, of which
-   // `draggedBones` changed. Shows it at once; it becomes keys when the pass ends.
-   void capture(Editor& editor, const Pose& pose, const std::vector<int>& draggedBones);
+   // Counting in or recording with the camera as the performer.
+   bool isActingWithCamera() const
+   {
+      return isActive() && (_performer == Performer::Camera);
+   }
+
+   // Recording from the camera rather than the mouse.
+   bool isRecordingFromCamera() const
+   {
+      return isRecording() && (_performer == Performer::Camera);
+   }
+
+   // A drag on the stage (or a pose from the camera) while recording: the pose held on the frame
+   // shown, of which `draggedBones` and the settings of `ikConstraints` changed. Shows it at once;
+   // it becomes keys when the pass ends.
+   void capture(Editor& editor, const Pose& pose, const std::vector<int>& draggedBones, const std::vector<int>& ikConstraints = {});
    // Ends a pass over the animation: its take becomes keys, as one undo step.
    void finishPass(Editor& editor);
 
@@ -83,9 +105,18 @@ private:
    void drawWindow(Editor& editor);
    double countInSecondsLeft() const;
 
+   // The playback speed while the current performer records.
+   float speed() const
+   {
+      return _speeds[static_cast<size_t>(_performer)];
+   }
+
    Stage _stage = Stage::Idle;
+   Performer _performer = Performer::Mouse;
    double _countInSecondsLeft = 0;
-   float _speed = 0.5f;  // playback speed while recording, for precision
+   // playback speed while recording, by performer: slower for precise dragging, the camera keeps
+   // up with a person moving at their own pace
+   std::array<float, 2> _speeds{0.5f, 1.0f};
    float _speedBefore = 1.0f;
    int _previousFrame = 0;
    int _recordedAnimation = -1;

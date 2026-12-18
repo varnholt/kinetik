@@ -9,8 +9,10 @@
 #include "editor/curve_panel.h"
 #include "editor/editor_plugins.h"
 #include "editor/event_popup.h"
+#include "editor/example_gallery.h"
 #include "editor/export_dialog.h"
 #include "editor/export_task.h"
+#include "editor/live_camera_panel.h"
 #include "editor/live_link_panel.h"
 #include "editor/main_toolbar.h"
 #include "editor/motion_from_video_dialog.h"
@@ -34,6 +36,7 @@ Editor::Editor(std::filesystem::path settingsFolder)
    addBuiltInPanels();
    _userSettings = loadUserSettings(_settingsFolder);
    _recentFiles = loadRecentFiles();
+   _exampleGallery = std::make_unique<ExampleGallery>(findExamples(defaultExampleFolders()));
    registerCommands();
    registerImporters();
    buildMainMenu();
@@ -65,6 +68,7 @@ void Editor::addBuiltInPanels()
    _newCycleDialog = addBuiltInPanel<NewCycleDialog>();
    _liveLinkPanel = addBuiltInPanel<LiveLinkPanel>();
    _actOutPanel = addBuiltInPanel<ActOutPanel>();
+   _liveCameraPanel = addBuiltInPanel<LiveCameraPanel>();
 }
 
 void Editor::addPanel(std::unique_ptr<Panel> panel)
@@ -152,8 +156,7 @@ void Editor::applyPose(const Pose& newPose, const std::vector<int>& changedBones
    }
    if (!isAutoKeyOn)
    {
-      _pendingPose = newPose;
-      _isCurrentFrameValid = false;
+      showUnkeyedPose(newPose);
       return;
    }
    for (int bone : changedBones)
@@ -161,6 +164,18 @@ void Editor::applyPose(const Pose& newPose, const std::vector<int>& changedBones
       keyBone(rig(), *a, _frame, bone, newPose.bones[bone]);
    }
    documentChanged();
+}
+
+void Editor::showUnkeyedPose(const Pose& newPose)
+{
+   _pendingPose = newPose;
+   _isCurrentFrameValid = false;
+}
+
+void Editor::dropUnkeyedPose()
+{
+   _pendingPose.reset();
+   _isCurrentFrameValid = false;
 }
 
 void Editor::setAttachment(int slot, const AttachmentName& name)
@@ -295,6 +310,14 @@ void Editor::openMotionFromVideo(const std::filesystem::path& video)
    if (hasProject())
    {
       _motionFromVideoDialog->open(video);
+   }
+}
+
+void Editor::openLiveCamera()
+{
+   if (hasProject())
+   {
+      _liveCameraPanel->open();
    }
 }
 

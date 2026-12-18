@@ -1,5 +1,6 @@
 #pragma once
 
+#include <optional>
 #include <vector>
 
 #include "motion/body_track.h"
@@ -22,8 +23,12 @@ public:
    OneEuroFilter(Settings settings, double samplesPerSecond);
 
    double filter(double value);
+   // The same for samples that come at their own pace (a live camera): `seconds` since the last one.
+   double filterAfter(double value, double seconds);
 
 private:
+   double filterAt(double value, double samplesPerSecond);
+
    Settings _settings;
    double _samplesPerSecond;
    bool _hasPrevious = false;
@@ -38,3 +43,24 @@ std::vector<double> smoothWithoutLag(const std::vector<double>& values, OneEuroF
 // Fills the frames where a joint was not seen from the frames around them, then smooths every
 // joint. The amount of smoothing follows the size of the person in the video.
 void steadyTrack(BodyTrack& track);
+
+// Steadies a body that comes in live, frame by frame, as a camera delivers it: each joint is
+// smoothed with what came before (there is no after yet), and a joint the tracker loses keeps
+// the place it was last seen at.
+class LiveBodySteadier
+{
+public:
+   BodyFrame steady(const BodyFrame& body, double seconds);
+
+private:
+   struct JointFilters
+   {
+      OneEuroFilter x;
+      OneEuroFilter y;
+      double lastSeconds = 0;
+      Vec2 lastPosition;
+   };
+
+   std::vector<std::optional<JointFilters>> _joints = std::vector<std::optional<JointFilters>>(jointCount);
+   double _unit = 0;  // the person's torso length, in pixels
+};

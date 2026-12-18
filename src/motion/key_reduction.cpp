@@ -98,3 +98,16 @@ double toleranceDegrees(double detail)
    const double clamped = std::clamp(detail, 0.0, 1.0);
    return coarsestToleranceDegrees * std::pow(finestToleranceDegrees / coarsestToleranceDegrees, clamped);
 }
+
+std::vector<int> framesOfChange(std::span<const IkValue> samples)
+{
+   std::vector<int> frames;
+   for (size_t frame = 0; frame < samples.size(); ++frame)
+   {
+      if ((frame == 0) || (samples[frame] != samples[frame - 1]) || (frame + 1 == samples.size()))
+      {
+         frames.push_back(static_cast<int>(frame));
+      }
+   }
+   return frames;
+}

@@ -15,7 +15,7 @@ so any agent that takes MCP servers can use it. For Claude Code:
 Use the path where you unzipped Kinetik (on macOS and Linux, the `kinetik_mcp` file there). Add
 `--scope user` before `kinetik` to have it in every project.
 
-Then just ask, for example: "Open examples/player/spine/player.kinetik.json and make him wave
+Then just ask, for example: "Open a copy of the player example in C:/art/wave and make him wave
 with his front hand. Render a few frames and check them."
 
 ## Watch it work in the editor
@@ -34,6 +34,8 @@ with his front hand. Render a few frames and check them."
 
 - **Characters**: start, open, save, and read what is in them (bones, parts, animations, hands
   and feet).
+- **Examples**: list the sample characters that ship with Kinetik and open a copy of one in a
+  new folder, to start from or learn from.
 - **Rig**: add part images, place joints, move and turn bones, hang parts on each other, draw
   bones, rename.
 - **Animation**: new animations, keys for turning, moving and scaling bones, colour, pictures,

@@ -4,6 +4,7 @@
 #include "editor/animations_panel.h"
 #include "editor/command_palette.h"
 #include "editor/editor.h"
+#include "editor/example_gallery.h"
 #include "editor/live_link_panel.h"
 #include "editor/main_menu.h"
 #include "editor/pixel_panel.h"
@@ -12,6 +13,14 @@
 #include "editor/viewport_panel.h"
 
 // The editor's commands, their shortcuts and the menu bar.
+
+namespace
+{
+std::string openExampleCommand(const Example& example)
+{
+   return "Open example: " + exampleTitle(example);
+}
+}  // namespace
 
 const Command* Editor::findCommand(std::string_view name) const
 {
@@ -75,6 +84,10 @@ void Editor::registerCommands()
    registerActOutCommands();
 
    addCommand("Open project or Spine skeleton...", "Ctrl+O", ImGuiMod_Ctrl | ImGuiKey_O, [this] { choosePathToOpen(); }, always);
+   for (const Example& example : examples())
+   {
+      addCommand(openExampleCommand(example), "", 0, [this, example] { openExample(example); }, always);
+   }
    addCommand("Save", "Ctrl+S", ImGuiMod_Ctrl | ImGuiKey_S, [this] { saveProject(); }, hasProjectCheck);
    addCommand(
       "Save as...", "Ctrl+Shift+S", ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_S, [this] { chooseCharacterLocation(); }, hasProjectCheck
@@ -196,6 +209,7 @@ void Editor::registerCommands()
    addCommand("Reverse animation", "", 0, [this] { edit("reverse", [this] { reverseAnimation(*animation()); }); }, hasAnimation);
    addCommand("New cycle...", "Ctrl+N", ImGuiMod_Ctrl | ImGuiKey_N, [this] { openNewCyclePopup(); }, hasProjectCheck);
    addCommand("Motion from video...", "", 0, [this] { openMotionFromVideo(); }, hasProjectCheck);
+   addCommand("Live camera...", "", 0, [this] { openLiveCamera(); }, hasProjectCheck);
    addCommand("Copy animations from another character...", "", 0, [this] { openCopyAnimations(); }, hasProjectCheck);
    addCommand(
       "Rename animation",
@@ -308,6 +322,24 @@ void Editor::buildMainMenu()
          ImGui::EndMenu();
       }
    );
+   m.addCustomItem(
+      "File",
+      [this]
+      {
+         if (!ImGui::BeginMenu("Open example", !examples().empty()))
+         {
+            return;
+         }
+         for (const Example& example : examples())
+         {
+            if (ImGui::MenuItem(exampleTitle(example).c_str()))
+            {
+               openExample(example);
+            }
+         }
+         ImGui::EndMenu();
+      }
+   );
    m.addItem("File", "Save");
    m.addItem("File", "Save as...");
    m.addSeparator("File");
@@ -347,6 +379,7 @@ void Editor::buildMainMenu()
    for (const char* command :
         {"New cycle...",
          "Motion from video...",
+         "Live camera...",
          "Copy animations from another character...",
          "Rename animation",
          "Duplicate animation",

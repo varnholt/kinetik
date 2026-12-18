@@ -102,9 +102,9 @@ std::vector<MixTrack> parsePreviewTracks(const std::vector<Animation>& animation
 //                                        autorig=<picture> (Auto-rig; empty: the parts), command=<name> (runs it),
 //                                        wait=<frames> (before the mouse steps),
 //                                        preview=<a>><b>;<c>@<seconds> (mix preview tracks),
-//                                        newcharacter, saveas=<file.json>, rig (Rig mode), parts=<png or
-//                                        folder>;<...> (added mid-stage), part=<name>, bonetool, pathtool, meshtool,
-//                                        weighttool, save (at the end),
+//                                        newcharacter, example=<name> (opens an example), saveas=<file.json>,
+//                                        rig (Rig mode), parts=<png or folder>;<...> (added mid-stage),
+//                                        part=<name>, bonetool, pathtool, meshtool, weighttool, save (at the end),
 //                                        and mouse input fed to the editor, one step after the
 //                                        other: hover=<x>:<y>, click=<x>:<y>, rclick=<x>:<y>, and
 //                                        press=<x>:<y> ... release=<x>:<y> for a left-button drag;
@@ -286,6 +286,15 @@ private:
       if (name == "autorig")
       {
          editor.openAutoRig(utf8Path(value.c_str()));
+         return;
+      }
+      if (name == "example")
+      {
+         const auto& examples = editor.examples();
+         if (const auto it = std::ranges::find(examples, value, &Example::name); it != examples.end())
+         {
+            editor.openExample(*it);
+         }
          return;
       }
       if (!editor.hasProject())

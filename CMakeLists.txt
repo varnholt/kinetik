@@ -180,6 +180,10 @@ add_library(
     src/io/aseprite_reader.cpp
     src/io/aseprite_reader.h
     src/io/byte_reader.h
+    src/io/examples.cpp
+    src/io/examples.h
+    src/io/executable_folder.cpp
+    src/io/executable_folder.h
     src/io/json_fields.h
     src/io/json_member.h
     src/io/layer_stack.cpp
@@ -270,8 +274,13 @@ add_library(
     src/motion/body_measures.h
     src/motion/body_track.cpp
     src/motion/body_track.h
+    src/motion/camera.h
     src/motion/key_reduction.cpp
     src/motion/key_reduction.h
+    src/motion/live_follow.cpp
+    src/motion/live_follow.h
+    src/motion/live_tracking.cpp
+    src/motion/live_tracking.h
     src/motion/motion_bake.cpp
     src/motion/motion_bake.h
     src/motion/motion_retarget.cpp
@@ -290,15 +299,24 @@ add_library(
     src/motion/video_reader_ffmpeg.cpp)
 target_link_libraries(kinetik_motion PUBLIC kinetik_core)
 if(WIN32)
-    target_sources(kinetik_motion PRIVATE src/motion/video_reader_media_foundation.cpp)
+    target_sources(
+        kinetik_motion PRIVATE src/motion/media_foundation.cpp src/motion/media_foundation.h
+                               src/motion/video_reader_media_foundation.cpp)
     target_link_libraries(kinetik_motion PRIVATE mfplat mfreadwrite mfuuid ole32)
 else()
     target_sources(kinetik_motion PRIVATE src/motion/video_reader_no_system.cpp)
 endif()
+# The live camera: one module per system, built with pose tracking only.
+if(KINETIK_POSE_TRACKING AND WIN32)
+    target_sources(kinetik_motion PRIVATE src/motion/camera_media_foundation.cpp)
+    target_link_libraries(kinetik_motion PRIVATE mf)
+elseif(KINETIK_POSE_TRACKING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_sources(kinetik_motion PRIVATE src/motion/camera_v4l2.cpp)
+else()
+    target_sources(kinetik_motion PRIVATE src/motion/camera_unavailable.cpp)
+endif()
 if(KINETIK_POSE_TRACKING)
-    target_sources(
-        kinetik_motion PRIVATE src/motion/executable_folder.cpp src/motion/executable_folder.h
-                               src/motion/pose_detector_onnx.cpp)
+    target_sources(kinetik_motion PRIVATE src/motion/pose_detector_onnx.cpp)
     target_link_libraries(kinetik_motion PRIVATE onnxruntime)
     target_compile_definitions(kinetik_motion
                                PRIVATE POSE_MODEL_FILE_NAME="${POSE_MODEL_FILE_NAME}")
@@ -374,6 +392,8 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/editor_state.h
         src/editor/event_popup.cpp
         src/editor/event_popup.h
+        src/editor/example_gallery.cpp
+        src/editor/example_gallery.h
         src/editor/export_dialog.cpp
         src/editor/export_dialog.h
         src/editor/export_task.cpp
@@ -393,6 +413,8 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/importers.cpp
         src/editor/importers.h
         src/editor/key_commands.cpp
+        src/editor/live_camera_panel.cpp
+        src/editor/live_camera_panel.h
         src/editor/live_link_panel.cpp
         src/editor/live_link_panel.h
         src/editor/main_menu.cpp
@@ -471,6 +493,9 @@ if(KINETIK_BUILD_EDITOR)
     target_include_directories(kinetik_editor PUBLIC ${icon_font_headers_SOURCE_DIR})
     target_link_libraries(kinetik_editor PUBLIC kinetik_core kinetik_link kinetik_motion
                                                 kinetik_plugins imgui_lib)
+    # a build run from the source tree finds the examples there
+    target_compile_definitions(kinetik_editor
+                               PRIVATE SOURCE_EXAMPLES_FOLDER="${CMAKE_SOURCE_DIR}/examples")
 
     add_executable(kinetik WIN32 src/main.cpp)
     target_link_libraries(kinetik PRIVATE kinetik_editor)
