@@ -4,13 +4,13 @@
 
 namespace
 {
-constexpr uint8_t opaqueAlpha = 128;
 constexpr int transparent = -1;
 
 struct BlockCounts
 {
    std::vector<int> perColor;
    int opaque = 0;
+   int maxAlpha = 0;  // the sprite pixel's alpha: below 255 only where a part fades
 };
 
 struct Grid
@@ -25,29 +25,30 @@ struct Grid
    }
 };
 
-std::vector<int> paletteIndices(const Image& render, const Palette& palette)
-{
-   std::vector<int> indices(render.pixels.size());
-   for (size_t i = 0; i < render.pixels.size(); ++i)
-   {
-      const Rgba& p = render.pixels[i];
-      indices[i] = (p.a < opaqueAlpha) ? transparent : palette.nearestIndex(p);
-   }
-   return indices;
-}
-
-BlockCounts countBlock(const std::vector<int>& indices, int renderWidth, int bx, int by, int scale, size_t colors)
+// A pixel counts as covered when it has at least half the alpha of the most opaque pixel of its
+// block, so a part faded by its colour keys keeps its shape (and its fade) instead of vanishing
+// below half alpha. Without fades this is the usual half alpha.
+BlockCounts countBlock(const Image& render, const Palette& palette, int bx, int by, int scale)
 {
    BlockCounts counts;
-   counts.perColor.assign(colors, 0);
+   counts.perColor.assign(palette.colors().size(), 0);
+   int& maxAlpha = counts.maxAlpha;
    for (int y = by * scale; y < (by + 1) * scale; ++y)
    {
       for (int x = bx * scale; x < (bx + 1) * scale; ++x)
       {
-         const int index = indices[static_cast<size_t>(y) * renderWidth + x];
-         if (index != transparent)
+         maxAlpha = std::max(maxAlpha, int{render.at(x, y).a});
+      }
+   }
+   const int coveredAlpha = std::max(1, (maxAlpha + 1) / 2);
+   for (int y = by * scale; y < (by + 1) * scale; ++y)
+   {
+      for (int x = bx * scale; x < (bx + 1) * scale; ++x)
+      {
+         const Rgba& p = render.at(x, y);
+         if (p.a >= coveredAlpha)
          {
-            ++counts.perColor[index];
+            ++counts.perColor[palette.nearestIndex(p)];
             ++counts.opaque;
          }
       }
@@ -102,7 +103,6 @@ Image shrinkToSprite(const Image& render, const Palette& palette, const ShrinkSe
       return sprite;
    }
 
-   const std::vector<int> indices = paletteIndices(render, palette);
    const Rgba lineColor = palette.colors()[palette.lineIndex()];
    const int halfBlock = scale * scale / 2;
 
@@ -112,7 +112,7 @@ Image shrinkToSprite(const Image& render, const Palette& palette, const ShrinkSe
    {
       for (int bx = 0; bx < width; ++bx)
       {
-         const BlockCounts counts = countBlock(indices, render.width, bx, by, scale, palette.colors().size());
+         const BlockCounts counts = countBlock(render, palette, bx, by, scale);
          if (counts.opaque < halfBlock)
          {
             continue;
@@ -123,7 +123,7 @@ Image shrinkToSprite(const Image& render, const Palette& palette, const ShrinkSe
          const int lineCount = counts.perColor[palette.lineIndex()];
          innerLine.cells[cell] = (fill == transparent) || (lineCount >= settings.innerLineShare * counts.opaque);
          sprite.at(bx, by) = (fill == transparent) ? lineColor : palette.colors()[fill];
-         sprite.at(bx, by).a = 255;
+         sprite.at(bx, by).a = static_cast<uint8_t>(counts.maxAlpha);
       }
    }
 
@@ -136,7 +136,7 @@ Image shrinkToSprite(const Image& render, const Palette& palette, const ShrinkSe
             settings.drawOutline && isOutlinePixel(opaque, x, y) && !isOpenSoleEdge(opaque, sprite, x, y, settings.soleColors);
          if (outline || innerLine.at(x, y))
          {
-            result.at(x, y) = lineColor;
+            result.at(x, y) = {lineColor.r, lineColor.g, lineColor.b, sprite.at(x, y).a};
          }
       }
    }
