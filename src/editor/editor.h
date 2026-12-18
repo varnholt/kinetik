@@ -193,6 +193,8 @@ public:
    void setSlotColor(int slot, const Color& color);
    // The same without an undo step, for a colour picker that recorded one with beginEdit.
    void applySlotColor(int slot, const Color& color);
+   // How the slot's part is laid over the parts behind it (part of the rig, not keyed).
+   void setSlotBlend(int slot, BlendMode blend);
    // Keys the draw order on this frame, or makes it the setup order (that renumbers the slots).
    void setDrawOrder(const DrawOrder& order);
    // Moves the selected bone's slots in the draw order shown on this frame.

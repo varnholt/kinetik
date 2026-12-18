@@ -63,6 +63,16 @@ struct BoundingBoxAttachment
    friend bool operator==(const BoundingBoxAttachment&, const BoundingBoxAttachment&) = default;
 };
 
+// How a part's pixels are laid over what is drawn behind it, as Spine's slot "blend" says.
+// Additive and screen brighten (fire, glow, light); multiply darkens (shadows, soot).
+enum class BlendMode
+{
+   Normal,
+   Additive,
+   Multiply,
+   Screen,
+};
+
 struct SlotData
 {
    std::string name;
@@ -72,6 +82,7 @@ struct SlotData
    std::vector<BoundingBoxAttachment> boundingBoxes;  // the default skin's
    std::vector<PathAttachment> paths;                 // the default skin's
    Color color;                                       // the colour without animation
+   BlendMode blend = BlendMode::Normal;
 };
 
 // An event animations can fire (footstep, hit, spawn), with the values its keys start from.

@@ -69,6 +69,51 @@ void compositeOver(Rgba& target, const Premultiplied& source)
    target = {channel(r), channel(g), channel(b), static_cast<uint8_t>(std::clamp(outA * 255.0f + 0.5f, 0.0f, 255.0f))};
 }
 
+// Additive light adds to what is behind; on empty canvas it is laid on like a normal part, so
+// exported frames with a clear background keep the glow.
+void compositeAdditive(Rgba& target, const Premultiplied& source)
+{
+   if (source.a <= 0.0f)
+   {
+      return;
+   }
+   const Premultiplied t = premultiplied(target);
+   const float outA = source.a + t.a * (1.0f - source.a);
+   auto channel = [outA](float sum) { return static_cast<uint8_t>(std::clamp(sum / std::max(outA, 1e-6f), 0.0f, 255.0f) + 0.5f); };
+   target = {
+      channel(source.r + t.r),
+      channel(source.g + t.g),
+      channel(source.b + t.b),
+      static_cast<uint8_t>(std::clamp(outA * 255.0f + 0.5f, 0.0f, 255.0f))
+   };
+}
+
+// Multiply and screen as image editors mix them (the W3C compositing formulas): where both
+// cover, the colours are mixed; where only one covers, it shows as it is.
+void compositeMixed(Rgba& target, const Premultiplied& source, BlendMode blend)
+{
+   if (source.a <= 0.0f)
+   {
+      return;
+   }
+   const Premultiplied t = premultiplied(target);
+   const float outA = source.a + t.a * (1.0f - source.a);
+   auto mixed = [&](float s, float d)
+   {
+      const float sn = s / 255.0f;
+      const float dn = d / 255.0f;
+      const float both = (blend == BlendMode::Multiply) ? (sn * dn) : ((sn * t.a) + (dn * source.a) - (sn * dn));
+      return 255.0f * (both + sn * (1.0f - t.a) + dn * (1.0f - source.a));
+   };
+   auto channel = [outA](float value) { return static_cast<uint8_t>(std::clamp(value / std::max(outA, 1e-6f), 0.0f, 255.0f) + 0.5f); };
+   target = {
+      channel(mixed(source.r, t.r)),
+      channel(mixed(source.g, t.g)),
+      channel(mixed(source.b, t.b)),
+      static_cast<uint8_t>(std::clamp(outA * 255.0f + 0.5f, 0.0f, 255.0f)),
+   };
+}
+
 // Spine's slot colour: the colour multiplies the pixel, its alpha fades it.
 Premultiplied tinted(const Premultiplied& p, const Color& color)
 {
@@ -77,6 +122,31 @@ Premultiplied tinted(const Premultiplied& p, const Color& color)
    const float g = static_cast<float>(color.g) * alpha;
    const float b = static_cast<float>(color.b) * alpha;
    return {p.r * r, p.g * g, p.b * b, p.a * alpha};
+}
+
+// What a slot does to the pixels of its part: its colour and how they are laid on.
+struct PartLook
+{
+   Color color;
+   BlendMode blend = BlendMode::Normal;
+};
+
+void layOn(Rgba& target, const Premultiplied& source, const PartLook& look)
+{
+   const Premultiplied p = look.color.isWhite() ? source : tinted(source, look.color);
+   switch (look.blend)
+   {
+      case BlendMode::Normal:
+         compositeOver(target, p);
+         break;
+      case BlendMode::Additive:
+         compositeAdditive(target, p);
+         break;
+      case BlendMode::Multiply:
+      case BlendMode::Screen:
+         compositeMixed(target, p, look.blend);
+         break;
+   }
 }
 
 CanvasBounds boundsOf(const Image& image, const Affine& imageToCanvas)
@@ -116,7 +186,7 @@ Premultiplied sampleSpread(const Image& image, const Affine& canvasToImage, int 
    return {sum.r / count, sum.g / count, sum.b / count, sum.a / count};
 }
 
-void drawImage(const Image& image, const Affine& imageToCanvas, const Color& color, int samplesPerAxis, Image& canvas)
+void drawImage(const Image& image, const Affine& imageToCanvas, const PartLook& look, int samplesPerAxis, Image& canvas)
 {
    const CanvasBounds bounds = boundsOf(image, imageToCanvas);
    const int x0 = std::max(0, static_cast<int>(std::floor(bounds.minX)) - 1);
@@ -142,7 +212,7 @@ void drawImage(const Image& image, const Affine& imageToCanvas, const Color& col
          }
          const Premultiplied sample =
             isSpread ? sampleSpread(image, canvasToImage, x, y, samplesPerAxis) : sampleBilinear(image, uv.x, uv.y);
-         compositeOver(canvas.at(x, y), color.isWhite() ? sample : tinted(sample, color));
+         layOn(canvas.at(x, y), sample, look);
       }
    }
 }
@@ -260,7 +330,7 @@ public:
    }
 
    // Lays the summed pixels over the canvas; where folded triangles overlap, at most fully.
-   void composite(const Color& color, Image& canvas) const
+   void composite(const PartLook& look, Image& canvas) const
    {
       for (int y = _y0; y < _y1; ++y)
       {
@@ -271,7 +341,7 @@ public:
             {
                sum = {sum.r / sum.a, sum.g / sum.a, sum.b / sum.a, 1.0f};
             }
-            compositeOver(canvas.at(x, y), color.isWhite() ? sum : tinted(sum, color));
+            layOn(canvas.at(x, y), sum, look);
          }
       }
    }
@@ -285,7 +355,7 @@ private:
 };
 
 // Draws a mesh: its picture over its triangles, wherever their points are on this pose.
-void drawMesh(const Image& image, const MeshOnCanvas& placed, const Color& color, int samplesPerAxis, Image& canvas)
+void drawMesh(const Image& image, const MeshOnCanvas& placed, const PartLook& look, int samplesPerAxis, Image& canvas)
 {
    const Mesh& mesh = placed.mesh;
    if (placed.points.empty())
@@ -305,7 +375,7 @@ void drawMesh(const Image& image, const MeshOnCanvas& placed, const Color& color
       }
       coverage.add(image, corners, texels, samplesPerAxis);
    }
-   coverage.composite(color, canvas);
+   coverage.composite(look, canvas);
 }
 }  // namespace
 
@@ -323,7 +393,7 @@ Affine attachmentToCanvas(const RegionAttachment& attachment, const Image& image
 
 namespace
 {
-// Calls `draw(image, imageToCanvas, color, mesh)` for each visible attachment, in draw order;
+// Calls `draw(image, imageToCanvas, look, mesh)` for each visible attachment, in draw order;
 // `mesh` is null for a plain picture.
 template <typename Draw>
 void forEachDrawn(
@@ -354,11 +424,11 @@ void forEachDrawn(
       {
          continue;
       }
-      const Color color = (s < pose.colors.size()) ? pose.colors[s] : Color{};
+      const PartLook look{(s < pose.colors.size()) ? pose.colors[s] : Color{}, rig.slots[s].blend};
       const Affine imageToCanvas = attachmentToCanvas(*attachment, *image, world.bones[rig.slots[s].bone], options.view);
       if (!attachment->mesh)
       {
-         draw(*image, imageToCanvas, color, nullptr);
+         draw(*image, imageToCanvas, look, nullptr);
          continue;
       }
       MeshOnCanvas placed{
@@ -368,7 +438,7 @@ void forEachDrawn(
       {
          p = options.view.apply(p);
       }
-      draw(*image, imageToCanvas, color, &placed);
+      draw(*image, imageToCanvas, look, &placed);
    }
 }
 }  // namespace
@@ -389,14 +459,14 @@ void renderPose(
       world,
       images,
       options,
-      [&canvas, samplesPerAxis](const Image& image, const Affine& imageToCanvas, const Color& color, const MeshOnCanvas* mesh)
+      [&canvas, samplesPerAxis](const Image& image, const Affine& imageToCanvas, const PartLook& look, const MeshOnCanvas* mesh)
       {
          if (mesh != nullptr)
          {
-            drawMesh(image, *mesh, color, samplesPerAxis, canvas);
+            drawMesh(image, *mesh, look, samplesPerAxis, canvas);
             return;
          }
-         drawImage(image, imageToCanvas, color, samplesPerAxis, canvas);
+         drawImage(image, imageToCanvas, look, samplesPerAxis, canvas);
       }
    );
 }
@@ -416,7 +486,7 @@ drawnBounds(const Rig& rig, const Pose& pose, const WorldPose& world, const Imag
       world,
       images,
       options,
-      [&bounds](const Image& image, const Affine& imageToCanvas, const Color&, const MeshOnCanvas* mesh)
+      [&bounds](const Image& image, const Affine& imageToCanvas, const PartLook&, const MeshOnCanvas* mesh)
       {
          if ((mesh != nullptr) && mesh->points.empty())
          {

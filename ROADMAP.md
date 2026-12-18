@@ -67,6 +67,10 @@ batches so that features touching the same code don't collide.
 - [x] Motion paths: see and drag the arc a hand or foot travels, right in the viewport
 - [x] Plugins: exporters, importers, panels and commands from outside, as compiled add-ons or scripts
 
+### After 1.0: gaps found building the boss example
+
+- [x] Blend modes for parts (add, screen, multiply), for fire, glow and shadows
+
 ### Release 1.0
 
 - [x] Docs and pictures updated for every feature, README describes the whole tool
