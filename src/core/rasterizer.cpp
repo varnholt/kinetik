@@ -500,7 +500,9 @@ void renderPose(
       }
    };
    const int bandCount =
-      std::clamp(canvas.height / minimumBandRows, 1, static_cast<int>(std::max(1u, std::thread::hardware_concurrency())));
+      options.isSplitIntoBands
+         ? std::clamp(canvas.height / minimumBandRows, 1, static_cast<int>(std::max(1u, std::thread::hardware_concurrency())))
+         : 1;
    std::vector<std::future<void>> bands;
    for (int band = 1; band < bandCount; ++band)
    {

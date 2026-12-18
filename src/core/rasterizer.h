@@ -20,6 +20,9 @@ struct RenderOptions
    // Samples per pixel along each axis. 1 samples each pixel's centre, as the pixel art path
    // wants it; more give smooth, anti-aliased edges and clean shrinking.
    int samplesPerAxis = 1;
+   // Splits the canvas into bands drawn side by side on every core. Off where the caller already
+   // draws several canvases side by side, so the threads stay near the number of cores.
+   bool isSplitIntoBands = true;
 };
 
 // Draws all visible attachments of `pose`, as the options' skin shows them, in its draw order,
