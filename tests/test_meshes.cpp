@@ -1,6 +1,7 @@
 // Tests for meshes, weights and deform keys: cutting a picture into triangles, bending with the
 // bones as the Spine runtimes do, keying pushed points, and the round trip through Spine JSON.
 
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -116,6 +117,29 @@ void testMeshCoversPicture(const Check& check)
    const MeshLayout coarse = generateMeshLayout(picture, 0.0);
    const MeshLayout fine = generateMeshLayout(picture, 1.0);
    check(fine.points.size() > coarse.points.size(), "more detail gives more points");
+
+   // A long thin part, like a tail: points all along it, not only at its ends.
+   Image tail(400, 20);
+   for (int y = 2; y < 18; ++y)
+   {
+      for (int x = 0; x < tail.width; ++x)
+      {
+         tail.at(x, y) = ink;
+      }
+   }
+   const MeshLayout tailLayout = generateMeshLayout(tail, defaultMeshDetail);
+   std::vector<double> along;
+   for (const Vec2& p : tailLayout.points)
+   {
+      along.push_back(p.x);
+   }
+   std::ranges::sort(along);
+   double widestGap = 0;
+   for (size_t i = 1; i < along.size(); ++i)
+   {
+      widestGap = std::max(widestGap, along[i] - along[i - 1]);
+   }
+   check(widestGap <= tail.height, "a long thin part has points all along it, so it bends anywhere");
 
    Image empty(8, 8);
    const MeshLayout whole = generateMeshLayout(empty, defaultMeshDetail);
