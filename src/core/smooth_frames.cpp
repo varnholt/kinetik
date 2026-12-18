@@ -1,0 +1,96 @@
+#include "core/smooth_frames.h"
+
+#include <algorithm>
+#include <cmath>
+#include <future>
+
+#include "core/physics.h"
+#include "core/rasterizer.h"
+
+namespace
+{
+// Enough samples per pixel for clean edges and for shrinking the art to a quarter.
+constexpr int smoothSamplesPerAxis = 4;
+// Transparent pixels around the art, so the soft edges are never cut.
+constexpr int borderPixels = 2;
+
+RenderOptions smoothOptions(const Project& project, const Affine& view, int skin)
+{
+   RenderOptions options;
+   options.view = view;
+   options.hiddenSlot = project.markerSlot();
+   options.skin = skin;
+   options.samplesPerAxis = smoothSamplesPerAxis;
+   return options;
+}
+
+ImageLookup projectImages(const Project& project)
+{
+   return [&project](const std::string& name) { return project.image(name); };
+}
+}  // namespace
+
+SmoothFraming frameAnimation(const Project& project, const Animation& animation, int skin, double scale)
+{
+   Affine scaled;
+   scaled.a = scale;
+   scaled.d = -scale;
+   const RenderOptions options = smoothOptions(project, scaled, skin);
+   std::optional<CanvasBounds> all;
+   for (const Pose& pose : framePoses(project.spine.rig, animation))
+   {
+      const auto bounds = drawnBounds(project.spine.rig, pose, solveWorld(project.spine.rig, pose), projectImages(project), options);
+      if (bounds)
+      {
+         all = all ? united(*all, *bounds) : *bounds;
+      }
+   }
+   if (!all)
+   {
+      return {scaled, 1, 1};
+   }
+   const double left = std::floor(all->minX) - borderPixels;
+   const double top = std::floor(all->minY) - borderPixels;
+   SmoothFraming framing;
+   framing.view = scaled;
+   framing.view.tx = -left;
+   framing.view.ty = -top;
+   framing.width = static_cast<int>(std::ceil(all->maxX) - left) + borderPixels;
+   framing.height = static_cast<int>(std::ceil(all->maxY) - top) + borderPixels;
+   return framing;
+}
+
+Image renderSmooth(const Project& project, const Pose& pose, const SmoothFraming& framing, int skin)
+{
+   Image canvas(framing.width, framing.height);
+   const WorldPose world = solveWorld(project.spine.rig, pose);
+   renderPose(project.spine.rig, pose, world, projectImages(project), smoothOptions(project, framing.view, skin), canvas);
+   return canvas;
+}
+
+SmoothFrames renderSmoothFrames(const Project& project, const Animation& animation, int skin, double scale)
+{
+   const SmoothFraming framing = frameAnimation(project, animation, skin, scale);
+   // The sway is simulated first, in order; then the frames are independent and render side by
+   // side on every core.
+   const std::vector<Pose> poses = framePoses(project.spine.rig, animation);
+   std::vector<std::future<Image>> unique;
+   for (int frame = 0; frame < animation.frameCount; ++frame)
+   {
+      unique.push_back(std::async(
+         std::launch::async, [&project, &poses, &framing, skin, frame] { return renderSmooth(project, poses[frame], framing, skin); }
+      ));
+   }
+   std::vector<Image> rendered;
+   for (std::future<Image>& image : unique)
+   {
+      rendered.push_back(image.get());
+   }
+   SmoothFrames result;
+   result.frameMilliseconds = animation.frameMilliseconds;
+   for (int frame : animation.playbackFrames())
+   {
+      result.frames.push_back(rendered[frame]);
+   }
+   return result;
+}

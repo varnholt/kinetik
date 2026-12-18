@@ -12,5 +12,8 @@ void testSlotKeys(const Check& check);
 // Follow-through: physics constraints, their simulation, baking and Spine files (test_physics.cpp).
 void testPhysics(const Check& check);
 
+// Texture atlases, smooth frames, PNG sequences and videos (test_smooth_output.cpp).
+void testSmoothOutput(const Check& check);
+
 // The editor's shortcuts and importers (test_editor.cpp), when the editor is built.
 void testEditor(const Check& check);

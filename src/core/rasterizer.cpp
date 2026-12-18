@@ -76,7 +76,7 @@ Premultiplied tinted(const Premultiplied& p, const Color& color)
    return {p.r * r, p.g * g, p.b * b, p.a * alpha};
 }
 
-void drawImage(const Image& image, const Affine& imageToCanvas, const Color& color, Image& canvas)
+CanvasBounds boundsOf(const Image& image, const Affine& imageToCanvas)
 {
    const std::array<Vec2, 4> corners{
       imageToCanvas.apply({0, 0}),
@@ -84,33 +84,61 @@ void drawImage(const Image& image, const Affine& imageToCanvas, const Color& col
       imageToCanvas.apply({0, static_cast<double>(image.height)}),
       imageToCanvas.apply({static_cast<double>(image.width), static_cast<double>(image.height)}),
    };
-   double minX = corners[0].x;
-   double maxX = corners[0].x;
-   double minY = corners[0].y;
-   double maxY = corners[0].y;
+   CanvasBounds bounds{corners[0].x, corners[0].y, corners[0].x, corners[0].y};
    for (const Vec2& c : corners)
    {
-      minX = std::min(minX, c.x);
-      maxX = std::max(maxX, c.x);
-      minY = std::min(minY, c.y);
-      maxY = std::max(maxY, c.y);
+      bounds = united(bounds, {c.x, c.y, c.x, c.y});
    }
-   const int x0 = std::max(0, static_cast<int>(std::floor(minX)) - 1);
-   const int y0 = std::max(0, static_cast<int>(std::floor(minY)) - 1);
-   const int x1 = std::min(canvas.width, static_cast<int>(std::ceil(maxX)) + 1);
-   const int y1 = std::min(canvas.height, static_cast<int>(std::ceil(maxY)) + 1);
+   return bounds;
+}
+
+// The average of `samplesPerAxis` x `samplesPerAxis` samples spread evenly over the pixel.
+Premultiplied sampleSpread(const Image& image, const Affine& canvasToImage, int x, int y, int samplesPerAxis)
+{
+   Premultiplied sum;
+   const double step = 1.0 / samplesPerAxis;
+   for (int sy = 0; sy < samplesPerAxis; ++sy)
+   {
+      for (int sx = 0; sx < samplesPerAxis; ++sx)
+      {
+         const Vec2 uv = canvasToImage.apply({x + (sx + 0.5) * step, y + (sy + 0.5) * step});
+         const Premultiplied sample = sampleBilinear(image, uv.x, uv.y);
+         sum.r += sample.r;
+         sum.g += sample.g;
+         sum.b += sample.b;
+         sum.a += sample.a;
+      }
+   }
+   const float count = static_cast<float>(samplesPerAxis * samplesPerAxis);
+   return {sum.r / count, sum.g / count, sum.b / count, sum.a / count};
+}
+
+void drawImage(const Image& image, const Affine& imageToCanvas, const Color& color, int samplesPerAxis, Image& canvas)
+{
+   const CanvasBounds bounds = boundsOf(image, imageToCanvas);
+   const int x0 = std::max(0, static_cast<int>(std::floor(bounds.minX)) - 1);
+   const int y0 = std::max(0, static_cast<int>(std::floor(bounds.minY)) - 1);
+   const int x1 = std::min(canvas.width, static_cast<int>(std::ceil(bounds.maxX)) + 1);
+   const int y1 = std::min(canvas.height, static_cast<int>(std::ceil(bounds.maxY)) + 1);
+   const bool isSpread = (samplesPerAxis > 1);
 
    const Affine canvasToImage = imageToCanvas.inverse();
+   // Pixels whose centre lies further outside the image than this see none of it: one texel of
+   // filtering, plus the spread of the samples over the pixel.
+   const double pixelReach =
+      std::max(std::abs(canvasToImage.a) + std::abs(canvasToImage.b), std::abs(canvasToImage.c) + std::abs(canvasToImage.d));
+   const double reach = 1.0 + (isSpread ? pixelReach : 0.0);
    for (int y = y0; y < y1; ++y)
    {
       for (int x = x0; x < x1; ++x)
       {
          const Vec2 uv = canvasToImage.apply({x + 0.5, y + 0.5});
-         if ((uv.x < -1) || (uv.y < -1) || (uv.x > image.width + 1) || (uv.y > image.height + 1))
+         if ((uv.x < -reach) || (uv.y < -reach) || (uv.x > image.width + reach) || (uv.y > image.height + reach))
          {
             continue;
          }
-         const Premultiplied sample = sampleBilinear(image, uv.x, uv.y);
+         const Premultiplied sample =
+            isSpread ? sampleSpread(image, canvasToImage, x, y, samplesPerAxis) : sampleBilinear(image, uv.x, uv.y);
          compositeOver(canvas.at(x, y), color.isWhite() ? sample : tinted(sample, color));
       }
    }
@@ -129,13 +157,17 @@ Affine attachmentToCanvas(const RegionAttachment& attachment, const Image& image
    return view * boneWorld * attachmentToBone * imageToAttachment;
 }
 
-void renderPose(
+namespace
+{
+// Calls `draw(image, imageToCanvas, color)` for each visible attachment, in draw order.
+template <typename Draw>
+void forEachDrawn(
    const Rig& rig,
    const Pose& pose,
    const WorldPose& world,
    const ImageLookup& images,
    const RenderOptions& options,
-   Image& canvas
+   Draw draw
 )
 {
    const int slotCount = static_cast<int>(rig.slots.size());
@@ -158,6 +190,52 @@ void renderPose(
          continue;
       }
       const Color color = (s < pose.colors.size()) ? pose.colors[s] : Color{};
-      drawImage(*image, attachmentToCanvas(*attachment, *image, world.bones[rig.slots[s].bone], options.view), color, canvas);
+      draw(*image, attachmentToCanvas(*attachment, *image, world.bones[rig.slots[s].bone], options.view), color);
    }
+}
+}  // namespace
+
+void renderPose(
+   const Rig& rig,
+   const Pose& pose,
+   const WorldPose& world,
+   const ImageLookup& images,
+   const RenderOptions& options,
+   Image& canvas
+)
+{
+   const int samplesPerAxis = std::max(1, options.samplesPerAxis);
+   forEachDrawn(
+      rig,
+      pose,
+      world,
+      images,
+      options,
+      [&canvas, samplesPerAxis](const Image& image, const Affine& imageToCanvas, const Color& color)
+      { drawImage(image, imageToCanvas, color, samplesPerAxis, canvas); }
+   );
+}
+
+CanvasBounds united(const CanvasBounds& l, const CanvasBounds& r)
+{
+   return {std::min(l.minX, r.minX), std::min(l.minY, r.minY), std::max(l.maxX, r.maxX), std::max(l.maxY, r.maxY)};
+}
+
+std::optional<CanvasBounds>
+drawnBounds(const Rig& rig, const Pose& pose, const WorldPose& world, const ImageLookup& images, const RenderOptions& options)
+{
+   std::optional<CanvasBounds> bounds;
+   forEachDrawn(
+      rig,
+      pose,
+      world,
+      images,
+      options,
+      [&bounds](const Image& image, const Affine& imageToCanvas, const Color&)
+      {
+         const CanvasBounds b = boundsOf(image, imageToCanvas);
+         bounds = bounds ? united(*bounds, b) : b;
+      }
+   );
+   return bounds;
 }

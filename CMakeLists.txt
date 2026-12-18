@@ -122,8 +122,12 @@ add_library(
     src/core/slot_edits.h
     src/core/slot_values.cpp
     src/core/slot_values.h
+    src/core/smooth_frames.cpp
+    src/core/smooth_frames.h
     src/core/sway.cpp
     src/core/sway.h
+    src/exporters/animated_png.cpp
+    src/exporters/animated_png.h
     src/exporters/animation_exporters.cpp
     src/exporters/animation_exporters.h
     src/exporters/aseprite_sheet.cpp
@@ -144,7 +148,15 @@ add_library(
     src/exporters/gif_export.h
     src/exporters/sheet_exporters.cpp
     src/exporters/sheet_exporters.h
+    src/exporters/smooth_exporters.cpp
+    src/exporters/smooth_exporters.h
+    src/exporters/spine_runtime_exporter.cpp
+    src/exporters/spine_runtime_exporter.h
     src/exporters/stb_impl.cpp
+    src/exporters/texture_atlas.cpp
+    src/exporters/texture_atlas.h
+    src/exporters/video_export.cpp
+    src/exporters/video_export.h
     src/io/aseprite_reader.cpp
     src/io/aseprite_reader.h
     src/io/byte_reader.h
@@ -155,6 +167,8 @@ add_library(
     src/io/layered_file.h
     src/io/mix_setup_json.cpp
     src/io/mix_setup_json.h
+    src/io/program_pipe.cpp
+    src/io/program_pipe.h
     src/io/project_settings.cpp
     src/io/project_settings.h
     src/io/psd_reader.cpp
@@ -370,7 +384,8 @@ if(KINETIK_BUILD_TESTS)
         tests/motion_tests.h
         tests/test_main.cpp
         tests/test_physics.cpp
-        tests/test_slot_keys.cpp)
+        tests/test_slot_keys.cpp
+        tests/test_smooth_output.cpp)
     target_link_libraries(kinetik_tests PRIVATE kinetik_core kinetik_motion)
     if(KINETIK_POSE_TRACKING)
         add_pose_tracking_files(kinetik_tests)

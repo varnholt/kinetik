@@ -23,6 +23,16 @@ struct PixelSettings
    ShrinkSettings shrink;
 };
 
+// How the part images are packed into texture atlas pages for game runtimes.
+struct AtlasSettings
+{
+   int padding = 2;          // transparent pixels between the parts and around the page
+   int maxPageSize = 2048;   // the longest page side; more parts go onto more pages
+   bool powerOfTwo = false;  // page sides 2^n, for old graphics hardware
+   bool rotate = false;      // turn parts a quarter where that packs tighter
+   bool trim = true;         // cut transparent borders off the parts
+};
+
 struct ExportSettings
 {
    std::string folder = "export";
@@ -36,9 +46,15 @@ struct ExportSettings
    bool gifs = true;
    bool spriteFrames = false;
    bool largeFrames = false;
-   bool everySkin = false;  // every skin, each but the default one in a folder of its own
+   bool spineRuntime = false;  // Spine JSON with a texture atlas of the parts
+   bool pngSequences = false;  // smooth PNG frames
+   bool videos = false;        // smooth video
+   bool everySkin = false;     // every skin, each but the default one in a folder of its own
    int gifScale = 4;
    Rgba gifBackground{40, 40, 52, 255};
+   double smoothScale = 1.0;  // size of the smooth output; 1: the art's own size
+   std::string videoFormat = "mp4";
+   AtlasSettings atlas;
 };
 
 // A sprite sheet with a JSON animation list to compare against (the game's own frames).
