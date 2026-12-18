@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.0
 
 - Example character: a fire-breathing dragon end boss with 9 animations, a second skin, hit boxes and events. It opens the README.
 - Kinetik has an app icon: on the window, the task bar and the Windows executables.
