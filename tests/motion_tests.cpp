@@ -539,8 +539,11 @@ void testLiveCameraMatchesVideo()
       follower.addBody(frame->body, seconds);
       if (seconds < recordFrom)
       {
-         follower.plan(c.rig, {}, true);
          continue;
+      }
+      if (!follower.canFollow())
+      {
+         follower.plan(c.rig, {}, true);  // once, from the second before: slow machines would miss pictures otherwise
       }
       const int animationFrame = static_cast<int>(std::lround((seconds - recordFrom) * animationRate));
       if (animationFrame < live.frameCount)
