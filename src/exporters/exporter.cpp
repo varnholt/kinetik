@@ -1,5 +1,6 @@
 #include "exporters/exporter.h"
 
+#include <algorithm>
 #include <fstream>
 
 ExportJob::ExportJob(
@@ -40,6 +41,19 @@ void ExportJob::writeJson(const std::filesystem::path& path, const nlohmann::ord
 void ExportJob::writePng(const Image& image, const std::filesystem::path& path)
 {
    record(savePng(image, path), path);
+}
+
+void ExportJob::addError(const std::string& error)
+{
+   _report.errors.push_back(error);
+}
+
+void ExportJob::addNote(const std::string& note)
+{
+   if (std::ranges::find(_report.notes, note) == _report.notes.end())
+   {
+      _report.notes.push_back(note);
+   }
 }
 
 const std::vector<SheetRow>& ExportJob::sheetRows()
@@ -84,6 +98,21 @@ const SpriteFrames& ExportJob::sprites(const Animation& animation)
       _spritesOf = &animation;
    }
    return _sprites;
+}
+
+const SmoothFrames& ExportJob::smoothFrames(const Animation& animation)
+{
+   if (_smoothFramesOf != &animation)
+   {
+      _smoothFrames = renderSmoothFrames(_project, animation, _skin, settings().smoothScale);
+      _smoothFramesOf = &animation;
+   }
+   return _smoothFrames;
+}
+
+OutputStyle Exporter::style() const
+{
+   return OutputStyle::PixelArt;
 }
 
 void Exporter::exportSkin(ExportJob&) const

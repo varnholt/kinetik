@@ -7,6 +7,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "io/program_pipe.h"
 #include "motion/video_reader.h"
 
 // Reads video through the `ffmpeg` and `ffprobe` programs when they are installed: Kinetik then
@@ -17,77 +18,6 @@ namespace
 constexpr int bytesPerPixel = 4;
 constexpr double quarterTurn = 90.0;
 constexpr double fullTurn = 360.0;
-constexpr size_t readChunk = 4096;
-
-#ifdef _WIN32
-using CommandText = std::wstring;
-constexpr const wchar_t* discardErrors = L" 2>NUL";
-
-CommandText quoted(const std::filesystem::path& path)
-{
-   return L"\"" + path.wstring() + L"\"";
-}
-
-CommandText commandText(const char* text)
-{
-   return CommandText(text, text + std::char_traits<char>::length(text));
-}
-
-FILE* openPipe(const CommandText& command)
-{
-   return _wpopen(command.c_str(), L"rb");
-}
-
-void closePipe(FILE* pipe)
-{
-   _pclose(pipe);
-}
-#else
-using CommandText = std::string;
-constexpr const char* discardErrors = " 2>/dev/null";
-
-CommandText quoted(const std::filesystem::path& path)
-{
-   std::string text = "'";
-   for (const char c : path.string())
-   {
-      text += (c == '\'') ? std::string("'\\''") : std::string(1, c);
-   }
-   return text + "'";
-}
-
-CommandText commandText(const char* text)
-{
-   return text;
-}
-
-FILE* openPipe(const CommandText& command)
-{
-   return popen(command.c_str(), "r");
-}
-
-void closePipe(FILE* pipe)
-{
-   pclose(pipe);
-}
-#endif
-
-std::string readAll(const CommandText& command)
-{
-   FILE* pipe = openPipe(command);
-   if (pipe == nullptr)
-   {
-      return {};
-   }
-   std::string text;
-   char buffer[readChunk];
-   for (size_t n; (n = std::fread(buffer, 1, sizeof(buffer), pipe)) > 0;)
-   {
-      text.append(buffer, n);
-   }
-   closePipe(pipe);
-   return text;
-}
 
 double parseRate(const std::string& rate)
 {
@@ -136,7 +66,7 @@ std::optional<VideoInfo> probe(const std::filesystem::path& path)
                                   "stream=width,height,avg_frame_rate,r_frame_rate,duration:stream_side_data=rotation:stream_tags=rotate:"
                                   "format=duration -of json "
                                ) +
-                               quoted(path) + discardErrors;
+                               quoted(path) + discardErrors();
    const nlohmann::json json = nlohmann::json::parse(readAll(command), nullptr, false);
    if (json.is_discarded() || !json.contains("streams") || json["streams"].empty())
    {
@@ -217,8 +147,8 @@ std::expected<std::unique_ptr<VideoReader>, std::string> openWithFfmpeg(const st
    fitFrameSize(info->width, info->height, longestSide);
    const std::string scale = "scale=" + std::to_string(info->width) + ":" + std::to_string(info->height);
    const CommandText command = commandText("ffmpeg -v error -nostdin -i ") + quoted(path) + commandText(" -vf ") +
-                               commandText(scale.c_str()) + commandText(" -f rawvideo -pix_fmt rgba -") + discardErrors;
-   FILE* pipe = openPipe(command);
+                               commandText(scale.c_str()) + commandText(" -f rawvideo -pix_fmt rgba -") + discardErrors();
+   FILE* pipe = openPipe(command, PipeDirection::Read);
    if (pipe == nullptr)
    {
       return std::unexpected("FFmpeg could not be started.");

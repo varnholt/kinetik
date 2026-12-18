@@ -14,6 +14,10 @@
 #include "core/mesh_weights.h"
 #include "core/rasterizer.h"
 #include "core/rig_building.h"
+#include "core/skins.h"
+#include "exporters/export_all.h"
+#include "exporters/exporter_registry.h"
+#include "exporters/texture_atlas.h"
 #include "io/spine_json.h"
 
 namespace
@@ -355,27 +359,35 @@ void testRenderingMeshes(const Check& check)
    Project project = makeArmProject("render");
    const Rig& rig = project.spine.rig;
    const Image& picture = *project.image("arm");
-   auto render = [&](const Pose& pose)
+   auto render = [&](const Pose& pose, int samplesPerAxis = 1)
    {
       Image canvas(120, 80);
       RenderOptions options;
       options.view = Affine{1, 0, 0, -1, 5, 60};
+      options.samplesPerAxis = samplesPerAxis;
       renderPose(rig, pose, solveWorld(rig, pose), [&](const std::string&) { return &picture; }, options, canvas);
       return canvas;
    };
+   constexpr int smoothSamples = 4;
    const Image plain = render(setupPose(rig));
+   const Image plainSmooth = render(setupPose(rig), smoothSamples);
    makeBendable(project, 0, armOf(project), defaultMeshDetail);
    check(armOf(project).mesh.has_value(), "a part becomes a mesh in one step");
-   const Image asMesh = render(setupPose(rig));
-   int different = 0;
-   for (size_t i = 0; i < plain.pixels.size(); ++i)
+   auto differentPixels = [](const Image& l, const Image& r)
    {
-      const Rgba a = plain.pixels[i];
-      const Rgba b = asMesh.pixels[i];
-      const int channel = std::max({std::abs(a.r - b.r), std::abs(a.g - b.g), std::abs(a.b - b.b), std::abs(a.a - b.a)});
-      different += (channel > 2) ? 1 : 0;
-   }
-   check(different == 0, "a picture turned into a mesh looks exactly as before");
+      int different = 0;
+      for (size_t i = 0; i < l.pixels.size(); ++i)
+      {
+         const Rgba a = l.pixels[i];
+         const Rgba b = r.pixels[i];
+         const int channel = std::max({std::abs(a.r - b.r), std::abs(a.g - b.g), std::abs(a.b - b.b), std::abs(a.a - b.a)});
+         different += (channel > 2) ? 1 : 0;
+      }
+      return different;
+   };
+   check(differentPixels(plain, render(setupPose(rig))) == 0, "a picture turned into a mesh looks exactly as before");
+   check(differentPixels(plainSmooth, render(setupPose(rig), smoothSamples)) == 0,
+         "... also smooth, with no seams between its triangles");
 
    Pose bent = setupPose(rig);
    bent.bones[2].rotation = 90;
@@ -607,6 +619,74 @@ void testMeshRoundTrip(const Check& check)
    check(!region.contains("type") && !region.contains("uvs") && region.contains("x"), "a part made rigid is a region again");
    check(!plain["animations"]["wave"].contains("attachments"), "its deform keys are gone");
 }
+// A Spine runtime places a mesh's picture spots (0..1 of the whole image) in an atlas page from
+// the region's trimmed offsets, as MeshAttachment.updateRegion does for unrotated regions.
+Vec2 runtimePagePixel(const AtlasRegion& region, Vec2 spot)
+{
+   const double left = region.x - region.trimmedLeft;
+   const double top = region.y - (region.originalHeight - region.trimmedBottom - region.height);
+   return {left + (spot.x * region.originalWidth), top + (spot.y * region.originalHeight)};
+}
+
+void testRuntimeExport(const Check& check)
+{
+   const auto folder = temporaryFolder() / "runtime";
+   std::filesystem::remove_all(folder);
+   std::filesystem::create_directories(folder);
+   Project project = makeArmProject("runtime");
+   makeBendable(project, 0, armOf(project), defaultMeshDetail);
+   Skin outfit;
+   outfit.name = "outfit";
+   const RegionAttachment base = armOf(project);
+   outfit.attachments.push_back({0, swappedPart(base, project.image("arm"), "arm_red", nullptr)});
+   project.spine.rig.skins.push_back(outfit);
+   Image red = armPicture();
+   for (Rgba& pixel : red.pixels)
+   {
+      pixel = (pixel.a > 0) ? Rgba{255, 0, 0, 255} : pixel;
+   }
+   project.setImage("arm_red", red);
+   Animation still;
+   still.name = "still";
+   still.frameCount = 1;
+   project.spine.animations.push_back(still);
+   for (const auto& exporter : exporters())
+   {
+      exporter->setChosen(project.settings.exports, false);
+   }
+   project.settings.exports.spineRuntime = true;
+   project.settings.exports.folder = (folder / "export").string();
+   const ExportReport report = exportAnimations(project, {&project.spine.animations[0]}, {defaultSkin});
+   check(report.errors.empty(), "a rig with meshes exports for game runtimes");
+   std::ifstream atlasFile(folder / "export" / "runtime.atlas");
+   const std::string atlas((std::istreambuf_iterator<char>(atlasFile)), std::istreambuf_iterator<char>());
+   check((atlas.find("\narm\n") != std::string::npos) && (atlas.find("\narm_red\n") != std::string::npos),
+         "the atlas holds a mesh's picture and its skins' pictures");
+   std::ifstream skeletonFile(folder / "export" / "runtime.json");
+   const OrderedJson skeleton = OrderedJson::parse(skeletonFile, nullptr, false);
+   const bool isMesh = !skeleton.is_discarded() && (skeleton["skins"][0]["attachments"]["arm"]["arm"].value("type", "") == "mesh");
+   const bool isLinked = !skeleton.is_discarded() && (skeleton["skins"][1]["attachments"]["arm"]["arm"].value("type", "") == "linkedmesh");
+   check(isMesh && isLinked, "the runtime skeleton writes the mesh, and the skin's picture as a linked mesh on it");
+
+   // Packed, every point of the mesh still shows its own spot of the picture; trimming leaves a
+   // mesh's picture whole, since its outline reaches into the transparent border.
+   const Image& picture = *project.image("arm");
+   const TextureAtlas packed = packAtlas({{"arm", &picture, false}, {"other", &red}}, AtlasSettings{});
+   const Mesh& mesh = *armOf(project).mesh;
+   const auto arm = std::ranges::find(packed.regions, std::string("arm"), &AtlasRegion::name);
+   bool isSameSpot = (arm != packed.regions.end()) && !arm->isRotated;
+   for (int p = 0; isSameSpot && (p < mesh.pointCount()); ++p)
+   {
+      // A little inside the point, towards the middle, where the pixel is drawn for sure.
+      const Vec2 spot = (mesh.uvs[p] * 0.9) + (Vec2{0.5, 0.5} * 0.1);
+      const Vec2 page = runtimePagePixel(*arm, spot);
+      const Rgba inPage = packed.pages[arm->page].at(static_cast<int>(page.x), static_cast<int>(page.y));
+      const Rgba inPicture = picture.at(static_cast<int>(spot.x * picture.width), static_cast<int>(spot.y * picture.height));
+      // Transparent pixels may take a neighbour's colour in the page (bleeding), but stay transparent.
+      isSameSpot = (inPage.a == inPicture.a) && ((inPicture.a == 0) || (inPage == inPicture));
+   }
+   check(isSameSpot, "a runtime finds each mesh point's spot of the picture in the atlas");
+}
 }  // namespace
 
 void testMeshes(const Check& check)
@@ -620,4 +700,5 @@ void testMeshes(const Check& check)
    testEditingPoints(check);
    testSpineMeshFiles(check);
    testMeshRoundTrip(check);
+   testRuntimeExport(check);
 }

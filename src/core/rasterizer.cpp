@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <vector>
 
 #include "core/mesh_binding.h"
 
@@ -78,7 +79,7 @@ Premultiplied tinted(const Premultiplied& p, const Color& color)
    return {p.r * r, p.g * g, p.b * b, p.a * alpha};
 }
 
-void drawImage(const Image& image, const Affine& imageToCanvas, const Color& color, Image& canvas)
+CanvasBounds boundsOf(const Image& image, const Affine& imageToCanvas)
 {
    const std::array<Vec2, 4> corners{
       imageToCanvas.apply({0, 0}),
@@ -86,39 +87,67 @@ void drawImage(const Image& image, const Affine& imageToCanvas, const Color& col
       imageToCanvas.apply({0, static_cast<double>(image.height)}),
       imageToCanvas.apply({static_cast<double>(image.width), static_cast<double>(image.height)}),
    };
-   double minX = corners[0].x;
-   double maxX = corners[0].x;
-   double minY = corners[0].y;
-   double maxY = corners[0].y;
+   CanvasBounds bounds{corners[0].x, corners[0].y, corners[0].x, corners[0].y};
    for (const Vec2& c : corners)
    {
-      minX = std::min(minX, c.x);
-      maxX = std::max(maxX, c.x);
-      minY = std::min(minY, c.y);
-      maxY = std::max(maxY, c.y);
+      bounds = united(bounds, {c.x, c.y, c.x, c.y});
    }
-   const int x0 = std::max(0, static_cast<int>(std::floor(minX)) - 1);
-   const int y0 = std::max(0, static_cast<int>(std::floor(minY)) - 1);
-   const int x1 = std::min(canvas.width, static_cast<int>(std::ceil(maxX)) + 1);
-   const int y1 = std::min(canvas.height, static_cast<int>(std::ceil(maxY)) + 1);
+   return bounds;
+}
+
+// The average of `samplesPerAxis` x `samplesPerAxis` samples spread evenly over the pixel.
+Premultiplied sampleSpread(const Image& image, const Affine& canvasToImage, int x, int y, int samplesPerAxis)
+{
+   Premultiplied sum;
+   const double step = 1.0 / samplesPerAxis;
+   for (int sy = 0; sy < samplesPerAxis; ++sy)
+   {
+      for (int sx = 0; sx < samplesPerAxis; ++sx)
+      {
+         const Vec2 uv = canvasToImage.apply({x + (sx + 0.5) * step, y + (sy + 0.5) * step});
+         const Premultiplied sample = sampleBilinear(image, uv.x, uv.y);
+         sum.r += sample.r;
+         sum.g += sample.g;
+         sum.b += sample.b;
+         sum.a += sample.a;
+      }
+   }
+   const float count = static_cast<float>(samplesPerAxis * samplesPerAxis);
+   return {sum.r / count, sum.g / count, sum.b / count, sum.a / count};
+}
+
+void drawImage(const Image& image, const Affine& imageToCanvas, const Color& color, int samplesPerAxis, Image& canvas)
+{
+   const CanvasBounds bounds = boundsOf(image, imageToCanvas);
+   const int x0 = std::max(0, static_cast<int>(std::floor(bounds.minX)) - 1);
+   const int y0 = std::max(0, static_cast<int>(std::floor(bounds.minY)) - 1);
+   const int x1 = std::min(canvas.width, static_cast<int>(std::ceil(bounds.maxX)) + 1);
+   const int y1 = std::min(canvas.height, static_cast<int>(std::ceil(bounds.maxY)) + 1);
+   const bool isSpread = (samplesPerAxis > 1);
 
    const Affine canvasToImage = imageToCanvas.inverse();
+   // Pixels whose centre lies further outside the image than this see none of it: one texel of
+   // filtering, plus the spread of the samples over the pixel.
+   const double pixelReach =
+      std::max(std::abs(canvasToImage.a) + std::abs(canvasToImage.b), std::abs(canvasToImage.c) + std::abs(canvasToImage.d));
+   const double reach = 1.0 + (isSpread ? pixelReach : 0.0);
    for (int y = y0; y < y1; ++y)
    {
       for (int x = x0; x < x1; ++x)
       {
          const Vec2 uv = canvasToImage.apply({x + 0.5, y + 0.5});
-         if ((uv.x < -1) || (uv.y < -1) || (uv.x > image.width + 1) || (uv.y > image.height + 1))
+         if ((uv.x < -reach) || (uv.y < -reach) || (uv.x > image.width + reach) || (uv.y > image.height + reach))
          {
             continue;
          }
-         const Premultiplied sample = sampleBilinear(image, uv.x, uv.y);
+         const Premultiplied sample =
+            isSpread ? sampleSpread(image, canvasToImage, x, y, samplesPerAxis) : sampleBilinear(image, uv.x, uv.y);
          compositeOver(canvas.at(x, y), color.isWhite() ? sample : tinted(sample, color));
       }
    }
 }
 // The signed area test of `p` against the edge from `a` to `b`, computed the same way for both
-// triangles that share the edge, so a pixel centre on it is counted by exactly one of them.
+// triangles that share the edge, so a sample on it is counted by exactly one of them.
 struct EdgeTest
 {
    Vec2 from;
@@ -139,61 +168,124 @@ struct EdgeTest
    }
 };
 
-// Draws one textured triangle: canvas corners and the image pixels they show.
-void drawTriangle(const Image& image, std::array<Vec2, 3> corners, std::array<Vec2, 3> texels, const Color& color, Image& canvas)
+// A mesh's points on the canvas and the image pixels they show.
+struct MeshOnCanvas
 {
-   const Vec2 e1 = corners[1] - corners[0];
-   const Vec2 e2 = corners[2] - corners[0];
-   const double area = (e1.x * e2.y) - (e1.y * e2.x);
-   if (std::abs(area) <= Affine::singularDeterminant)
+   const Mesh& mesh;
+   std::vector<Vec2> points;
+};
+
+CanvasBounds boundsOf(const std::vector<Vec2>& points)
+{
+   CanvasBounds bounds{points[0].x, points[0].y, points[0].x, points[0].y};
+   for (const Vec2& p : points)
+   {
+      bounds = united(bounds, {p.x, p.y, p.x, p.y});
+   }
+   return bounds;
+}
+
+// What a mesh draws, summed per pixel before it is laid over the canvas once, so the triangles
+// along a shared edge add up to the whole picture there.
+class MeshCoverage
+{
+public:
+   MeshCoverage(const CanvasBounds& bounds, const Image& canvas)
+   {
+      _x0 = std::max(0, static_cast<int>(std::floor(bounds.minX)));
+      _y0 = std::max(0, static_cast<int>(std::floor(bounds.minY)));
+      _x1 = std::min(canvas.width, static_cast<int>(std::ceil(bounds.maxX)) + 1);
+      _y1 = std::min(canvas.height, static_cast<int>(std::ceil(bounds.maxY)) + 1);
+      _sums.resize(static_cast<size_t>(std::max(0, _x1 - _x0)) * static_cast<size_t>(std::max(0, _y1 - _y0)));
+   }
+
+   // Adds one triangle: canvas corners and the image pixels they show; each pixel takes
+   // `samplesPerAxis` x `samplesPerAxis` samples, of which those inside the triangle count.
+   void add(const Image& image, std::array<Vec2, 3> corners, std::array<Vec2, 3> texels, int samplesPerAxis)
+   {
+      const Vec2 e1 = corners[1] - corners[0];
+      const Vec2 e2 = corners[2] - corners[0];
+      const double area = (e1.x * e2.y) - (e1.y * e2.x);
+      if (std::abs(area) <= Affine::singularDeterminant)
+      {
+         return;
+      }
+      if (area < 0)
+      {
+         std::swap(corners[1], corners[2]);
+         std::swap(texels[1], texels[2]);
+      }
+      // Canvas to image: texel = t0 + [t1 - t0, t2 - t0] * inverse([c1 - c0, c2 - c0]) * (p - c0).
+      const Affine cornerFrame{corners[1].x - corners[0].x, corners[2].x - corners[0].x, corners[1].y - corners[0].y, corners[2].y - corners[0].y, 0, 0};
+      const Affine texelFrame{texels[1].x - texels[0].x, texels[2].x - texels[0].x, texels[1].y - texels[0].y, texels[2].y - texels[0].y, 0, 0};
+      const Affine canvasToImage = Affine::translation(texels[0]) * texelFrame * cornerFrame.inverse() * Affine::translation(Vec2{} - corners[0]);
+      const std::array<EdgeTest, 3> edges{EdgeTest(corners[0], corners[1]), EdgeTest(corners[1], corners[2]), EdgeTest(corners[2], corners[0])};
+      const int x0 = std::max(_x0, static_cast<int>(std::floor(std::min({corners[0].x, corners[1].x, corners[2].x}))));
+      const int y0 = std::max(_y0, static_cast<int>(std::floor(std::min({corners[0].y, corners[1].y, corners[2].y}))));
+      const int x1 = std::min(_x1, static_cast<int>(std::ceil(std::max({corners[0].x, corners[1].x, corners[2].x}))) + 1);
+      const int y1 = std::min(_y1, static_cast<int>(std::ceil(std::max({corners[0].y, corners[1].y, corners[2].y}))) + 1);
+      const double step = 1.0 / samplesPerAxis;
+      const float share = 1.0f / static_cast<float>(samplesPerAxis * samplesPerAxis);
+      for (int y = y0; y < y1; ++y)
+      {
+         for (int x = x0; x < x1; ++x)
+         {
+            Premultiplied& sum = _sums[(static_cast<size_t>(y - _y0) * static_cast<size_t>(_x1 - _x0)) + static_cast<size_t>(x - _x0)];
+            for (int sy = 0; sy < samplesPerAxis; ++sy)
+            {
+               for (int sx = 0; sx < samplesPerAxis; ++sx)
+               {
+                  const Vec2 p{x + ((sx + 0.5) * step), y + ((sy + 0.5) * step)};
+                  if (!edges[0].holds(p) || !edges[1].holds(p) || !edges[2].holds(p))
+                  {
+                     continue;
+                  }
+                  const Vec2 uv = canvasToImage.apply(p);
+                  const Premultiplied sample = sampleBilinear(image, uv.x, uv.y);
+                  sum.r += sample.r * share;
+                  sum.g += sample.g * share;
+                  sum.b += sample.b * share;
+                  sum.a += sample.a * share;
+               }
+            }
+         }
+      }
+   }
+
+   // Lays the summed pixels over the canvas; where folded triangles overlap, at most fully.
+   void composite(const Color& color, Image& canvas) const
+   {
+      for (int y = _y0; y < _y1; ++y)
+      {
+         for (int x = _x0; x < _x1; ++x)
+         {
+            Premultiplied sum = _sums[(static_cast<size_t>(y - _y0) * static_cast<size_t>(_x1 - _x0)) + static_cast<size_t>(x - _x0)];
+            if (sum.a > 1.0f)
+            {
+               sum = {sum.r / sum.a, sum.g / sum.a, sum.b / sum.a, 1.0f};
+            }
+            compositeOver(canvas.at(x, y), color.isWhite() ? sum : tinted(sum, color));
+         }
+      }
+   }
+
+private:
+   int _x0 = 0;
+   int _y0 = 0;
+   int _x1 = 0;
+   int _y1 = 0;
+   std::vector<Premultiplied> _sums;
+};
+
+// Draws a mesh: its picture over its triangles, wherever their points are on this pose.
+void drawMesh(const Image& image, const MeshOnCanvas& placed, const Color& color, int samplesPerAxis, Image& canvas)
+{
+   const Mesh& mesh = placed.mesh;
+   if (placed.points.empty())
    {
       return;
    }
-   if (area < 0)
-   {
-      std::swap(corners[1], corners[2]);
-      std::swap(texels[1], texels[2]);
-   }
-   // Canvas to image: texel = t0 + [t1 - t0, t2 - t0] * inverse([c1 - c0, c2 - c0]) * (p - c0).
-   Affine cornerFrame;
-   cornerFrame.a = corners[1].x - corners[0].x;
-   cornerFrame.b = corners[2].x - corners[0].x;
-   cornerFrame.c = corners[1].y - corners[0].y;
-   cornerFrame.d = corners[2].y - corners[0].y;
-   Affine texelFrame;
-   texelFrame.a = texels[1].x - texels[0].x;
-   texelFrame.b = texels[2].x - texels[0].x;
-   texelFrame.c = texels[1].y - texels[0].y;
-   texelFrame.d = texels[2].y - texels[0].y;
-   const Affine canvasToImage = Affine::translation(texels[0]) * texelFrame * cornerFrame.inverse() * Affine::translation(Vec2{} - corners[0]);
-   const std::array<EdgeTest, 3> edges{EdgeTest(corners[0], corners[1]), EdgeTest(corners[1], corners[2]), EdgeTest(corners[2], corners[0])};
-   const double minX = std::min({corners[0].x, corners[1].x, corners[2].x});
-   const double maxX = std::max({corners[0].x, corners[1].x, corners[2].x});
-   const double minY = std::min({corners[0].y, corners[1].y, corners[2].y});
-   const double maxY = std::max({corners[0].y, corners[1].y, corners[2].y});
-   const int x0 = std::max(0, static_cast<int>(std::floor(minX)));
-   const int y0 = std::max(0, static_cast<int>(std::floor(minY)));
-   const int x1 = std::min(canvas.width, static_cast<int>(std::ceil(maxX)) + 1);
-   const int y1 = std::min(canvas.height, static_cast<int>(std::ceil(maxY)) + 1);
-   for (int y = y0; y < y1; ++y)
-   {
-      for (int x = x0; x < x1; ++x)
-      {
-         const Vec2 centre{x + 0.5, y + 0.5};
-         if (!edges[0].holds(centre) || !edges[1].holds(centre) || !edges[2].holds(centre))
-         {
-            continue;
-         }
-         const Vec2 uv = canvasToImage.apply(centre);
-         const Premultiplied sample = sampleBilinear(image, uv.x, uv.y);
-         compositeOver(canvas.at(x, y), color.isWhite() ? sample : tinted(sample, color));
-      }
-   }
-}
-
-// Draws a mesh: its picture over its triangles, wherever their points are on this pose.
-void drawMesh(const Image& image, const Mesh& mesh, const std::vector<Vec2>& points, const Affine& view, const Color& color, Image& canvas)
-{
+   MeshCoverage coverage(boundsOf(placed.points), canvas);
    for (size_t t = 0; (t + 2) < mesh.triangles.size(); t += 3)
    {
       std::array<Vec2, 3> corners;
@@ -201,11 +293,12 @@ void drawMesh(const Image& image, const Mesh& mesh, const std::vector<Vec2>& poi
       for (size_t corner = 0; corner < 3; ++corner)
       {
          const int point = mesh.triangles[t + corner];
-         corners[corner] = view.apply(points[point]);
+         corners[corner] = placed.points[point];
          texels[corner] = {mesh.uvs[point].x * image.width, mesh.uvs[point].y * image.height};
       }
-      drawTriangle(image, corners, texels, color, canvas);
+      coverage.add(image, corners, texels, samplesPerAxis);
    }
+   coverage.composite(color, canvas);
 }
 }  // namespace
 
@@ -221,13 +314,18 @@ Affine attachmentToCanvas(const RegionAttachment& attachment, const Image& image
    return view * boneWorld * attachmentToBone * imageToAttachment;
 }
 
-void renderPose(
+namespace
+{
+// Calls `draw(image, imageToCanvas, color, mesh)` for each visible attachment, in draw order;
+// `mesh` is null for a plain picture.
+template <typename Draw>
+void forEachDrawn(
    const Rig& rig,
    const Pose& pose,
    const WorldPose& world,
    const ImageLookup& images,
    const RenderOptions& options,
-   Image& canvas
+   Draw draw
 )
 {
    const int slotCount = static_cast<int>(rig.slots.size());
@@ -250,12 +348,74 @@ void renderPose(
          continue;
       }
       const Color color = (s < pose.colors.size()) ? pose.colors[s] : Color{};
-      if (attachment->mesh)
+      const Affine imageToCanvas = attachmentToCanvas(*attachment, *image, world.bones[rig.slots[s].bone], options.view);
+      if (!attachment->mesh)
       {
-         const VertexOffsets offsets = poseDeformOf(rig, pose, slot, options.skin, *attachment);
-         drawMesh(*image, *attachment->mesh, meshWorldPoints(*attachment->mesh, world, offsets), options.view, color, canvas);
+         draw(*image, imageToCanvas, color, nullptr);
          continue;
       }
-      drawImage(*image, attachmentToCanvas(*attachment, *image, world.bones[rig.slots[s].bone], options.view), color, canvas);
+      MeshOnCanvas placed{*attachment->mesh, meshWorldPoints(*attachment->mesh, world, poseDeformOf(rig, pose, slot, options.skin, *attachment))};
+      for (Vec2& p : placed.points)
+      {
+         p = options.view.apply(p);
+      }
+      draw(*image, imageToCanvas, color, &placed);
    }
+}
+}  // namespace
+
+void renderPose(
+   const Rig& rig,
+   const Pose& pose,
+   const WorldPose& world,
+   const ImageLookup& images,
+   const RenderOptions& options,
+   Image& canvas
+)
+{
+   const int samplesPerAxis = std::max(1, options.samplesPerAxis);
+   forEachDrawn(
+      rig,
+      pose,
+      world,
+      images,
+      options,
+      [&canvas, samplesPerAxis](const Image& image, const Affine& imageToCanvas, const Color& color, const MeshOnCanvas* mesh)
+      {
+         if (mesh != nullptr)
+         {
+            drawMesh(image, *mesh, color, samplesPerAxis, canvas);
+            return;
+         }
+         drawImage(image, imageToCanvas, color, samplesPerAxis, canvas);
+      }
+   );
+}
+
+CanvasBounds united(const CanvasBounds& l, const CanvasBounds& r)
+{
+   return {std::min(l.minX, r.minX), std::min(l.minY, r.minY), std::max(l.maxX, r.maxX), std::max(l.maxY, r.maxY)};
+}
+
+std::optional<CanvasBounds>
+drawnBounds(const Rig& rig, const Pose& pose, const WorldPose& world, const ImageLookup& images, const RenderOptions& options)
+{
+   std::optional<CanvasBounds> bounds;
+   forEachDrawn(
+      rig,
+      pose,
+      world,
+      images,
+      options,
+      [&bounds](const Image& image, const Affine& imageToCanvas, const Color&, const MeshOnCanvas* mesh)
+      {
+         if ((mesh != nullptr) && mesh->points.empty())
+         {
+            return;
+         }
+         const CanvasBounds b = (mesh != nullptr) ? boundsOf(mesh->points) : boundsOf(image, imageToCanvas);
+         bounds = bounds ? united(*bounds, b) : b;
+      }
+   );
+   return bounds;
 }
