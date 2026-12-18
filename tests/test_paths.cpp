@@ -366,7 +366,8 @@ void testDrawAndFollow(const Check& check)
    check(rig.pathConstraints.empty() && project.spine.animations[0].paths.empty(), "removing the path removes the constraint and its keys");
 }
 
-// A neck on a path with a head at its end: the chain ends at the neck, the head keeps its angle.
+// A neck with a fin on a path and a head at its end: the chain runs past the fin and ends at the
+// neck, the head keeps its angle.
 void testChainEnd(const Check& check)
 {
    Project project;
@@ -379,7 +380,10 @@ void testChainEnd(const Check& check)
    const int slot = addPath(project, 0, points, false);
    const int neck2 = rig.findBone("neck2");
    const int head = rig.findBone("head");
-   followPath(project, chainFrom(rig, rig.findBone("neck1"), slot), slot);
+   rig.bones.push_back({"fin", 1, {20, -10}, 90, {1, 1}, 20, ""});
+   const std::vector<int> chain = chainFrom(rig, rig.findBone("neck1"), slot);
+   check(chain == std::vector<int>{1, neck2, head}, "a chain runs on past a bone on its side, through the child at the tip");
+   followPath(project, chain, slot);
    check(canEndPathChainAt(rig, neck2), "a chain with bones below the picked one can end there");
    check(!canEndPathChainAt(rig, head) && !canEndPathChainAt(rig, 0), "the last bone of a chain, or a bone off it, cannot end it");
 

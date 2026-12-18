@@ -29,7 +29,7 @@ std::vector<int> pathSlots(const Rig& rig);
 std::vector<int> pathPointBones(const Rig& rig);
 
 // A tail or rope starting at `bone` that can follow the path of `pathSlot`: the bone, its only
-// child, that child's only child, and so on. Bones that carry path points are not part of it,
+// child (or, among several, the one that starts at its tip), that child's, and so on. Bones that carry path points are not part of it,
 // and it ends above the bones the path hangs on, which would chase their own path.
 std::vector<int> chainFrom(const Rig& rig, int bone, int pathSlot);
 

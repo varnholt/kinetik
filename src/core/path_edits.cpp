@@ -108,6 +108,33 @@ void removePathConstraint(Project& project, int constraint)
       }
    }
 }
+
+// How far a child may start from its parent's tip and still continue the chain, in pixels.
+constexpr double tipTolerance = 0.5;
+
+// The child that continues a chain from `bone`: its only child, or else the one child that
+// starts at its tip (a body with fins or legs on the side), or -1.
+int nextLink(const Rig& rig, int bone, const std::vector<int>& children)
+{
+   if (children.size() == 1)
+   {
+      return children.front();
+   }
+   const Vec2 tip{rig.bones[bone].length, 0};
+   int atTip = -1;
+   for (int child : children)
+   {
+      if (lengthOf(rig.bones[child].position - tip) <= tipTolerance)
+      {
+         if (atTip >= 0)
+         {
+            return -1;
+         }
+         atTip = child;
+      }
+   }
+   return atTip;
+}
 }  // namespace
 
 int addPath(Project& project, int parent, const std::vector<PathPointPlacement>& points, bool isClosed)
@@ -198,17 +225,15 @@ std::vector<int> chainFrom(const Rig& rig, int bone, int pathSlot)
    for (int b = bone; (b >= 0) && isLink(b);)
    {
       chain.push_back(b);
-      int onlyChild = -1;
-      int children = 0;
+      std::vector<int> children;
       for (int child = 0; child < static_cast<int>(rig.bones.size()); ++child)
       {
          if ((rig.bones[child].parent == b) && isLink(child))
          {
-            onlyChild = child;
-            ++children;
+            children.push_back(child);
          }
       }
-      b = (children == 1) ? onlyChild : -1;
+      b = nextLink(rig, b, children);
    }
    return chain;
 }
