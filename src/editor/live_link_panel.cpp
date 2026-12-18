@@ -7,6 +7,7 @@
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
 
+#include "agent/agent_tools.h"
 #include "editor/editor.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
@@ -69,9 +70,15 @@ void LiveLinkPanel::update(Editor& editor)
    {
       return;
    }
-   for (const LinkPlayRequest& request : _server.poll())
+   _server.setAcceptsAgents(editor.userSettings().link.acceptsAgents);
+   const LinkRequests requests = _server.poll();
+   for (const LinkPlayRequest& request : requests.plays)
    {
       playRequested(editor, request);
+   }
+   for (const LinkToolRequest& request : requests.tools)
+   {
+      runAgentTool(editor, request);
    }
    if (editor.hasProject())
    {
@@ -131,6 +138,24 @@ void LiveLinkPanel::playRequested(Editor& editor, const LinkPlayRequest& request
    }
 }
 
+void LiveLinkPanel::runAgentTool(Editor& editor, const LinkToolRequest& request)
+{
+   Json result;
+   if (!request.isFromThisComputer)
+   {
+      result = errorResult("AI agents may edit only from this computer: run kinetik_mcp where Kinetik runs");
+   }
+   else if (!editor.userSettings().link.acceptsAgents)
+   {
+      result = errorResult("The artist has not let AI agents edit: tick 'Let AI agents edit' in Kinetik's live link popup");
+   }
+   else
+   {
+      result = AgentTools(editor).callTool(request.call.name, Json::parse(request.call.arguments, nullptr, false));
+   }
+   _server.answerTool(request.client, {request.call.id, result.dump()});
+}
+
 void LiveLinkPanel::drawStatusButton(Editor& editor)
 {
    const std::string label = isOn() ? connectedText(_server.clientNames().size()) : "Live link off";
@@ -168,11 +193,16 @@ void LiveLinkPanel::drawPopup(Editor& editor)
    }
    ImGui::Checkbox("Allow games on other computers", &settings.isOpenToNetwork);
    ImGui::EndDisabled();
-   setSettings(editor, settings);
    if (settings.isOpenToNetwork)
    {
       ui::hint("Anyone on your network can then connect and read the character.");
    }
+   ImGui::Checkbox("Let AI agents edit", &settings.acceptsAgents);
+   ui::hint(
+      "An AI agent like Claude Code, through kinetik_mcp, changes the character here as you would. Every change can be undone. "
+      "Only agents on this computer can edit, also when games on other computers may connect."
+   );
+   setSettings(editor, settings);
    for (const std::string& name : _server.clientNames())
    {
       ImGui::BulletText("%s", name.c_str());

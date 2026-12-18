@@ -31,6 +31,7 @@ UserSettings loadUserSettings(const std::filesystem::path& folder)
          settings.link.port = static_cast<uint16_t>(port);
       }
       settings.link.isOpenToNetwork = link.value("open_to_network", settings.link.isOpenToNetwork);
+      settings.link.acceptsAgents = link.value("agents", settings.link.acceptsAgents);
    }
    const auto disabled = json.value("disabled_plugins", nlohmann::json::array());
    for (const auto& name : disabled)
@@ -46,7 +47,8 @@ UserSettings loadUserSettings(const std::filesystem::path& folder)
 void saveUserSettings(const UserSettings& settings, const std::filesystem::path& folder)
 {
    const nlohmann::json json = {
-      {"live_link", {{"port", settings.link.port}, {"open_to_network", settings.link.isOpenToNetwork}}},
+      {"live_link",
+       {{"port", settings.link.port}, {"open_to_network", settings.link.isOpenToNetwork}, {"agents", settings.link.acceptsAgents}}},
       {"disabled_plugins", settings.disabledPlugins},
    };
    std::ofstream(folder / settingsFileName) << json.dump(3) << '\n';

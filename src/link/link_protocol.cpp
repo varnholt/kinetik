@@ -19,7 +19,12 @@ struct Encoder
 {
    Json operator()(const LinkHello& hello) const
    {
-      return {{"type", "hello"}, {"protocol", hello.protocol}, {"name", hello.name}};
+      Json json{{"type", "hello"}, {"protocol", hello.protocol}, {"name", hello.name}};
+      if (hello.acceptsAgents)
+      {
+         json["agents"] = true;
+      }
+      return json;
    }
 
    Json operator()(const LinkChanged& changed) const
@@ -59,6 +64,16 @@ struct Encoder
    {
       return {{"type", "play"}, {"animation", request.animation}};
    }
+
+   Json operator()(const LinkToolCall& call) const
+   {
+      return {{"type", "tool"}, {"id", call.id}, {"name", call.name}, {"arguments", Json::parse(call.arguments, nullptr, false)}};
+   }
+
+   Json operator()(const LinkToolResult& answer) const
+   {
+      return {{"type", "tool_result"}, {"id", answer.id}, {"result", Json::parse(answer.result, nullptr, false)}};
+   }
 };
 
 std::optional<LinkSnapshot> decodeSnapshot(const Json& json)
@@ -83,7 +98,7 @@ std::optional<LinkMessage> decodeObject(const Json& json)
    const std::string type = json.value("type", "");
    if (type == "hello")
    {
-      return LinkHello{json.value("protocol", 0), json.value("name", "")};
+      return LinkHello{json.value("protocol", 0), json.value("name", ""), json.value("agents", false)};
    }
    if (type == "changed")
    {
@@ -100,6 +115,14 @@ std::optional<LinkMessage> decodeObject(const Json& json)
    if (type == "play")
    {
       return LinkPlayRequest{json.value("animation", "")};
+   }
+   if (type == "tool")
+   {
+      return LinkToolCall{json.value("id", uint64_t{0}), json.value("name", ""), json.value("arguments", Json::object()).dump()};
+   }
+   if (type == "tool_result")
+   {
+      return LinkToolResult{json.value("id", uint64_t{0}), json.value("result", Json::object()).dump()};
    }
    return std::nullopt;
 }

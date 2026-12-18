@@ -41,6 +41,10 @@ void testPlugins(const Check& check);
 // The editor's shortcuts and importers (test_editor.cpp), when the editor is built.
 void testEditor(const Check& check);
 
+// AI agents: kinetik_mcp over standard input and output, and tool calls reaching an open editor
+// (test_agents.cpp), when the editor is built.
+void testAgents(const Check& check);
+
 // Copying animations to another character (test_retarget.cpp).
 void testRetarget(const Check& check);
 // Auto-rig: bones and parts suggested for a drawing (test_auto_rig.cpp).

@@ -201,8 +201,7 @@ std::string Editor::windowTitle() const
    {
       return "Kinetik";
    }
-   const bool dirty = _revision != _savedRevision;
-   return std::string(dirty ? "* " : "") + _project->projectFile().filename().string() + " - Kinetik";
+   return std::string(hasUnsavedChanges() ? "* " : "") + _project->projectFile().filename().string() + " - Kinetik";
 }
 
 void Editor::reloadReference()
@@ -280,7 +279,32 @@ void Editor::restoreSnapshot(DocumentSnapshot s)
 
 void Editor::beginEdit(const std::string& label)
 {
-   _history.push(snapshot(label));
+   if (!_isEditingAsOne)
+   {
+      _history.push(snapshot(label));
+   }
+}
+
+void Editor::editAsOne(const std::string& label, const std::function<void()>& change)
+{
+   if (!hasProject() || _isEditingAsOne)
+   {
+      change();
+      return;
+   }
+   beginEdit(label);
+   // Ends the grouping however `change` ends, also when it throws.
+   struct EditingAsOne
+   {
+      bool& isOn;
+      ~EditingAsOne()
+      {
+         isOn = false;
+      }
+   };
+   _isEditingAsOne = true;
+   const EditingAsOne grouping{_isEditingAsOne};
+   change();
 }
 
 void Editor::edit(const std::string& label, const std::function<void()>& change)

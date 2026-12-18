@@ -1,0 +1,48 @@
+# AI agents
+
+![An animation an AI agent made, open in the editor: the character waves with his front hand](media/ai-agents.png)
+
+Let an AI agent like Claude Code build and animate characters with you. It works the way you
+do: it adds parts, places joints, sets keys and looks at the result.
+
+## Set it up
+
+`kinetik_mcp` comes in the zip, next to `kinetik`. It speaks the Model Context Protocol (MCP),
+so any agent that takes MCP servers can use it. For Claude Code:
+
+    claude mcp add kinetik -- C:/Tools/kinetik/kinetik_mcp.exe
+
+Use the path where you unzipped Kinetik (on macOS and Linux, the `kinetik_mcp` file there). Add
+`--scope user` before `kinetik` to have it in every project.
+
+Then just ask, for example: "Open examples/player/spine/player.kinetik.json and make him wave
+with his front hand. Render a few frames and check them."
+
+## Watch it work in the editor
+
+- In Kinetik, click **Live link off** in the status bar, tick **Send my edits to running games**
+  and **Let AI agents edit**.
+- The agent's first step finds the open editor. From then on every change shows at once, and
+  **Undo** takes it back like your own.
+- Without an open editor, `kinetik_mcp` works on its own, in an editor without a window, and
+  saves the files when the agent saves.
+- Only an agent on this computer can edit, even when **Allow games on other computers** is
+  ticked.
+- Changed the live link port? Add `--port <number>` after `kinetik_mcp.exe`.
+
+## What the agent can do
+
+- **Characters**: start, open, save, and read what is in them (bones, parts, animations, hands
+  and feet).
+- **Rig**: add part images, place joints, move and turn bones, hang parts on each other, draw
+  bones, rename.
+- **Animation**: new animations, keys for turning, moving and scaling bones, colour, pictures,
+  IK, draw order and events, with easing; list and delete keys.
+- **Every command** of the command palette (Ctrl+K), like mirror pose, flip a bend, close the
+  loop or make a hand or foot; undo and redo.
+- **Look**: a picture of any frame or of the rig, with the bones drawn on it, so the agent
+  sees what it did.
+- **Export**: the same formats as [the command line](exporting.md#command-line).
+
+For programmers: the tools are in `src/agent`; the live link carries them to the open editor
+([protocol](../link/PROTOCOL.md)).

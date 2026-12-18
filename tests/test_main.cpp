@@ -1688,6 +1688,7 @@ int main(int argc, char** argv)
    testPlugins(check);
 #ifdef KINETIK_HAS_EDITOR
    testEditor(check);
+   testAgents(check);
 #endif
    const MotionTestCounts motion = runMotionTests();
    checks += motion.checks;

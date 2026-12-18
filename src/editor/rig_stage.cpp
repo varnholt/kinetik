@@ -534,20 +534,7 @@ void RigStage::attachLoosePart(Editor& editor, const StageView& stage)
    const std::string part = rig.bones[_drag.bone].name;
    const std::string holder = rig.slots[target].name;
    const int holderBone = rig.slots[target].bone;
-   const bool isFirstChild = std::ranges::none_of(rig.bones, [holderBone](const BoneData& b) { return b.parent == holderBone; });
-   editor.changeRig(
-      [&]
-      {
-         setParent(editor.project(), _drag.bone, holderBone);
-         const int partBone = rig.findBone(part);
-         const int holding = rig.bones[partBone].parent;
-         if (isFirstChild && (rig.bones[holding].parent >= 0))
-         {
-            aimBone(rig, holding, setupWorldWithoutIk(rig).origin(partBone));
-         }
-         fitIkTargetsToChains(rig);
-      }
-   );
+   editor.changeRig([&] { hangOn(editor.project(), _drag.bone, holderBone); });
    editor.selectBone(rig.findBone(part));
    editor.showStatus(part + " hangs on " + holder + " now");
 }

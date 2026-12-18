@@ -58,6 +58,7 @@ Foundation, macOS and Linux with the `ffmpeg` and `ffprobe` programs.
 
 - Live link protocol and clients: [link/PROTOCOL.md](../link/PROTOCOL.md)
 - Plugin interface for Lua scripts and compiled add-ons: [plugins/README.md](../plugins/README.md)
+- AI agents through `kinetik_mcp`: [ai-agents.md](ai-agents.md)
 
 ## Screenshots without a person at the screen
 

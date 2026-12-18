@@ -118,7 +118,7 @@ void testServerAndClient(const Check& check)
    while (requests.empty() && (std::chrono::steady_clock::now() < end))
    {
       client.poll();
-      requests = server.poll();
+      requests = server.poll().plays;
       std::this_thread::sleep_for(linkPause);
    }
    check((requests.size() == 1) && (requests[0].animation == "walk"), "a game can ask the editor to play an animation");

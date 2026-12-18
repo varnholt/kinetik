@@ -72,6 +72,10 @@ batches so that features touching the same code don't collide.
 - [x] Docs and pictures updated for every feature, README describes the whole tool
 - [x] Version 1.0.0, CHANGELOG, tag `v1.0.0`
 
+### After 1.0
+
+- [x] AI agents: `kinetik_mcp`, an MCP server, lets Claude Code and other agents build, animate, look at and export characters, live in the open editor when the artist allows it
+
 ### After 1.0: gaps found building the boss example
 
 - [x] Paths: end a chain at any bone, so a head on a neck stays free
@@ -79,6 +83,7 @@ batches so that features touching the same code don't collide.
 ### Later
 
 - Spine binary format, importing animations from other projects
+- AI agents: typed tools for skins, meshes and paths (today they go through the editor's commands)
 - More example characters
 
 ## How a release is made

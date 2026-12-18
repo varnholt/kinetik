@@ -100,6 +100,11 @@ public:
    }
    void drawFrame();
    std::string windowTitle() const;
+   // The open project differs from its files.
+   bool hasUnsavedChanges() const
+   {
+      return hasProject() && (_revision != _savedRevision);
+   }
 
    // What the editor remembers between sessions; call saveUserSettings() after changing it.
    const UserSettings& userSettings() const
@@ -227,6 +232,8 @@ public:
 
    // Runs `change` as one undoable step and refreshes everything that depends on the document.
    void edit(const std::string& label, const std::function<void()>& change);
+   // Runs `change`, which may make several edits, as one undoable step.
+   void editAsOne(const std::string& label, const std::function<void()>& change);
    void documentChanged();
    // Like edit(), for the mix preview's setups: undoable and saved, but no frame changes, so
    // nothing is rendered again.
@@ -491,6 +498,7 @@ private:
    bool _isShownPoseValid = false;
 
    History _history;
+   bool _isEditingAsOne = false;  // inside editAsOne: its edits record no undo steps of their own
    uint64_t _revision = 1;
    uint64_t _savedRevision = 1;
    uint64_t _renderRevision = 1;  // what the cached frames were rendered from
