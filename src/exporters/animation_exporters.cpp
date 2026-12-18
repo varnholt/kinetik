@@ -2,6 +2,7 @@
 
 #include <cstdio>
 
+#include "core/physics.h"
 #include "exporters/gif_export.h"
 
 namespace
@@ -110,9 +111,10 @@ void LargeFramesExporter::exportAnimation(ExportJob& job, const Animation& anima
 {
    const Project& project = job.project();
    const CellLayout cell = project.cellOf(&animation);
+   const std::vector<Pose> poses = framePoses(project.spine.rig, animation);
    for (int f = 0; f < animation.frameCount; ++f)
    {
-      const Image large = renderLarge(project, samplePose(project.spine.rig, animation, f), cell, job.skin(), true);
+      const Image large = renderLarge(project, poses[f], cell, job.skin(), true);
       job.writePng(large, job.folder() / "large" / animation.name / frameFileName(animation.name, f));
    }
 }

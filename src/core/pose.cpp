@@ -299,6 +299,16 @@ Pose bakeIk(const Rig& rig, const Pose& pose)
    return working;
 }
 
+WorldPose solveAndBakeIk(const Rig& rig, Pose& pose)
+{
+   return solveInPlace(rig, pose);
+}
+
+void updateWorldBelow(const Rig& rig, const Pose& pose, WorldPose& world, int bone)
+{
+   updateWorld(rig, pose, world, bone);
+}
+
 void reachWithChain(const Rig& rig, Pose& pose, int bone, int chainLength, Vec2 target)
 {
    std::vector<int> chain;

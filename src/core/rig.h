@@ -118,6 +118,25 @@ struct IkConstraintData
    bool uniform = false;  // stretch and compress scale the bone's width too
 };
 
+// A bone that sways behind the movement and settles by itself, like hair, cloth, a tail or ears
+// (Spine 4.2's physics constraint). x, y, rotate, scaleX and shearX say how much of each kind of
+// sway the bone takes (0..1); shear sways as a turn here.
+struct PhysicsConstraintData
+{
+   std::string name;
+   int bone = 0;
+   double x = 0;
+   double y = 0;
+   double rotate = 0;
+   double scaleX = 0;
+   double shearX = 0;
+   double limit = 5000;  // the fastest movement the sway follows, in pixels per second
+   int fps = 60;         // kept for Spine; the sway is always simulated 60 times a second
+   PhysicsValue setup;   // the values without animation
+   // Per setting (as in physicsProperties): the whole skeleton's physics keys change it.
+   std::array<bool, physicsProperties.size()> isGlobal{};
+};
+
 struct Rig
 {
    std::vector<BoneData> bones;  // parents always come before their children
@@ -125,11 +144,16 @@ struct Rig
    std::vector<IkConstraintData> ikConstraints;
    std::vector<Skin> skins;  // besides the default skin
    std::vector<EventData> events;
+   std::vector<PhysicsConstraintData> physicsConstraints;  // applied in order, after IK
+   double referenceScale = 100;                            // Spine's: wind and gravity grow with it
 
    int findBone(const std::string& name) const;
    int findSlot(const std::string& name) const;
    int findIkConstraint(const std::string& name) const;
    int findEvent(const std::string& name) const;
+   int findPhysicsConstraint(const std::string& name) const;
+   // The physics constraint that makes `bone` sway, or -1.
+   int physicsConstraintOn(int bone) const;
 
    // The skin's index, `defaultSkin` for "default", or nullopt if there is no such skin.
    std::optional<int> findSkin(const std::string& name) const;
