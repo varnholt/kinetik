@@ -4,8 +4,18 @@ For people building rigs, scripting exports or working on Kinetik itself.
 
 ## Rig
 
-Spine 4.x JSON: bones, slots, region attachments, IK (bend, mix, softness, stretch, compress, uniform), rotate/translate/scale, attachment and IK
-timelines, stepped and bezier curves. Anything else in the file is kept on save.
+Spine 4.x JSON, read and written:
+
+- bones, slots, skins, events
+- region attachments, meshes with weights, linked meshes, paths, bounding boxes (hitboxes)
+- IK (bend, mix, softness, stretch, compress, uniform), path constraints, physics constraints
+  (Spine 4.2)
+- timelines: rotate, translate and scale (x and y with their own curves), attachment, colour
+  (`rgba`, or `rgb` and `alpha`), draw order, deform, IK, path, physics, events; stepped and bezier
+  curves
+
+Anything else in the file is kept on save. A new character is written as `<name>.json` with its
+images in `<name>_images` next to it.
 
 ## Project file
 
@@ -13,7 +23,9 @@ timelines, stepped and bezier curves. Anything else in the file is kept on save.
 
 - pixel scale (large-art pixels per sprite pixel), palette, default sprite cell and origin
 - per animation: frame count, frame time, playback (loop, ping-pong, once), drawn facing, own cell
-- export options, the pose library, an optional reference sprite sheet to compare against
+- export options (formats, atlas, video format, skins), the pose library, an optional reference
+  sprite sheet to compare against
+- the mix preview's saved mixes, the skin on screen, and the layered file the parts came from
 
 ## Pixel conversion
 
@@ -22,19 +34,66 @@ fresh 1 px outline is drawn around the figure, plus inner lines where the large 
 
 ## Exports
 
+One `Exporter` per format (see [CONTRIBUTING](../CONTRIBUTING.md#extending-kinetik)); the
+`kinetik_cli --format` id is in brackets.
+
 - Sprite sheet PNG with an `animations.json` list (frames, offsets, origin, durations), `_r` and
-  mirrored `_l`
-- Aseprite "JSON hash" sheet data (TexturePacker, Phaser, Godot importers)
-- A GIF per animation
-- PNG frames, sprite size and large art
+  mirrored `_l` (`engine`)
+- Aseprite "JSON hash" sheet data for TexturePacker, Phaser and Godot importers (`aseprite`)
+- A GIF per animation (`gif`); PNG frames, sprite size (`frames`) and large art (`large`)
+- Spine JSON with a packed texture atlas (`.atlas` and its pages) for the Spine runtimes (`spine`)
+- Full-size, anti-aliased PNG sequences (`sequence`)
+- Videos (`video`): MP4 or WebM through FFmpeg when it is installed, animated PNG otherwise
+
+Events and hitboxes go into each frame of the sheet JSON: `events` (name and optional value) and
+`hitboxes` (name and points in sprite pixels, x right, y down, from the frame's top-left corner).
+
+## Motion from video
+
+Pose tracking runs RTMPose-m (OpenMMLab, Halpe 26 keypoints) with ONNX Runtime; CMake
+downloads both (`KINETIK_POSE_TRACKING`, on by default). Windows reads videos with Media
+Foundation, macOS and Linux with the `ffmpeg` and `ffprobe` programs.
+
+## Live link and plugins
+
+- Live link protocol and clients: [link/PROTOCOL.md](../link/PROTOCOL.md)
+- Plugin interface for Lua scripts and compiled add-ons: [plugins/README.md](../plugins/README.md)
 
 ## Screenshots without a person at the screen
 
-The editor can save its window and quit, to check the look from scripts:
+The editor can save its window and quit, to check the look from scripts. Every picture in these
+docs is made this way, from `examples/player`.
 
 | Variable | Meaning |
 |---|---|
 | `KINETIK_SNAPSHOT=<file.png>` | save the window after a few frames and quit |
 | `KINETIK_SNAPSHOT_SIZE=<w>x<h>` | window size in pixels |
-| `KINETIK_SNAPSHOT_STATE=<steps>` | comma-separated: `animation=<name>`, `frame=<n>`, `bone=<name>`, `reference=<name>`, `palette=<query>`, `export`, `newcycle`, `graph`, `preview=<a>><b>;<c>@<seconds>` (mix preview: tracks split by `;`, animations played in turn by `>`), `hover=<x>:<y>`, `click=<x>:<y>`, `rclick=<x>:<y>` |
+| `KINETIK_SNAPSHOT_STATE=<steps>` | comma-separated steps, see below |
 | `KINETIK_UI_SCALE=<factor>` | display scale instead of the monitor's |
+
+Steps, applied in order before the first frame:
+
+| Step | Does |
+|---|---|
+| `animation=<name>`, `frame=<n>`, `bone=<name>` | pick an animation, frame and bone |
+| `skin=<name>` | show a skin |
+| `reference=<name>` | compare with this animation of the reference sheet |
+| `palette=<query>` | open the command palette with a search |
+| `command=<name>` | run a command by its name, as in the command palette (names with commas cannot be used) |
+| `export`, `newcycle`, `graph` | open the export dialog, the new cycle dialog, the Graph |
+| `motion=<video>` | open motion from video with a video |
+| `copyfrom=<project>` | open copy animations with another character |
+| `preview=<a>><b>;<c>@<seconds>` | mix preview: tracks split by `;`, animations played in turn by `>`, shown at a time |
+| `newcharacter` | start an empty character |
+| `autorig=<picture>` | open Auto-rig with a picture (empty: the parts of the character) |
+| `rig` | switch Rig mode on or off |
+| `parts=<png or folder>;<...>` | add parts in the middle of the stage |
+| `part=<name>` | pick a part in Rig mode |
+| `bonetool`, `pathtool`, `meshtool`, `weighttool` | pick a Rig mode tool |
+
+Then the mouse, one step every few frames: `hover=<x>:<y>`, `click=<x>:<y>`, `rclick=<x>:<y>`,
+and `press=<x>:<y>` ... `release=<x>:<y>` for a drag. `wait=<frames>` waits before the mouse
+steps, e.g. for tracking a video. After the snapshot, `save` saves the project and
+`saveas=<file.json>` saves the character as a new file.
+
+The panel layout is never saved in snapshot runs.

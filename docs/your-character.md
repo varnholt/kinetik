@@ -1,0 +1,39 @@
+# Your own character
+
+![The start screen: three ways to start a character](media/start-screen.png)
+
+Start from what you have:
+
+- **New character**: an empty stage. Drop your part images onto it (head, torso, upper arm ...).
+- **Start from a Photoshop or Aseprite file**: every visible layer becomes a part, in place and in
+  order, each with a bone. Save the drawing again later and the parts update, the rig stays.
+- **Auto-rig a character picture**: see [below](#auto-rig).
+
+## Rig mode
+
+![Rig mode: the torso picked, its joint and the parts list](media/rig-mode.png)
+
+Press **R** (or the **Rig** button) to build or fix the character.
+
+- **Drag a part's round dot** to the joint it turns around, the end of its bone to where the next
+  part starts.
+- **Drop a loose part onto the part it hangs from**, or pick it under **Hangs on**.
+- **N** draws extra bones. **Page Up** / **Page Down** move a part in front of or behind others.
+- **H** marks a hand or foot. It gets IK: drag it and the arm or leg follows.
+- **Done** (or **R**) goes back to animating.
+
+Saved as Spine JSON with the images, so Spine runtimes can load it.
+
+## Auto-rig
+
+![Auto-rig: bones found at the joints, the picture cut into parts](media/auto-rig.png)
+
+Drop in one picture of the character (start screen, or **Auto-rig** in Rig mode).
+
+- Kinetik finds the joints and suggests bones, hands and feet with IK.
+- **Cut into parts**: the picture is cut at the joints, with overlap so nothing tears.
+- **One picture that bends**: the picture stays whole and bends with the bones.
+- Layered files are rigged by their layer names; other shapes (a tail, a snake) get a chain of
+  bones along their middle.
+
+One undo takes it all back. Fix anything afterwards in Rig mode.

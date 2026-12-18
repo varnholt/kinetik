@@ -54,7 +54,7 @@ void Editor::drawWelcome()
    ImGui::TextUnformatted("Kinetik");
    ImGui::PopFont();
    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
-   ui::hint("Pose a cutout character with IK and get pixel-art sprite frames out.");
+   ui::hint("Animate a cutout character, export pixel art, smooth frames or video.");
    ImGui::PopTextWrapPos();
    ImGui::Dummy({0, theme::px(8)});
    if (ui::primaryButton(ICON_FA_FOLDER_OPEN "  Open project...", {width, ImGui::GetFrameHeight() * welcomeOpenButtonHeight}))

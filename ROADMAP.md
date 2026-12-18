@@ -69,7 +69,7 @@ batches so that features touching the same code don't collide.
 
 ### Release 1.0
 
-- [ ] Docs and pictures updated for every feature, README describes the whole tool
+- [x] Docs and pictures updated for every feature, README describes the whole tool
 - [ ] Version 1.0.0, CHANGELOG, tag `v1.0.0`
 
 ### Later
