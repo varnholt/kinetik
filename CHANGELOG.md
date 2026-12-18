@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.1
 
 - Docs: the README and the guides show the key features as short clips recorded in the editor.
 - Snapshot runs can record: `KINETIK_SNAPSHOT_FRAMES` saves every frame with the mouse cursor, on a steady 60 frames a second clock, and scripted drags glide between their points ([technical notes](docs/technical.md#screenshots-without-a-person-at-the-screen)).
