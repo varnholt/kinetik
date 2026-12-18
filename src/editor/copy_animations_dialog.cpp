@@ -184,7 +184,6 @@ void CopyAnimationsDialog::loadSource(const std::filesystem::path& path)
    _previewed = 0;
    _shownSeconds = 0;
    _isPlaying = true;
-   _lastTick = std::chrono::steady_clock::now();
    _pickedBone.reset();
    _isMappingStale = true;
    _sourceView.isStale = true;
@@ -398,7 +397,6 @@ void CopyAnimationsDialog::drawPlayback()
    if (ui::iconButton(_isPlaying ? ICON_FA_PAUSE : ICON_FA_PLAY, _isPlaying ? "Pause" : "Play both"))
    {
       _isPlaying = !_isPlaying;
-      _lastTick = std::chrono::steady_clock::now();
    }
    ImGui::SameLine();
    const Animation* shown = previewedSource();
@@ -567,9 +565,7 @@ void CopyAnimationsDialog::advancePlayback()
    {
       return;
    }
-   const auto now = std::chrono::steady_clock::now();
-   _shownSeconds += std::chrono::duration<double>(now - _lastTick).count();
-   _lastTick = now;
+   _shownSeconds += ImGui::GetIO().DeltaTime;
 }
 
 void CopyAnimationsDialog::apply(Editor& editor)

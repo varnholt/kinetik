@@ -75,6 +75,7 @@ docs is made this way, from `examples/player`.
 | `KINETIK_SNAPSHOT=<file.png>` | save the window after a few frames and quit |
 | `KINETIK_SNAPSHOT_SIZE=<w>x<h>` | window size in pixels |
 | `KINETIK_SNAPSHOT_STATE=<steps>` | comma-separated steps, see below |
+| `KINETIK_SNAPSHOT_FRAMES=<folder>` | also save every frame there (`frame_0000.png`, ...), with the mouse cursor drawn: a recording |
 | `KINETIK_UI_SCALE=<factor>` | display scale instead of the monitor's |
 
 Steps, applied in order before the first frame:
@@ -98,8 +99,13 @@ Steps, applied in order before the first frame:
 | `bonetool`, `pathtool`, `meshtool`, `weighttool` | pick a Rig mode tool |
 
 Then the mouse, one step every few frames: `hover=<x>:<y>`, `click=<x>:<y>`, `rclick=<x>:<y>`,
-and `press=<x>:<y>` ... `release=<x>:<y>` for a drag. `wait=<frames>` waits before the mouse
-steps, e.g. for tracking a video. After the snapshot, `save` saves the project and
+and `press=<x>:<y>` ... `release=<x>:<y>` for a drag. A hover glides to its point, so a drag
+through several hovers is smooth. `wait=<frames>` waits before the mouse steps, e.g. for
+tracking a video.
+
+A recording runs at 60 frames a second of editor time, however long a frame takes to draw, so
+playback, the count-in and previews keep their real speed in it. Turn the frames into a video or
+GIF with any tool, e.g. `ffmpeg -framerate 60 -i frame_%04d.png clip.gif`. After the snapshot, `save` saves the project and
 `saveas=<file.json>` saves the character as a new file.
 
 The panel layout is never saved in snapshot runs.

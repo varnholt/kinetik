@@ -3,7 +3,7 @@
 Kinetik can turn your smooth animation into pixel-art sprites. You animate the large art as
 usual; Kinetik draws the sprite for every frame.
 
-![The jump: puppet and sprite](media/jump.gif)
+![The walk on the stage and as a pixel-art sprite in the Pixel preview](media/clips/pixel-art.gif)
 
 ## Switch it on
 
@@ -11,8 +11,6 @@ Tick a pixel art format in [Export](exporting.md) (**Ctrl+E**), or open
 **View > Pixel preview**. The example `examples/player` already exports pixel art.
 
 ## Pixel preview
-
-![The Pixel preview next to the stage: the sprite of this frame](media/pixel-preview.png)
 
 - The **Pixel preview** tab on the right shows this frame as the game will draw it.
 - Check it while you pose: a hand that reads well large can vanish at sprite size.
@@ -39,7 +37,10 @@ Pick **Pixel art sheet** at the top of Export. You get:
 
 - a sprite sheet with an `animations.json` list, facing right and mirrored left (`_r`, `_l`)
 - Aseprite / TexturePacker JSON for Phaser, Godot and other importers
-- a GIF of each animation
+- a GIF of each animation, like this jump:
+
+  ![The jump: puppet and sprite](media/jump.gif)
+
 - single sprite frames, if you tick them
 
 Events and hitboxes of every frame go into the sheet JSON. From scripts:

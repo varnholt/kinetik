@@ -1,6 +1,5 @@
 #pragma once
 
-#include <chrono>
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -97,7 +96,6 @@ private:
    double _endSeconds = 0;
    double _shownSeconds = 0;
    bool _isPlaying = false;
-   std::chrono::steady_clock::time_point _lastTick;
    enum class Drag
    {
       None,

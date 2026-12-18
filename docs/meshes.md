@@ -1,6 +1,6 @@
 # Meshes: parts that bend
 
-![The torso made to bend: its points and the bones they follow](media/meshes.png)
+![The wing bone turned: the wing bends smoothly](media/clips/meshes.gif)
 
 A plain picture turns with its bone. A mesh lets it bend over several bones, like a sleeve over an
 elbow.

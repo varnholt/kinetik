@@ -1,6 +1,6 @@
 # Skins
 
-![A green skin: its own jacket and hair, the rest from the default skin](media/skins.png)
+![One click on phase2 in the Skins list: the dragon gets glowing cracks](media/clips/skins.gif)
 
 A skin swaps a whole set of parts at once: an outfit, a team colour, a variant.
 

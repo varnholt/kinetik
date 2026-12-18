@@ -6,6 +6,8 @@ Select a bone while animating; its part's settings are in **Properties**.
 
 ## Colour
 
+![The dragon breathing fire: the fire and the glow brighten the parts behind](media/clips/blend-modes.gif)
+
 - **Colour**: tint and transparency of the part, keyed on this frame. Keys fade into each other.
 - One-click looks next to it: as drawn, **hit** (tinted red), invisible (faded out).
 - **Blend**: how the part is laid over the parts behind it. **Add** and **Screen** brighten them, for fire, glow and light; **Multiply** darkens them, for shadow and soot. It belongs to the part, not to a frame, and is saved as Spine's slot blend mode, so game runtimes draw it the same way. The animation view, the previews and every export show it; Rig mode shows parts plainly.

@@ -1,6 +1,6 @@
 # Paths: tails and ropes
 
-![A path drawn in Rig mode, ready for a tail to follow](media/paths.png)
+![One path point dragged: the whole neck of the dragon follows](media/clips/paths.gif)
 
 A chain of bones can follow a curve you draw: a tail, a rope, a chain, a snake.
 
@@ -14,5 +14,7 @@ A chain of bones can follow a curve you draw: a tail, a rope, a chain, a snake.
 - In **Paths** in Properties: where the chain starts on the path, the spacing of the bones, how
   strongly they follow and turn. Key them to slide a rope along or let a tail curl.
 - Drag the path's points and handles in Rig mode to change its shape.
+
+![A path drawn in Rig mode, ready for a tail to follow](media/paths.png)
 
 Paths are solved exactly like the Spine runtimes and kept in Spine JSON.

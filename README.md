@@ -10,11 +10,23 @@ by its hands and feet, and get smooth frames, game files, videos or pixel-art sp
 
 ![The dragon mid-roar in the editor: bones, the spine path, foot IK, hit boxes and keys in the timeline](docs/media/dragon/editor-roar.png)
 
+## What you can do
+
 <table>
-<tr><td align="center" width="33%"><a href="docs/your-character.md"><img src="docs/media/thumbs/rig-mode.png" alt="Your own character"></a><br><b>Your own character</b>: drop in the parts</td><td align="center" width="33%"><a href="docs/your-character.md"><img src="docs/media/thumbs/auto-rig.png" alt="Auto-rig"></a><br><b>Auto-rig</b>: bones from one picture</td><td align="center" width="33%"><a href="docs/motion-from-video.md"><img src="docs/media/thumbs/motion-from-video.png" alt="Motion from video"></a><br><b>Motion from video</b>: film it, get keys</td></tr>
-<tr><td align="center" width="33%"><a href="docs/curves.md"><img src="docs/media/thumbs/graph.png" alt="Curves"></a><br><b>Curves</b>: ease, overshoot, hold</td><td align="center" width="33%"><a href="docs/act-it-out.md"><img src="docs/media/thumbs/act-out.png" alt="Act it out"></a><br><b>Act it out</b>: drag while it plays</td><td align="center" width="33%"><a href="docs/copy-animations.md"><img src="docs/media/thumbs/copy-animations.png" alt="Copy animations"></a><br><b>Copy animations</b>: to another character</td></tr>
-<tr><td align="center" width="33%"><a href="docs/meshes.md"><img src="docs/media/thumbs/meshes.png" alt="Meshes"></a><br><b>Meshes</b>: parts that bend</td><td align="center" width="33%"><a href="docs/follow-through.md"><img src="docs/media/thumbs/follow-through.png" alt="Follow-through"></a><br><b>Follow-through</b>: hair and cloth sway</td><td align="center" width="33%"><a href="docs/mix-preview.md"><img src="docs/media/thumbs/mix-preview.png" alt="Mix preview"></a><br><b>Mix preview</b>: crossfades and layers</td></tr>
+<tr><td width="60%"><a href="docs/your-character.md#rig-mode"><img src="docs/media/clips/ik.gif" alt="The dragon: a foot dragged forward, then the body lowered while the claws stay planted"></a></td><td><b><a href="docs/your-character.md#rig-mode">IK</a></b><br>Drag a hand or foot, the arm or leg follows. Move the body and the claws stay on the ground.</td></tr>
+<tr><td width="60%"><a href="docs/paths.md"><img src="docs/media/clips/paths.gif" alt="One path point dragged: the whole neck of the dragon follows"></a></td><td><b><a href="docs/paths.md">Paths</a></b><br>A neck, tail or rope follows a curve. Drag one point and the whole neck bends.</td></tr>
+<tr><td width="60%"><a href="docs/meshes.md"><img src="docs/media/clips/meshes.gif" alt="The wing bone turned: the wing bends smoothly"></a></td><td><b><a href="docs/meshes.md">Meshes</a></b><br>Parts bend over several bones: the wing folds smoothly as its bone turns.</td></tr>
+<tr><td width="60%"><a href="docs/follow-through.md"><img src="docs/media/clips/follow-through.gif" alt="The dragon flinches; its spines and wing tips settle by themselves"></a></td><td><b><a href="docs/follow-through.md">Follow-through</a></b><br>Spines, wing tips, hair and cloth swing behind the move and settle by themselves.</td></tr>
+<tr><td width="60%"><a href="docs/skins.md"><img src="docs/media/clips/skins.gif" alt="One click on phase2 in the Skins list: the dragon gets glowing cracks"></a></td><td><b><a href="docs/skins.md">Skins</a></b><br>One click swaps a whole set of parts: an outfit, a variant, a boss phase.</td></tr>
+<tr><td width="60%"><a href="docs/part-keys.md#colour"><img src="docs/media/clips/blend-modes.gif" alt="The dragon breathing fire: the fire and the glow brighten the parts behind"></a></td><td><b><a href="docs/part-keys.md#colour">Blend modes</a></b><br>Fire and glow brighten what is behind them.</td></tr>
+<tr><td width="60%"><a href="docs/act-it-out.md"><img src="docs/media/clips/act-it-out.gif" alt="After the count-in, the hand is dragged while the walk plays; the next loop plays the recorded wave"></a></td><td><b><a href="docs/act-it-out.md">Act it out</a></b><br>Drag a hand while the animation plays. Kinetik records the move as keys.</td></tr>
+<tr><td width="60%"><a href="docs/pixel-art.md"><img src="docs/media/clips/pixel-art.gif" alt="The walk on the stage and as a pixel-art sprite in the Pixel preview"></a></td><td><b><a href="docs/pixel-art.md">Pixel art</a></b><br>The pixel preview shows the game sprite of every frame; export sprite sheets and GIFs.</td></tr>
+<tr><td width="60%"><a href="docs/ai-agents.md"><img src="docs/media/clips/ai-agents.gif" alt="An AI agent keys the raised hand and the head through the live link; the open editor shows it at once"></a></td><td><b><a href="docs/ai-agents.md">AI agents</a></b><br>Claude Code and other agents build and animate with you. Their keys show in your open editor at once.</td></tr>
 </table>
+
+Also: [your own character and auto-rig](docs/your-character.md), [motion from video](docs/motion-from-video.md),
+[curves](docs/curves.md), [copy animations](docs/copy-animations.md) to another character and the
+[mix preview](docs/mix-preview.md).
 
 ## Get it
 
