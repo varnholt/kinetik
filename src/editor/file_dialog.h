@@ -12,7 +12,8 @@ enum class FileChoice
    LayeredDrawing,    // a Photoshop or Aseprite file
    PartImages,        // PNG images to add as parts
    Skeleton,          // where to save a new character's Spine skeleton
-   Video              // a film of a move, for motion from video
+   Video,             // a film of a move, for motion from video
+   CharacterPicture   // a picture or layered drawing of a character, to auto-rig
 };
 
 // False where the editor asks for a path itself, in a popup.

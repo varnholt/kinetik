@@ -35,6 +35,8 @@ class NewCycleDialog;
 class EventPopup;
 class MotionFromVideoDialog;
 class CopyAnimationsDialog;
+class AutoRigDialog;
+struct AutoRigPlan;
 class RigPanel;
 class LiveLinkPanel;
 class EditorPlugins;
@@ -284,6 +286,10 @@ public:
    void openMotionFromVideo(const std::filesystem::path& video = {});
    // Opens Copy animations from another character; with a project, loads that character.
    void openCopyAnimations(const std::filesystem::path& character = {});
+   // Opens Auto-rig: with a picture, for that picture; without, for the parts of the open project.
+   void openAutoRig(const std::filesystem::path& picture = {});
+   // Brings in and rigs what the Auto-rig dialog suggests, as one undoable step.
+   void applyAutoRig(const AutoRigPlan& plan);
 
    void openCommandPalette(const std::string& query = {});
    void openExportDialog();
@@ -390,14 +396,17 @@ private:
    void addBuiltInPanels();
    void buildMainMenu();  // in editor_commands.cpp
    void registerCommands();
-   void registerKeyCommands();     // the dopesheet's, in key_commands.cpp
-   void registerSlotCommands();    // draw order, events and hitboxes, in slot_commands.cpp
-   void registerPathCommands();    // in path_commands.cpp
-   void registerImportCommands();  // in import_commands.cpp
-   void registerImporters();       // in import_commands.cpp
-   void registerRigCommands();     // Rig mode's, in rig_mode.cpp
-   void registerMeshCommands();    // in mesh_commands.cpp
-   void registerSwayCommands();    // follow-through, in sway_commands.cpp
+   void registerKeyCommands();      // the dopesheet's, in key_commands.cpp
+   void registerSlotCommands();     // draw order, events and hitboxes, in slot_commands.cpp
+   void registerPathCommands();     // in path_commands.cpp
+   void registerImportCommands();   // in import_commands.cpp
+   void registerImporters();        // in import_commands.cpp
+   void registerRigCommands();      // Rig mode's, in rig_mode.cpp
+   void registerMeshCommands();     // in mesh_commands.cpp
+   void registerSwayCommands();     // follow-through, in sway_commands.cpp
+   void registerAutoRigCommands();  // in auto_rig_commands.cpp
+   // Opens the project of an earlier import of `drawing`, or starts one; true when started.
+   bool ensureProjectFor(const std::filesystem::path& drawing);
    void chooseCharacterLocation();
    void drawRigPathPopup();
    void deleteSelectedRigItem();
@@ -499,6 +508,7 @@ private:
    ExportDialog* _exportDialog = nullptr;
    MotionFromVideoDialog* _motionFromVideoDialog = nullptr;
    CopyAnimationsDialog* _copyAnimationsDialog = nullptr;
+   AutoRigDialog* _autoRigDialog = nullptr;
    CommandPalette* _commandPalette = nullptr;
    NewCycleDialog* _newCycleDialog = nullptr;
    LiveLinkPanel* _liveLinkPanel = nullptr;

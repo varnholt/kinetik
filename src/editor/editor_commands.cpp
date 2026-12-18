@@ -65,6 +65,7 @@ void Editor::registerCommands()
    // First: the dopesheet's commands go before the pose commands on the same keys (see goesBefore).
    registerRigCommands();
    registerMeshCommands();
+   registerAutoRigCommands();
    registerKeyCommands();
    registerImportCommands();
    registerSlotCommands();

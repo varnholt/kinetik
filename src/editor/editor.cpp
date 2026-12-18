@@ -2,6 +2,7 @@
 
 #include "core/cycle_tools.h"
 #include "editor/animations_panel.h"
+#include "editor/auto_rig_dialog.h"
 #include "editor/command_palette.h"
 #include "editor/copy_animations_dialog.h"
 #include "editor/curve_panel.h"
@@ -52,6 +53,7 @@ void Editor::addBuiltInPanels()
    addBuiltInPanel<PluginsPanel>();
    _motionFromVideoDialog = addBuiltInPanel<MotionFromVideoDialog>();
    _copyAnimationsDialog = addBuiltInPanel<CopyAnimationsDialog>();
+   _autoRigDialog = addBuiltInPanel<AutoRigDialog>();
    _commandPalette = addBuiltInPanel<CommandPalette>();
    _newCycleDialog = addBuiltInPanel<NewCycleDialog>();
    _liveLinkPanel = addBuiltInPanel<LiveLinkPanel>();
