@@ -4,6 +4,7 @@
 #include "editor/animations_panel.h"
 #include "editor/command_palette.h"
 #include "editor/editor.h"
+#include "editor/live_link_panel.h"
 #include "editor/main_menu.h"
 #include "editor/skins_panel.h"
 #include "editor/sway_properties.h"
@@ -74,6 +75,7 @@ void Editor::registerCommands()
    addCommand("Save", "Ctrl+S", ImGuiMod_Ctrl | ImGuiKey_S, [this] { saveProject(); }, hasProjectCheck);
    addCommand("Export...", "Ctrl+E", ImGuiMod_Ctrl | ImGuiKey_E, [this] { openExportDialog(); }, hasProjectCheck);
    addCommand("Export all animations now (last settings)", "", 0, [this] { exportAll(); }, hasProjectCheck);
+   addCommand("Live link: send edits to running games", "", 0, [this] { _liveLinkPanel->setOn(*this, !_liveLinkPanel->isOn()); }, always);
    addCommand("Undo", "Ctrl+Z", ImGuiMod_Ctrl | ImGuiKey_Z, [this] { undo(); }, [this] { return _history.canUndo(); });
    addCommand("Redo", "Ctrl+Y", ImGuiMod_Ctrl | ImGuiKey_Y, [this] { redo(); }, [this] { return _history.canRedo(); });
    addCommand(
@@ -308,6 +310,7 @@ void Editor::buildMainMenu()
       }
    }
    m.addItem("File", "Update parts from the layered file");
+   m.addItem("File", "Live link: send edits to running games");
    m.addSeparator("File");
    m.addItem("File", "Export...");
 

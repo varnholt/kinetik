@@ -67,5 +67,8 @@ void keepMeshPointsInPlace(Rig& rig, int bone, const Affine& keepInPlace);
 // The mesh part `link` (of a part in `slot`) shares, or null when there is none.
 const RegionAttachment* linkedParent(const Rig& rig, int slot, const MeshLink& link);
 
+// True when a mesh of the rig (in any skin) shows the image `imageName`.
+bool isMeshImage(const Rig& rig, const std::string& imageName);
+
 // Copies every shared mesh into the parts linked to it, after the shared one changed.
 void syncLinkedMeshes(Rig& rig);

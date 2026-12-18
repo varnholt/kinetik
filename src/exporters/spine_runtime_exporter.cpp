@@ -1,8 +1,8 @@
 #include "exporters/spine_runtime_exporter.h"
 
-#include <algorithm>
 #include <fstream>
 
+#include "core/mesh_binding.h"
 #include "exporters/texture_atlas.h"
 #include "io/spine_json.h"
 
@@ -10,13 +10,32 @@ namespace
 {
 constexpr const char* unnamedSkeleton = "skeleton";
 
-std::string skeletonName(const Project& project)
+// Every part image any skin uses: the runtime needs all of them in the atlas.
+std::vector<NamedImage> partImages(ExportJob& job)
+{
+   const Project& project = job.project();
+   std::vector<NamedImage> images;
+   for (const std::string& name : project.spine.rig.imageNames())
+   {
+      const Image* image = project.image(name);
+      if (image == nullptr)
+      {
+         job.addError("The part image " + name + " is missing, so the atlas lacks it");
+         continue;
+      }
+      images.push_back({name, image, !isMeshImage(project.spine.rig, name)});
+   }
+   return images;
+}
+}  // namespace
+
+std::string runtimeSkeletonName(const Project& project)
 {
    const std::string stem = project.skeletonFile().stem().string();
    return stem.empty() ? std::string(unnamedSkeleton) : stem;
 }
 
-std::string pageFileName(const std::string& name, size_t page)
+std::string atlasPageFileName(const std::string& name, size_t page)
 {
    return (page == 0) ? (name + ".png") : (name + "_" + std::to_string(page + 1) + ".png");
 }
@@ -39,44 +58,6 @@ OrderedJson runtimeSkeleton(const Project& project)
    }
    return json;
 }
-
-// True when a mesh of the rig shows the image `name`.
-bool isMeshImage(const Rig& rig, const std::string& name)
-{
-   bool isMesh = false;
-   auto look = [&](const RegionAttachment& attachment) { isMesh = isMesh || (attachment.mesh && (attachment.imageName() == name)); };
-   for (const SlotData& slot : rig.slots)
-   {
-      std::ranges::for_each(slot.attachments, look);
-   }
-   for (const Skin& skin : rig.skins)
-   {
-      for (const SkinAttachment& entry : skin.attachments)
-      {
-         look(entry.attachment);
-      }
-   }
-   return isMesh;
-}
-
-// Every part image any skin uses: the runtime needs all of them in the atlas.
-std::vector<NamedImage> partImages(ExportJob& job)
-{
-   const Project& project = job.project();
-   std::vector<NamedImage> images;
-   for (const std::string& name : project.spine.rig.imageNames())
-   {
-      const Image* image = project.image(name);
-      if (image == nullptr)
-      {
-         job.addError("The part image " + name + " is missing, so the atlas lacks it");
-         continue;
-      }
-      images.push_back({name, image, !isMeshImage(project.spine.rig, name)});
-   }
-   return images;
-}
-}  // namespace
 
 std::string_view SpineRuntimeExporter::id() const
 {
@@ -116,12 +97,12 @@ void SpineRuntimeExporter::exportSkin(ExportJob& job) const
       return;
    }
    const Project& project = job.project();
-   const std::string name = skeletonName(project);
+   const std::string name = runtimeSkeletonName(project);
    const TextureAtlas atlas = packAtlas(partImages(job), job.settings().atlas);
    std::vector<std::string> pageFiles;
    for (size_t page = 0; page < atlas.pages.size(); ++page)
    {
-      pageFiles.push_back(pageFileName(name, page));
+      pageFiles.push_back(atlasPageFileName(name, page));
       job.writePng(atlas.pages[page], job.folder() / pageFiles.back());
    }
    const auto atlasPath = job.folder() / (name + ".atlas");

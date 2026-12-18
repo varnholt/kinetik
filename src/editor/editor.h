@@ -35,6 +35,7 @@ class NewCycleDialog;
 class EventPopup;
 class MotionFromVideoDialog;
 class RigPanel;
+class LiveLinkPanel;
 
 // A rendered frame: the large art and its sprite, as images and textures.
 struct RenderedFrame
@@ -196,6 +197,12 @@ public:
    void editMixes(const std::string& label, const std::function<void()>& change);
    // The project differs from the saved file, but nothing visible in the frames changed.
    void markUnsaved();
+   // Counts every change to the project, saved or not; the live link sends it on when it moves.
+   uint64_t revision() const
+   {
+      return _revision;
+   }
+
    void undo();
    void redo();
    bool canUndo() const
@@ -285,6 +292,12 @@ public:
 
    // Adds a panel or dialog; it is drawn after the ones added before it.
    void addPanel(std::unique_ptr<Panel> panel);
+
+   // Sends edits to running games; off until turned on.
+   LiveLinkPanel& liveLinkPanel()
+   {
+      return *_liveLinkPanel;
+   }
 
    const std::vector<std::unique_ptr<Panel>>& panels() const
    {
@@ -477,4 +490,5 @@ private:
    MotionFromVideoDialog* _motionFromVideoDialog = nullptr;
    CommandPalette* _commandPalette = nullptr;
    NewCycleDialog* _newCycleDialog = nullptr;
+   LiveLinkPanel* _liveLinkPanel = nullptr;
 };

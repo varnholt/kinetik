@@ -1,6 +1,7 @@
 #pragma once
 
 #include "exporters/exporter.h"
+#include "io/spine_json.h"
 
 // What a game's Spine runtime loads: the skeleton as Spine JSON, and the part images packed
 // into texture pages with Spine's .atlas file. Named after the skeleton: `<name>.json`,
@@ -16,3 +17,12 @@ public:
    void setChosen(ExportSettings& settings, bool isChosen) const override;
    void exportSkin(ExportJob& job) const override;
 };
+
+// The skeleton's name in a game: the skeleton file's name, or "skeleton".
+std::string runtimeSkeletonName(const Project& project);
+
+// The image file of atlas page `page` (from 0): `<name>.png`, `<name>_2.png`, ...
+std::string atlasPageFileName(const std::string& name, size_t page);
+
+// The skeleton as a game sees it: the pixel grid marker, an editing aid, starts hidden.
+OrderedJson runtimeSkeleton(const Project& project);

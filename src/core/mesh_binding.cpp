@@ -204,3 +204,23 @@ void syncLinkedMeshes(Rig& rig)
       }
    }
 }
+
+bool isMeshImage(const Rig& rig, const std::string& imageName)
+{
+   auto shows = [&](const RegionAttachment& attachment) { return attachment.mesh && (attachment.imageName() == imageName); };
+   for (const SlotData& slot : rig.slots)
+   {
+      if (std::ranges::any_of(slot.attachments, shows))
+      {
+         return true;
+      }
+   }
+   for (const Skin& skin : rig.skins)
+   {
+      if (std::ranges::any_of(skin.attachments, [&](const SkinAttachment& entry) { return shows(entry.attachment); }))
+      {
+         return true;
+      }
+   }
+   return false;
+}
