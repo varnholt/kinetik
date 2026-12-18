@@ -17,3 +17,7 @@ void addExporter(std::unique_ptr<Exporter> exporter);
 
 // Takes away the format with this id, like a plugin's when it is unloaded.
 void removeExporter(std::string_view id);
+
+// Whether the export settings ask for pixel art: at least one pixel art format is chosen. The
+// editor shows the pixel preview for these projects, and smooth art in the mix preview otherwise.
+bool makesPixelArt(const ExportSettings& settings);

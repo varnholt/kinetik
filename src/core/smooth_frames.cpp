@@ -32,17 +32,25 @@ ImageLookup projectImages(const Project& project)
 
 SmoothFraming frameAnimation(const Project& project, const Animation& animation, int skin, double scale)
 {
+   return frameAnimations(project, {&animation}, skin, scale);
+}
+
+SmoothFraming frameAnimations(const Project& project, const std::vector<const Animation*>& animations, int skin, double scale)
+{
    Affine scaled;
    scaled.a = scale;
    scaled.d = -scale;
    const RenderOptions options = smoothOptions(project, scaled, skin);
    std::optional<CanvasBounds> all;
-   for (const Pose& pose : framePoses(project.spine.rig, animation))
+   for (const Animation* animation : animations)
    {
-      const auto bounds = drawnBounds(project.spine.rig, pose, solveWorld(project.spine.rig, pose), projectImages(project), options);
-      if (bounds)
+      for (const Pose& pose : framePoses(project.spine.rig, *animation))
       {
-         all = all ? united(*all, *bounds) : *bounds;
+         const auto bounds = drawnBounds(project.spine.rig, pose, solveWorld(project.spine.rig, pose), projectImages(project), options);
+         if (bounds)
+         {
+            all = all ? united(*all, *bounds) : *bounds;
+         }
       }
    }
    if (!all)
@@ -58,6 +66,18 @@ SmoothFraming frameAnimation(const Project& project, const Animation& animation,
    framing.width = static_cast<int>(std::ceil(all->maxX) - left) + borderPixels;
    framing.height = static_cast<int>(std::ceil(all->maxY) - top) + borderPixels;
    return framing;
+}
+
+SmoothFraming scaledFraming(const SmoothFraming& framing, double factor)
+{
+   Affine scale;
+   scale.a = factor;
+   scale.d = factor;
+   SmoothFraming scaled;
+   scaled.view = scale * framing.view;
+   scaled.width = std::max(1, static_cast<int>(std::ceil(framing.width * factor)));
+   scaled.height = std::max(1, static_cast<int>(std::ceil(framing.height * factor)));
+   return scaled;
 }
 
 Image renderSmooth(const Project& project, const Pose& pose, const SmoothFraming& framing, int skin)

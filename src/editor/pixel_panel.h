@@ -9,7 +9,7 @@ struct CellLayout;
 
 // The sprite result at the largest whole zoom that fits, next to or over the game's own frame,
 // with the sprite at real size below. Its settings popover holds the pixel conversion and the
-// reference sheet.
+// reference sheet. Open for projects that make pixel art; the artist can close and open it.
 class PixelPanel : public Panel
 {
 public:
@@ -26,6 +26,14 @@ public:
    static constexpr const char* windowName = "Pixel preview";
 
    void draw(Editor& editor) override;
+
+   bool isOpen() const
+   {
+      return _isOpen;
+   }
+
+   // Opening brings it to the front of its dock.
+   void setOpen(bool isOpen);
 
 private:
    enum class ReferenceMode
@@ -44,6 +52,8 @@ private:
    void drawActualSize(Editor& editor, const CellLayout& cell);
    int fittingZoom(const CellLayout& cell, int panes, ImVec2 area) const;
 
+   bool _isOpen = true;
+   bool _isFrontRequested = false;
    ReferenceMode _referenceMode = ReferenceMode::SideBySide;
    int _zoomOverride = 0;  // 0: largest whole zoom that fits
    bool _showActualSize = true;

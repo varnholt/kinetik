@@ -20,6 +20,9 @@
 #include "editor/auto_rig_dialog.h"
 #include "editor/editor.h"
 #include "editor/live_link_panel.h"
+#include "editor/pixel_panel.h"
+#include "exporters/exporter_registry.h"
+#include "layered_fixtures.h"
 
 namespace
 {
@@ -235,6 +238,7 @@ void testAutoRigCommands(const Check& check)
    whole.drawing = {picture.width, picture.height, false, {{"worm", picture, 0, 0}}};
    editor.applyAutoRig(whole);
    check(editor.hasProject() && editor.isRigMode(), "auto-rigging a picture starts a character in Rig mode");
+   check(!editor.pixelPanel().isOpen(), "an auto-rigged picture opens without the pixel preview");
    if (!editor.hasProject())
    {
       return;
@@ -385,10 +389,39 @@ void testSettingsAreRemembered(const Check& check)
    check(next.userSettings().link == (LinkSettings{4321, true}), "the live link port and reach are remembered");
    check((next.recentFiles().size() == 1), "the recent files are kept in the settings folder");
 }
+
+// The pixel preview is there for pixel art characters, and comes back when pixel art is chosen.
+void testPixelPreviewFollowsPixelArt(const Check& check)
+{
+   Editor editor(emptyTestFolder("pixel_preview"));
+   editor.openProject(EXAMPLE_PROJECT_FILE);
+   check(editor.pixelPanel().isOpen(), "the example character opens with the pixel preview");
+   editor.newCharacter();
+   check(!editor.pixelPanel().isOpen(), "a new character opens without the pixel preview");
+   editor.followPixelOutput();
+   check(!editor.pixelPanel().isOpen(), "and it stays away while there is no pixel art");
+   findExporter("engine")->setChosen(editor.project().settings.exports, true);
+   editor.followPixelOutput();
+   check(editor.pixelPanel().isOpen(), "choosing a pixel art export brings the pixel preview back");
+   editor.pixelPanel().setOpen(false);
+   editor.followPixelOutput();
+   check(!editor.pixelPanel().isOpen(), "the artist can close it again");
+   editor.openProject(EXAMPLE_PROJECT_FILE);
+   check(editor.pixelPanel().isOpen(), "opening a pixel art character shows it again");
+
+   const auto folder = emptyTestFolder("pixel_preview_layers");
+   Image part(8, 8);
+   part.clear({200, 120, 60, 255});
+   writeFile(folder / "hero.psd", photoshopFile(8, 8, {{"body", part}}, {}));
+   Editor importing(emptyTestFolder("pixel_preview_import"));
+   importing.importLayeredFile(folder / "hero.psd");
+   check(importing.hasProject() && !importing.pixelPanel().isOpen(), "a character from a layered drawing opens without the pixel preview");
+}
 }  // namespace
 
 void testEditor(const Check& check)
 {
+   testPixelPreviewFollowsPixelArt(check);
    testShortcutClashRules(check);
    testSettingsAreRemembered(check);
    testExportRunsInTheBackground(check);
