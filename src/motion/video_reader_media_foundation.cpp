@@ -5,9 +5,7 @@
 #include <mfreadwrite.h>
 #include <wrl/client.h>
 
-#include <cstdlib>
-#include <cstring>
-
+#include "motion/media_foundation.h"
 #include "motion/video_reader.h"
 
 // Reads video with Windows Media Foundation, which every Windows has: MP4 and MOV from phones,
@@ -23,42 +21,6 @@ constexpr int bytesPerPixel = 4;
 constexpr UINT32 halfTurn = 180;
 constexpr UINT32 threeQuarterTurn = 270;
 constexpr UINT32 quarterTurn = 90;
-constexpr uint8_t opaque = 255;
-
-// Media Foundation and COM stay started while a reader lives.
-class MediaFoundationSession
-{
-public:
-   MediaFoundationSession()
-   {
-      _isComStarted = SUCCEEDED(CoInitializeEx(nullptr, COINIT_MULTITHREADED));
-      _isStarted = SUCCEEDED(MFStartup(MF_VERSION));
-   }
-
-   ~MediaFoundationSession()
-   {
-      if (_isStarted)
-      {
-         MFShutdown();
-      }
-      if (_isComStarted)
-      {
-         CoUninitialize();
-      }
-   }
-
-   MediaFoundationSession(const MediaFoundationSession&) = delete;
-   MediaFoundationSession& operator=(const MediaFoundationSession&) = delete;
-
-   bool isStarted() const
-   {
-      return _isStarted;
-   }
-
-private:
-   bool _isComStarted = false;
-   bool _isStarted = false;
-};
 
 // Turns an image clockwise by a multiple of a quarter turn.
 Image turnedClockwise(const Image& image, UINT32 degrees)
@@ -179,31 +141,12 @@ private:
 
    std::optional<Image> frameOf(IMFSample* sample) const
    {
-      ComPtr<IMFMediaBuffer> buffer;
-      BYTE* data = nullptr;
-      DWORD length = 0;
-      if (FAILED(sample->ConvertToContiguousBuffer(&buffer)) || FAILED(buffer->Lock(&data, nullptr, &length)))
+      const std::optional<Image> decoded = imageOfSample(sample, _decodedWidth, _decodedHeight, _stride);
+      if (!decoded)
       {
          return std::nullopt;
       }
-      const int rowBytes = std::abs(_stride);
-      Image decoded(_decodedWidth, _decodedHeight);
-      if (static_cast<size_t>(length) >= static_cast<size_t>(rowBytes) * _decodedHeight)
-      {
-         for (int y = 0; y < _decodedHeight; ++y)
-         {
-            // A negative stride means the picture is stored bottom row first.
-            const int row = (_stride < 0) ? (_decodedHeight - 1 - y) : y;
-            const BYTE* source = data + static_cast<size_t>(row) * rowBytes;
-            for (int x = 0; x < _decodedWidth; ++x)
-            {
-               const BYTE* p = source + static_cast<size_t>(x) * bytesPerPixel;
-               decoded.at(x, y) = {p[2], p[1], p[0], opaque};
-            }
-         }
-      }
-      buffer->Unlock();
-      return shrunkTo(turnedClockwise(decoded, _rotation), _info.width, _info.height);
+      return shrunkTo(turnedClockwise(*decoded, _rotation), _info.width, _info.height);
    }
 
    std::unique_ptr<MediaFoundationSession> _session;

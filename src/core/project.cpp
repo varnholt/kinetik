@@ -133,6 +133,21 @@ void Project::moveTo(const std::filesystem::path& projectFile, const std::string
    }
 }
 
+void Project::relocate(const std::filesystem::path& projectFile)
+{
+   const std::filesystem::path imagesInFolder = std::filesystem::relative(spine.imagesFolder, _projectFile.parent_path());
+   _projectFile = std::filesystem::absolute(projectFile);
+   spine.imagesFolder = (_projectFile.parent_path() / imagesInFolder).lexically_normal();
+   _fileTimes.clear();
+   for (const auto& [name, image] : _images)
+   {
+      const std::filesystem::path file = spine.imagesFolder / (name + ".png");
+      _fileTimes[file.string()] = modificationTime(file);
+   }
+   const std::filesystem::path paletteFile = resolve(settings.pixel.palette);
+   _fileTimes[paletteFile.string()] = modificationTime(paletteFile);
+}
+
 std::filesystem::path Project::skeletonFile() const
 {
    return resolve(settings.skeleton);

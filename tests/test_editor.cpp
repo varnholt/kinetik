@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <string>
 
 #include <chrono>
@@ -19,8 +20,10 @@
 #include "editor/act_out_panel.h"
 #include "editor/auto_rig_dialog.h"
 #include "editor/editor.h"
+#include "editor/live_camera_panel.h"
 #include "editor/live_link_panel.h"
 #include "editor/pixel_panel.h"
+#include "editor/scripted_mouse.h"
 #include "exporters/exporter_registry.h"
 #include "layered_fixtures.h"
 
@@ -55,6 +58,36 @@ void testShortcutClashRules(const Check& check)
       clashes({commandOn("b", ImGuiKey_C, CommandContext::Everywhere), commandOn("a", ImGuiKey_C, CommandContext::Animating, "b")}) == 1,
       "going before another command only works when added first"
    );
+}
+
+// Scripted mouse input for pictures and recordings: a drag glides between its points, a click
+// lands exactly on its point and presses and releases once.
+void testScriptedMouse(const Check& check)
+{
+   ScriptedMouse mouse;
+   mouse.add({.x = 100, .y = 50, .button = 0, .isReleasing = false});
+   mouse.add({.x = 160, .y = 80});
+   mouse.add({.x = 160, .y = 80, .button = 0, .isPressing = false});
+   const int step = ScriptedMouse::framesPerStep;
+   check(mouse.frameCount() == 3 * step, "three steps take their frames");
+
+   const MouseFrame press = mouse.frame(1);
+   check((press.x == 100) && (press.y == 50) && (press.pressedButton == 0), "the drag presses at its first point");
+   check(press.releasedButton < 0, "a press step keeps the button down");
+
+   const MouseFrame halfway = mouse.frame(step + (step / 2) - 1);
+   check((halfway.x == 130) && (halfway.y == 65), "the move glides halfway in half its frames");
+   check((mouse.frame(2 * step - 1).x == 160), "the move arrives at its point");
+
+   bool isReleased = false;
+   for (int frame = 0; frame < mouse.frameCount() + step; ++frame)
+   {
+      const MouseFrame now = mouse.frame(frame);
+      check((now.pressedButton < 0) || (frame == 1), "the button goes down once");
+      isReleased = isReleased || (now.releasedButton == 0);
+   }
+   check(isReleased, "the drag releases at its last point");
+   check(mouse.frame(10 * step).x == 160, "after the last step the mouse rests there");
 }
 
 void testEditorShortcuts(const Check& check, const Editor& editor)
@@ -210,6 +243,112 @@ void testActOutRecording(const Check& check, Editor& editor)
    const size_t firstKeysOriginally = original.bones.contains(first) ? original.bones.at(first).rotate.size() : 0;
    check(rotateKeys(first) == firstKeysOriginally, "and the next undo the one before");
    check(!actOut.canCleanUpLastPass(editor), "after undo there is nothing to clean up");
+}
+
+// A person facing the camera, whole body in the picture, waving both arms: `wave` from hanging
+// (0) to raised sideways (1).
+BodyFrame wavingPerson(double wave)
+{
+   BodyFrame body;
+   const auto set = [&](Joint joint, Vec2 position) { body[joint] = {position, 0.9}; };
+   const double raise = wave * std::numbers::pi * 0.5;
+   set(Joint::HeadTop, {320, 60});
+   set(Joint::Nose, {320, 100});
+   set(Joint::LeftEar, {335, 95});
+   set(Joint::RightEar, {305, 95});
+   set(Joint::Neck, {320, 130});
+   set(Joint::HipCentre, {320, 270});
+   for (const double side : {-1.0, 1.0})
+   {
+      const bool isLeft = side > 0;  // facing the camera, the left side is on the picture's right
+      const Vec2 shoulder{320 + side * 35, 135};
+      const Vec2 arm{side * std::sin(raise), std::cos(raise)};
+      set(isLeft ? Joint::LeftShoulder : Joint::RightShoulder, shoulder);
+      set(isLeft ? Joint::LeftElbow : Joint::RightElbow, shoulder + arm * 60.0);
+      set(isLeft ? Joint::LeftWrist : Joint::RightWrist, shoulder + arm * 115.0);
+      set(isLeft ? Joint::LeftHip : Joint::RightHip, {320 + side * 20, 270});
+      set(isLeft ? Joint::LeftKnee : Joint::RightKnee, {320 + side * 22, 345});
+      set(isLeft ? Joint::LeftAnkle : Joint::RightAnkle, {320 + side * 24, 420});
+      set(isLeft ? Joint::LeftHeel : Joint::RightHeel, {320 + side * 24, 428});
+      set(isLeft ? Joint::LeftBigToe : Joint::RightBigToe, {320 + side * 30, 432});
+   }
+   return body;
+}
+
+// True if both animations put every bone in the same place on every frame.
+bool movesAlike(const Rig& rig, const Animation& a, const Animation& b)
+{
+   for (int frame = 0; frame <= std::max(a.frameCount, b.frameCount); ++frame)
+   {
+      const WorldPose first = solveWorld(rig, samplePose(rig, a, frame));
+      const WorldPose second = solveWorld(rig, samplePose(rig, b, frame));
+      for (size_t bone = 0; bone < rig.bones.size(); ++bone)
+      {
+         const int index = static_cast<int>(bone);
+         if (lengthOf(first.origin(index) - second.origin(index)) > 1e-6)
+         {
+            return false;
+         }
+      }
+   }
+   return true;
+}
+
+// The live camera: the character copies the person on the stage without keying it; recording
+// with the camera is one undo step per loop, like acting out with the mouse.
+void testLiveCameraRecording(const Check& check, Editor& editor)
+{
+   editor.selectAnimation(0);
+   const Animation original = *editor.animation();
+   LiveCameraPanel& live = editor.liveCameraPanel();
+   constexpr double secondsPerPicture = 1.0 / 30;
+   double seconds = 0;
+   const auto showPerson = [&](double wave)
+   {
+      live.follow(editor, {Image(), wavingPerson(wave), seconds});
+      seconds += secondsPerPicture;
+   };
+   for (int picture = 0; picture < 30; ++picture)
+   {
+      showPerson(0.5 + 0.5 * std::sin(picture * 0.3));
+   }
+   check(live.isFollowing(), "the live camera follows a person in the picture");
+   check(
+      editor.hasUnkeyedChanges() && movesAlike(editor.rig(), *editor.animation(), original),
+      "the character copies the person without keying anything"
+   );
+
+   live.setFollowedParts({.head = false, .body = false, .arms = true, .legs = false});
+   showPerson(1.0);
+   const Pose raised = editor.pose();
+   showPerson(0.0);
+   const Pose hanging = editor.pose();
+   const int hand = editor.rig().findBone("ik_hand_front");
+   const int thigh = editor.rig().findBone("thigh_front");
+   check(
+      lengthOf(raised.bones[static_cast<size_t>(hand)].position - hanging.bones[static_cast<size_t>(hand)].position) > 1.0,
+      "raised arms raise the character's hands"
+   );
+   check(
+      raised.bones[static_cast<size_t>(thigh)].rotation == hanging.bones[static_cast<size_t>(thigh)].rotation,
+      "with only the arms following, the legs keep their keys"
+   );
+
+   ActOutPanel& actOut = editor.actOutPanel();
+   actOut.start(editor, false, ActOutPanel::Performer::Camera);
+   check(actOut.isRecordingFromCamera(), "recording can take the person in front of the camera");
+   for (int frame = 0; frame < editor.animation()->frameCount; ++frame)
+   {
+      editor.setFrame(frame);
+      showPerson(0.5 + 0.5 * std::sin(frame * 0.5));
+   }
+   actOut.finishPass(editor);
+   check(editor.nextUndoLabel() == "act out with the camera", "a loop recorded with the camera is one undo step");
+   check(!movesAlike(editor.rig(), *editor.animation(), original), "and keys the moves");
+   actOut.stop(editor);
+   editor.undo();
+   check(movesAlike(editor.rig(), *editor.animation(), original), "undo takes the whole loop back");
+   live.setFollowedParts({});
 }
 }  // namespace
 
@@ -375,6 +514,43 @@ void testSaveAs(const Check& check)
    );
 }
 
+// An example opens as it ships; saving puts a copy in a new folder and leaves the example as it is.
+void testExampleStaysUnchanged(const Check& check)
+{
+   const auto folder = emptyTestFolder("example_copy");
+   const std::filesystem::path player = std::filesystem::path(EXAMPLE_PROJECT_FILE).parent_path().parent_path();
+   std::filesystem::create_directories(folder / "shipped");
+   std::filesystem::copy(player, folder / "shipped" / "player", std::filesystem::copy_options::recursive);
+   const std::vector<Example> examples = findExamples({folder / "shipped"});
+   if (examples.empty())
+   {
+      check(false, "the test example is found");
+      return;
+   }
+   const auto readSkeleton = [](const std::filesystem::path& file)
+   {
+      std::ifstream in(file, std::ios::binary);
+      return std::string(std::istreambuf_iterator<char>(in), {});
+   };
+   const std::filesystem::path shippedSkeleton = examples[0].projectFile.parent_path() / "player.json";
+   const std::string before = readSkeleton(shippedSkeleton);
+
+   Editor editor(folder);
+   editor.openExample(examples[0]);
+   check(editor.hasProject() && editor.needsSaveLocation(), "an example opens and asks where to save");
+   editor.editRig("rename", [&] { renamePart(editor.project().spine.rig, 0, "renamed_part"); });
+   editor.saveCharacterAs(folder / "mine");
+   const std::filesystem::path copy = folder / "mine" / "spine" / "player.kinetik.json";
+   check(editor.project().projectFile() == copy, "saving goes on with a copy in the new folder");
+   check(!editor.needsSaveLocation() && !editor.hasUnsavedChanges(), "the copy is saved and has its own place");
+   check(readSkeleton(shippedSkeleton) == before, "the example's files stay as they are");
+
+   Editor reopened(folder);
+   reopened.openProject(copy);
+   check(reopened.hasProject() && (reopened.rig().findSlot("renamed_part") >= 0), "the copy holds the change");
+   check(reopened.project().palette.colors().size() == editor.project().palette.colors().size(), "the copy keeps the example's palette");
+}
+
 // The live link's port and reach, and the recent files, are there again in the next session.
 void testSettingsAreRemembered(const Check& check)
 {
@@ -424,16 +600,19 @@ void testEditor(const Check& check)
 {
    testPixelPreviewFollowsPixelArt(check);
    testShortcutClashRules(check);
+   testScriptedMouse(check);
    testSettingsAreRemembered(check);
    testExportRunsInTheBackground(check);
    testShownSkinIsRemembered(check);
    testRenamedPartKeepsColorKeys(check);
    testSaveAs(check);
+   testExampleStaysUnchanged(check);
    Editor editor(emptyTestFolder("editor"));
    testEditorShortcuts(check, editor);
    testImporters(check, editor);
    testCopyAnimationsCommand(check, editor);
    testLiveLinkSendsEdits(check, editor);
    testActOutRecording(check, editor);
+   testLiveCameraRecording(check, editor);
    testAutoRigCommands(check);
 }

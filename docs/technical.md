@@ -54,6 +54,11 @@ Pose tracking runs RTMPose-m (OpenMMLab, Halpe 26 keypoints) with ONNX Runtime; 
 downloads both (`KINETIK_POSE_TRACKING`, on by default). Windows reads videos with Media
 Foundation, macOS and Linux with the `ffmpeg` and `ffprobe` programs.
 
+The live camera reads webcams with Media Foundation on Windows and Video4Linux2 (YUYV pictures)
+on Linux; one file per system in `src/motion/camera_*.cpp`. Pictures are tracked at 640 pixels on
+their own thread; a picture that arrives while the last one is still tracked replaces it, so the
+character never lags behind. macOS has no camera module yet.
+
 ## Live link and plugins
 
 - Live link protocol and clients: [link/PROTOCOL.md](../link/PROTOCOL.md)
@@ -70,6 +75,7 @@ docs is made this way, from `examples/player`.
 | `KINETIK_SNAPSHOT=<file.png>` | save the window after a few frames and quit |
 | `KINETIK_SNAPSHOT_SIZE=<w>x<h>` | window size in pixels |
 | `KINETIK_SNAPSHOT_STATE=<steps>` | comma-separated steps, see below |
+| `KINETIK_SNAPSHOT_FRAMES=<folder>` | also save every frame there (`frame_0000.png`, ...), with the mouse cursor drawn: a recording |
 | `KINETIK_UI_SCALE=<factor>` | display scale instead of the monitor's |
 
 Steps, applied in order before the first frame:
@@ -93,8 +99,13 @@ Steps, applied in order before the first frame:
 | `bonetool`, `pathtool`, `meshtool`, `weighttool` | pick a Rig mode tool |
 
 Then the mouse, one step every few frames: `hover=<x>:<y>`, `click=<x>:<y>`, `rclick=<x>:<y>`,
-and `press=<x>:<y>` ... `release=<x>:<y>` for a drag. `wait=<frames>` waits before the mouse
-steps, e.g. for tracking a video. After the snapshot, `save` saves the project and
+and `press=<x>:<y>` ... `release=<x>:<y>` for a drag. A hover glides to its point, so a drag
+through several hovers is smooth. `wait=<frames>` waits before the mouse steps, e.g. for
+tracking a video.
+
+A recording runs at 60 frames a second of editor time, however long a frame takes to draw, so
+playback, the count-in and previews keep their real speed in it. Turn the frames into a video or
+GIF with any tool, e.g. `ffmpeg -framerate 60 -i frame_%04d.png clip.gif`. After the snapshot, `save` saves the project and
 `saveas=<file.json>` saves the character as a new file.
 
 The panel layout is never saved in snapshot runs.

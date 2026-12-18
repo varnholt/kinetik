@@ -73,3 +73,8 @@ RetargetPlan planRetarget(const Rig& rig, const BodyMapping& mapping, const Body
 // The rig's pose for the body at `seconds` into the clip. `previous` is the pose of the frame
 // before (or the setup pose): elbows and knees keep their bend while an arm or leg is straight.
 Pose retargetPose(const Rig& rig, const RetargetPlan& plan, const BodyFrame& body, double seconds, const Pose& previous);
+
+// The same over `base` instead of the setup pose: the bones the plan drives take the body's pose
+// where its joints are seen; every other bone, and the elbows and knees while an arm or leg is
+// straight, keep the base pose.
+Pose retargetOnto(const Rig& rig, const RetargetPlan& plan, const BodyFrame& body, double seconds, Pose base);

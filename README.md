@@ -33,14 +33,16 @@ Also: [your own character and auto-rig](docs/your-character.md), [motion from vi
 Download the zip for Windows, macOS or Linux from
 [Releases](https://github.com/varnholt/kinetik/releases), unzip it and run `kinetik`.
 
-To try it right away, open one of the examples:
+To try it right away, click an example on the start screen (or **File > Open example**): a
+finished character, rigged and animated. It opens as a copy: the first save asks where to keep
+yours, and the example stays as it is.
 
-- `examples/boss/spine/boss.kinetik.json`: a fire-breathing dragon, an end boss with 9 animations
+- **Boss**: a fire-breathing dragon, an end boss with 9 animations
   (idle, roar, bite, fire breath, wing gust, tail sweep, hurt, phase change, death). Its spine,
   neck and tail follow one path, four legs stand on IK, the wings are bending meshes, fire and
   glow use the Add blend mode, a second skin cracks it open with molten light, and hit boxes and
   events mark every attack. More: [the dragon](docs/dragon.md).
-- `examples/player/spine/player.kinetik.json`: a pixel-art hero with 22 animations.
+- **Player**: dstar's pixel-art hero with 22 animations.
 
 ## What you need
 
@@ -69,6 +71,7 @@ and it opens Spine JSON files too.
 - [Motion paths](docs/motion-paths.md): see and drag the arc of a hand or foot
 - [Act it out](docs/act-it-out.md): drag bones while it plays, Kinetik records keys
 - [Motion from video](docs/motion-from-video.md): film a move, get keys
+- [Live camera](docs/live-camera.md): the character copies you in front of the webcam, record it as keys
 - [Copy animations from another character](docs/copy-animations.md)
 - [Mix preview](docs/mix-preview.md): crossfades and layered animations, as a game plays them
 - [Skins](docs/skins.md): outfits and variants

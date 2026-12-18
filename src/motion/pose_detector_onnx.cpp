@@ -7,7 +7,7 @@
 #include <thread>
 #include <vector>
 
-#include "motion/executable_folder.h"
+#include "io/executable_folder.h"
 #include "motion/pose_detector.h"
 
 // RTMPose (OpenMMLab, Apache-2.0), body7 training, Halpe 26 joints, run by ONNX Runtime (MIT) on
@@ -23,7 +23,6 @@ constexpr double cropPadding = 1.25;   // the margin RTMPose was trained with
 constexpr double followMargin = 0.15;  // extra room around the last pose, for the move to the next frame
 constexpr double locationsPerPixel = 2.0;
 constexpr double lostQuality = 0.3;  // average confidence of the main joints below which the person is lost
-constexpr int mainJointCount = 17;   // the COCO joints, from the nose to the ankles
 constexpr std::array<float, 3> channelMeans{123.675f, 116.28f, 103.53f};
 constexpr std::array<float, 3> channelDeviations{58.395f, 57.12f, 57.375f};
 constexpr int halpeJointCount = 26;

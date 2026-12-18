@@ -6,11 +6,13 @@
 #include <imgui_impl_opengl3.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -18,6 +20,7 @@
 
 #include "editor/editor.h"
 #include "editor/preview_panel.h"
+#include "editor/scripted_mouse.h"
 #include "editor/theme.h"
 #include "editor/window_icon.h"
 
@@ -33,8 +36,10 @@ constexpr int initialWidth = 1600;
 constexpr int initialHeight = 960;
 constexpr int snapshotFrames = 45;
 constexpr int firstInputFrame = 10;
-constexpr int framesPerInput = 6;
 constexpr int framesAfterInput = 40;
+// A recording runs on this clock however long the editor takes to draw a frame, so it plays at the
+// editor's real speed even where a big character draws slower than the screen.
+constexpr float recordedFramesPerSecond = 60.0f;
 Editor* droppedFilesTarget = nullptr;
 
 void onDrop(GLFWwindow*, int count, const char** paths)
@@ -97,12 +102,16 @@ std::vector<MixTrack> parsePreviewTracks(const std::vector<Animation>& animation
 //                                        autorig=<picture> (Auto-rig; empty: the parts), command=<name> (runs it),
 //                                        wait=<frames> (before the mouse steps),
 //                                        preview=<a>><b>;<c>@<seconds> (mix preview tracks),
-//                                        newcharacter, saveas=<file.json>, rig (Rig mode), parts=<png or
-//                                        folder>;<...> (added mid-stage), part=<name>, bonetool, pathtool, meshtool,
-//                                        weighttool, save (at the end),
+//                                        newcharacter, example=<name> (opens an example), saveas=<file.json>,
+//                                        rig (Rig mode), parts=<png or folder>;<...> (added mid-stage),
+//                                        part=<name>, bonetool, pathtool, meshtool, weighttool, save (at the end),
 //                                        and mouse input fed to the editor, one step after the
 //                                        other: hover=<x>:<y>, click=<x>:<y>, rclick=<x>:<y>, and
-//                                        press=<x>:<y> ... release=<x>:<y> for a left-button drag
+//                                        press=<x>:<y> ... release=<x>:<y> for a left-button drag;
+//                                        a hover glides there, so drags look continuous
+//   KINETIK_SNAPSHOT_FRAMES=<folder> also saves every frame there (frame_0000.png, ...), with the
+//                                        mouse cursor drawn: a recording of the run at 60 frames a
+//                                        second of editor time
 //   KINETIK_UI_SCALE=<factor>        display scale instead of the monitor's
 // The layout is never saved in snapshot runs.
 class Snapshot
@@ -155,7 +164,7 @@ public:
             mouse.button = (name == "rclick") ? ImGuiMouseButton_Right : ((name == "hover") ? -1 : ImGuiMouseButton_Left);
             mouse.isPressing = name != "release";
             mouse.isReleasing = name != "press";
-            _mouseSteps.push_back(mouse);
+            _mouse.add(mouse);
             continue;
          }
          if ((name == "save") || (name == "saveas"))
@@ -179,56 +188,93 @@ public:
    // Frames to draw before the window is saved.
    int frameCount() const
    {
-      return _waitFrames +
-             std::max(snapshotFrames, firstInputFrame + static_cast<int>(_mouseSteps.size()) * framesPerInput + framesAfterInput);
+      return _waitFrames + std::max(snapshotFrames, firstInputFrame + _mouse.frameCount() + framesAfterInput);
    }
 
-   // Feeds the mouse steps to ImGui: move, press, release, one step every few frames. The
-   // position is sent on every frame, after the backend's, which reports the real cursor.
+   // Feeds the mouse steps to ImGui. The position is sent on every frame, after the backend's,
+   // which reports the real cursor.
    void feedInput(int frame) const
    {
       ImGuiIO& io = ImGui::GetIO();
       const int offset = frame - firstInputFrame - _waitFrames;
-      if ((offset < 0) || _mouseSteps.empty())
+      if ((offset < 0) || _mouse.isEmpty())
       {
          // Keeps the real cursor, wherever it is on the desktop, from hovering anything.
          io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);
          return;
       }
-      const int index = std::min(offset / framesPerInput, static_cast<int>(_mouseSteps.size()) - 1);
-      const MouseStep& step = _mouseSteps[index];
-      io.AddMousePosEvent(step.x, step.y);
-      const int phase = offset - index * framesPerInput;
-      if ((step.button >= 0) && (phase == 1) && step.isPressing)
+      const MouseFrame mouse = _mouse.frame(offset);
+      io.AddMousePosEvent(mouse.x, mouse.y);
+      if (mouse.pressedButton >= 0)
       {
-         io.AddMouseButtonEvent(step.button, true);
+         io.AddMouseButtonEvent(mouse.pressedButton, true);
       }
-      if ((step.button >= 0) && (phase == 2) && step.isReleasing)
+      if (mouse.releasedButton >= 0)
       {
-         io.AddMouseButtonEvent(step.button, false);
+         io.AddMouseButtonEvent(mouse.releasedButton, false);
       }
+   }
+
+   bool isRecording() const
+   {
+      return _framesFolder != nullptr;
    }
 
    void save(int framebufferWidth, int framebufferHeight) const
    {
-      std::vector<unsigned char> pixels(static_cast<size_t>(framebufferWidth) * framebufferHeight * 4);
-      glReadPixels(0, 0, framebufferWidth, framebufferHeight, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
-      // OpenGL rows run bottom-up. The flip is global to the PNG writer: it is switched off again,
-      // or the part images a later save step writes would come out upside down.
-      stbi_flip_vertically_on_write(1);
+      std::vector<unsigned char> pixels = readWindow(framebufferWidth, framebufferHeight);
       stbi_write_png(_path, framebufferWidth, framebufferHeight, 4, pixels.data(), framebufferWidth * 4);
-      stbi_flip_vertically_on_write(0);
+   }
+
+   // Kept in memory and written at the end, side by side: writing a picture takes longer than
+   // drawing a frame.
+   void recordFrame(int framebufferWidth, int framebufferHeight)
+   {
+      _recordedFrames.push_back(readWindow(framebufferWidth, framebufferHeight));
+      _recordedWidth = framebufferWidth;
+      _recordedHeight = framebufferHeight;
+   }
+
+   void saveRecordedFrames() const
+   {
+      const std::filesystem::path folder = utf8Path(_framesFolder);
+      std::filesystem::create_directories(folder);
+      std::atomic<size_t> next{0};
+      const auto writeFrames = [&]
+      {
+         for (size_t index = next++; index < _recordedFrames.size(); index = next++)
+         {
+            char name[32];
+            std::snprintf(name, sizeof(name), "frame_%04zu.png", index);
+            const std::string path = (folder / name).string();
+            stbi_write_png(path.c_str(), _recordedWidth, _recordedHeight, 4, _recordedFrames[index].data(), _recordedWidth * 4);
+         }
+      };
+      std::vector<std::thread> writers;
+      for (unsigned i = 0; i < std::max(1u, std::thread::hardware_concurrency()); ++i)
+      {
+         writers.emplace_back(writeFrames);
+      }
+      for (std::thread& writer : writers)
+      {
+         writer.join();
+      }
    }
 
 private:
-   struct MouseStep
+   // The window's pixels, top row first.
+   static std::vector<unsigned char> readWindow(int framebufferWidth, int framebufferHeight)
    {
-      float x = 0;
-      float y = 0;
-      int button = -1;          // -1: only move there
-      bool isPressing = true;   // the button goes down here (false: it is down from a press step)
-      bool isReleasing = true;  // the button comes up here (false: it stays down for a drag)
-   };
+      const size_t rowBytes = static_cast<size_t>(framebufferWidth) * 4;
+      std::vector<unsigned char> bottomUp(rowBytes * framebufferHeight);
+      glReadPixels(0, 0, framebufferWidth, framebufferHeight, GL_RGBA, GL_UNSIGNED_BYTE, bottomUp.data());
+      std::vector<unsigned char> topDown(bottomUp.size());
+      for (int row = 0; row < framebufferHeight; ++row)
+      {
+         std::copy_n(bottomUp.data() + (framebufferHeight - 1 - row) * rowBytes, rowBytes, topDown.data() + row * rowBytes);
+      }
+      return topDown;
+   }
 
    static void applyStep(Editor& editor, const std::string& name, const std::string& value)
    {
@@ -240,6 +286,15 @@ private:
       if (name == "autorig")
       {
          editor.openAutoRig(utf8Path(value.c_str()));
+         return;
+      }
+      if (name == "example")
+      {
+         const auto& examples = editor.examples();
+         if (const auto it = std::ranges::find(examples, value, &Example::name); it != examples.end())
+         {
+            editor.openExample(*it);
+         }
          return;
       }
       if (!editor.hasProject())
@@ -368,7 +423,11 @@ private:
    int _width = initialWidth;
    int _height = initialHeight;
    std::string _state;
-   std::vector<MouseStep> _mouseSteps;
+   const char* _framesFolder = std::getenv("KINETIK_SNAPSHOT_FRAMES");
+   ScriptedMouse _mouse;
+   std::vector<std::vector<unsigned char>> _recordedFrames;
+   int _recordedWidth = 0;
+   int _recordedHeight = 0;
    int _waitFrames = 0;
    std::vector<std::pair<std::string, std::string>> _finalSteps;
 };
@@ -407,6 +466,8 @@ int main(int argc, char** argv)
    if (snapshot.isActive())
    {
       io.IniFilename = nullptr;
+      // Drawn into the window, so the recording shows where the scripted mouse acts.
+      io.MouseDrawCursor = snapshot.isRecording();
    }
    theme::apply(displayScale(window));
    ImGui_ImplGlfw_InitForOpenGL(window, true);
@@ -433,6 +494,10 @@ int main(int argc, char** argv)
       {
          snapshot.feedInput(frame);
       }
+      if (snapshot.isRecording())
+      {
+         io.DeltaTime = 1.0f / recordedFramesPerSecond;
+      }
       ImGui::NewFrame();
       editor.drawFrame();
       ImGui::Render();
@@ -445,9 +510,17 @@ int main(int argc, char** argv)
       glClearColor(clear.x, clear.y, clear.z, 1.0f);
       glClear(GL_COLOR_BUFFER_BIT);
       ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+      if (snapshot.isRecording())
+      {
+         snapshot.recordFrame(width, height);
+      }
       if (snapshot.isActive() && (++frame == snapshotFrame))
       {
          snapshot.save(width, height);
+         if (snapshot.isRecording())
+         {
+            snapshot.saveRecordedFrames();
+         }
          snapshot.applyFinalSteps(editor);
          glfwSetWindowShouldClose(window, GLFW_TRUE);
       }

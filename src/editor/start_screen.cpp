@@ -5,6 +5,7 @@
 
 #include "editor/animations_panel.h"
 #include "editor/editor.h"
+#include "editor/example_gallery.h"
 #include "editor/file_dialog.h"
 #include "editor/preview_panel.h"
 #include "editor/properties_panel.h"
@@ -24,6 +25,7 @@ constexpr float welcomeOpenButtonHeight = 1.4f;  // in frame heights
 constexpr float welcomeTopShare = 0.4f;          // share of the free height above the content
 constexpr float recentFolderGap = 24.0f;         // between a recent file's name and its folder
 constexpr float recentFolderMargin = 6.0f;
+constexpr float sectionGap = 12.0f;  // above the Examples and Recent headings
 }  // namespace
 
 void Editor::choosePathToOpen()
@@ -44,7 +46,9 @@ void Editor::drawWelcome()
    const ImVec2 available = ImGui::GetContentRegionAvail();
    const float width = std::min(available.x - theme::px(welcomeMargin), theme::px(welcomeWidth));
    const float listHeight = static_cast<float>(_recentFiles.size()) * (ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.y);
-   const float contentHeight = theme::px(welcomeHeightWithoutRecent) + listHeight;
+   const float examplesHeight =
+      examples().empty() ? 0.0f : 2 * theme::px(sectionGap) + ImGui::GetFrameHeight() + _exampleGallery->tilesHeight(width);
+   const float contentHeight = theme::px(welcomeHeightWithoutRecent) + examplesHeight + listHeight;
    const float left = (available.x - width) * 0.5f;
    ImGui::SetCursorPos(
       {ImGui::GetCursorPosX() + left, ImGui::GetCursorPosY() + std::max(0.0f, (available.y - contentHeight) * welcomeTopShare)}
@@ -68,6 +72,7 @@ void Editor::drawWelcome()
       newCharacter();
    }
    ui::tooltip("Start from your own part images: drop them in, place the joints, connect them");
+   drawExamples(width);
    ImGui::Dummy({0, theme::px(4)});
    for (const Importer& importer : _importers.all())
    {
@@ -87,7 +92,7 @@ void Editor::drawWelcome()
    ImGui::PopStyleColor();
    if (!_recentFiles.empty())
    {
-      ImGui::Dummy({0, theme::px(12)});
+      ImGui::Dummy({0, theme::px(sectionGap)});
       ui::heading("Recent");
       // A copy: opening a file reorders the list.
       for (const std::string& file : std::vector<std::string>(_recentFiles))
@@ -104,6 +109,21 @@ void Editor::drawWelcome()
       ui::emptyState("", "No project open");
       ImGui::End();
    }
+}
+
+void Editor::drawExamples(float width)
+{
+   if (examples().empty())
+   {
+      return;
+   }
+   ImGui::Dummy({0, theme::px(sectionGap)});
+   ui::heading("Start from an example");
+   if (const Example* clicked = _exampleGallery->drawTiles(width))
+   {
+      openExample(*clicked);
+   }
+   ImGui::Dummy({0, theme::px(sectionGap)});
 }
 
 void Editor::drawRecentFileRow(const std::string& file, float width)

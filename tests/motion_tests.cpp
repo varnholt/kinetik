@@ -1,20 +1,26 @@
 #include "motion_tests.h"
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <numbers>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "core/pose.h"
 #include "motion/body_mapping.h"
 #include "motion/key_reduction.h"
+#include "motion/live_follow.h"
+#include "motion/live_tracking.h"
 #include "motion/motion_bake.h"
 #include "motion/motion_retarget.h"
 #include "motion/motion_smoothing.h"
+#include "motion/performance_take.h"
 #include "motion/pose_detector.h"
 #include "motion/video_reader.h"
 
@@ -31,6 +37,14 @@ void check(bool condition, const std::string& what)
       std::printf("FAILED: %s\n", what.c_str());
    }
 }
+
+// Motion from video measures the person over the whole clip and smooths each moment with the
+// frames before and after it; live, only the frames before are known. Both stay within a few
+// degrees of the filmed walk (see testWalkRetarget), so they differ by a few degrees at most.
+// On a busy machine the pictures also arrive unevenly, which the live smoothing feels: up to about
+// 10 degrees at the worst moment on a shared build server. A wrong mapping is off by tens.
+constexpr double liveWorstDegrees = 15.0;
+constexpr double liveAverageDegrees = 3.0;
 
 bool near(double a, double b, double tolerance)
 {
@@ -412,6 +426,167 @@ void testPlaceMotion()
    check(near(*sampleKeys(target.bones[1].rotate, 6), 200, 1e-9), "placed keys land at their offset");
 }
 
+// A camera that shows a recorded clip at the clip's pace. Its pictures are tiny and carry their
+// frame number in the colour, for the detector below. It shows the next picture only once the
+// last one was taken: a busy test machine would drop pictures otherwise, as a slow computer drops
+// them from a real camera, and the keys would not compare.
+class ClipCamera : public VideoReader
+{
+public:
+   ClipCamera(int frameCount, double framesPerSecond, const std::atomic<int>& taken) : _frameCount(frameCount), _taken(taken)
+   {
+      _info = {pictureSide, pictureSide, framesPerSecond, frameCount / framesPerSecond};
+   }
+
+   const VideoInfo& info() const override
+   {
+      return _info;
+   }
+
+   std::optional<Image> nextFrame() override
+   {
+      if (_shown == _frameCount)
+      {
+         return std::nullopt;
+      }
+      while (_taken < _shown)
+      {
+         std::this_thread::sleep_for(std::chrono::milliseconds(1));
+      }
+      if (_shown == 0)
+      {
+         _start = std::chrono::steady_clock::now();
+      }
+      std::this_thread::sleep_until(
+         _start +
+         std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(_shown / _info.framesPerSecond))
+      );
+      Image picture(pictureSide, pictureSide);
+      picture.clear({static_cast<uint8_t>(_shown % 256), static_cast<uint8_t>(_shown / 256), 0, 255});
+      ++_shown;
+      return picture;
+   }
+
+   static int frameOf(const Image& picture)
+   {
+      return picture.at(0, 0).r + picture.at(0, 0).g * 256;
+   }
+
+private:
+   static constexpr int pictureSide = 2;
+   VideoInfo _info;
+   int _frameCount;
+   const std::atomic<int>& _taken;
+   int _shown = 0;
+   std::chrono::steady_clock::time_point _start;
+};
+
+// Finds the body of the clip's frame the picture shows, as a perfect tracker would.
+class ClipDetector : public PoseDetector
+{
+public:
+   explicit ClipDetector(const BodyTrack& clip) : _clip(clip)
+   {
+   }
+
+   BodyFrame detect(const Image& frame) override
+   {
+      return _clip.frames[static_cast<size_t>(ClipCamera::frameOf(frame))];
+   }
+
+private:
+   const BodyTrack& _clip;
+};
+
+// The live camera records the same movement as motion from video makes of the same clip: a walk
+// shown to a (fake) camera at its own pace, tracked live, followed by the character and recorded
+// over one step, against the step baked from the clip.
+void testLiveCameraMatchesVideo()
+{
+   const Character c = makeCharacter();
+   WalkShape shape;
+   shape.seconds = 2.5;
+   const BodyTrack walk = makeWalk(shape);
+   constexpr double recordFrom = 1.0;  // the second before is for measuring the person
+   constexpr double animationRate = 12;
+
+   RetargetSettings settings;
+   settings.startSeconds = recordFrom;
+   settings.endSeconds = recordFrom + shape.period;
+   const RetargetPlan plan = planRetarget(c.rig, autoMapBody(c.rig, nearSideOf(measureBody(walk))), walk, settings);
+   BakeSettings bake;
+   bake.framesPerSecond = animationRate;
+   bake.detail = 1.0;
+   const Animation fromVideo = bakeMotion(c.rig, plan, walk, bake);
+
+   std::atomic<int> taken = 0;
+   LiveTracking tracking;
+   tracking.setMirrored(false);
+   tracking.start(
+      [&] { return std::make_unique<ClipCamera>(static_cast<int>(walk.frames.size()), walk.framesPerSecond, taken); },
+      [&] { return std::make_unique<ClipDetector>(walk); }
+   );
+   Animation live;
+   live.frameCount = fromVideo.frameCount;
+   live.frameMilliseconds = fromVideo.frameMilliseconds;
+   LiveFollower follower;
+   PerformanceTake take;
+   for (;;)
+   {
+      // read first: once tracking has ended, its last picture is waiting already
+      const bool wasRunning = tracking.isRunning();
+      const std::optional<LiveFrame> frame = tracking.takeLatest();
+      if (!frame)
+      {
+         if (!wasRunning)
+         {
+            break;
+         }
+         std::this_thread::sleep_for(std::chrono::milliseconds(1));
+         continue;
+      }
+      taken = ClipCamera::frameOf(frame->picture) + 1;
+      const double seconds = ClipCamera::frameOf(frame->picture) / walk.framesPerSecond;
+      follower.addBody(frame->body, seconds);
+      if (seconds < recordFrom)
+      {
+         continue;
+      }
+      if (!follower.canFollow())
+      {
+         follower.plan(c.rig, {}, true);  // once, from the second before: slow machines would miss pictures otherwise
+      }
+      const int animationFrame = static_cast<int>(std::lround((seconds - recordFrom) * animationRate));
+      if (animationFrame < live.frameCount)
+      {
+         const Pose pose = follower.follow(c.rig, frame->body, samplePose(c.rig, live, animationFrame));
+         take.capture(animationFrame, pose, follower.followedBones(), follower.followedConstraints());
+      }
+   }
+   check(tracking.error().empty(), "the camera clip is tracked to its end" + tracking.error());
+   writeTake(c.rig, live, take, {.detail = 1.0, .smoothing = 0});
+
+   double worst = 0;
+   double sum = 0;
+   int count = 0;
+   for (int frame = 0; frame < live.frameCount; ++frame)
+   {
+      for (const int bone : {c.torso, c.upperArmFront, c.forearmFront, c.thighFront, c.shinFront, c.thighBack, c.shinBack})
+      {
+         const double difference = std::abs(wrapDegrees(worldAngle(c.rig, live, frame, bone) - worldAngle(c.rig, fromVideo, frame, bone)));
+         worst = std::max(worst, difference);
+         sum += difference;
+         ++count;
+      }
+   }
+   const double average = sum / count;
+   check(
+      (worst < liveWorstDegrees) && (average < liveAverageDegrees),
+      "a step recorded live matches the step from the video (worst " + std::to_string(worst) + ", on average " + std::to_string(average) +
+         " degrees)"
+   );
+}
+
 // Writes a short test clip with FFmpeg when it is installed, and reads it back.
 void testVideoReader()
 {
@@ -473,6 +648,7 @@ MotionTestCounts runMotionTests()
    testWalkLoopAndDetail();
    testTravelAndFacing();
    testPlaceMotion();
+   testLiveCameraMatchesVideo();
    testVideoReader();
    testPoseDetector();
    return counts;

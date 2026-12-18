@@ -23,6 +23,7 @@
 #include "editor/reference_sheet.h"
 #include "editor/texture.h"
 #include "editor/user_settings.h"
+#include "io/examples.h"
 
 class ViewportPanel;
 class CurvePanel;
@@ -44,7 +45,9 @@ struct AutoRigPlan;
 class RigPanel;
 class LiveLinkPanel;
 class ActOutPanel;
+class LiveCameraPanel;
 class EditorPlugins;
+class ExampleGallery;
 
 // A rendered frame: the large art and its sprite, as images and textures.
 struct RenderedFrame
@@ -63,6 +66,12 @@ public:
    ~Editor();
 
    void openProject(const std::filesystem::path& path);
+   // The sample characters that ship with Kinetik.
+   const std::vector<Example>& examples() const;
+   // Opens an example without changing it: the first save asks where to keep a copy of it.
+   void openExample(const Example& example);
+   // The open character has no place of its own on disk yet (new, or an example): saving asks for one.
+   bool needsSaveLocation() const;
    // Files dropped onto the window: PNGs and folders of them become parts, anything else opens.
    void openDroppedFiles(const std::vector<std::filesystem::path>& files);
    // Brings a file in with the importer for its kind (see importers()), else opens it as a project.
@@ -180,6 +189,10 @@ public:
 
    // Applies a changed pose: keys it (auto key), keeps it unkeyed, or edits the setup pose.
    void applyPose(const Pose& pose, const std::vector<int>& changedBones);
+   // Shows `pose` on the stage without keying it, like a change with auto key off: K keys it.
+   void showUnkeyedPose(const Pose& pose);
+   // Drops unkeyed changes: the stage shows the keys again.
+   void dropUnkeyedPose();
    void setAttachment(int slot, const AttachmentName& name);
    // Keys an IK change like a pose change: on this frame (auto key), unkeyed (press K), or the setup.
    void setIkValue(int constraint, const IkValue& value);
@@ -325,6 +338,8 @@ public:
    void openNewCyclePopup();
    // Opens Motion from video; with a video, starts tracking it.
    void openMotionFromVideo(const std::filesystem::path& video = {});
+   // Opens the live camera: the character copies the person in front of it.
+   void openLiveCamera();
    // Opens Copy animations from another character; with a project, loads that character.
    void openCopyAnimations(const std::filesystem::path& character = {});
    // Opens Auto-rig: with a picture, for that picture; without, for the parts of the open project.
@@ -360,6 +375,11 @@ public:
    ActOutPanel& actOutPanel()
    {
       return *_actOutPanel;
+   }
+
+   LiveCameraPanel& liveCameraPanel()
+   {
+      return *_liveCameraPanel;
    }
 
    const std::vector<std::unique_ptr<Panel>>& panels() const
@@ -463,6 +483,7 @@ private:
    bool ensureProjectFor(const std::filesystem::path& drawing);
    void chooseCharacterLocation();
    void drawRigPathPopup();
+   const char* saveTitle() const;  // of the popup asking where to save
    void deleteSelectedRigItem();
    void toggleSelectedLimbEnd();
    void setProject(Project project);
@@ -484,6 +505,9 @@ private:
    void drawStatusMessage();
    void finishExport(const ExportReport& report, bool isCancelled);
    void rememberRecentFile(const std::string& file);
+   // Copies the open example into a new folder named like `chosen` and goes on with the copy.
+   void saveExampleCopy(const std::filesystem::path& chosen);
+   void drawExamples(float width);
    void dropStaleFrameCache();
    void restoreSnapshot(DocumentSnapshot snapshot);
    DocumentSnapshot snapshot(const std::string& label) const;
@@ -509,7 +533,6 @@ private:
    size_t _playIndex = 0;
    double _playAccumulatorMs = 0;
    double _endPauseMs = 0;  // time left on the last frame before a repeated once-only animation restarts
-   std::chrono::steady_clock::time_point _lastTick = std::chrono::steady_clock::now();
    std::chrono::steady_clock::time_point _lastWatch = std::chrono::steady_clock::now();
    std::filesystem::file_time_type _layerSourceTime;  // of the drawing the parts came from, when last imported
 
@@ -541,6 +564,8 @@ private:
 
    bool _isRigMode = false;
    bool _isUntitled = false;  // a new character that has no place on disk yet
+   std::unique_ptr<ExampleGallery> _exampleGallery;
+   std::optional<Example> _openExample;  // the example open unchanged from its shipped files
    int _animationBeforeRig = -1;
    int _selectedPart = -1;
    int _selectedPathSlot = -1;
@@ -574,5 +599,6 @@ private:
    NewCycleDialog* _newCycleDialog = nullptr;
    LiveLinkPanel* _liveLinkPanel = nullptr;
    ActOutPanel* _actOutPanel = nullptr;
+   LiveCameraPanel* _liveCameraPanel = nullptr;
    std::unique_ptr<EditorPlugins> _plugins;  // last, so plugins go before what they registered into
 };
