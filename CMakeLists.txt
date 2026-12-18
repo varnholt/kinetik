@@ -116,10 +116,10 @@ add_library(
     src/core/pose.h
     src/core/project.cpp
     src/core/project.h
-    src/core/retarget.cpp
-    src/core/retarget.h
     src/core/rasterizer.cpp
     src/core/rasterizer.h
+    src/core/retarget.cpp
+    src/core/retarget.h
     src/core/rig.cpp
     src/core/rig.h
     src/core/rig_building.cpp
