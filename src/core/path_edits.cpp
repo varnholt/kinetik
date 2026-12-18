@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <map>
+#include <optional>
 
 #include "core/rig_building.h"
 #include "core/slot_edits.h"
@@ -22,6 +23,50 @@ bool isNameTaken(const Rig& rig, const std::string& name)
 PathVertex boundVertex(const WorldPose& setup, int bone, Vec2 world)
 {
    return {{}, {{bone, setup.bones[bone].inverse().apply(world), 1.0}}};
+}
+
+// True if `bone` hangs below a bone of `chain`, without being one of them.
+bool hangsBelow(const Rig& rig, int bone, const std::vector<int>& chain)
+{
+   const bool isLink = std::ranges::find(chain, bone) != chain.end();
+   return !isLink && std::ranges::any_of(chain, [&](int link) { return rig.isDescendant(bone, link); });
+}
+
+// The earliest order of the IK and path constraints that move bones hanging below `chain`
+// (legs on a body), or nullopt. Those have to run after the chain has moved.
+std::optional<int> firstOrderBelow(const Rig& rig, const std::vector<int>& chain)
+{
+   auto isBelow = [&](int bone) { return hangsBelow(rig, bone, chain); };
+   std::optional<int> first;
+   auto consider = [&first](int order) { first = first ? std::min(*first, order) : order; };
+   for (const IkConstraintData& ik : rig.ikConstraints)
+   {
+      if (std::ranges::any_of(ik.bones, isBelow) || isBelow(ik.target))
+      {
+         consider(ik.order);
+      }
+   }
+   for (const PathConstraintData& path : rig.pathConstraints)
+   {
+      if (std::ranges::any_of(path.bones, isBelow))
+      {
+         consider(path.order);
+      }
+   }
+   return first;
+}
+
+// Moves every constraint from `order` on one step later, so a new one can run at `order`.
+void makeRoomAtOrder(Rig& rig, int order)
+{
+   for (IkConstraintData& ik : rig.ikConstraints)
+   {
+      ik.order += (ik.order >= order) ? 1 : 0;
+   }
+   for (PathConstraintData& path : rig.pathConstraints)
+   {
+      path.order += (path.order >= order) ? 1 : 0;
+   }
 }
 
 PathAttachment* findPath(Rig& rig, int slot, const std::string& name)
@@ -249,7 +294,12 @@ int followPath(Project& project, const std::vector<int>& chain, int pathSlot)
    PathConstraintData constraint;
    constraint.name =
       uniqueName(rig.bones[chain.front()].name + followSuffix, [&rig](const std::string& n) { return rig.findPathConstraint(n) >= 0; });
-   constraint.order = rig.nextConstraintOrder();
+   const std::optional<int> runBefore = firstOrderBelow(rig, chain);
+   if (runBefore)
+   {
+      makeRoomAtOrder(rig, *runBefore);
+   }
+   constraint.order = runBefore.value_or(rig.nextConstraintOrder());
    constraint.bones = chain;
    constraint.target = pathSlot;
    constraint.rotateMode = PathRotateMode::Chain;

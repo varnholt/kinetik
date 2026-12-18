@@ -293,6 +293,29 @@ void testOrderWithIk(const Check& check)
    check((rig.constraintSolveOrder().front() == ConstraintStep{ConstraintStep::Kind::Ik, 0}), "on equal order IK runs first, as in Spine");
 }
 
+// A body with a leg whose IK was set up first: following a path puts the path first, so the leg
+// still reaches its target after the body has moved onto the path.
+void testFollowRunsBeforeLegs(const Check& check)
+{
+   Project project;
+   Rig& rig = project.spine.rig;
+   rig.bones.push_back({"root", -1, {0, 0}, 0, {1, 1}, 0, ""});
+   rig.bones.push_back({"body1", 0, {0, 0}, 0, {1, 1}, 40, ""});
+   rig.bones.push_back({"body2", 1, {40, 0}, 0, {1, 1}, 40, ""});
+   rig.bones.push_back({"leg", 2, {20, 0}, -90, {1, 1}, 30, ""});
+   rig.bones.push_back({"foot", 0, {60, -200}, 0, {1, 1}, 0, ""});
+   rig.bones.push_back({"body3", 2, {40, 0}, 0, {1, 1}, 40, ""});
+   rig.ikConstraints.push_back({.name = "leg_ik", .bones = {3}, .target = 4, .order = 0});
+   const std::vector<PathPointPlacement> points{{{0, -100}, {-60, -100}, {60, -100}}, {{180, -100}, {120, -100}, {240, -100}}};
+   const int slot = addPath(project, 0, points, false);
+   followPath(project, chainFrom(rig, 1, slot), slot);
+   check(rig.pathConstraints[0].order < rig.ikConstraints[0].order, "a path runs before the IK of the legs hanging on its chain");
+   const WorldPose world = solved(rig);
+   check(near(world.origin(2).y, -100, 1e-6), "the body lies on the path");
+   const Vec2 toFoot = world.origin(4) - world.origin(3);
+   check(near(worldRotation(world, 3), directionDegrees(toFoot), 1e-3), "the leg points at its target from where the body went");
+}
+
 void testBoundPath(const Check& check)
 {
    // The path's end point is carried by a bone; moving the bone bends the path the chain follows.
@@ -489,6 +512,7 @@ void testPaths(const Check& check)
    testMixes(check);
    testClosedAndStoredLengths(check);
    testOrderWithIk(check);
+   testFollowRunsBeforeLegs(check);
    testBoundPath(check);
    testDrawAndFollow(check);
    testChainEnd(check);

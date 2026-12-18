@@ -34,8 +34,9 @@ std::vector<int> pathPointBones(const Rig& rig);
 std::vector<int> chainFrom(const Rig& rig, int bone, int pathSlot);
 
 // Makes `chain` follow the path of `pathSlot`, from the path's start, each bone pointing at
-// the next, spaced by their lengths. A chain that already follows a path switches to this one.
-// Returns the path constraint.
+// the next, spaced by their lengths. It runs before the IK and paths of bones hanging below the
+// chain (legs on a body), so those solve where the chain has moved them. A chain that already
+// follows a path switches to this one. Returns the path constraint.
 int followPath(Project& project, const std::vector<int>& chain, int pathSlot);
 
 // True if `bone` follows a path and bones below it follow too, so the chain can end at it.
