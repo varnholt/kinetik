@@ -3,6 +3,9 @@
 #include <algorithm>
 #include <cmath>
 
+#include "core/physics.h"
+#include "core/slot_values.h"
+
 namespace
 {
 // A mixed attachment or IK bend direction switches once it carries at least half the weight,
@@ -19,6 +22,8 @@ struct TrackPose
    std::vector<double> attachmentWeights;  // by slot
    std::vector<double> ikWeights;          // by IK constraint
    std::vector<double> pathWeights;        // by path constraint
+   std::vector<double> colorWeights;       // by slot
+   double drawOrderWeight = 0;
 };
 
 bool isPlayable(const std::vector<Animation>& animations, const MixStep& step)
@@ -55,13 +60,16 @@ int frameAt(const Animation& animation, double seconds)
 
 TrackPose sampleAnimation(const Rig& rig, const Animation& animation, double seconds)
 {
-   TrackPose sampled{samplePose(rig, animation, frameAt(animation, seconds)), {}, {}, {}, {}, {}};
+   // With the sway of the physics constraints, as the animation plays on its own.
+   TrackPose sampled{framePose(rig, animation, frameAt(animation, seconds)), {}, {}, {}, {}, {}, {}, {}, 0};
    sampled.rotateWeights.assign(rig.bones.size(), 0.0);
    sampled.translateWeights.assign(rig.bones.size(), 0.0);
    sampled.scaleWeights.assign(rig.bones.size(), 0.0);
    sampled.attachmentWeights.assign(rig.slots.size(), 0.0);
    sampled.ikWeights.assign(rig.ikConstraints.size(), 0.0);
    sampled.pathWeights.assign(rig.pathConstraints.size(), 0.0);
+   sampled.colorWeights.assign(rig.slots.size(), 0.0);
+   sampled.drawOrderWeight = keyedWeight(!animation.drawOrder.empty());
    for (const auto& [bone, timelines] : animation.bones)
    {
       if (bone < static_cast<int>(rig.bones.size()))
@@ -71,11 +79,22 @@ TrackPose sampleAnimation(const Rig& rig, const Animation& animation, double sec
          sampled.scaleWeights[bone] = keyedWeight(!timelines.scale.empty());
       }
    }
+   for (const int bone : swayingBones(rig, animation))
+   {
+      sampled.rotateWeights[bone] = sampled.translateWeights[bone] = sampled.scaleWeights[bone] = 1.0;
+   }
    for (const auto& [slot, keys] : animation.attachments)
    {
       if (slot < static_cast<int>(rig.slots.size()))
       {
          sampled.attachmentWeights[slot] = keyedWeight(!keys.empty());
+      }
+   }
+   for (const auto& [slot, keys] : animation.colors)
+   {
+      if (slot < static_cast<int>(rig.slots.size()))
+      {
+         sampled.colorWeights[slot] = keyedWeight(!keys.empty());
       }
    }
    for (const auto& [constraint, keys] : animation.ik)
@@ -140,6 +159,16 @@ TrackPose crossfade(const TrackPose& from, const TrackPose& to, double progress)
    {
       mixWeights(from.pathWeights[i], to.pathWeights[i], mixed.pathWeights[i], share);
       mixed.pose.paths[i] = interpolate(from.pose.paths[i], mixed.pose.paths[i], share);
+   }
+   for (size_t i = 0; i < mixed.pose.colors.size(); ++i)
+   {
+      mixWeights(from.colorWeights[i], to.colorWeights[i], mixed.colorWeights[i], share);
+      mixed.pose.colors[i] = interpolate(from.pose.colors[i], mixed.pose.colors[i], share);
+   }
+   mixWeights(from.drawOrderWeight, to.drawOrderWeight, mixed.drawOrderWeight, share);
+   if (share < switchThreshold)
+   {
+      mixed.pose.drawOrder = from.pose.drawOrder;
    }
    mixed.pose.deforms = blendDeforms(from.pose.deforms, to.pose.deforms, progress);
    return mixed;
@@ -206,6 +235,14 @@ void layer(Pose& lower, const TrackPose& upper, double alpha)
    for (size_t i = 0; i < lower.paths.size(); ++i)
    {
       lower.paths[i] = interpolate(lower.paths[i], upper.pose.paths[i], alpha * upper.pathWeights[i]);
+   }
+   for (size_t i = 0; i < lower.colors.size(); ++i)
+   {
+      lower.colors[i] = interpolate(lower.colors[i], upper.pose.colors[i], alpha * upper.colorWeights[i]);
+   }
+   if (alpha * upper.drawOrderWeight >= switchThreshold)
+   {
+      lower.drawOrder = upper.pose.drawOrder;
    }
    // Only keyed meshes have pushes in a sampled pose, so each one lays over fully.
    for (const auto& [target, offsets] : upper.pose.deforms)

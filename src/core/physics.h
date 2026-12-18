@@ -28,6 +28,9 @@ std::vector<PhysicsValue> samplePhysics(const Rig& rig, const Animation& animati
 // True if some physics constraint sways in `animation` (its mix is above 0 at some point).
 bool hasSway(const Rig& rig, const Animation& animation);
 
+// The bones the physics constraints move in `animation`: those of the constraints that sway in it.
+std::vector<int> swayingBones(const Rig& rig, const Animation& animation);
+
 // Keys the sway of `animation` on every frame of the swaying bones and turns their physics off in
 // this animation, so the motion can be edited by hand or played by runtimes without physics.
 void bakeSwayToKeys(const Rig& rig, Animation& animation);

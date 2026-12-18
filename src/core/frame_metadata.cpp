@@ -3,6 +3,7 @@
 #include <cmath>
 
 #include "core/hitboxes.h"
+#include "core/physics.h"
 
 namespace
 {
@@ -17,6 +18,11 @@ double rounded(double value)
 
 FrameMetadata frameMetadata(const Project& project, const Animation& animation, int frame)
 {
+   return frameMetadata(project, animation, frame, framePose(project.spine.rig, animation, frame));
+}
+
+FrameMetadata frameMetadata(const Project& project, const Animation& animation, int frame, const Pose& pose)
+{
    const Rig& rig = project.spine.rig;
    FrameMetadata metadata;
    for (const auto& [event, keys] : animation.events)
@@ -30,7 +36,6 @@ FrameMetadata frameMetadata(const Project& project, const Animation& animation, 
       }
    }
 
-   const Pose pose = samplePose(rig, animation, frame);
    const Affine view = project.canvasView(project.cellOf(&animation));
    const double scale = project.settings.pixel.scale;
    for (const PlacedHitbox& hitbox : visibleHitboxes(rig, pose, solveWorld(rig, pose)))

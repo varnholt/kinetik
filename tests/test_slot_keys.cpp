@@ -7,13 +7,16 @@
 #include <string>
 
 #include "check.h"
+#include "core/animation_mixer.h"
 #include "core/cycle_tools.h"
 #include "core/frame_metadata.h"
 #include "core/hitboxes.h"
 #include "core/key_edits.h"
+#include "core/physics.h"
 #include "core/rasterizer.h"
 #include "core/rig_building.h"
 #include "core/slot_edits.h"
+#include "core/sway.h"
 #include "exporters/aseprite_sheet.h"
 #include "exporters/engine_spriteset.h"
 #include "io/spine_json.h"
@@ -108,6 +111,25 @@ void testRenderingColorAndOrder(const Check& check)
    Pose hidden = setupPose(tinted);
    hidden.attachments[1].reset();
    check(centreOf(tinted, hidden) == (Rgba{255, 0, 0, 255}), "a slot colour tints the image");
+}
+
+// The mix preview plays colour and draw order keys as the animations do on their own.
+void testMixPlaysColorAndOrder(const Check& check)
+{
+   const Rig rig = makeTwoSlotRig();
+   std::vector<Animation> animations(2);
+   for (Animation& animation : animations)
+   {
+      animation.frameCount = 10;
+   }
+   setKey(animations[0].colors[1], 0, Color{1, 1, 1, 0});
+   setKey(animations[1].drawOrder, 0, DrawOrder{1, 0});
+   const std::vector<MixTrack> fadeOnly{{{{0, 0.2}}, 1.0}};
+   check(centreOf(rig, mixTracks(rig, animations, fadeOnly, 0.1)) == white, "a keyed colour plays in the mix preview");
+   const std::vector<MixTrack> orderOnTop{{{{0, 0.2}}, 1.0}, {{{1, 0.2}}, 1.0}};
+   const Pose layered = mixTracks(rig, animations, orderOnTop, 0.1);
+   check(layered.drawOrder == (DrawOrder{1, 0}), "a keyed draw order on a higher track plays in the mix");
+   check(layered.colors[1].a == 0, "the colour of the track below stays where the higher track keys none");
 }
 
 void testDrawOrderMoves(const Check& check)
@@ -236,6 +258,28 @@ Project makeHitboxProject()
    return project;
 }
 
+// A hitbox on a swaying bone follows the sway in the exported frame data.
+void testHitboxesFollowSway(const Check& check)
+{
+   Project project = makeHitboxProject();
+   Rig& rig = project.spine.rig;
+   rig.bones[1].length = 40;
+   addHitbox(project, 1);
+   makeSway(rig, 1, swayStyles().front());
+   Animation dash;
+   dash.frameCount = 12;
+   dash.loopMode = LoopMode::Once;
+   setKey(dash.bones[0].translate, 0, Vec2{0, 0});
+   setKey(dash.bones[0].translate, 3, Vec2{0, 80});
+   constexpr int frame = 4;
+   const Pose keyed = samplePose(rig, dash, frame);
+   const FrameMetadata swaying = frameMetadata(project, dash, frame);
+   check(
+      !swaying.hitboxes.empty() && (swaying.hitboxes != frameMetadata(project, dash, frame, keyed).hitboxes),
+      "a hitbox on a swaying bone moves with the sway"
+   );
+}
+
 void testHitboxes(const Check& check)
 {
    Project project = makeHitboxProject();
@@ -319,6 +363,8 @@ void testHitboxes(const Check& check)
 void testSlotKeys(const Check& check)
 {
    testRenderingColorAndOrder(check);
+   testHitboxesFollowSway(check);
+   testMixPlaysColorAndOrder(check);
    testDrawOrderMoves(check);
    testEventKeys(check);
    testSpineSlotTimelines(check);

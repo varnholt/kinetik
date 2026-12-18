@@ -39,6 +39,8 @@ struct FrameMetadata
 };
 
 FrameMetadata frameMetadata(const Project& project, const Animation& animation, int frame);
+// The same for the frame's pose as framePoses() gives it, with sway, when it is at hand.
+FrameMetadata frameMetadata(const Project& project, const Animation& animation, int frame, const Pose& pose);
 
 // The metadata of the frame flipped left to right, for the mirrored direction.
 FrameMetadata mirroredMetadata(const FrameMetadata& metadata, int cellWidth);

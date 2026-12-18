@@ -45,7 +45,7 @@ SpriteFrames renderAnimationSprites(const Project& project, const Animation& ani
       if (unique[frame].isEmpty())
       {
          unique[frame] = renderSprite(project, poses[frame], cell, skin);
-         metadata[frame] = frameMetadata(project, animation, frame);
+         metadata[frame] = frameMetadata(project, animation, frame, poses[frame]);
       }
       const Image& image = unique[frame];
       const bool canMerge = !result.frames.empty() && (result.frames.back().pixels == image.pixels) && metadata[frame].events.empty() &&

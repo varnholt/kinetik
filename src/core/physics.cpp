@@ -485,6 +485,19 @@ std::vector<PhysicsValue> samplePhysics(const Rig& rig, const Animation& animati
    return values;
 }
 
+std::vector<int> swayingBones(const Rig& rig, const Animation& animation)
+{
+   std::vector<int> bones;
+   for (size_t i = 0; i < rig.physicsConstraints.size(); ++i)
+   {
+      if (swaysIn(rig, animation, static_cast<int>(i)))
+      {
+         bones.push_back(rig.physicsConstraints[i].bone);
+      }
+   }
+   return bones;
+}
+
 bool hasSway(const Rig& rig, const Animation& animation)
 {
    for (size_t i = 0; i < rig.physicsConstraints.size(); ++i)
