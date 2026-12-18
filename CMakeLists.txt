@@ -104,6 +104,12 @@ add_library(
     src/core/layer_import.cpp
     src/core/layer_import.h
     src/core/layered_image.h
+    src/core/path_constraint.cpp
+    src/core/path_constraint.h
+    src/core/path_edits.cpp
+    src/core/path_edits.h
+    src/core/paths.cpp
+    src/core/paths.h
     src/core/physics.cpp
     src/core/physics.h
     src/core/pose.cpp
@@ -160,6 +166,7 @@ add_library(
     src/io/aseprite_reader.cpp
     src/io/aseprite_reader.h
     src/io/byte_reader.h
+    src/io/json_fields.h
     src/io/json_member.h
     src/io/layer_stack.cpp
     src/io/layer_stack.h
@@ -175,6 +182,8 @@ add_library(
     src/io/psd_reader.h
     src/io/spine_json.cpp
     src/io/spine_json.h
+    src/io/spine_paths.cpp
+    src/io/spine_paths.h
     src/pixel/frame_renderer.cpp
     src/pixel/frame_renderer.h
     src/pixel/palette.cpp
@@ -320,6 +329,11 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/new_cycle_dialog.h
         src/editor/opengl.h
         src/editor/panel.h
+        src/editor/path_commands.cpp
+        src/editor/path_overlay.cpp
+        src/editor/path_overlay.h
+        src/editor/path_properties.cpp
+        src/editor/path_properties.h
         src/editor/pixel_panel.cpp
         src/editor/pixel_panel.h
         src/editor/playback.cpp
@@ -383,6 +397,7 @@ if(KINETIK_BUILD_TESTS)
         tests/motion_tests.cpp
         tests/motion_tests.h
         tests/test_main.cpp
+        tests/test_paths.cpp
         tests/test_physics.cpp
         tests/test_slot_keys.cpp
         tests/test_smooth_output.cpp)

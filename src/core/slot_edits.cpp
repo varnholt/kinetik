@@ -2,6 +2,8 @@
 
 #include <algorithm>
 
+#include "core/path_edits.h"
+
 namespace
 {
 constexpr int removedSlot = -1;
@@ -50,7 +52,7 @@ std::vector<Value> remapped(const std::vector<Value>& bySlot, const SlotRemap& n
    return result;
 }
 
-// Renumbers the slots of every skin, animation and saved pose; `project.spine.rig` already holds
+// Renumbers the slots of every skin, path constraint, animation and saved pose; `project.spine.rig` already holds
 // the slots in their new order. Skin parts of a removed slot go with it.
 void applySlotRemap(Project& project, const SlotRemap& newIndex)
 {
@@ -63,6 +65,7 @@ void applySlotRemap(Project& project, const SlotRemap& newIndex)
          entry.slot = newIndex[entry.slot];
       }
    }
+   renumberPathSlots(project, newIndex);
    for (Animation& animation : project.spine.animations)
    {
       animation.attachments = remapped(animation.attachments, newIndex);

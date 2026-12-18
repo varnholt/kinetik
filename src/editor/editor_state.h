@@ -29,7 +29,8 @@ struct ViewOptions
 enum class RigTool
 {
    Arrange,  // move parts and their pivots, drop a loose part onto the one it belongs to
-   Bones     // draw bones
+   Bones,    // draw bones
+   Path      // draw paths for tails and ropes to follow
 };
 
 enum class PoseTool

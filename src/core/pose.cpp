@@ -2,7 +2,10 @@
 
 #include <tinyik/tinyik.hpp>
 
+#include <algorithm>
 #include <array>
+
+#include "core/path_constraint.h"
 
 namespace
 {
@@ -31,37 +34,42 @@ Affine withoutScale(const Affine& m)
    return r;
 }
 
+// The world transform of bone `i` from its local one and its parent's world transform.
+void updateBone(const Rig& rig, const Pose& pose, WorldPose& world, size_t i)
+{
+   const int parent = rig.bones[i].parent;
+   const Affine local = localTransform(pose.bones[i]);
+   if (parent < 0)
+   {
+      world.bones[i] = local;
+   }
+   else if (rig.bones[i].transform == TransformMode::NoScale)
+   {
+      // The position still follows the scaled parent; only the frame drops the scale.
+      const Affine& p = world.bones[parent];
+      Affine frame = withoutScale(p);
+      const Vec2 origin = p.apply(pose.bones[i].position);
+      frame.tx = 0;
+      frame.ty = 0;
+      world.bones[i] = frame * Affine::fromTransform({0, 0}, pose.bones[i].rotation, pose.bones[i].scale);
+      world.bones[i].tx = origin.x;
+      world.bones[i].ty = origin.y;
+   }
+   else
+   {
+      world.bones[i] = world.bones[parent] * local;
+   }
+}
+
 void updateWorld(const Rig& rig, const Pose& pose, WorldPose& world, int fromBone)
 {
    for (size_t i = 0; i < rig.bones.size(); ++i)
    {
-      const int bone = static_cast<int>(i);
-      if ((fromBone >= 0) && !rig.isDescendant(bone, fromBone))
+      if ((fromBone >= 0) && !rig.isDescendant(static_cast<int>(i), fromBone))
       {
          continue;
       }
-      const int parent = rig.bones[i].parent;
-      const Affine local = localTransform(pose.bones[i]);
-      if (parent < 0)
-      {
-         world.bones[i] = local;
-      }
-      else if (rig.bones[i].transform == TransformMode::NoScale)
-      {
-         // The position still follows the scaled parent; only the frame drops the scale.
-         const Affine& p = world.bones[parent];
-         Affine frame = withoutScale(p);
-         const Vec2 origin = p.apply(pose.bones[i].position);
-         frame.tx = 0;
-         frame.ty = 0;
-         world.bones[i] = frame * Affine::fromTransform({0, 0}, pose.bones[i].rotation, pose.bones[i].scale);
-         world.bones[i].tx = origin.x;
-         world.bones[i].ty = origin.y;
-      }
-      else
-      {
-         world.bones[i] = world.bones[parent] * local;
-      }
+      updateBone(rig, pose, world, i);
    }
 }
 
@@ -186,28 +194,114 @@ void applyTwoBoneIk(const Rig& rig, Pose& pose, WorldPose& world, const IkConstr
    }
 }
 
-// Runs FK and all IK constraints; `pose` receives the IK-adjusted local rotations.
+void applyIkConstraint(const Rig& rig, Pose& pose, WorldPose& world, int constraint)
+{
+   const IkConstraintData& ik = rig.ikConstraints[constraint];
+   const IkValue& value = pose.ik[constraint];
+   if ((value.mix <= 0.0) || ik.bones.empty())
+   {
+      return;
+   }
+   const Vec2 target = world.origin(ik.target);
+   if (ik.bones.size() == 1)
+   {
+      applyOneBoneIk(rig, pose, world, ik.bones[0], target, value, ik.uniform);
+   }
+   else
+   {
+      applyTwoBoneIk(rig, pose, world, ik, target, value);
+   }
+}
+
+// The local transform that gives `bone` the world transform it has now, below its parent's.
+// Spine keeps shear here too; without it the result is exact for bones that are not sheared.
+BoneLocal localFromWorld(const Rig& rig, const WorldPose& world, int bone)
+{
+   const Affine& own = world.bones[bone];
+   const int parent = rig.bones[bone].parent;
+   Affine local = own;
+   if (parent >= 0)
+   {
+      const Affine& p = world.bones[parent];
+      const Affine frame = (rig.bones[bone].transform == TransformMode::NoScale) ? withoutScale(p) : p;
+      local = frame.inverse() * own;
+      const Vec2 position = p.inverse().apply({own.tx, own.ty});
+      local.tx = position.x;
+      local.ty = position.y;
+   }
+   const double scaleX = std::hypot(local.a, local.c);
+   const double scaleY = (scaleX > 0.0) ? (local.determinant() / scaleX) : std::hypot(local.b, local.d);
+   return {{local.tx, local.ty}, radiansToDegrees(std::atan2(local.c, local.a)), {scaleX, scaleY}};
+}
+
+// Recomputes the world transforms of the bones below `fixed`; those keep the ones they have.
+void updateBelow(const Rig& rig, const Pose& pose, WorldPose& world, const std::vector<int>& fixed)
+{
+   std::vector<bool> isMoved(rig.bones.size(), false);
+   for (int bone : fixed)
+   {
+      isMoved[bone] = true;
+   }
+   for (size_t i = 0; i < rig.bones.size(); ++i)
+   {
+      const int parent = rig.bones[i].parent;
+      const bool isFixed = std::ranges::find(fixed, static_cast<int>(i)) != fixed.end();
+      if ((parent >= 0) && isMoved[parent] && !isFixed)
+      {
+         updateBone(rig, pose, world, i);
+         isMoved[i] = true;
+      }
+   }
+}
+
+// The path the constraint's slot shows in this pose, or null.
+const PathAttachment* shownPath(const Rig& rig, const Pose& pose, int slot)
+{
+   if ((slot < 0) || (slot >= static_cast<int>(pose.attachments.size())) || !pose.attachments[slot])
+   {
+      return nullptr;
+   }
+   return rig.findPath(slot, *pose.attachments[slot]);
+}
+
+void applyPathConstraint(const Rig& rig, Pose& pose, WorldPose& world, int constraint)
+{
+   const PathConstraintData& data = rig.pathConstraints[constraint];
+   const PathAttachment* path = shownPath(rig, pose, data.target);
+   if (path == nullptr)
+   {
+      return;
+   }
+   const int slotBone = rig.slots[data.target].bone;
+   const PathValue& value = (constraint < static_cast<int>(pose.paths.size())) ? pose.paths[constraint] : data.setup;
+   const std::vector<Vec2> vertices = pathWorldVertices(*path, world.bones, slotBone);
+   const std::vector<Affine> placed = solvePathConstraint(rig, data, value, *path, vertices, world.bones, slotBone);
+   for (size_t i = 0; i < data.bones.size(); ++i)
+   {
+      world.bones[data.bones[i]] = placed[i];
+   }
+   for (int bone : data.bones)
+   {
+      pose.bones[bone] = localFromWorld(rig, world, bone);
+   }
+   updateBelow(rig, pose, world, data.bones);
+}
+
+// Runs FK and all constraints; `pose` receives the constrained local transforms.
 WorldPose solveInPlace(const Rig& rig, Pose& pose)
 {
    WorldPose world;
    world.bones.resize(rig.bones.size());
    updateWorld(rig, pose, world, -1);
-   for (size_t i = 0; i < rig.ikConstraints.size(); ++i)
+   for (const ConstraintStep& step : rig.constraintSolveOrder())
    {
-      const IkConstraintData& ik = rig.ikConstraints[i];
-      const IkValue& value = pose.ik[i];
-      if ((value.mix <= 0.0) || ik.bones.empty())
+      if (step.kind == ConstraintStep::Kind::Ik)
       {
-         continue;
-      }
-      const Vec2 target = world.origin(ik.target);
-      if (ik.bones.size() == 1)
-      {
-         applyOneBoneIk(rig, pose, world, ik.bones[0], target, value, ik.uniform);
+         applyIkConstraint(rig, pose, world, step.index);
       }
       else
       {
-         applyTwoBoneIk(rig, pose, world, ik, target, value);
+         applyPathConstraint(rig, pose, world, step.index);
       }
    }
    return world;
@@ -231,8 +325,31 @@ Pose setupPose(const Rig& rig)
    {
       pose.ik.push_back(ik.setup);
    }
+   for (const PathConstraintData& path : rig.pathConstraints)
+   {
+      pose.paths.push_back(path.setup);
+   }
    return pose;
 }
+
+namespace
+{
+void samplePathTimelines(const PathTimelines& timelines, double frame, PathValue& value)
+{
+   if (const auto position = sampleKeys(timelines.position, frame))
+   {
+      value.position = *position;
+   }
+   if (const auto spacing = sampleKeys(timelines.spacing, frame))
+   {
+      value.spacing = *spacing;
+   }
+   if (const auto mix = sampleKeys(timelines.mix, frame))
+   {
+      value.mix = *mix;
+   }
+}
+}  // namespace
 
 Pose samplePose(const Rig& rig, const Animation& animation, double frame)
 {
@@ -270,6 +387,13 @@ Pose samplePose(const Rig& rig, const Animation& animation, double frame)
       if (const auto value = sampleKeys(keys, frame); value && (constraint < static_cast<int>(pose.ik.size())))
       {
          pose.ik[constraint] = *value;
+      }
+   }
+   for (const auto& [constraint, timelines] : animation.paths)
+   {
+      if (constraint < static_cast<int>(pose.paths.size()))
+      {
+         samplePathTimelines(timelines, frame, pose.paths[constraint]);
       }
    }
    for (const auto& [slot, keys] : animation.colors)
@@ -387,6 +511,10 @@ Pose blendPoses(const Pose& a, const Pose& b, double t)
    for (size_t i = 0; (i < result.ik.size()) && (i < b.ik.size()); ++i)
    {
       result.ik[i] = interpolate(a.ik[i], b.ik[i], t);
+   }
+   for (size_t i = 0; (i < result.paths.size()) && (i < b.paths.size()); ++i)
+   {
+      result.paths[i] = interpolate(a.paths[i], b.paths[i], t);
    }
    for (size_t i = 0; (i < result.colors.size()) && (i < b.colors.size()); ++i)
    {

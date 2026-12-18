@@ -157,6 +157,11 @@ IkValue interpolate(const IkValue& a, const IkValue& b, double t)
    return result;
 }
 
+PathMix interpolate(const PathMix& a, const PathMix& b, double t)
+{
+   return {interpolate(a.rotate, b.rotate, t), interpolate(a.x, b.x, t), interpolate(a.y, b.y, t)};
+}
+
 AttachmentName interpolate(const AttachmentName& a, const AttachmentName&, double)
 {
    return a;

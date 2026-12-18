@@ -9,7 +9,8 @@
 // Dopesheet editing: selecting single keys across bones and frames, and moving, copying,
 // deleting and retiming them.
 
-// The key lists an animation holds for one bone, slot, IK constraint or event, and the draw order.
+// The key lists an animation holds for one bone, slot, IK or path constraint or event, and the
+// draw order.
 enum class Channel
 {
    Rotate,
@@ -17,12 +18,15 @@ enum class Channel
    Scale,
    Attachment,
    Ik,
+   PathPosition,
+   PathSpacing,
+   PathMix,
    Color,
    DrawOrder,  // one list for the whole rig: its target is always 0
    Event
 };
 
-// One key: its channel, the bone, slot, IK constraint or event that channel belongs to, and its
+// One key: its channel, the bone, slot, constraint or event that channel belongs to, and its
 // frame.
 struct KeyRef
 {

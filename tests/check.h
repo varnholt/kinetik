@@ -9,6 +9,9 @@ using Check = std::function<void(bool condition, const std::string& what)>;
 // Slot colours, draw order, events and hitboxes (test_slot_keys.cpp).
 void testSlotKeys(const Check& check);
 
+// Paths and path constraints (test_paths.cpp).
+void testPaths(const Check& check);
+
 // Follow-through: physics constraints, their simulation, baking and Spine files (test_physics.cpp).
 void testPhysics(const Check& check);
 
