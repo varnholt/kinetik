@@ -23,7 +23,7 @@ void Editor::applySlotColor(int slot, const Color& color)
       Pose changed = pose();
       changed.colors[slot] = color;
       _pendingPose = std::move(changed);
-      _isCurrentFrameValid = false;
+      invalidateCurrentFrame();
       return;
    }
    if (a == nullptr)
@@ -56,7 +56,7 @@ void Editor::setDrawOrder(const DrawOrder& order)
       Pose changed = pose();
       changed.drawOrder = order;
       _pendingPose = std::move(changed);
-      _isCurrentFrameValid = false;
+      invalidateCurrentFrame();
       return;
    }
    edit(

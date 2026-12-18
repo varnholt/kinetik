@@ -101,9 +101,8 @@ void ViewportPanel::draw(Editor& editor)
    ImGui::PopStyleColor();
    ImGui::PopStyleVar();
 
-   RenderedFrame& frame = editor.currentFrame();
    _view = editor.project().canvasView(editor.cell());
-   const ImVec2 size{static_cast<float>(frame.large.width), static_cast<float>(frame.large.height)};
+   const ImVec2 size = editor.largeArtSize();
    const ImVec2 available = ImGui::GetContentRegionAvail();
    if (ImGui::IsKeyPressed(ImGuiKey_Z, false) && ImGui::IsWindowHovered() && !ImGui::GetIO().WantTextInput && !ImGui::GetIO().KeyCtrl)
    {

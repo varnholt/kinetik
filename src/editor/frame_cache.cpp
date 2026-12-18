@@ -1,16 +1,24 @@
+#include <algorithm>
 #include <chrono>
+#include <cstdlib>
 
 #include "core/cycle_tools.h"
 #include "core/physics.h"
 #include "editor/editor.h"
 #include "pixel/frame_renderer.h"
 
-// The rendered frames: the one on screen, and the frames around it rendered a few at a time for
-// onion skins and the filmstrip.
+// The rendered frames: the one on screen, and the frames around it that onion skins ask for,
+// rendered a few at a time.
 
 namespace
 {
 constexpr double frameCacheBudgetMs = 10.0;
+// A full render slower than this makes way for quick ones while the pose keeps changing.
+constexpr double slowRenderMs = 25.0;
+// Quick renders are this many times smaller each way (a sixteenth of the pixels).
+constexpr int draftReduction = 4;
+// Changes closer together than this are one gesture, e.g. a drag or playback.
+constexpr std::chrono::milliseconds settleTime{250};
 
 double millisecondsSince(std::chrono::steady_clock::time_point start)
 {
@@ -21,17 +29,51 @@ double millisecondsSince(std::chrono::steady_clock::time_point start)
 void Editor::invalidateRenders()
 {
    _isShownPoseValid = false;
+   invalidateCurrentFrame();
+}
+
+void Editor::invalidateCurrentFrame()
+{
    _isCurrentFrameValid = false;
+   _lastChange = std::chrono::steady_clock::now();
+}
+
+bool Editor::isChanging() const
+{
+   return (std::chrono::steady_clock::now() - _lastChange) < settleTime;
 }
 
 RenderedFrame& Editor::currentFrame()
 {
-   if (!_isCurrentFrameValid && hasProject())
+   if (!hasProject())
    {
-      renderInto(*_currentFrame, shownPose());
+      return *_currentFrame;
+   }
+   const bool isDraftWanted = isChanging() && (_fullRenderMilliseconds > slowRenderMs);
+   if (!_isCurrentFrameValid && isDraftWanted)
+   {
+      // The sprite keeps its last full render until the changes stop.
+      _currentFrame->large = renderLargeReduced(*_project, shownPose(), cell(), shownSkin(), draftReduction);
+      _currentFrame->largeTexture.upload(_currentFrame->large);
       _isCurrentFrameValid = true;
+      _isCurrentFrameDraft = true;
+   }
+   else if (!_isCurrentFrameValid || (_isCurrentFrameDraft && !isDraftWanted))
+   {
+      const auto start = std::chrono::steady_clock::now();
+      renderInto(*_currentFrame, shownPose());
+      _fullRenderMilliseconds = millisecondsSince(start);
+      _isCurrentFrameValid = true;
+      _isCurrentFrameDraft = false;
    }
    return *_currentFrame;
+}
+
+ImVec2 Editor::largeArtSize()
+{
+   const CellLayout shown = cell();
+   const int scale = _project->settings.pixel.scale;
+   return {static_cast<float>(shown.width * scale), static_cast<float>(shown.height * scale)};
 }
 
 void Editor::renderInto(RenderedFrame& rendered, const Pose& shownPose)
@@ -79,36 +121,40 @@ RenderedFrame* Editor::cachedFrame(int frame)
 {
    dropStaleFrameCache();
    const auto it = _frameCache.find(frame);
-   return (it == _frameCache.end()) ? nullptr : it->second.get();
+   if (it == _frameCache.end())
+   {
+      _wantedFrames.insert(frame);
+      return nullptr;
+   }
+   return it->second.get();
 }
 
 void Editor::fillFrameCache()
 {
    Animation* a = animation();
-   if (a == nullptr)
+   if ((a == nullptr) || isChanging())
    {
       return;
    }
    dropStaleFrameCache();
    const auto start = std::chrono::steady_clock::now();
-   // Nearest frames first, so onion skins and the filmstrip around the playhead fill first.
-   for (int distance = 0; distance <= a->frameCount; ++distance)
+   // Nearest frames first, so the onion skins next to the playhead show first.
+   std::vector<int> wanted(_wantedFrames.begin(), _wantedFrames.end());
+   _wantedFrames.clear();
+   std::ranges::sort(wanted, {}, [this, a](int f) { return std::min(std::abs(f - _frame), a->frameCount - std::abs(f - _frame)); });
+   for (int f : wanted)
    {
-      for (int f : {_frame - distance, _frame + distance})
+      if ((f < 0) || (f >= a->frameCount) || _frameCache.contains(f))
       {
-         const int wrapped = wrapFrame(f, a->frameCount);
-         if (_frameCache.contains(wrapped))
-         {
-            continue;
-         }
-         auto rendered = std::make_unique<RenderedFrame>();
-         const std::vector<Pose>& swayed = swayedFrames();
-         renderInto(*rendered, swayed.empty() ? samplePose(rig(), *a, wrapped) : swayed[wrapped]);
-         _frameCache[wrapped] = std::move(rendered);
-         if (millisecondsSince(start) > frameCacheBudgetMs)
-         {
-            return;
-         }
+         continue;
+      }
+      auto rendered = std::make_unique<RenderedFrame>();
+      const std::vector<Pose>& swayed = swayedFrames();
+      renderInto(*rendered, swayed.empty() ? samplePose(rig(), *a, f) : swayed[f]);
+      _frameCache[f] = std::move(rendered);
+      if (millisecondsSince(start) > frameCacheBudgetMs)
+      {
+         return;
       }
    }
 }

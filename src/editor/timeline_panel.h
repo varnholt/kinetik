@@ -9,6 +9,7 @@
 #include <imgui.h>
 
 #include "core/key_edits.h"
+#include "editor/filmstrip.h"
 #include "editor/panel.h"
 
 class Editor;
@@ -149,4 +150,5 @@ private:
    std::set<int> _expandedBones;
    const Animation* _selectionAnimation = nullptr;
    float _cellWidth = 0;  // 0: the frames fill the panel's width
+   Filmstrip _filmstrip;
 };

@@ -87,6 +87,8 @@ struct PathValue
 // the slot `target` shows.
 struct PathConstraintData
 {
+   friend bool operator==(const PathConstraintData&, const PathConstraintData&) = default;
+
    std::string name;
    int order = 0;  // when it runs among all constraints (IK and paths), lowest first
    std::vector<int> bones;

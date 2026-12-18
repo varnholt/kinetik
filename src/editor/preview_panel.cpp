@@ -354,17 +354,9 @@ void PreviewPanel::saveGif(Editor& editor, const MixSetup& mix)
 // Pixel art projects show the sprite at a whole zoom; the others the smooth art at the panel's size.
 void PreviewPanel::drawStage(Editor& editor, const MixSetup& mix, float height)
 {
-   const Pose pose = mixTracks(editor.rig(), animationsOf(editor), mix.tracks, _seconds);
    const ImVec2 available{ImGui::GetContentRegionAvail().x, height};
    const bool isPixelArt = makesPixelArt(editor.project().settings.exports);
-   if (isPixelArt)
-   {
-      _sprite.upload(renderSprite(editor.project(), pose, editor.cell(), editor.shownSkin()));
-   }
-   else
-   {
-      _smoothArt.upload(renderSmooth(editor.project(), pose, fittedFraming(editor, mix, available), editor.shownSkin()));
-   }
+   renderStageWhenChanged(editor, mix, available, isPixelArt);
    const Texture& shown = isPixelArt ? _sprite : _smoothArt;
    const float zoom = isPixelArt ? std::max(1.0f, std::floor(std::min(available.x / shown.width(), available.y / shown.height()))) : 1.0f;
    const ImVec2 size{shown.width() * zoom, shown.height() * zoom};
@@ -376,11 +368,40 @@ void PreviewPanel::drawStage(Editor& editor, const MixSetup& mix, float height)
    ImGui::Dummy(available);
 }
 
+// Renders only when what the stage shows changed. While the mix plays or the character is being
+// changed, a quicker draft stands in; the full render follows once it is paused and settled.
+void PreviewPanel::renderStageWhenChanged(Editor& editor, const MixSetup& mix, ImVec2 area, bool isPixelArt)
+{
+   const StageKey key{
+      mix, _seconds, editor.revision(), editor.shownSkin(), isPixelArt, editor.cell(), static_cast<int>(area.x), static_cast<int>(area.y)
+   };
+   const bool isDraftWanted = !isPixelArt && (_isPlaying || editor.isChanging());
+   if ((key == _renderedFor) && (!_isDraftShown || isDraftWanted))
+   {
+      return;
+   }
+   const Pose pose = mixTracks(editor.rig(), animationsOf(editor), mix.tracks, _seconds);
+   if (isPixelArt)
+   {
+      _sprite.upload(renderSprite(editor.project(), pose, editor.cell(), editor.shownSkin()));
+   }
+   else
+   {
+      const SmoothQuality quality = isDraftWanted ? SmoothQuality::Draft : SmoothQuality::Full;
+      _smoothArt.upload(renderSmooth(editor.project(), pose, fittedFraming(editor, mix, area), editor.shownSkin(), quality));
+   }
+   _renderedFor = key;
+   _isDraftShown = isDraftWanted;
+}
+
 SmoothFraming PreviewPanel::fittedFraming(Editor& editor, const MixSetup& mix, ImVec2 area)
 {
    const std::vector<int> played = animationsPlayedBy(mix, animationsOf(editor));
    const FramingKey key{played, editor.shownSkin(), editor.revision()};
-   if (key != _framedFor)
+   // Framing goes through every frame of the mix: while the character keeps changing, the last
+   // framing of the same animations serves until the changes stop.
+   const bool isSameMix = (key.animations == _framedFor.animations) && (key.skin == _framedFor.skin);
+   if ((key != _framedFor) && !(isSameMix && editor.isChanging()))
    {
       std::vector<const Animation*> animations;
       for (int animation : played)

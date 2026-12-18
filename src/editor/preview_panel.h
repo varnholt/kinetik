@@ -51,6 +51,7 @@ private:
    void deleteMix(Editor& editor, size_t index);
    void drawTransport(Editor& editor, const MixSetup& mix);
    void drawStage(Editor& editor, const MixSetup& mix, float height);
+   void renderStageWhenChanged(Editor& editor, const MixSetup& mix, ImVec2 area, bool isPixelArt);
    // The smooth canvas of the mix at the size of `area`; framed anew when the mix or the character changes.
    SmoothFraming fittedFraming(Editor& editor, const MixSetup& mix, ImVec2 area);
    void drawTracks(Editor& editor, const MixSetup& mix);
@@ -67,6 +68,23 @@ private:
    bool _isFocusRequested = false;
    Texture _sprite{Texture::Filter::Pixelated};
    Texture _smoothArt;
+
+   // What the stage was last rendered for: the mix, its time, the edit, the skin, the kind of art,
+   // the sprite cell and the size of the stage.
+   struct StageKey
+   {
+      MixSetup mix;
+      double seconds = -1;
+      uint64_t revision = 0;
+      int skin = -1;
+      bool isPixelArt = false;
+      CellLayout cell;
+      int width = 0;
+      int height = 0;
+      bool operator==(const StageKey&) const = default;
+   };
+   StageKey _renderedFor;
+   bool _isDraftShown = false;
 
    // What the smooth canvas was framed for: the animations played, the skin and the edit.
    struct FramingKey

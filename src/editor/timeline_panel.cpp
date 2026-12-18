@@ -167,63 +167,6 @@ void drawDiamond(ImDrawList* draw, ImVec2 c, float r, ImU32 color, ImU32 outline
    draw->AddQuadFilled({c.x, c.y - r}, {c.x + r, c.y}, {c.x, c.y + r}, {c.x - r, c.y}, color);
 }
 
-// The part of the cell the sprite frames draw into, as texture coordinates, so the filmstrip
-// shows the figure large instead of the empty cell around it.
-struct ThumbnailCrop
-{
-   ImVec2 uvMin{0, 0};
-   ImVec2 uvMax{1, 1};
-   float aspect = 1;  // width over height, in sprite pixels
-};
-
-ThumbnailCrop filmstripCrop(Editor& editor, int frameCount)
-{
-   int minX = INT_MAX;
-   int minY = INT_MAX;
-   int maxX = -1;
-   int maxY = -1;
-   int width = 0;
-   int height = 0;
-   for (int f = 0; f < frameCount; ++f)
-   {
-      const RenderedFrame* r = editor.cachedFrame(f);
-      if (r == nullptr)
-      {
-         continue;
-      }
-      const Image& sprite = r->sprite;
-      width = sprite.width;
-      height = sprite.height;
-      for (int y = 0; y < sprite.height; ++y)
-      {
-         for (int x = 0; x < sprite.width; ++x)
-         {
-            if (sprite.at(x, y).a != 0)
-            {
-               minX = std::min(minX, x);
-               minY = std::min(minY, y);
-               maxX = std::max(maxX, x);
-               maxY = std::max(maxY, y);
-            }
-         }
-      }
-   }
-   if (maxX < 0)
-   {
-      return {};
-   }
-   // One pixel of air around the figure.
-   minX = std::max(0, minX - 1);
-   minY = std::max(0, minY - 1);
-   maxX = std::min(width - 1, maxX + 1);
-   maxY = std::min(height - 1, maxY + 1);
-   const float w = static_cast<float>(width);
-   const float h = static_cast<float>(height);
-   return {
-      {minX / w, minY / h}, {(maxX + 1) / w, (maxY + 1) / h}, static_cast<float>(maxX - minX + 1) / static_cast<float>(maxY - minY + 1)
-   };
-}
-
 // Faint diagonal lines that mark the loop-end column as "not a real frame".
 void drawHatching(ImDrawList* draw, ImVec2 min, ImVec2 max)
 {
@@ -283,7 +226,7 @@ KeySelection KeyRow::keysOn(int frame) const
 
 void TimelinePanel::draw(Editor& editor)
 {
-   ImGui::Begin(windowName, nullptr, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+   const bool isShown = ImGui::Begin(windowName, nullptr, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
    Animation* a = editor.animation();
    if (a == nullptr)
    {
@@ -297,6 +240,10 @@ void TimelinePanel::draw(Editor& editor)
       _selectionAnimation = a;
    }
    editor.selectedKeys = existingKeys(*a, editor.selectedKeys);
+   if (isShown)
+   {
+      _filmstrip.update(editor);
+   }
    drawControls(editor, *a);
    drawSheet(editor, *a);
    ImGui::End();
@@ -487,10 +434,9 @@ TimelinePanel::SheetLayout TimelinePanel::computeLayout(Editor& editor, const An
    const float fitted = (layout.visible.x - layout.labelWidth) / static_cast<float>(a.frameCount + 1);
    layout.cellWidth =
       (_cellWidth > 0) ? _cellWidth : std::clamp(std::floor(fitted), theme::px(minimumCellWidth), theme::px(fittedCellMaximum));
-   const ThumbnailCrop crop = filmstripCrop(editor, a.frameCount);
-   layout.thumbUvMin = crop.uvMin;
-   layout.thumbUvMax = crop.uvMax;
-   layout.thumbAspect = std::max(minimumThumbAspect, crop.aspect);
+   layout.thumbUvMin = _filmstrip.uvMin();
+   layout.thumbUvMax = _filmstrip.uvMax();
+   layout.thumbAspect = std::max(minimumThumbAspect, _filmstrip.aspect());
    layout.thumbHeight = std::clamp(layout.cellWidth / layout.thumbAspect, theme::px(minimumThumbHeight), theme::px(maximumThumbHeight));
    layout.headerHeight = layout.rulerHeight + layout.thumbHeight;
    return layout;
@@ -651,8 +597,6 @@ void TimelinePanel::drawHeader(Editor& editor, const Animation& a, const SheetLa
    draw->AddRectFilled({layout.origin.x, top}, {layout.origin.x + layout.visible.x, bottom}, theme::color(theme::panelBackground));
 
    const bool hasRoomForEveryLabel = layout.cellWidth >= theme::px(minimumLabeledCell);
-   // The filmstrip shows what the project makes: sprites for pixel art, the smooth art otherwise.
-   const bool isPixelArt = makesPixelArt(editor.project().settings.exports);
    for (int f = 0; f <= a.frameCount; ++f)
    {
       const float x = layout.frameX(f);
@@ -680,15 +624,14 @@ void TimelinePanel::drawHeader(Editor& editor, const Animation& a, const SheetLa
       {
          drawHatching(draw, thumbMin, thumbMax);
       }
-      else if (RenderedFrame* r = editor.cachedFrame(f))
+      else if (const Texture* thumbnail = _filmstrip.picture(f))
       {
          const float w = thumbMax.x - thumbMin.x - 2;
          const float h = thumbMax.y - thumbMin.y - 2;
          const float drawW = std::min(w, h * layout.thumbAspect);
          const float drawH = drawW / layout.thumbAspect;
          const ImVec2 p{std::floor(thumbMin.x + 1 + (w - drawW) * 0.5f), std::floor(thumbMin.y + 1 + (h - drawH) * 0.5f)};
-         const Texture& thumbnail = isPixelArt ? r->spriteTexture : r->largeTexture;
-         draw->AddImage(thumbnail.id(), p, {p.x + drawW, p.y + drawH}, layout.thumbUvMin, layout.thumbUvMax);
+         draw->AddImage(thumbnail->id(), p, {p.x + drawW, p.y + drawH}, layout.thumbUvMin, layout.thumbUvMax);
       }
       if (current)
       {

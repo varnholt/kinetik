@@ -14,6 +14,8 @@
 // One animation on a track. It crossfades in from the step before over `mixSeconds`.
 struct MixStep
 {
+   friend bool operator==(const MixStep&, const MixStep&) = default;
+
    int animation = 0;  // index into the animation list
    double mixSeconds = 0.2;
 };
@@ -22,6 +24,8 @@ struct MixStep
 // `alpha` scales how strongly the track overrides the tracks below it (1: fully).
 struct MixTrack
 {
+   friend bool operator==(const MixTrack&, const MixTrack&) = default;
+
    std::vector<MixStep> steps;
    double alpha = 1.0;
 };
@@ -29,6 +33,8 @@ struct MixTrack
 // A saved preview: what plays on which track, and how fast. Saved in the project file.
 struct MixSetup
 {
+   friend bool operator==(const MixSetup&, const MixSetup&) = default;
+
    std::string name;  // empty: named after its animations
    std::vector<MixTrack> tracks;
    double speed = 1.0;

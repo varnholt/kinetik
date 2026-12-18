@@ -7,17 +7,38 @@
 #include "core/rasterizer.h"
 #include "pixel/shrinker.h"
 
-Image renderLarge(const Project& project, const Pose& pose, const CellLayout& cell, int skin, bool showMarker)
+namespace
 {
-   const int scale = project.settings.pixel.scale;
-   Image canvas(cell.width * scale, cell.height * scale);
+// Draws `pose` into a canvas of `width` x `height` through `view` (rig space to canvas pixels).
+Image renderThroughView(const Project& project, const Pose& pose, const Affine& view, int width, int height, int skin, int hiddenSlot)
+{
+   Image canvas(width, height);
    RenderOptions options;
-   options.view = project.canvasView(cell);
-   options.hiddenSlot = showMarker ? -1 : project.markerSlot();
+   options.view = view;
+   options.hiddenSlot = hiddenSlot;
    options.skin = skin;
    const WorldPose world = solveWorld(project.spine.rig, pose);
    renderPose(project.spine.rig, pose, world, [&project](const std::string& name) { return project.image(name); }, options, canvas);
    return canvas;
+}
+}  // namespace
+
+Image renderLarge(const Project& project, const Pose& pose, const CellLayout& cell, int skin, bool showMarker)
+{
+   const int scale = project.settings.pixel.scale;
+   const int hiddenSlot = showMarker ? -1 : project.markerSlot();
+   return renderThroughView(project, pose, project.canvasView(cell), cell.width * scale, cell.height * scale, skin, hiddenSlot);
+}
+
+Image renderLargeReduced(const Project& project, const Pose& pose, const CellLayout& cell, int skin, int reduction)
+{
+   const int scale = project.settings.pixel.scale;
+   Affine shrink;
+   shrink.a = 1.0 / reduction;
+   shrink.d = 1.0 / reduction;
+   const int width = std::max(1, cell.width * scale / reduction);
+   const int height = std::max(1, cell.height * scale / reduction);
+   return renderThroughView(project, pose, shrink * project.canvasView(cell), width, height, skin, project.markerSlot());
 }
 
 Image shrinkLargeToSprite(const Project& project, const Image& large)

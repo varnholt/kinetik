@@ -21,11 +21,13 @@
 #include "core/image.h"
 #include "core/key_edits.h"
 #include "core/layer_import.h"
+#include "core/physics.h"
 #include "core/pose.h"
 #include "core/project.h"
 #include "core/rasterizer.h"
 #include "core/rig_building.h"
 #include "core/skins.h"
+#include "core/stale_frames.h"
 #include "exporters/engine_spriteset.h"
 #include "exporters/export_all.h"
 #include "exporters/exporter_registry.h"
@@ -119,6 +121,29 @@ void testIk()
    far.bones[5].position = {500, 500};
    const WorldPose stretched = solveWorld(rig, far);
    check(near(lengthOf(stretched.tip(2, 50) - stretched.origin(2)), 50, 0.01), "an unreachable target keeps bone lengths");
+}
+
+// The pictures of an animation's frames are redrawn only where a changed key changes the pose.
+void testStaleFrames()
+{
+   const Rig rig = makeLegRig();
+   const BoneData& hip = rig.bones[1];
+   Animation animation;
+   animation.frameCount = 10;
+   for (const int frame : {0, 4, 9})
+   {
+      keyBone(rig, animation, frame, 1, {hip.position, hip.rotation + frame, hip.scale});
+   }
+   const std::vector<Pose> drawn = framePoses(rig, animation);
+   const std::vector<std::optional<Pose>> pictures(drawn.begin(), drawn.end());
+   check(staleFrames(pictures, drawn).empty(), "no frame needs a new picture while nothing changed");
+   check(staleFrames({}, drawn).size() == drawn.size(), "every frame without a picture needs one");
+
+   keyBone(rig, animation, 9, 1, {hip.position, hip.rotation + 90, hip.scale});
+   check(
+      staleFrames(pictures, framePoses(rig, animation)) == std::vector<int>{5, 6, 7, 8, 9},
+      "a changed key makes only the frames between it and the key before it need new pictures"
+   );
 }
 
 // Which side of the hip-to-foot line the knee is on (positive: left, seen along the line).
@@ -1686,6 +1711,7 @@ int main(int argc, char** argv)
    testNoScale();
    testPoseTool();
    testCurves();
+   testStaleFrames();
    testSpineBezierEvaluation();
    testCurveGraph();
    testCurveBumps();

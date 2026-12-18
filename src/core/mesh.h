@@ -67,6 +67,8 @@ VertexOffsets interpolate(const VertexOffsets& a, const VertexOffsets& b, double
 // The mesh a deform timeline pushes: an attachment of a slot in a skin, by names as in Spine.
 struct DeformTarget
 {
+   friend bool operator==(const DeformTarget&, const DeformTarget&) = default;
+
    std::string skin;
    int slot = 0;
    std::string attachment;

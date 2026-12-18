@@ -21,7 +21,7 @@ void Editor::applyPathValue(int constraint, const PathValue& value)
       Pose changed = pose();
       changed.paths[constraint] = value;
       _pendingPose = std::move(changed);
-      _isCurrentFrameValid = false;
+      invalidateCurrentFrame();
       return;
    }
    if (a == nullptr)

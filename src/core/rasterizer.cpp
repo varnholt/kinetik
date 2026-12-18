@@ -3,6 +3,9 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <future>
+#include <optional>
+#include <thread>
 #include <vector>
 
 #include "core/mesh_binding.h"
@@ -186,13 +189,20 @@ Premultiplied sampleSpread(const Image& image, const Affine& canvasToImage, int 
    return {sum.r / count, sum.g / count, sum.b / count, sum.a / count};
 }
 
-void drawImage(const Image& image, const Affine& imageToCanvas, const PartLook& look, int samplesPerAxis, Image& canvas)
+// A band of canvas rows, [begin, end); bands are drawn side by side on their own threads.
+struct Rows
+{
+   int begin = 0;
+   int end = 0;
+};
+
+void drawImage(const Image& image, const Affine& imageToCanvas, const PartLook& look, int samplesPerAxis, Rows rows, Image& canvas)
 {
    const CanvasBounds bounds = boundsOf(image, imageToCanvas);
    const int x0 = std::max(0, static_cast<int>(std::floor(bounds.minX)) - 1);
-   const int y0 = std::max(0, static_cast<int>(std::floor(bounds.minY)) - 1);
+   const int y0 = std::max(rows.begin, static_cast<int>(std::floor(bounds.minY)) - 1);
    const int x1 = std::min(canvas.width, static_cast<int>(std::ceil(bounds.maxX)) + 1);
-   const int y1 = std::min(canvas.height, static_cast<int>(std::ceil(bounds.maxY)) + 1);
+   const int y1 = std::min(rows.end, static_cast<int>(std::ceil(bounds.maxY)) + 1);
    const bool isSpread = (samplesPerAxis > 1);
 
    const Affine canvasToImage = imageToCanvas.inverse();
@@ -260,12 +270,12 @@ CanvasBounds boundsOf(const std::vector<Vec2>& points)
 class MeshCoverage
 {
 public:
-   MeshCoverage(const CanvasBounds& bounds, const Image& canvas)
+   MeshCoverage(const CanvasBounds& bounds, Rows rows, const Image& canvas)
    {
       _x0 = std::max(0, static_cast<int>(std::floor(bounds.minX)));
-      _y0 = std::max(0, static_cast<int>(std::floor(bounds.minY)));
+      _y0 = std::max(rows.begin, static_cast<int>(std::floor(bounds.minY)));
       _x1 = std::min(canvas.width, static_cast<int>(std::ceil(bounds.maxX)) + 1);
-      _y1 = std::min(canvas.height, static_cast<int>(std::ceil(bounds.maxY)) + 1);
+      _y1 = std::min(rows.end, static_cast<int>(std::ceil(bounds.maxY)) + 1);
       _sums.resize(static_cast<size_t>(std::max(0, _x1 - _x0)) * static_cast<size_t>(std::max(0, _y1 - _y0)));
    }
 
@@ -355,14 +365,14 @@ private:
 };
 
 // Draws a mesh: its picture over its triangles, wherever their points are on this pose.
-void drawMesh(const Image& image, const MeshOnCanvas& placed, const PartLook& look, int samplesPerAxis, Image& canvas)
+void drawMesh(const Image& image, const MeshOnCanvas& placed, const PartLook& look, int samplesPerAxis, Rows rows, Image& canvas)
 {
    const Mesh& mesh = placed.mesh;
    if (placed.points.empty())
    {
       return;
    }
-   MeshCoverage coverage(boundsOf(placed.points), canvas);
+   MeshCoverage coverage(boundsOf(placed.points), rows, canvas);
    for (size_t t = 0; (t + 2) < mesh.triangles.size(); t += 3)
    {
       std::array<Vec2, 3> corners;
@@ -441,6 +451,18 @@ void forEachDrawn(
       draw(*image, imageToCanvas, look, &placed);
    }
 }
+
+// A visible attachment as it is laid on the canvas; `mesh` is empty for a plain picture.
+struct DrawnPart
+{
+   const Image* image = nullptr;
+   Affine imageToCanvas;
+   PartLook look;
+   std::optional<MeshOnCanvas> mesh;
+};
+
+// Below this many rows per band, starting a thread costs more than it saves.
+constexpr int minimumBandRows = 32;
 }  // namespace
 
 void renderPose(
@@ -453,22 +475,43 @@ void renderPose(
 )
 {
    const int samplesPerAxis = std::max(1, options.samplesPerAxis);
+   std::vector<DrawnPart> parts;
    forEachDrawn(
       rig,
       pose,
       world,
       images,
       options,
-      [&canvas, samplesPerAxis](const Image& image, const Affine& imageToCanvas, const PartLook& look, const MeshOnCanvas* mesh)
-      {
-         if (mesh != nullptr)
-         {
-            drawMesh(image, *mesh, look, samplesPerAxis, canvas);
-            return;
-         }
-         drawImage(image, imageToCanvas, look, samplesPerAxis, canvas);
-      }
+      [&parts](const Image& image, const Affine& imageToCanvas, const PartLook& look, const MeshOnCanvas* mesh)
+      { parts.push_back({&image, imageToCanvas, look, (mesh != nullptr) ? std::optional<MeshOnCanvas>(*mesh) : std::nullopt}); }
    );
+   // Every pixel sees the same parts in the same order in whichever band it lies, so the bands
+   // give exactly the picture one pass over the whole canvas gives.
+   const auto drawBand = [&parts, &canvas, samplesPerAxis](Rows rows)
+   {
+      for (const DrawnPart& part : parts)
+      {
+         if (part.mesh)
+         {
+            drawMesh(*part.image, *part.mesh, part.look, samplesPerAxis, rows, canvas);
+            continue;
+         }
+         drawImage(*part.image, part.imageToCanvas, part.look, samplesPerAxis, rows, canvas);
+      }
+   };
+   const int bandCount =
+      std::clamp(canvas.height / minimumBandRows, 1, static_cast<int>(std::max(1u, std::thread::hardware_concurrency())));
+   std::vector<std::future<void>> bands;
+   for (int band = 1; band < bandCount; ++band)
+   {
+      const Rows rows{canvas.height * band / bandCount, canvas.height * (band + 1) / bandCount};
+      bands.push_back(std::async(std::launch::async, drawBand, rows));
+   }
+   drawBand({0, canvas.height / bandCount});
+   for (std::future<void>& band : bands)
+   {
+      band.get();
+   }
 }
 
 CanvasBounds united(const CanvasBounds& l, const CanvasBounds& r)
