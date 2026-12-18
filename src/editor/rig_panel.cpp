@@ -1,7 +1,9 @@
 #include "editor/rig_panel.h"
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include <IconsFontAwesome6.h>
@@ -52,6 +54,7 @@ void RigPanel::draw(Editor& editor)
    }
    drawActions(editor);
    drawSelection(editor);
+   drawBend(editor);
    drawPartList(editor);
    drawSkeleton(editor);
    ImGui::End();
@@ -383,4 +386,109 @@ void RigPanel::drawLimbSwitch(Editor& editor, int bone)
          ImGui::SetTooltip("A hand or foot hangs below two parts, like hand > forearm > upper arm. Hang those on each other first.");
       }
    }
+}
+
+// Whether the picked part bends: one button cuts it into a mesh weighted to the bones near it;
+// then the detail, the weights again, the mesh and weight tools, or back to a plain picture.
+void RigPanel::drawBend(Editor& editor)
+{
+   if ((editor.selectedPart() < 0) || !editor.canPickedPartBend() || !ui::section("Bend"))
+   {
+      return;
+   }
+   MeshSettings& settings = editor.meshSettings;
+   const RegionAttachment* picture = editor.pickedPicture();
+   const bool isMesh = picture->mesh.has_value();
+   if (!isMesh)
+   {
+      ui::hint("A plain picture turns with its bone. Make it bend to stretch it over several bones, like a sleeve over an elbow.");
+      ImGui::Spacing();
+      if (ui::primaryButton(ICON_FA_WAND_MAGIC_SPARKLES "  Make it bend", {ImGui::GetContentRegionAvail().x, 0}))
+      {
+         editor.makePickedPartBend();
+      }
+      ui::tooltip("Cuts the picture into triangles and weights them to the bones near it");
+      ImGui::Spacing();
+      return;
+   }
+   if (ui::beginProperties("bend", labelWidth))
+   {
+      ui::property("Detail", "Fewer, bigger triangles to the left; more points to bend at to the right");
+      ImGui::SetNextItemWidth(-1);
+      ImGui::SliderFloat("##detail", &settings.detail, 0.0f, 1.0f, "%.2f");
+      if (ImGui::IsItemDeactivatedAfterEdit())
+      {
+         editor.makePickedPartBend();
+      }
+      ui::endProperties();
+   }
+   const float half = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) / 2;
+   if (ImGui::Button(ICON_FA_ROTATE "  Auto weights", {half, 0}))
+   {
+      editor.autoWeightPickedPart();
+   }
+   ui::tooltip("Weights the points to the bones near them again, smoothly across the joints");
+   ImGui::SameLine();
+   if (ImGui::Button(ICON_FA_IMAGE "  Plain picture", {half, 0}))
+   {
+      editor.makePickedPartRigid();
+   }
+   ui::tooltip("Stops it bending; its pushed points in animations go too");
+   if (editor.rigTool == RigTool::Weights)
+   {
+      drawWeightBrush(editor);
+   }
+   else
+   {
+      ui::hint("Press M to move its points (double-click adds one, right-click removes one), Shift+W to paint its weights.");
+   }
+   ImGui::Spacing();
+}
+
+void RigPanel::drawWeightBrush(Editor& editor)
+{
+   MeshSettings& settings = editor.meshSettings;
+   const Rig& rig = editor.rig();
+   ImGui::Spacing();
+   static constexpr std::array<ui::Segment, 3> brushes{{
+      {"More", "The points under the brush follow the bone more"},
+      {"Less", "... less, and their other bones more (or hold Shift)"},
+      {"Smooth", "Blends the weights with the points around, for a softer joint"},
+   }};
+   int brush = static_cast<int>(settings.brush);
+   if (ui::segmented("brush", &brush, brushes))
+   {
+      settings.brush = static_cast<WeightBrush>(brush);
+   }
+   if (!ui::beginProperties("brush settings", labelWidth))
+   {
+      return;
+   }
+   const bool isBoneValid = (settings.brushBone >= 0) && (settings.brushBone < static_cast<int>(rig.bones.size()));
+   const int bone = isBoneValid ? settings.brushBone : rig.slots[editor.selectedPart()].bone;
+   ui::property("Bone", "The bone the brush paints; red points follow it fully, blue not at all");
+   ImGui::SetNextItemWidth(-1);
+   if (ImGui::BeginCombo("##brush bone", rig.bones[bone].name.c_str()))
+   {
+      for (int candidate = 0; candidate < static_cast<int>(rig.bones.size()); ++candidate)
+      {
+         if (rig.isIkTarget(candidate))
+         {
+            continue;
+         }
+         const std::string label = std::string(boneIcon(rig, candidate)) + "  " + rig.bones[candidate].name;
+         if (ImGui::Selectable(label.c_str(), candidate == bone))
+         {
+            settings.brushBone = candidate;
+         }
+      }
+      ImGui::EndCombo();
+   }
+   ui::property("Size");
+   ImGui::SetNextItemWidth(-1);
+   ImGui::SliderFloat("##brush size", &settings.brushRadius, 5.0f, 200.0f, "%.0f px");
+   ui::property("Strength");
+   ImGui::SetNextItemWidth(-1);
+   ImGui::SliderFloat("##brush strength", &settings.brushStrength, 0.02f, 1.0f, "%.2f");
+   ui::endProperties();
 }

@@ -344,6 +344,22 @@ public:
    // The same within a gesture whose undo step `beginEdit` has recorded.
    void changeRig(const std::function<void()>& change);
 
+   // --- meshes (mesh_commands.cpp) ---------------------------------------------------------------
+   MeshSettings meshSettings;
+   // The picture the picked part shows, or null. A part in a skin that shares the default skin's
+   // mesh gives that mesh's owner, since that is what an edit changes.
+   RegionAttachment* pickedPicture();
+   bool canPickedPartBend();
+   void makePickedPartBend();
+   void makePickedPartRigid();
+   void autoWeightPickedPart();
+   // Changes the picked part's mesh within a gesture whose undo step `beginEdit` has recorded;
+   // deform keys and linked meshes follow.
+   void changePickedMesh(const std::function<void(Mesh&)>& change);
+   // Pushes mesh points on the frame shown: keyed (auto key), unkeyed until K, like a pose change.
+   // The drag that does it records the undo step (beginEdit).
+   void pushMeshPoints(const DeformTarget& target, const VertexOffsets& offsets);
+
    // Adds PNG files, and the PNGs in folders, as parts around `centre` (rig space).
    void addParts(const std::vector<std::filesystem::path>& files, Vec2 centre);
    void chooseImagesToAdd();
@@ -380,6 +396,7 @@ private:
    void registerImportCommands();  // in import_commands.cpp
    void registerImporters();       // in import_commands.cpp
    void registerRigCommands();     // Rig mode's, in rig_mode.cpp
+   void registerMeshCommands();    // in mesh_commands.cpp
    void registerSwayCommands();    // follow-through, in sway_commands.cpp
    void registerActOutCommands();  // recording drags, in act_out_panel.cpp
    void chooseCharacterLocation();

@@ -141,6 +141,7 @@ TrackPose crossfade(const TrackPose& from, const TrackPose& to, double progress)
       mixWeights(from.pathWeights[i], to.pathWeights[i], mixed.pathWeights[i], share);
       mixed.pose.paths[i] = interpolate(from.pose.paths[i], mixed.pose.paths[i], share);
    }
+   mixed.pose.deforms = blendDeforms(from.pose.deforms, to.pose.deforms, progress);
    return mixed;
 }
 
@@ -205,6 +206,11 @@ void layer(Pose& lower, const TrackPose& upper, double alpha)
    for (size_t i = 0; i < lower.paths.size(); ++i)
    {
       lower.paths[i] = interpolate(lower.paths[i], upper.pose.paths[i], alpha * upper.pathWeights[i]);
+   }
+   // Only keyed meshes have pushes in a sampled pose, so each one lays over fully.
+   for (const auto& [target, offsets] : upper.pose.deforms)
+   {
+      lower.deforms[target] = interpolate(lower.deforms[target], offsets, alpha);
    }
 }
 }  // namespace
