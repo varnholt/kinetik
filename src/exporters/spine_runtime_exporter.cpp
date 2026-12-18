@@ -2,6 +2,7 @@
 
 #include <fstream>
 
+#include "core/mesh_binding.h"
 #include "exporters/texture_atlas.h"
 #include "io/spine_json.h"
 
@@ -22,7 +23,7 @@ std::vector<NamedImage> partImages(ExportJob& job)
          job.addError("The part image " + name + " is missing, so the atlas lacks it");
          continue;
       }
-      images.push_back({name, image});
+      images.push_back({name, image, !isMeshImage(project.spine.rig, name)});
    }
    return images;
 }

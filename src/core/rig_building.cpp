@@ -6,6 +6,7 @@
 #include <numeric>
 #include <vector>
 
+#include "core/mesh_binding.h"
 #include "core/path_edits.h"
 #include "core/slot_edits.h"
 #include "core/sway.h"
@@ -99,6 +100,7 @@ void setBoneWorld(Rig& rig, int bone, const Affine& newWorld)
          setAttachmentLocal(attachment, keepInPlace * attachmentLocal(attachment));
       }
    }
+   keepMeshPointsInPlace(rig, bone, keepInPlace);
    setBoneLocal(rig.bones[bone], parentWorld(rig, world, bone).inverse() * newWorld);
 }
 
@@ -156,6 +158,7 @@ void reorderBones(Project& project, const std::vector<int>& order)
 {
    Rig& rig = project.spine.rig;
    const std::vector<int> newIndex = newIndices(order, rig.bones.size());
+   renumberMeshBones(rig, newIndex);
    rig.bones = reordered(rig.bones, order);
    for (BoneData& bone : rig.bones)
    {

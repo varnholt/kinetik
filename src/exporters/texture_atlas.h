@@ -46,6 +46,9 @@ struct NamedImage
 {
    std::string name;
    const Image* image = nullptr;
+   // A mesh's triangles may reach into the transparent border, so its picture keeps it whole:
+   // trimmed, a runtime would draw the neighbouring parts there.
+   bool mayTrim = true;
 };
 
 // Packs `images` into as few pages as the settings allow. An image larger than a page gets a page

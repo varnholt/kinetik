@@ -3,6 +3,7 @@
 #include <imgui.h>
 
 #include "core/affine.h"
+#include "editor/deform_overlay.h"
 #include "editor/hitbox_overlay.h"
 #include "editor/motion_path_overlay.h"
 #include "editor/panel.h"
@@ -102,6 +103,7 @@ private:
    Drag _drag;
    int _hoverBone = -1;
    HitboxOverlay _hitboxes;
+   DeformOverlay _deforms;
    MotionPathOverlay _motionPath;
    PathOverlay _paths;
    ImVec2 _areaCentre{0, 0};

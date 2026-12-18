@@ -69,6 +69,7 @@ void Editor::selectPart(int slot)
 {
    _selectedPart = slot;
    _selectedBone = (slot >= 0) ? rig().slots[slot].bone : -1;
+   meshSettings.brushBone = -1;  // the weight brush starts on the new part's own bone
 }
 
 void Editor::editRig(const std::string& label, const std::function<void()>& change)

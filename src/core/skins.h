@@ -14,5 +14,6 @@ std::string uniqueSkinName(const Rig& rig, const std::string& base);
 const RegionAttachment* findAttachmentInAnySkin(const Rig& rig, int slot, const std::string& name);
 
 // The part a skin shows in place of `base`: the same name and placement, with `imageName` as
-// its image. Its size follows the new image, at the scale `base` draws its own image.
+// its image. Its size follows the new image, at the scale `base` draws its own image. A mesh
+// part's picture shares the mesh of the default skin's `base`.
 RegionAttachment swappedPart(const RegionAttachment& base, const Image* baseImage, const std::string& imageName, const Image* image);

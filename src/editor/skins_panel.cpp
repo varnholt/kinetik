@@ -5,6 +5,7 @@
 
 #include <IconsFontAwesome6.h>
 
+#include "core/mesh_edits.h"
 #include "core/skins.h"
 #include "editor/editor.h"
 #include "editor/theme.h"
@@ -139,7 +140,15 @@ void SkinsPanel::drawRenameField(Editor& editor, int skin)
       editor.showStatus("There is already a skin called " + name);
       return;
    }
-   editor.edit("rename skin", [&] { editor.project().spine.rig.skins[skin].name = name; });
+   editor.edit(
+      "rename skin",
+      [&]
+      {
+         Project& project = editor.project();
+         renameSkinOfMeshes(project, project.spine.rig.skins[skin].name, name);
+         project.spine.rig.skins[skin].name = name;
+      }
+   );
    editor.showSkin(skin);
 }
 

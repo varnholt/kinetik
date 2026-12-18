@@ -1644,6 +1644,7 @@ int main(int argc, char** argv)
    testAsepriteLayers();
    testLayerImport();
    testSlotKeys(check);
+   testMeshes(check);
    testPaths(check);
    testPhysics(check);
    testMotionPath(check);
