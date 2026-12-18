@@ -34,6 +34,7 @@ class CommandPalette;
 class NewCycleDialog;
 class EventPopup;
 class MotionFromVideoDialog;
+class CopyAnimationsDialog;
 class RigPanel;
 class LiveLinkPanel;
 
@@ -280,6 +281,8 @@ public:
    void openNewCyclePopup();
    // Opens Motion from video; with a video, starts tracking it.
    void openMotionFromVideo(const std::filesystem::path& video = {});
+   // Opens Copy animations from another character; with a project, loads that character.
+   void openCopyAnimations(const std::filesystem::path& character = {});
 
    void openCommandPalette(const std::string& query = {});
    void openExportDialog();
@@ -488,6 +491,7 @@ private:
    RigPanel* _rigPanel = nullptr;
    ExportDialog* _exportDialog = nullptr;
    MotionFromVideoDialog* _motionFromVideoDialog = nullptr;
+   CopyAnimationsDialog* _copyAnimationsDialog = nullptr;
    CommandPalette* _commandPalette = nullptr;
    NewCycleDialog* _newCycleDialog = nullptr;
    LiveLinkPanel* _liveLinkPanel = nullptr;

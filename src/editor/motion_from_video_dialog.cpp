@@ -8,6 +8,7 @@
 
 #include <IconsFontAwesome6.h>
 
+#include "editor/character_pane.h"
 #include "editor/editor.h"
 #include "editor/file_dialog.h"
 #include "editor/theme.h"
@@ -32,7 +33,7 @@ constexpr float pickDistance = 10.0f;
 constexpr float jointRadius = 3.5f;
 constexpr float lineWidth = 2.5f;
 constexpr float pickedLineWidth = 4.0f;
-constexpr float paneRounding = 4.0f;
+constexpr float paneRounding = 4.0f;  // the timeline bar
 constexpr int maxFrameRate = 60;
 constexpr float percent = 100.0f;
 constexpr double regionMargin = 0.25;  // room around the person in the zoomed video, per side
@@ -59,31 +60,6 @@ Facing facingOf(int segment)
    return facings[static_cast<size_t>(segment)];
 }
 
-float distanceToSegment(ImVec2 p, ImVec2 a, ImVec2 b)
-{
-   const float dx = b.x - a.x;
-   const float dy = b.y - a.y;
-   const float lengthSquared = dx * dx + dy * dy;
-   const float t = (lengthSquared > 0) ? std::clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / lengthSquared, 0.0f, 1.0f) : 0.0f;
-   const float x = a.x + dx * t - p.x;
-   const float y = a.y + dy * t - p.y;
-   return std::sqrt(x * x + y * y);
-}
-
-// Where a picture of `width` x `height` fits into a pane, centred, as large as it goes.
-ImVec2 fitIntoPane(ImVec2 paneMin, ImVec2 paneSize, int width, int height, float& scale)
-{
-   scale = std::min(paneSize.x / static_cast<float>(std::max(width, 1)), paneSize.y / static_cast<float>(std::max(height, 1)));
-   return {paneMin.x + (paneSize.x - width * scale) * 0.5f, paneMin.y + (paneSize.y - height * scale) * 0.5f};
-}
-
-void drawPaneBackground(ImVec2 min, ImVec2 size)
-{
-   ImGui::GetWindowDrawList()->AddRectFilled(
-      min, {min.x + size.x, min.y + size.y}, theme::color(theme::appBackground), theme::px(paneRounding)
-   );
-}
-
 std::string secondsText(double seconds)
 {
    char text[32];
@@ -91,19 +67,6 @@ std::string secondsText(double seconds)
    return text;
 }
 
-// The bone names for the body part lists: "(none)" first.
-std::string boneChoices(const Rig& rig)
-{
-   std::string choices = "(none)";
-   choices.push_back('\0');
-   for (const BoneData& bone : rig.bones)
-   {
-      choices += bone.name;
-      choices.push_back('\0');
-   }
-   choices.push_back('\0');
-   return choices;
-}
 }  // namespace
 
 MotionFromVideoDialog::MotionFromVideoDialog() : _job(std::make_unique<TrackingJob>()), _characterTexture(Texture::Filter::Smooth)
@@ -606,7 +569,7 @@ void MotionFromVideoDialog::drawBodyParts(Editor& editor)
       return;
    }
    const Rig& rig = editor.rig();
-   const std::string choices = boneChoices(rig);
+   const std::string choices = boneChoices(rig, "(none)");
    for (int i = 0; i < bodyPartCount; ++i)
    {
       const BodyPart part = static_cast<BodyPart>(i);
