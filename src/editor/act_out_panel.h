@@ -1,7 +1,6 @@
 #pragma once
 
 #include <array>
-#include <chrono>
 #include <cstdint>
 #include <optional>
 #include <vector>
@@ -114,7 +113,7 @@ private:
 
    Stage _stage = Stage::Idle;
    Performer _performer = Performer::Mouse;
-   std::chrono::steady_clock::time_point _countInEnd;
+   double _countInSecondsLeft = 0;
    // playback speed while recording, by performer: slower for precise dragging, the camera keeps
    // up with a person moving at their own pace
    std::array<float, 2> _speeds{0.5f, 1.0f};

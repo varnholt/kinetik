@@ -533,7 +533,6 @@ private:
    size_t _playIndex = 0;
    double _playAccumulatorMs = 0;
    double _endPauseMs = 0;  // time left on the last frame before a repeated once-only animation restarts
-   std::chrono::steady_clock::time_point _lastTick = std::chrono::steady_clock::now();
    std::chrono::steady_clock::time_point _lastWatch = std::chrono::steady_clock::now();
    std::filesystem::file_time_type _layerSourceTime;  // of the drawing the parts came from, when last imported
 

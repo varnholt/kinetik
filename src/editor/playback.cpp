@@ -1,5 +1,3 @@
-#include <chrono>
-
 #include "core/cycle_tools.h"
 #include "editor/editor.h"
 
@@ -48,7 +46,6 @@ void Editor::togglePlay()
    }
    _isPlaying = !_isPlaying;
    _playAccumulatorMs = 0;
-   _lastTick = std::chrono::steady_clock::now();
    const auto order = animation()->playbackFrames();
    const auto it = std::ranges::find(order, _frame);
    _playIndex = (it == order.end()) ? 0 : static_cast<size_t>(it - order.begin());
@@ -56,15 +53,12 @@ void Editor::togglePlay()
 
 void Editor::advancePlayback()
 {
-   const auto now = std::chrono::steady_clock::now();
-   const double elapsed = std::chrono::duration<double, std::milli>(now - _lastTick).count();
-   _lastTick = now;
    Animation* a = animation();
    if (!_isPlaying || (a == nullptr))
    {
       return;
    }
-   _playAccumulatorMs += elapsed * view.playbackSpeed;
+   _playAccumulatorMs += ImGui::GetIO().DeltaTime * millisecondsPerSecond * view.playbackSpeed;
    const double frameMs = std::max(1.0, a->frameMilliseconds);
    const auto order = a->playbackFrames();
    bool moved = false;

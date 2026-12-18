@@ -2,6 +2,7 @@
 
 ## 1.1.0
 
+- Snapshot runs can record: `KINETIK_SNAPSHOT_FRAMES` saves every frame with the mouse cursor, on a steady 60 frames a second clock, and scripted drags glide between their points ([technical notes](docs/technical.md#screenshots-without-a-person-at-the-screen)).
 - Example character: a fire-breathing dragon end boss with 9 animations, a second skin, hit boxes and events. It opens the README.
 - Kinetik has an app icon: on the window, the task bar and the Windows executables.
 - Examples on the start screen and in **File > Open example**: one click opens a sample character; the first save asks where to keep your copy, so the example stays as it is. A new folder in `examples` shows up by itself. AI agents list and open them too (`list_examples`, `open_example`).
