@@ -5,6 +5,8 @@
 An end boss for a side-view game, made in Kinetik to show what one character can do.
 Open `examples/boss/spine/boss.kinetik.json` and press play.
 
+The dragon's parts were drawn by scripts and painted over with the Stable Diffusion XL base model, all run locally.
+
 ## What it shows
 
 - **A spine on a path**: tail, body and neck are one chain of 24 bones following a path
