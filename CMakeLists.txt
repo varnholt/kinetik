@@ -347,6 +347,13 @@ if(KINETIK_BUILD_EDITOR)
     add_library(
         kinetik_editor STATIC
         ${EMBEDDED_SOURCES}
+        src/agent/agent_arguments.cpp
+        src/agent/agent_arguments.h
+        src/agent/agent_key_tools.cpp
+        src/agent/agent_look_tools.cpp
+        src/agent/agent_rig_tools.cpp
+        src/agent/agent_tools.cpp
+        src/agent/agent_tools.h
         src/editor/act_out_panel.cpp
         src/editor/act_out_panel.h
         src/editor/animations_panel.cpp
@@ -474,6 +481,25 @@ if(KINETIK_BUILD_EDITOR)
     if(MSVC)
         set_target_properties(kinetik PROPERTIES LINK_FLAGS "/ENTRY:mainCRTStartup")
     endif()
+
+    # MCP server: AI agents build and animate characters through a windowless editor
+    # (docs/ai-agents.md).
+    add_executable(
+        kinetik_mcp
+        src/agent/agent_session.cpp
+        src/agent/agent_session.h
+        src/agent/editor_link.cpp
+        src/agent/editor_link.h
+        src/agent/mcp_server.cpp
+        src/agent/mcp_server.h
+        src/mcp_main.cpp)
+    target_link_libraries(kinetik_mcp PRIVATE kinetik_editor)
+    if(KINETIK_POSE_TRACKING)
+        add_pose_tracking_files(kinetik_mcp)
+    endif()
+    if(WIN32)
+        target_sources(kinetik_mcp PRIVATE resources/icon.rc)
+    endif()
 endif()
 
 # Command line exporter: renders and exports a project without opening a window.
@@ -528,9 +554,13 @@ if(KINETIK_BUILD_TESTS)
                 SPRITE_COUNT_ADDON="$<TARGET_FILE:example_sprite_count>"
                 WRONG_VERSION_ADDON="$<TARGET_FILE:test_wrong_version>")
     if(KINETIK_BUILD_EDITOR)
-        target_sources(kinetik_tests PRIVATE tests/test_editor.cpp)
+        target_sources(kinetik_tests PRIVATE tests/test_agents.cpp tests/test_editor.cpp
+                                             src/agent/editor_link.cpp)
         target_link_libraries(kinetik_tests PRIVATE kinetik_editor)
-        target_compile_definitions(kinetik_tests PRIVATE KINETIK_HAS_EDITOR)
+        # the agent tests drive kinetik_mcp as an agent does
+        add_dependencies(kinetik_tests kinetik_mcp)
+        target_compile_definitions(
+            kinetik_tests PRIVATE KINETIK_HAS_EDITOR KINETIK_MCP_FILE="$<TARGET_FILE:kinetik_mcp>")
     endif()
     add_test(NAME kinetik_tests COMMAND kinetik_tests)
 endif()

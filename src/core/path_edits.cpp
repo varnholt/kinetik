@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <map>
+#include <optional>
 
 #include "core/rig_building.h"
 #include "core/slot_edits.h"
@@ -22,6 +23,50 @@ bool isNameTaken(const Rig& rig, const std::string& name)
 PathVertex boundVertex(const WorldPose& setup, int bone, Vec2 world)
 {
    return {{}, {{bone, setup.bones[bone].inverse().apply(world), 1.0}}};
+}
+
+// True if `bone` hangs below a bone of `chain`, without being one of them.
+bool hangsBelow(const Rig& rig, int bone, const std::vector<int>& chain)
+{
+   const bool isLink = std::ranges::find(chain, bone) != chain.end();
+   return !isLink && std::ranges::any_of(chain, [&](int link) { return rig.isDescendant(bone, link); });
+}
+
+// The earliest order of the IK and path constraints that move bones hanging below `chain`
+// (legs on a body), or nullopt. Those have to run after the chain has moved.
+std::optional<int> firstOrderBelow(const Rig& rig, const std::vector<int>& chain)
+{
+   auto isBelow = [&](int bone) { return hangsBelow(rig, bone, chain); };
+   std::optional<int> first;
+   auto consider = [&first](int order) { first = first ? std::min(*first, order) : order; };
+   for (const IkConstraintData& ik : rig.ikConstraints)
+   {
+      if (std::ranges::any_of(ik.bones, isBelow) || isBelow(ik.target))
+      {
+         consider(ik.order);
+      }
+   }
+   for (const PathConstraintData& path : rig.pathConstraints)
+   {
+      if (std::ranges::any_of(path.bones, isBelow))
+      {
+         consider(path.order);
+      }
+   }
+   return first;
+}
+
+// Moves every constraint from `order` on one step later, so a new one can run at `order`.
+void makeRoomAtOrder(Rig& rig, int order)
+{
+   for (IkConstraintData& ik : rig.ikConstraints)
+   {
+      ik.order += (ik.order >= order) ? 1 : 0;
+   }
+   for (PathConstraintData& path : rig.pathConstraints)
+   {
+      path.order += (path.order >= order) ? 1 : 0;
+   }
 }
 
 PathAttachment* findPath(Rig& rig, int slot, const std::string& name)
@@ -107,6 +152,33 @@ void removePathConstraint(Project& project, int constraint)
          saved.pose.paths.erase(saved.pose.paths.begin() + constraint);
       }
    }
+}
+
+// How far a child may start from its parent's tip and still continue the chain, in pixels.
+constexpr double tipTolerance = 0.5;
+
+// The child that continues a chain from `bone`: its only child, or else the one child that
+// starts at its tip (a body with fins or legs on the side), or -1.
+int nextLink(const Rig& rig, int bone, const std::vector<int>& children)
+{
+   if (children.size() == 1)
+   {
+      return children.front();
+   }
+   const Vec2 tip{rig.bones[bone].length, 0};
+   int atTip = -1;
+   for (int child : children)
+   {
+      if (lengthOf(rig.bones[child].position - tip) <= tipTolerance)
+      {
+         if (atTip >= 0)
+         {
+            return -1;
+         }
+         atTip = child;
+      }
+   }
+   return atTip;
 }
 }  // namespace
 
@@ -198,17 +270,15 @@ std::vector<int> chainFrom(const Rig& rig, int bone, int pathSlot)
    for (int b = bone; (b >= 0) && isLink(b);)
    {
       chain.push_back(b);
-      int onlyChild = -1;
-      int children = 0;
+      std::vector<int> children;
       for (int child = 0; child < static_cast<int>(rig.bones.size()); ++child)
       {
          if ((rig.bones[child].parent == b) && isLink(child))
          {
-            onlyChild = child;
-            ++children;
+            children.push_back(child);
          }
       }
-      b = (children == 1) ? onlyChild : -1;
+      b = nextLink(rig, b, children);
    }
    return chain;
 }
@@ -224,7 +294,12 @@ int followPath(Project& project, const std::vector<int>& chain, int pathSlot)
    PathConstraintData constraint;
    constraint.name =
       uniqueName(rig.bones[chain.front()].name + followSuffix, [&rig](const std::string& n) { return rig.findPathConstraint(n) >= 0; });
-   constraint.order = rig.nextConstraintOrder();
+   const std::optional<int> runBefore = firstOrderBelow(rig, chain);
+   if (runBefore)
+   {
+      makeRoomAtOrder(rig, *runBefore);
+   }
+   constraint.order = runBefore.value_or(rig.nextConstraintOrder());
    constraint.bones = chain;
    constraint.target = pathSlot;
    constraint.rotateMode = PathRotateMode::Chain;
@@ -234,6 +309,22 @@ int followPath(Project& project, const std::vector<int>& chain, int pathSlot)
       saved.pose.paths.push_back(constraint.setup);
    }
    return static_cast<int>(rig.pathConstraints.size()) - 1;
+}
+
+bool canEndPathChainAt(const Rig& rig, int bone)
+{
+   const int constraint = rig.pathConstraintContaining(bone);
+   return (constraint >= 0) && (rig.pathConstraints[constraint].bones.back() != bone);
+}
+
+void endPathChainAt(Rig& rig, int bone)
+{
+   if (!canEndPathChainAt(rig, bone))
+   {
+      return;
+   }
+   std::vector<int>& chain = rig.pathConstraints[rig.pathConstraintContaining(bone)].bones;
+   chain.erase(std::ranges::find(chain, bone) + 1, chain.end());
 }
 
 void removePathConstraints(Project& project, const std::function<bool(const PathConstraintData&)>& shouldRemove)

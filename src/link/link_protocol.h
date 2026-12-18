@@ -12,12 +12,15 @@
 
 constexpr int linkProtocolVersion = 1;
 constexpr uint16_t defaultLinkPort = 7531;
+// Games and agents send short requests; Kinetik drops longer lines.
+constexpr size_t maxLinkRequestLength = 64 * 1024;
 
 // Sent by both sides first: which protocol and who is talking.
 struct LinkHello
 {
    int protocol = linkProtocolVersion;
-   std::string name;  // "Kinetik", or the game's name
+   std::string name;            // "Kinetik", or the game's name
+   bool acceptsAgents = false;  // from Kinetik: the artist lets AI agents edit through the link
 };
 
 // The character changed; a snapshot follows. Enough for games that reload an exported folder.
@@ -60,7 +63,23 @@ struct LinkPlayRequest
    std::string animation;
 };
 
-using LinkMessage = std::variant<LinkHello, LinkChanged, LinkSnapshot, LinkPlayback, LinkPlayRequest>;
+// Sent by an AI agent's server (kinetik_mcp): run one of the agent tools in the editor. The
+// arguments and the result are JSON text, as the Model Context Protocol's tools/call has them.
+struct LinkToolCall
+{
+   uint64_t id = 0;
+   std::string name;
+   std::string arguments;
+};
+
+// Kinetik's answer to a tool call with the same id.
+struct LinkToolResult
+{
+   uint64_t id = 0;
+   std::string result;
+};
+
+using LinkMessage = std::variant<LinkHello, LinkChanged, LinkSnapshot, LinkPlayback, LinkPlayRequest, LinkToolCall, LinkToolResult>;
 
 // One message as a line of the protocol, ending in a newline.
 std::string encodeLinkMessage(const LinkMessage& message);

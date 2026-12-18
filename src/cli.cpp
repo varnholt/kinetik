@@ -98,17 +98,10 @@ bool chooseFormats(ExportSettings& settings, const std::string& ids)
       wanted.push_back(ids.substr(start, comma - start));
       start = comma + 1;
    }
-   for (const std::string& id : wanted)
+   if (const std::optional<std::string> unknown = chooseOnlyFormats(settings, wanted))
    {
-      if (findExporter(id) == nullptr)
-      {
-         std::fprintf(stderr, "no export format %s\n", id.c_str());
-         return false;
-      }
-   }
-   for (const auto& exporter : exporters())
-   {
-      exporter->setChosen(settings, std::ranges::find(wanted, exporter->id()) != wanted.end());
+      std::fprintf(stderr, "no export format %s\n", unknown->c_str());
+      return false;
    }
    return true;
 }

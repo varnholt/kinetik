@@ -100,15 +100,31 @@ void Editor::stopFollowingPath(int constraint)
    );
 }
 
+void Editor::endPathChainAtSelectedBone()
+{
+   const int bone = _selectedBone;
+   editRig("end path chain", [&] { endPathChainAt(_project->spine.rig, bone); });
+   showStatus("The chain ends at " + rig().bones[bone].name + ": the bones below it hang on it again");
+}
+
 void Editor::registerPathCommands()
 {
    auto canFollow = [this] { return _isRigMode && (_selectedBone >= 0) && !pathSlots(rig()).empty(); };
+   auto canEndChain = [this] { return _isRigMode && (_selectedBone >= 0) && canEndPathChainAt(rig(), _selectedBone); };
    addCommand(
       "Follow path: the tail or rope from the selected bone follows a path",
       "Shift+F",
       ImGuiMod_Shift | ImGuiKey_F,
       [this] { followPathWithSelectedChain(); },
       canFollow,
+      CommandContext::RigMode
+   );
+   addCommand(
+      "End path chain: the bones below the selected bone stop following the path",
+      "",
+      0,
+      [this] { endPathChainAtSelectedBone(); },
+      canEndChain,
       CommandContext::RigMode
    );
 }

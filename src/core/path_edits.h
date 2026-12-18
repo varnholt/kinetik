@@ -29,14 +29,22 @@ std::vector<int> pathSlots(const Rig& rig);
 std::vector<int> pathPointBones(const Rig& rig);
 
 // A tail or rope starting at `bone` that can follow the path of `pathSlot`: the bone, its only
-// child, that child's only child, and so on. Bones that carry path points are not part of it,
+// child (or, among several, the one that starts at its tip), that child's, and so on. Bones that carry path points are not part of it,
 // and it ends above the bones the path hangs on, which would chase their own path.
 std::vector<int> chainFrom(const Rig& rig, int bone, int pathSlot);
 
 // Makes `chain` follow the path of `pathSlot`, from the path's start, each bone pointing at
-// the next, spaced by their lengths. A chain that already follows a path switches to this one.
-// Returns the path constraint.
+// the next, spaced by their lengths. It runs before the IK and paths of bones hanging below the
+// chain (legs on a body), so those solve where the chain has moved them. A chain that already
+// follows a path switches to this one. Returns the path constraint.
 int followPath(Project& project, const std::vector<int>& chain, int pathSlot);
+
+// True if `bone` follows a path and bones below it follow too, so the chain can end at it.
+bool canEndPathChainAt(const Rig& rig, int bone);
+
+// Ends the chain that `bone` belongs to at `bone`: the bones below it stop following the path
+// and hang on it as before, e.g. a head at the end of a neck.
+void endPathChainAt(Rig& rig, int bone);
 
 // Removes the path constraints `shouldRemove` picks, with their keys.
 void removePathConstraints(Project& project, const std::function<bool(const PathConstraintData&)>& shouldRemove);

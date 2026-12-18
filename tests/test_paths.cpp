@@ -293,6 +293,29 @@ void testOrderWithIk(const Check& check)
    check((rig.constraintSolveOrder().front() == ConstraintStep{ConstraintStep::Kind::Ik, 0}), "on equal order IK runs first, as in Spine");
 }
 
+// A body with a leg whose IK was set up first: following a path puts the path first, so the leg
+// still reaches its target after the body has moved onto the path.
+void testFollowRunsBeforeLegs(const Check& check)
+{
+   Project project;
+   Rig& rig = project.spine.rig;
+   rig.bones.push_back({"root", -1, {0, 0}, 0, {1, 1}, 0, ""});
+   rig.bones.push_back({"body1", 0, {0, 0}, 0, {1, 1}, 40, ""});
+   rig.bones.push_back({"body2", 1, {40, 0}, 0, {1, 1}, 40, ""});
+   rig.bones.push_back({"leg", 2, {20, 0}, -90, {1, 1}, 30, ""});
+   rig.bones.push_back({"foot", 0, {60, -200}, 0, {1, 1}, 0, ""});
+   rig.bones.push_back({"body3", 2, {40, 0}, 0, {1, 1}, 40, ""});
+   rig.ikConstraints.push_back({.name = "leg_ik", .bones = {3}, .target = 4, .order = 0});
+   const std::vector<PathPointPlacement> points{{{0, -100}, {-60, -100}, {60, -100}}, {{180, -100}, {120, -100}, {240, -100}}};
+   const int slot = addPath(project, 0, points, false);
+   followPath(project, chainFrom(rig, 1, slot), slot);
+   check(rig.pathConstraints[0].order < rig.ikConstraints[0].order, "a path runs before the IK of the legs hanging on its chain");
+   const WorldPose world = solved(rig);
+   check(near(world.origin(2).y, -100, 1e-6), "the body lies on the path");
+   const Vec2 toFoot = world.origin(4) - world.origin(3);
+   check(near(worldRotation(world, 3), directionDegrees(toFoot), 1e-3), "the leg points at its target from where the body went");
+}
+
 void testBoundPath(const Check& check)
 {
    // The path's end point is carried by a bone; moving the bone bends the path the chain follows.
@@ -364,6 +387,36 @@ void testDrawAndFollow(const Check& check)
    check(rig.slots[slot].paths[0].vertices[1].bindings.at(0).bone == 0, "a deleted point bone hands its points to its parent");
    removeSlot(project, slot);
    check(rig.pathConstraints.empty() && project.spine.animations[0].paths.empty(), "removing the path removes the constraint and its keys");
+}
+
+// A neck with a fin on a path and a head at its end: the chain runs past the fin and ends at the
+// neck, the head keeps its angle.
+void testChainEnd(const Check& check)
+{
+   Project project;
+   Rig& rig = project.spine.rig;
+   rig.bones.push_back({"root", -1, {0, 0}, 0, {1, 1}, 0, ""});
+   rig.bones.push_back({"neck1", 0, {0, 0}, 0, {1, 1}, 40, ""});
+   rig.bones.push_back({"neck2", 1, {40, 0}, 0, {1, 1}, 40, ""});
+   rig.bones.push_back({"head", 2, {40, 0}, -90, {1, 1}, 30, ""});
+   const std::vector<PathPointPlacement> points{{{0, 0}, {0, -60}, {0, 60}}, {{0, 180}, {0, 120}, {0, 240}}};
+   const int slot = addPath(project, 0, points, false);
+   const int neck2 = rig.findBone("neck2");
+   const int head = rig.findBone("head");
+   rig.bones.push_back({"fin", 1, {20, -10}, 90, {1, 1}, 20, ""});
+   const std::vector<int> chain = chainFrom(rig, rig.findBone("neck1"), slot);
+   check(chain == std::vector<int>{1, neck2, head}, "a chain runs on past a bone on its side, through the child at the tip");
+   followPath(project, chain, slot);
+   check(canEndPathChainAt(rig, neck2), "a chain with bones below the picked one can end there");
+   check(!canEndPathChainAt(rig, head) && !canEndPathChainAt(rig, 0), "the last bone of a chain, or a bone off it, cannot end it");
+
+   endPathChainAt(rig, neck2);
+   check(rig.pathConstraints[0].bones == std::vector<int>{1, neck2}, "the chain ends at the picked bone");
+   const WorldPose world = solved(rig);
+   check(near(world.origin(neck2).y, 40, 1e-6), "the neck still follows the path");
+   const double turn = directionDegrees(world.bones[head].apply({1, 0}) - world.origin(head)) -
+                       directionDegrees(world.bones[neck2].apply({1, 0}) - world.origin(neck2));
+   check(near(wrapDegrees(turn), -90, 1e-6), "the head keeps its own angle to the neck");
 }
 
 void testRoundTrip(const Check& check)
@@ -459,7 +512,9 @@ void testPaths(const Check& check)
    testMixes(check);
    testClosedAndStoredLengths(check);
    testOrderWithIk(check);
+   testFollowRunsBeforeLegs(check);
    testBoundPath(check);
    testDrawAndFollow(check);
+   testChainEnd(check);
    testRoundTrip(check);
 }

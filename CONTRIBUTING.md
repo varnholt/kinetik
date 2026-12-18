@@ -17,6 +17,7 @@ Build: see the [README](README.md#build-it-yourself). Try every change with `exa
 | `src/exporters` | sprite sheets, Aseprite JSON, GIFs, frames: one `Exporter` per format |
 | `src/motion` | motion from video: reading videos, pose tracking, turning a track into keys |
 | `src/editor` | the Dear ImGui editor: one file pair per panel or dialog |
+| `src/agent` | the tools AI agents use on an editor, and `kinetik_mcp`, the server that offers them |
 | `tests` | unit tests, run by CI on every push |
 | `resources` | the app icon: `icon.png` (embedded for the window), `icon.ico` and `icon.rc` for the Windows executables |
 
@@ -71,6 +72,10 @@ Each kind of extension is one class or one registration; nothing else has to cha
 - **Command**: `Editor::addCommand(name, shortcut label, chord, run, isEnabled, context)`. Put it
   into a menu with `editor.mainMenu().addItem("Animation", name)`. Changes to the document go
   through `Editor::edit("label", ...)` so they can be undone.
+- **Agent tool**: add it with `AgentTools::add` in the `src/agent` file of its area: a name, what
+  it does for the agent, the JSON schema of its arguments, and what it runs. Change the document
+  through the editor (`Editor::edit` and the editor's own functions), so it can be undone and
+  shows in an open editor too.
 - **From outside**: Lua scripts and compiled add-ons in a plugins folder reach the same four
   through `src/plugins` (see [plugins/README.md](plugins/README.md)).
 
