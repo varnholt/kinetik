@@ -17,3 +17,7 @@ Film the move with a phone or webcam; Kinetik turns it into keys on your charact
 The result is a normal animation: clean it up like any other. One undo takes it back.
 
 On macOS and Linux, Kinetik reads videos with [FFmpeg](https://ffmpeg.org): install it first.
+
+The pose model (RTMPose, Apache 2.0) was trained partly on datasets that allow only
+non-commercial use. Kinetik is free and non-commercial; check those terms before using tracked
+motion in a commercial project.
