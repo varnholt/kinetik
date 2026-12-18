@@ -107,12 +107,14 @@ std::vector<std::filesystem::path> EditorPlugins::defaultFolders() const
 
 void EditorPlugins::load(const std::vector<std::filesystem::path>& folders)
 {
+   _manager.setDisabledNames(_editor.userSettings().disabledPlugins);
    _manager.loadFolders(folders);
    offerContributions();
 }
 
 void EditorPlugins::reload()
 {
+   _manager.setDisabledNames(_editor.userSettings().disabledPlugins);
    _manager.reload();
    offerContributions();
 }
@@ -120,6 +122,16 @@ void EditorPlugins::reload()
 void EditorPlugins::setEnabled(Plugin& plugin, bool isEnabled)
 {
    _manager.setEnabled(plugin, isEnabled);
+   std::set<std::string>& disabled = _editor.userSettings().disabledPlugins;
+   if (isEnabled)
+   {
+      disabled.erase(plugin.name());
+   }
+   else
+   {
+      disabled.insert(plugin.name());
+   }
+   _editor.saveUserSettings();
    offerContributions();
 }
 
@@ -329,6 +341,7 @@ void EditorPlugins::offerImporter(const PluginImporter& importer)
    entry.needsProject = true;
    const std::string name = importer.name;
    entry.import = [this, name](Editor&, const std::vector<std::filesystem::path>& files) { runImporter(name, files); };
+   entry.isAvailable = [this, name] { return findImporter(name) != nullptr; };
    _editor.importers().add(std::move(entry));
    _offeredImporters.insert(name);
 }

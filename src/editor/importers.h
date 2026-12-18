@@ -20,7 +20,9 @@ struct Importer
    std::string fileMenuCommand;  // the command that asks for such files, listed in the File menu; empty: none
    std::string startButton;      // a button on the start screen that runs the command; empty: none
    std::string startTooltip;
+   std::function<bool()> isAvailable;  // false while it cannot run, e.g. its plugin is off; empty: always
 
+   // True when it is available and the file is one of its kinds.
    bool reads(const std::filesystem::path& file) const;
 };
 

@@ -111,6 +111,9 @@ void PluginManager::loadFile(const std::filesystem::path& file)
    {
       plugin = std::make_unique<NativePlugin>(file);
    }
-   plugin->load();
+   if (!_disabledNames.contains(plugin->name()))
+   {
+      plugin->load();
+   }
    _plugins.push_back(std::move(plugin));
 }

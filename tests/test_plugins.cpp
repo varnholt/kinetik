@@ -173,7 +173,8 @@ const Key<double>* firstRotateKey(const Animation& animation)
 
 void testEditorPlugins(const Check& check)
 {
-   Editor editor;
+   const auto settingsFolder = testFolder("editor_settings");
+   Editor editor(settingsFolder);
    editor.openProject(EXAMPLE_PROJECT_FILE);
    editor.plugins().load({EXAMPLE_PLUGINS_FOLDER});
    editor.selectAnimation(0);
@@ -206,6 +207,25 @@ void testEditorPlugins(const Check& check)
       std::ranges::any_of(animations, [](const Animation& a) { return (a.name == "imported") && (a.frameCount == 8); }),
       "a script importer reads its kind of file into the project"
    );
+
+   Plugin* moves = editor.plugins().manager().find(folder / "moves.lua");
+   editor.plugins().setEnabled(*moves, false);
+   check(
+      editor.importers().forFile(folder / "jump.moves", true) == nullptr, "a disabled plugin's importer no longer takes its kind of file"
+   );
+   {
+      Editor nextSession(settingsFolder);
+      nextSession.openProject(EXAMPLE_PROJECT_FILE);
+      nextSession.plugins().load({folder});
+      const Plugin* listed = nextSession.plugins().manager().find(folder / "moves.lua");
+      check((listed != nullptr) && !listed->isLoaded(), "a plugin turned off stays off in the next session, still listed");
+      check(nextSession.importers().forFile(folder / "jump.moves", true) == nullptr, "and its importer stays out of the way");
+      nextSession.plugins().setEnabled(*nextSession.plugins().manager().find(folder / "moves.lua"), true);
+   }
+   Editor thirdSession(settingsFolder);
+   thirdSession.openProject(EXAMPLE_PROJECT_FILE);
+   thirdSession.plugins().load({folder});
+   check(thirdSession.plugins().manager().find(folder / "moves.lua")->isLoaded(), "turning it on again is remembered too");
 
    editor.plugins().load({TEST_PLUGINS_FOLDER});
    editor.runCommand("Run forever");
