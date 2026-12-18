@@ -1,11 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Smooth exports start no more threads than there are processor cores: each frame is drawn in one pass while the frames render side by side. The pictures are the same.
+- GIF exports are repeatable: exporting the same animation twice gives the same file. Frames with few colours used to carry random bytes in their colour table.
+
 ## 1.1.1
 
 - Docs: the README and the guides show the key features as short clips recorded in the editor.
 - Snapshot runs can record: `KINETIK_SNAPSHOT_FRAMES` saves every frame with the mouse cursor, on a steady 60 frames a second clock, and scripted drags glide between their points ([technical notes](docs/technical.md#screenshots-without-a-person-at-the-screen)).
 - Large characters such as the dragon stay smooth in the editor: the mix preview draws only when something it shows changes, the timeline's frame pictures are drawn small and only for frames whose pose changed, frames are drawn on every processor core, and while you drag, scrub or play a quick picture stands in until the full one follows. Exports are unchanged.
-- Smooth exports start no more threads than there are processor cores: each frame is drawn in one pass while the frames render side by side. The pictures are the same.
 
 ## 1.1.0
 
