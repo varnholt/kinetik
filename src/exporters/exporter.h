@@ -9,6 +9,7 @@
 #include <nlohmann/json.hpp>
 
 #include "core/project.h"
+#include "core/smooth_frames.h"
 #include "exporters/frame_strip.h"
 #include "pixel/frame_renderer.h"
 
@@ -17,6 +18,7 @@ struct ExportReport
 {
    std::vector<std::filesystem::path> written;
    std::vector<std::string> errors;
+   std::vector<std::string> notes;  // worth knowing, but nothing failed, like a format that stood in for another
 };
 
 // Notes a file as written, or as an error when `isWritten` is false.
@@ -64,6 +66,9 @@ public:
    void record(bool isWritten, const std::filesystem::path& path);
    void writeJson(const std::filesystem::path& path, const nlohmann::ordered_json& json);
    void writePng(const Image& image, const std::filesystem::path& path);
+   void addError(const std::string& error);
+   // Adds a note once, however many animations or skins run into it.
+   void addNote(const std::string& note);
 
    // The sprite sheet of every animation, rendered and packed once for all sheet formats.
    const std::vector<SheetRow>& sheetRows();
@@ -76,6 +81,10 @@ public:
    // The exported sprites of one animation, rendered once for every format that needs them.
    const SpriteFrames& sprites(const Animation& animation);
 
+   // The smooth frames of one animation at the export's size, rendered once for every format
+   // that needs them.
+   const SmoothFrames& smoothFrames(const Animation& animation);
+
 private:
    const Project& _project;
    const std::vector<const Animation*>& _animations;
@@ -87,6 +96,15 @@ private:
    bool _isSheetImageWritten = false;
    const Animation* _spritesOf = nullptr;
    SpriteFrames _sprites;
+   const Animation* _smoothFramesOf = nullptr;
+   SmoothFrames _smoothFrames;
+};
+
+// What an export format makes: pixel art sprites or smooth, full-resolution art.
+enum class OutputStyle
+{
+   PixelArt,
+   Smooth,
 };
 
 // A kind of file Kinetik exports, like GIFs or a sprite sheet with its JSON. The export dialog
@@ -103,6 +121,8 @@ public:
    virtual std::string_view label() const = 0;
    // The file extensions written, like ".gif".
    virtual std::vector<std::string_view> fileKinds() const = 0;
+   // Where the export dialog lists it.
+   virtual OutputStyle style() const;
 
    // Whether the project's export settings ask for this format.
    virtual bool isChosen(const ExportSettings& settings) const = 0;

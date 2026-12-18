@@ -12,5 +12,8 @@ void testSlotKeys(const Check& check);
 // Paths and path constraints (test_paths.cpp).
 void testPaths(const Check& check);
 
+// Texture atlases, smooth frames, PNG sequences and videos (test_smooth_output.cpp).
+void testSmoothOutput(const Check& check);
+
 // The editor's shortcuts and importers (test_editor.cpp), when the editor is built.
 void testEditor(const Check& check);

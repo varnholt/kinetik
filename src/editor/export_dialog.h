@@ -1,10 +1,12 @@
 #pragma once
 
+#include <optional>
 #include <string>
 
 #include "editor/panel.h"
 
 class Editor;
+class Exporter;
 struct ExportReport;
 struct ExportSettings;
 
@@ -30,7 +32,13 @@ public:
 private:
    void drawDestination(Editor& editor);
    void drawFiles(Editor& editor);
+   void drawPresets(ExportSettings& e);
+   void drawFormats(ExportSettings& e, bool isSmooth);
+   void drawFormatExtras(ExportSettings& e, const Exporter& exporter);
    void drawGifScale(ExportSettings& e);
+   void drawVideoFormat(ExportSettings& e);
+   void drawAtlasOptions(ExportSettings& e);
+   void drawSmoothSize(ExportSettings& e);
    void drawSkinChoice(Editor& editor);
    void drawResult(Editor& editor);
    void drawButtons(Editor& editor);
@@ -38,4 +46,6 @@ private:
    bool _openRequested = false;
    int _written = -1;
    std::string _lastError;
+   std::string _lastNote;
+   std::optional<bool> _hasFfmpeg;  // checked once per opening, only when a video format needs it
 };

@@ -1,6 +1,9 @@
 #include "editor/export_dialog.h"
 
+#include <algorithm>
+#include <array>
 #include <string>
+#include <vector>
 
 #ifdef _WIN32
 // windows.h must come first: the other Windows headers rely on its definitions
@@ -16,6 +19,7 @@
 #include "editor/widgets.h"
 #include "exporters/export_all.h"
 #include "exporters/exporter_registry.h"
+#include "exporters/video_export.h"
 
 namespace
 {
@@ -23,6 +27,54 @@ constexpr float dialogWidth = 560.0f;
 constexpr float labelWidth = 130.0f;
 constexpr float buttonWidth = 110.0f;
 constexpr std::string_view gifExporterId = "gif";
+constexpr std::string_view videoExporterId = "video";
+constexpr std::string_view spineExporterId = "spine";
+constexpr float extrasColumn = 0.55f;  // where a format's own setting starts on its row
+constexpr int maxGifScale = 8;
+constexpr float smallestPercent = 10.0f;
+constexpr float largestPercent = 400.0f;
+constexpr float percent = 100.0f;
+constexpr int largestPadding = 8;
+constexpr std::array<int, 4> pageSizes{512, 1024, 2048, 4096};
+
+// A one-click choice of formats for a common goal.
+struct ExportPreset
+{
+   ui::Segment segment;
+   std::vector<std::string_view> exporterIds;
+};
+
+const std::vector<ExportPreset>& exportPresets()
+{
+   static const std::vector<ExportPreset> presets{
+      {{ICON_FA_TABLE_CELLS "  Pixel art sheet", "Sprite sheet with the engine's and Aseprite's JSON, and a GIF of each animation"},
+       {"engine", "aseprite", "gif"}},
+      {{ICON_FA_GAMEPAD "  Game runtime", "Spine JSON and a packed texture atlas: any Spine runtime loads them as they are"},
+       {spineExporterId}},
+      {{ICON_FA_FILM "  Video", "A smooth video of each animation"}, {videoExporterId}},
+      {{ICON_FA_IMAGES "  PNG frames", "Smooth, full-size PNG frames of each animation, for video editors and engines"}, {"sequence"}},
+   };
+   return presets;
+}
+
+// The preset whose formats are exactly the chosen ones, or -1.
+int matchingPreset(const ExportSettings& e)
+{
+   const auto& presets = exportPresets();
+   for (size_t i = 0; i < presets.size(); ++i)
+   {
+      const bool isMatch = std::ranges::all_of(
+         exporters(),
+         [&](const auto& exporter)
+         { return exporter->isChosen(e) == (std::ranges::find(presets[i].exporterIds, exporter->id()) != presets[i].exporterIds.end()); }
+      );
+      if (isMatch)
+      {
+         return static_cast<int>(i);
+      }
+   }
+   return -1;
+}
 
 void showInExplorer(const std::filesystem::path& folder)
 {
@@ -38,6 +90,7 @@ void ExportDialog::setLastReport(const ExportReport& report)
 {
    _written = static_cast<int>(report.written.size());
    _lastError = report.errors.empty() ? std::string() : report.errors.front();
+   _lastNote = report.notes.empty() ? std::string() : report.notes.front();
 }
 
 void ExportDialog::draw(Editor& editor)
@@ -48,6 +101,8 @@ void ExportDialog::draw(Editor& editor)
       _openRequested = false;
       _written = -1;
       _lastError.clear();
+      _lastNote.clear();
+      _hasFfmpeg.reset();
    }
    const ImGuiViewport* viewport = ImGui::GetMainViewport();
    ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Appearing, {0.5f, 0.5f});
@@ -105,19 +160,11 @@ void ExportDialog::drawFiles(Editor& editor)
    {
       return;
    }
-   for (const auto& exporter : exporters())
-   {
-      const std::string label(exporter->label());
-      bool isChosen = exporter->isChosen(e);
-      if (ImGui::Checkbox(label.c_str(), &isChosen))
-      {
-         exporter->setChosen(e, isChosen);
-      }
-      if (exporter->id() == gifExporterId)
-      {
-         drawGifScale(e);
-      }
-   }
+   drawPresets(e);
+   ImGui::Spacing();
+   drawFormats(e, false);
+   ImGui::Spacing();
+   drawFormats(e, true);
    ImGui::Spacing();
    ui::heading("Options");
    ImGui::Checkbox("Both directions (_r, and mirrored _l)", &e.bothDirections);
@@ -126,17 +173,177 @@ void ExportDialog::drawFiles(Editor& editor)
    ImGui::Spacing();
 }
 
+// One click picks the formats for a goal; the checkboxes below fine-tune them.
+void ExportDialog::drawPresets(ExportSettings& e)
+{
+   const auto& presets = exportPresets();
+   std::vector<ui::Segment> segments;
+   for (const ExportPreset& preset : presets)
+   {
+      segments.push_back(preset.segment);
+   }
+   int selected = matchingPreset(e);
+   if (ui::segmented("presets", &selected, segments))
+   {
+      for (const auto& exporter : exporters())
+      {
+         const auto& ids = presets[selected].exporterIds;
+         exporter->setChosen(e, std::ranges::find(ids, exporter->id()) != ids.end());
+      }
+   }
+}
+
+void ExportDialog::drawFormats(ExportSettings& e, bool isSmooth)
+{
+   const OutputStyle style = isSmooth ? OutputStyle::Smooth : OutputStyle::PixelArt;
+   ui::heading(isSmooth ? "Smooth art" : "Pixel art");
+   for (const auto& exporter : exporters())
+   {
+      if (exporter->style() != style)
+      {
+         continue;
+      }
+      const std::string label(exporter->label());
+      bool isChosen = exporter->isChosen(e);
+      if (ImGui::Checkbox(label.c_str(), &isChosen))
+      {
+         exporter->setChosen(e, isChosen);
+      }
+      drawFormatExtras(e, *exporter);
+   }
+   if (isSmooth)
+   {
+      drawSmoothSize(e);
+   }
+}
+
+// The one setting a format has, on its row or right below it.
+void ExportDialog::drawFormatExtras(ExportSettings& e, const Exporter& exporter)
+{
+   if (exporter.id() == gifExporterId)
+   {
+      drawGifScale(e);
+   }
+   else if (exporter.id() == videoExporterId)
+   {
+      drawVideoFormat(e);
+   }
+   else if (exporter.id() == spineExporterId)
+   {
+      drawAtlasOptions(e);
+   }
+}
+
 // Next to the GIF checkbox: how much bigger than the sprites the GIFs are.
 void ExportDialog::drawGifScale(ExportSettings& e)
 {
-   ImGui::SameLine(ImGui::GetContentRegionAvail().x * 0.55f);
+   ImGui::SameLine(ImGui::GetContentRegionAvail().x * extrasColumn);
    ImGui::BeginDisabled(!e.gifs);
    ImGui::AlignTextToFramePadding();
    ImGui::TextDisabled("Scale");
    ImGui::SameLine();
    ImGui::SetNextItemWidth(-FLT_MIN);
-   ImGui::SliderInt("##gifscale", &e.gifScale, 1, 8, "%dx");
+   ImGui::SliderInt("##gifscale", &e.gifScale, 1, maxGifScale, "%dx");
    ImGui::EndDisabled();
+}
+
+// Next to the video checkbox: the file type, and a word when FFmpeg is needed but missing.
+void ExportDialog::drawVideoFormat(ExportSettings& e)
+{
+   ImGui::SameLine(ImGui::GetContentRegionAvail().x * extrasColumn);
+   ImGui::BeginDisabled(!e.videos);
+   ImGui::AlignTextToFramePadding();
+   ImGui::TextDisabled("Format");
+   ImGui::SameLine();
+   ImGui::SetNextItemWidth(-FLT_MIN);
+   const VideoFormatInfo& current = videoFormatNamed(e.videoFormat);
+   const std::string currentLabel(current.label);
+   if (ImGui::BeginCombo("##videoformat", currentLabel.c_str()))
+   {
+      for (const VideoFormatInfo& format : videoFormats())
+      {
+         const std::string label(format.label);
+         if (ImGui::Selectable(label.c_str(), format.name == current.name))
+         {
+            e.videoFormat = std::string(format.name);
+         }
+      }
+      ImGui::EndCombo();
+   }
+   ImGui::EndDisabled();
+   if (!e.videos || !current.needsFfmpeg)
+   {
+      return;
+   }
+   if (!_hasFfmpeg)
+   {
+      _hasFfmpeg = isFfmpegInstalled();
+   }
+   if (!*_hasFfmpeg)
+   {
+      ImGui::PushStyleColor(ImGuiCol_Text, theme::warning);
+      ImGui::TextWrapped("FFmpeg is not installed: the videos become animated PNGs. Install FFmpeg (free, ffmpeg.org) for MP4 and WebM.");
+      ImGui::PopStyleColor();
+   }
+}
+
+// Below the atlas checkbox, folded away: how the parts are packed.
+void ExportDialog::drawAtlasOptions(ExportSettings& e)
+{
+   if (!e.spineRuntime)
+   {
+      return;
+   }
+   ImGui::Indent();
+   if (ImGui::TreeNodeEx("Atlas options", ImGuiTreeNodeFlags_SpanAvailWidth))
+   {
+      AtlasSettings& atlas = e.atlas;
+      if (ui::beginProperties("atlas", labelWidth))
+      {
+         ui::property("Page size", "The longest side of a texture page; more parts go onto more pages");
+         const std::string size = std::to_string(atlas.maxPageSize);
+         if (ImGui::BeginCombo("##pagesize", size.c_str()))
+         {
+            for (const int side : pageSizes)
+            {
+               if (ImGui::Selectable(std::to_string(side).c_str(), side == atlas.maxPageSize))
+               {
+                  atlas.maxPageSize = side;
+               }
+            }
+            ImGui::EndCombo();
+         }
+         ui::property("Padding", "Transparent pixels between the parts, so they never bleed into each other");
+         ImGui::SliderInt("##padding", &atlas.padding, 0, largestPadding, "%d px");
+         ui::endProperties();
+      }
+      ImGui::Checkbox("Trim transparent borders", &atlas.trim);
+      ImGui::Checkbox("Rotate parts to pack tighter", &atlas.rotate);
+      ImGui::Checkbox("Power of two page sizes", &atlas.powerOfTwo);
+      ui::tooltip("Only old graphics hardware needs page sides like 512 or 1024");
+      ImGui::TreePop();
+   }
+   ImGui::Unindent();
+}
+
+// How big the smooth frames and videos are, compared with the art.
+void ExportDialog::drawSmoothSize(ExportSettings& e)
+{
+   if (!e.pngSequences && !e.videos)
+   {
+      return;
+   }
+   if (!ui::beginProperties("smooth", labelWidth))
+   {
+      return;
+   }
+   ui::property("Size", "100% draws the parts at their own resolution");
+   float size = static_cast<float>(e.smoothScale) * percent;
+   if (ImGui::SliderFloat("##smoothsize", &size, smallestPercent, largestPercent, "%.0f%%"))
+   {
+      e.smoothScale = size / percent;
+   }
+   ui::endProperties();
 }
 
 void ExportDialog::drawSkinChoice(Editor& editor)
@@ -170,8 +377,15 @@ void ExportDialog::drawResult(Editor& editor)
       ImGui::PushStyleColor(ImGuiCol_Text, theme::danger);
       ImGui::TextWrapped(ICON_FA_TRIANGLE_EXCLAMATION "  %s", _lastError.c_str());
       ImGui::PopStyleColor();
+      return;
    }
-   else if (_written >= 0)
+   if (!_lastNote.empty())
+   {
+      ImGui::PushStyleColor(ImGuiCol_Text, theme::warning);
+      ImGui::TextWrapped(ICON_FA_CIRCLE_INFO "  %s", _lastNote.c_str());
+      ImGui::PopStyleColor();
+   }
+   if (_written >= 0)
    {
       ImGui::PushStyleColor(ImGuiCol_Text, theme::success);
       ImGui::TextWrapped(ICON_FA_CIRCLE_CHECK "  Exported %d files.", _written);
