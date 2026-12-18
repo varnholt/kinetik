@@ -55,7 +55,7 @@ Something looks off? Change that frame and play again.
 ## 5. Save
 
 - **Ctrl+S** saves.
-- **Ctrl+E** exports sprite sheets and GIFs.
+- **Ctrl+E** exports sprite sheets, GIFs, videos and more ([Exporting](exporting.md)).
 
 ---
 
@@ -77,3 +77,8 @@ Something looks off? Change that frame and play again.
 - Set **Playback** to **Loop**.
 - Tick **Two-step cycle** when you create it.
 - Pose only the first step, then press **Ctrl+M**. The second step is made for you.
+
+## Next
+
+- Animate your own drawing: [Your own character](your-character.md).
+- Every other page is listed in the [README](../README.md#start-here).

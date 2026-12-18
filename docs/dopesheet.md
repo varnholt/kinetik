@@ -15,7 +15,9 @@ The timeline is a dopesheet: every diamond is a key. Selected keys turn blue.
 | slower or faster | **Alt**+drag the first or last selected key |
 | copy, paste | **Ctrl+C**, then **Ctrl+V** on another frame (or with another bone selected) |
 | delete | **Delete** |
+| shift whole rows | **Alt+Shift+,** / **Alt+Shift+.** (offset cycle), e.g. let an arm trail the legs |
 | easing | right-click a key |
 | everything | **Ctrl+A** |
 
-With no keys selected, **Ctrl+C**, **Ctrl+V** and **Delete** work on the pose and the frame as before.
+- In a loop, keys moved past the end come back in at the start, and the loop stays closed.
+- With no keys selected, **Ctrl+C**, **Ctrl+V** and **Delete** work on the pose and the frame.
