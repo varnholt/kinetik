@@ -96,9 +96,30 @@ void PathProperties::draw(Editor& editor)
       drawModes(editor, selected);
       ui::endProperties();
    }
-   if (editor.isRigMode() && ImGui::Button(ICON_FA_LINK_SLASH "  Stop following the path"))
+   drawChainButtons(editor, selected);
+}
+
+// In Rig mode: end the chain at the selected bone (a head on a neck stays free), or stop it.
+void PathProperties::drawChainButtons(Editor& editor, int constraint)
+{
+   if (!editor.isRigMode())
    {
-      editor.stopFollowingPath(selected);
+      return;
+   }
+   const int bone = editor.selectedBone();
+   if ((bone >= 0) && canEndPathChainAt(editor.rig(), bone))
+   {
+      const std::string label = std::string(ICON_FA_SCISSORS "  End the chain at ") + editor.rig().bones[bone].name;
+      if (ImGui::Button(label.c_str()))
+      {
+         editor.endPathChainAtSelectedBone();
+      }
+      ui::tooltip("The bones below this one stop following the path, e.g. a head at the end of a neck");
+      ImGui::SameLine();
+   }
+   if (ImGui::Button(ICON_FA_LINK_SLASH "  Stop following the path"))
+   {
+      editor.stopFollowingPath(constraint);
    }
 }
 

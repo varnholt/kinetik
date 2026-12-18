@@ -76,6 +76,10 @@ batches so that features touching the same code don't collide.
 
 - [x] AI agents: `kinetik_mcp`, an MCP server, lets Claude Code and other agents build, animate, look at and export characters, live in the open editor when the artist allows it
 
+### After 1.0: gaps found building the boss example
+
+- [x] Paths: end a chain at any bone, so a head on a neck stays free
+
 ### Later
 
 - Spine binary format, importing animations from other projects

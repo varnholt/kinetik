@@ -13,6 +13,7 @@ public:
 
 private:
    void drawFollowButton(Editor& editor);
+   void drawChainButtons(Editor& editor, int constraint);
    void drawPosition(Editor& editor, int constraint, PathValue value);
    void drawOptions(Editor& editor, int constraint, PathValue value);
    void drawModes(Editor& editor, int constraint);
