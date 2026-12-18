@@ -39,10 +39,10 @@ struct PathAttachment
 {
    std::string name;
    bool closed = false;
-   bool constantSpeed = true;          // bones are spread by real distance along the curve
-   std::vector<PathVertex> vertices;   // every point's three vertices, in order
-   std::vector<double> lengths;        // the length up to the end of each curve, for !constantSpeed
-   std::string color;                  // the colour Spine draws it in, as rrggbbaa
+   bool constantSpeed = true;         // bones are spread by real distance along the curve
+   std::vector<PathVertex> vertices;  // every point's three vertices, in order
+   std::vector<double> lengths;       // the length up to the end of each curve, for !constantSpeed
+   std::string color;                 // the colour Spine draws it in, as rrggbbaa
 
    int pointCount() const
    {

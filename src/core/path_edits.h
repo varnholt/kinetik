@@ -28,9 +28,10 @@ std::vector<int> pathSlots(const Rig& rig);
 // The bones that carry the points of any path.
 std::vector<int> pathPointBones(const Rig& rig);
 
-// A tail or rope starting at `bone`: the bone, its only child, that child's only child, and so
-// on. Bones that carry path points are not part of it.
-std::vector<int> chainFrom(const Rig& rig, int bone);
+// A tail or rope starting at `bone` that can follow the path of `pathSlot`: the bone, its only
+// child, that child's only child, and so on. Bones that carry path points are not part of it,
+// and it ends above the bones the path hangs on, which would chase their own path.
+std::vector<int> chainFrom(const Rig& rig, int bone, int pathSlot);
 
 // Makes `chain` follow the path of `pathSlot`, from the path's start, each bone pointing at
 // the next, spaced by their lengths. A chain that already follows a path switches to this one.
@@ -53,8 +54,8 @@ void renumberPathBones(Rig& rig, const std::vector<int>& newIndex);
 void renumberPathSlots(Project& project, const std::vector<int>& newIndex);
 
 // Moves vertex `vertex` of the path `name` of `slot` to `target` (rig space, setup pose).
-// Moving a point brings its handles along; moving a handle turns the opposite one with it, so
-// the curve stays smooth, unless `isCorner`.
+// Moving a point brings its handles along (a point with a bone of its own moves that bone);
+// moving a handle turns the opposite one with it, so the curve stays smooth, unless `isCorner`.
 void movePathVertex(Rig& rig, int slot, const std::string& name, int vertex, Vec2 target, bool isCorner);
 
 // Stores the curve lengths of the path `name` of `slot` as the setup pose has them, which

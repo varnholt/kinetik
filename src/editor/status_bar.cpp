@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 #include <chrono>
 
 #include <IconsFontAwesome6.h>
@@ -65,7 +66,8 @@ void Editor::drawEditingState()
       const Animation* a = animation();
       if (_isRigMode)
       {
-         ImGui::Text(ICON_FA_PERSON_RAYS "  Rig mode    %s", (rigTool == RigTool::Arrange) ? "Arrange parts" : "Draw bones");
+         static constexpr std::array<const char*, 3> rigToolNames{"Arrange parts", "Draw bones", "Draw paths"};
+         ImGui::Text(ICON_FA_PERSON_RAYS "  Rig mode    %s", rigToolNames[static_cast<size_t>(rigTool)]);
       }
       else if (a != nullptr)
       {

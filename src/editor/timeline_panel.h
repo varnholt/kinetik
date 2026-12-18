@@ -23,6 +23,7 @@ enum class RowKind
    BoneChannel,  // rotate, translate or scale of an expanded bone
    Slot,
    Ik,
+   Path,
    Color,
    DrawOrder,
    Event

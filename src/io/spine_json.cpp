@@ -17,7 +17,7 @@ constexpr double timeRoundingFactor = 10000.0;  // key times are written with fo
 constexpr double valueEpsilon = 1e-9;
 constexpr std::array<double, 9> commonFrameRates{30, 24, 60, 12, 15, 20, 25, 10, 8};
 constexpr const char* writtenSpineVersion = "4.1.00";
-constexpr int ikCurveChannels = 2;  // Spine eases an IK key's mix and softness separately
+constexpr int ikCurveChannels = 2;       // Spine eases an IK key's mix and softness separately
 constexpr int pathMixCurveChannels = 3;  // rotate, x and y
 constexpr int rgbaCurveChannels = 4;
 constexpr int rgbCurveChannels = 3;

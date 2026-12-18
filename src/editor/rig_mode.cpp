@@ -348,6 +348,14 @@ void Editor::registerRigCommands()
    );
    addCommand("Bone tool (draw bones)", "N", ImGuiKey_N, [this] { rigTool = RigTool::Bones; }, inRigMode, CommandContext::RigMode);
    addCommand(
+      "Path tool (draw paths for tails and ropes)",
+      "Shift+P",
+      ImGuiMod_Shift | ImGuiKey_P,
+      [this] { rigTool = RigTool::Path; },
+      inRigMode,
+      CommandContext::RigMode
+   );
+   addCommand(
       "Delete the selected part or bone", "Delete", ImGuiKey_Delete, [this] { deleteSelectedRigItem(); }, canDelete, CommandContext::RigMode
    );
    addCommand(

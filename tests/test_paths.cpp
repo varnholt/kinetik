@@ -101,7 +101,8 @@ bool linksAt(const WorldPose& world, const std::vector<double>& xs)
    for (size_t i = 0; i < xs.size(); ++i)
    {
       const int bone = firstLink + static_cast<int>(i);
-      isAt = isAt && near(world.origin(bone).x, xs[i], 1e-6) && near(world.origin(bone).y, 0, 1e-6) && near(worldRotation(world, bone), 0, 1e-6);
+      isAt = isAt && near(world.origin(bone).x, xs[i], 1e-6) && near(world.origin(bone).y, 0, 1e-6) &&
+             near(worldRotation(world, bone), 0, 1e-6);
    }
    return isAt;
 }
@@ -245,8 +246,20 @@ void testClosedAndStoredLengths(const Check& check)
    loop.name = "loop";
    loop.closed = true;
    const double third = 100.0 / 3.0;
-   loop.vertices = {at(0, third), at(0, 0), at(third, 0),           at(100 - third, 0),   at(100, 0),   at(100, third),
-                    at(100, 100 - third), at(100, 100), at(100 - third, 100), at(third, 100), at(0, 100), at(0, 100 - third)};
+   loop.vertices = {
+      at(0, third),
+      at(0, 0),
+      at(third, 0),
+      at(100 - third, 0),
+      at(100, 0),
+      at(100, third),
+      at(100, 100 - third),
+      at(100, 100),
+      at(100 - third, 100),
+      at(third, 100),
+      at(0, 100),
+      at(0, 100 - third)
+   };
    Rig rig = makeChainRig(loop);
    constraintOf(rig).setup.position = 0.25;
    const WorldPose quarter = solved(rig);
@@ -277,10 +290,7 @@ void testOrderWithIk(const Check& check)
    constraintOf(rig).order = 3;
    check(near(worldRotation(solved(rig), 3), 0, 1e-6), "a path that runs after the IK has the last word");
    rig.ikConstraints[0].order = 3;
-   check(
-      (rig.constraintSolveOrder().front() == ConstraintStep{ConstraintStep::Kind::Ik, 0}),
-      "on equal order IK runs first, as in Spine"
-   );
+   check((rig.constraintSolveOrder().front() == ConstraintStep{ConstraintStep::Kind::Ik, 0}), "on equal order IK runs first, as in Spine");
 }
 
 void testBoundPath(const Check& check)
@@ -312,12 +322,18 @@ void testDrawAndFollow(const Check& check)
    project.poses.push_back({"rest", setupPose(rig)});
    const std::vector<PathPointPlacement> points{{{0, 0}, {-60, 0}, {60, 0}}, {{180, 0}, {120, 0}, {240, 0}}};
    const int slot = addPath(project, 0, points, false);
-   check((slot >= 0) && (rig.slots[slot].paths.size() == 1) && (rig.findBone("path_1") >= 0), "drawing a path adds it with a bone per point");
-   const std::vector<int> chain = chainFrom(rig, 1);
+   check(
+      (slot >= 0) && (rig.slots[slot].paths.size() == 1) && (rig.findBone("path_1") >= 0), "drawing a path adds it with a bone per point"
+   );
+   const std::vector<int> chain = chainFrom(rig, 1, slot);
    check(chain == std::vector<int>{1, 2, 3}, "the chain runs from the picked bone down its only children");
+   check(chainFrom(rig, 0, slot).empty(), "a bone the path hangs on cannot follow it");
    followPath(project, chain, slot);
    const WorldPose world = solved(rig);
-   check(near(world.origin(1).x, 0, 1e-6) && near(world.origin(2).x, 40, 1e-6) && near(world.origin(3).y, 0, 1e-6), "the chain lies on the drawn path");
+   check(
+      near(world.origin(1).x, 0, 1e-6) && near(world.origin(2).x, 40, 1e-6) && near(world.origin(3).y, 0, 1e-6),
+      "the chain lies on the drawn path"
+   );
    check(project.poses[0].pose.paths.size() == 1, "saved poses get the new constraint's values");
 
    Animation wag;
@@ -336,7 +352,10 @@ void testDrawAndFollow(const Check& check)
 
    movePathVertex(rig, slot, "path", 2, {60, 60}, false);
    const std::vector<Vec2> vertices = pathWorldVertices(rig.slots[slot].paths[0], solved(rig).bones, 0);
-   check(near(vertices[0].x, -60 / std::sqrt(2.0), 1e-6) && near(vertices[0].y, -60 / std::sqrt(2.0), 1e-6), "dragging a handle turns the opposite one with it");
+   check(
+      near(vertices[0].x, -60 / std::sqrt(2.0), 1e-6) && near(vertices[0].y, -60 / std::sqrt(2.0), 1e-6),
+      "dragging a handle turns the opposite one with it"
+   );
 
    project.spine.animations.push_back(wag);
    deleteBone(project, rig.findBone("tail2"));
@@ -397,7 +416,10 @@ void testRoundTrip(const Check& check)
    check(near(samplePose(rig, swing, 0).paths[0].mix.y, 0.5), "a mix key without mixY takes mixX");
 
    const OrderedJson saved = toSpineJson(loaded.document);
-   check(saved["transform"][0]["order"] == 0 && saved["ik"][0]["order"] == 1 && saved["path"][0]["order"] == 2, "constraint orders are written without gaps");
+   check(
+      saved["transform"][0]["order"] == 0 && saved["ik"][0]["order"] == 1 && saved["path"][0]["order"] == 2,
+      "constraint orders are written without gaps"
+   );
    const SpineLoadResult again = loadSpineJson(writeTemporary("paths_saved.json", saved.dump()), {});
    check(again.ok, "the saved skeleton loads again");
    if (!again.ok)
@@ -414,13 +436,16 @@ void testRoundTrip(const Check& check)
    bool sameKeys = (rereadKeys.position.size() == timelines.position.size()) && (rereadKeys.mix.size() == timelines.mix.size());
    for (size_t i = 0; sameKeys && (i < timelines.position.size()); ++i)
    {
-      sameKeys = (rereadKeys.position[i].frame == timelines.position[i].frame) && near(rereadKeys.position[i].value, timelines.position[i].value) &&
+      sameKeys = (rereadKeys.position[i].frame == timelines.position[i].frame) &&
+                 near(rereadKeys.position[i].value, timelines.position[i].value) &&
                  (rereadKeys.position[i].curve.type == timelines.position[i].curve.type);
    }
    check(sameKeys, "path keys survive a save");
    const WorldPose before = solveWorld(rig, samplePose(rig, swing, 6));
    const WorldPose after = solveWorld(reread, samplePose(reread, again.document.animations.at(0), 6));
-   check(near(before.origin(2).x, after.origin(2).x, 1e-6) && near(before.origin(2).y, after.origin(2).y, 1e-6), "the saved rig moves the same");
+   check(
+      near(before.origin(2).x, after.origin(2).x, 1e-6) && near(before.origin(2).y, after.origin(2).y, 1e-6), "the saved rig moves the same"
+   );
 }
 }  // namespace
 

@@ -49,6 +49,36 @@ void shiftVertex(const WorldPose& setup, int slotBone, PathVertex& vertex, Vec2 
    }
 }
 
+// The bone that carries the point `point` (its own vertex index) and both its handles alone,
+// as `addPath` makes them, or -1. Moving that bone moves the point.
+int pointBone(const Rig& rig, const PathAttachment& path, int point)
+{
+   const std::vector<VertexBinding>& own = path.vertices[point].bindings;
+   if ((own.size() != 1) || (own[0].weight != 1.0))
+   {
+      return -1;
+   }
+   const int bone = own[0].bone;
+   int uses = 0;
+   for (const SlotData& slot : rig.slots)
+   {
+      for (const PathAttachment& other : slot.paths)
+      {
+         for (const PathVertex& v : other.vertices)
+         {
+            uses += static_cast<int>(std::ranges::count(v.bindings, bone, &VertexBinding::bone));
+         }
+      }
+   }
+   const bool carriesOnlyThisPoint = uses == verticesPerPathPoint;
+   const bool carriesWholePoint = std::ranges::all_of(
+      path.vertices.begin() + (point - pointVertexOffset),
+      path.vertices.begin() + (point + pointVertexOffset + 1),
+      [bone](const PathVertex& v) { return (v.bindings.size() == 1) && (v.bindings[0].bone == bone); }
+   );
+   return (carriesOnlyThisPoint && carriesWholePoint) ? bone : -1;
+}
+
 template <typename Value>
 std::map<int, Value> withoutKey(const std::map<int, Value>& values, int removed)
 {
@@ -153,10 +183,17 @@ std::vector<int> pathPointBones(const Rig& rig)
    return bones;
 }
 
-std::vector<int> chainFrom(const Rig& rig, int bone)
+std::vector<int> chainFrom(const Rig& rig, int bone, int pathSlot)
 {
-   const std::vector<int> carriers = pathPointBones(rig);
-   auto isLink = [&carriers](int b) { return std::ranges::find(carriers, b) == carriers.end(); };
+   const std::vector<int> pointCarriers = pathPointBones(rig);
+   std::vector<int> pathCarriers = pointCarriers;
+   pathCarriers.push_back(rig.slots[pathSlot].bone);
+   auto isLink = [&](int b)
+   {
+      const bool carriesPoints = std::ranges::find(pointCarriers, b) != pointCarriers.end();
+      const bool carriesPath = std::ranges::any_of(pathCarriers, [&](int carrier) { return rig.isDescendant(carrier, b); });
+      return !carriesPoints && !carriesPath;
+   };
    std::vector<int> chain;
    for (int b = bone; (b >= 0) && isLink(b);)
    {
@@ -185,9 +222,8 @@ int followPath(Project& project, const std::vector<int>& chain, int pathSlot)
       { return std::ranges::any_of(c.bones, [&chain](int b) { return std::ranges::find(chain, b) != chain.end(); }); }
    );
    PathConstraintData constraint;
-   constraint.name = uniqueName(
-      rig.bones[chain.front()].name + followSuffix, [&rig](const std::string& n) { return rig.findPathConstraint(n) >= 0; }
-   );
+   constraint.name =
+      uniqueName(rig.bones[chain.front()].name + followSuffix, [&rig](const std::string& n) { return rig.findPathConstraint(n) >= 0; });
    constraint.order = rig.nextConstraintOrder();
    constraint.bones = chain;
    constraint.target = pathSlot;
@@ -287,7 +323,12 @@ void movePathVertex(Rig& rig, int slot, const std::string& name, int vertex, Vec
    const std::vector<Vec2> world = pathWorldVertices(*path, setup.bones, slotBone);
    const Vec2 delta = target - world[vertex];
    const int point = (vertex / verticesPerPathPoint) * verticesPerPathPoint + pointVertexOffset;
-   if (vertex == point)
+   const int carrier = pointBone(rig, *path, point);
+   if ((vertex == point) && (carrier >= 0))
+   {
+      moveBone(rig, carrier, setup.origin(carrier) + delta);
+   }
+   else if (vertex == point)
    {
       for (int v = point - pointVertexOffset; v <= point + pointVertexOffset; ++v)
       {

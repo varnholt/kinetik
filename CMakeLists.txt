@@ -311,6 +311,11 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/new_cycle_dialog.h
         src/editor/opengl.h
         src/editor/panel.h
+        src/editor/path_commands.cpp
+        src/editor/path_overlay.cpp
+        src/editor/path_overlay.h
+        src/editor/path_properties.cpp
+        src/editor/path_properties.h
         src/editor/pixel_panel.cpp
         src/editor/pixel_panel.h
         src/editor/playback.cpp

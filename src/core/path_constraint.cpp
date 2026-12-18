@@ -16,7 +16,7 @@ constexpr int noCurve = -1;
 constexpr int beforeCurve = -2;
 constexpr int afterCurve = -3;
 constexpr int floatsPerVertex = 2;
-constexpr int floatsPerCurve = 6;   // a point and both handles, x and y each
+constexpr int floatsPerCurve = 6;      // a point and both handles, x and y each
 constexpr int floatsPerPlacement = 3;  // x, y, rotation
 constexpr int segmentCount = 10;
 constexpr double segmentFraction = 0.1;
@@ -100,7 +100,12 @@ double spacingMultiplier(PathSpacingMode mode, double pathLength, int spacesCoun
 
 // The runtime's positions for paths that keep the lengths stored in the file.
 Floats positionsByStoredLengths(
-   const PathConstraintData& data, const PathAttachment& path, const Floats& vertices, double position, const Floats& spaces, bool tangents
+   const PathConstraintData& data,
+   const PathAttachment& path,
+   const Floats& vertices,
+   double position,
+   const Floats& spaces,
+   bool tangents
 )
 {
    const int spacesCount = static_cast<int>(spaces.size());
@@ -195,7 +200,12 @@ Floats positionsByStoredLengths(
 // The runtime's positions for constant speed: curves are measured in the current pose, so bones
 // are spread by real distance.
 Floats positionsAtConstantSpeed(
-   const PathConstraintData& data, const PathAttachment& path, const Floats& vertices, double position, const Floats& spaces, bool tangents
+   const PathConstraintData& data,
+   const PathAttachment& path,
+   const Floats& vertices,
+   double position,
+   const Floats& spaces,
+   bool tangents
 )
 {
    const int spacesCount = static_cast<int>(spaces.size());
@@ -501,7 +511,7 @@ std::vector<Affine> solvePathConstraint(
    const Floats spaces = boneSpaces(rig, data, value.spacing, bones, lengths);
    const Floats vertices = flattened(pathVertices);
    const Floats positions = path.constantSpeed ? positionsAtConstantSpeed(data, path, vertices, value.position, spaces, tangents)
-                                                : positionsByStoredLengths(data, path, vertices, value.position, spaces, tangents);
+                                               : positionsByStoredLengths(data, path, vertices, value.position, spaces, tangents);
 
    double boneX = positions[0];
    double boneY = positions[1];

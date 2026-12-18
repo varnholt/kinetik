@@ -242,7 +242,9 @@ void writePathConstraints(const Rig& rig, Json& root)
       }
       out["bones"] = bones;
       out["target"] = rig.slots[path.target].name;
-      writeIfChanged(out, "positionMode", modeName(path.positionMode, positionModeNames), modeName(neutral.positionMode, positionModeNames));
+      writeIfChanged(
+         out, "positionMode", modeName(path.positionMode, positionModeNames), modeName(neutral.positionMode, positionModeNames)
+      );
       writeIfChanged(out, "spacingMode", modeName(path.spacingMode, spacingModeNames), modeName(neutral.spacingMode, spacingModeNames));
       writeIfChanged(out, "rotateMode", modeName(path.rotateMode, rotateModeNames), modeName(neutral.rotateMode, rotateModeNames));
       writeIfChanged(out, "rotation", path.offsetRotation, 0.0);
