@@ -26,6 +26,8 @@ const wchar_t* filterFor(FileChoice choice)
          return L"PNG images (*.png)\0*.png\0";
       case FileChoice::Skeleton:
          return L"Spine skeleton (*.json)\0*.json\0";
+      case FileChoice::CopyFolder:
+         return L"A new folder for the copy\0*.\0";
       case FileChoice::CharacterPicture:
          return L"Character pictures (*.png, *.psd, *.aseprite)\0*.png;*.psd;*.aseprite;*.ase\0All files\0*.*\0";
       case FileChoice::Video:
@@ -95,7 +97,8 @@ std::optional<std::filesystem::path> askForFileToSave(FileChoice choice, const s
    ofn.lpstrFilter = filterFor(choice);
    ofn.lpstrFile = file;
    ofn.nMaxFile = MAX_PATH;
-   ofn.lpstrDefExt = L"json";
+   ofn.lpstrDefExt = (choice == FileChoice::Skeleton) ? L"json" : nullptr;
+   ofn.lpstrTitle = (choice == FileChoice::CopyFolder) ? L"Name a new folder for your copy of the example" : nullptr;
    ofn.Flags = OFN_OVERWRITEPROMPT | OFN_NOCHANGEDIR;
    if (!GetSaveFileNameW(&ofn))
    {

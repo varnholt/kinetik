@@ -4,6 +4,7 @@
 
 - Example character: a fire-breathing dragon end boss with 9 animations, a second skin, hit boxes and events. It opens the README.
 - Kinetik has an app icon: on the window, the task bar and the Windows executables.
+- Examples on the start screen and in **File > Open example**: one click opens a sample character; the first save asks where to keep your copy, so the example stays as it is. A new folder in `examples` shows up by itself. AI agents list and open them too (`list_examples`, `open_example`).
 - AI agents: `kinetik_mcp` lets Claude Code and other agents build, animate, look at and export characters, and work live in the open editor when you tick "Let AI agents edit" in the live link popup ([AI agents](docs/ai-agents.md)).
 - Blend modes for parts: Add, Screen and Multiply, for fire, glow and shadows. Saved as Spine's slot blend, shown in the animation view, the previews and every export.
 - Long thin parts (tails, whiskers, ropes) bend smoothly: Make it bend puts points all along them, spaced by the part's thickness instead of its length.

@@ -201,6 +201,14 @@ void Editor::chooseCharacterLocation()
       _rigPathRequest = RigPathRequest::SaveCharacter;
       return;
    }
+   if (_openExample)
+   {
+      if (const auto folder = askForFileToSave(FileChoice::CopyFolder, std::filesystem::path(_openExample->name).wstring()))
+      {
+         saveExampleCopy(*folder);
+      }
+      return;
+   }
    const std::filesystem::path suggested =
       _isUntitled ? std::filesystem::path(std::string(newCharacterName) + skeletonExtension) : _project->skeletonFile().filename();
    if (const auto file = askForFileToSave(FileChoice::Skeleton, suggested.wstring()))
@@ -211,6 +219,11 @@ void Editor::chooseCharacterLocation()
 
 void Editor::saveCharacterAs(const std::filesystem::path& skeleton)
 {
+   if (_openExample)
+   {
+      saveExampleCopy(skeleton);
+      return;
+   }
    std::filesystem::path file = skeleton;
    if (std::filesystem::is_directory(file))
    {
@@ -227,6 +240,15 @@ void Editor::saveCharacterAs(const std::filesystem::path& skeleton)
    rememberRecentFile(_project->projectFile().string());
 }
 
+const char* Editor::saveTitle() const
+{
+   if (_openExample)
+   {
+      return "Save a copy of the example";
+   }
+   return _isUntitled ? "Save the new character" : "Save as";
+}
+
 void Editor::drawRigPathPopup()
 {
    if (_rigPathRequest == RigPathRequest::None)
@@ -234,7 +256,7 @@ void Editor::drawRigPathPopup()
       return;
    }
    const bool isAddingImages = _rigPathRequest == RigPathRequest::AddImages;
-   const char* title = isAddingImages ? "Add images" : (_isUntitled ? "Save the new character" : "Save as");
+   const char* title = isAddingImages ? "Add images" : saveTitle();
    if (!ImGui::IsPopupOpen(title))
    {
       ImGui::OpenPopup(title);
@@ -247,7 +269,8 @@ void Editor::drawRigPathPopup()
    ImGui::SetNextItemWidth(theme::px(pathFieldWidth));
    ImGui::InputTextWithHint(
       "##path",
-      isAddingImages ? "PNG files or folders, separated by ;" : "folder or .json file to save the character as",
+      isAddingImages ? "PNG files or folders, separated by ;"
+                     : (_openExample ? "a new folder for your copy of the example" : "folder or .json file to save the character as"),
       _rigPath,
       sizeof(_rigPath)
    );

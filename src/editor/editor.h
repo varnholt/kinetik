@@ -23,6 +23,7 @@
 #include "editor/reference_sheet.h"
 #include "editor/texture.h"
 #include "editor/user_settings.h"
+#include "io/examples.h"
 
 class ViewportPanel;
 class CurvePanel;
@@ -46,6 +47,7 @@ class LiveLinkPanel;
 class ActOutPanel;
 class LiveCameraPanel;
 class EditorPlugins;
+class ExampleGallery;
 
 // A rendered frame: the large art and its sprite, as images and textures.
 struct RenderedFrame
@@ -64,6 +66,12 @@ public:
    ~Editor();
 
    void openProject(const std::filesystem::path& path);
+   // The sample characters that ship with Kinetik.
+   const std::vector<Example>& examples() const;
+   // Opens an example without changing it: the first save asks where to keep a copy of it.
+   void openExample(const Example& example);
+   // The open character has no place of its own on disk yet (new, or an example): saving asks for one.
+   bool needsSaveLocation() const;
    // Files dropped onto the window: PNGs and folders of them become parts, anything else opens.
    void openDroppedFiles(const std::vector<std::filesystem::path>& files);
    // Brings a file in with the importer for its kind (see importers()), else opens it as a project.
@@ -475,6 +483,7 @@ private:
    bool ensureProjectFor(const std::filesystem::path& drawing);
    void chooseCharacterLocation();
    void drawRigPathPopup();
+   const char* saveTitle() const;  // of the popup asking where to save
    void deleteSelectedRigItem();
    void toggleSelectedLimbEnd();
    void setProject(Project project);
@@ -496,6 +505,9 @@ private:
    void drawStatusMessage();
    void finishExport(const ExportReport& report, bool isCancelled);
    void rememberRecentFile(const std::string& file);
+   // Copies the open example into a new folder named like `chosen` and goes on with the copy.
+   void saveExampleCopy(const std::filesystem::path& chosen);
+   void drawExamples(float width);
    void dropStaleFrameCache();
    void restoreSnapshot(DocumentSnapshot snapshot);
    DocumentSnapshot snapshot(const std::string& label) const;
@@ -553,6 +565,8 @@ private:
 
    bool _isRigMode = false;
    bool _isUntitled = false;  // a new character that has no place on disk yet
+   std::unique_ptr<ExampleGallery> _exampleGallery;
+   std::optional<Example> _openExample;  // the example open unchanged from its shipped files
    int _animationBeforeRig = -1;
    int _selectedPart = -1;
    int _selectedPathSlot = -1;

@@ -30,6 +30,7 @@
 #include "exporters/export_all.h"
 #include "exporters/exporter_registry.h"
 #include "exporters/frame_strip.h"
+#include "io/examples.h"
 #include "io/layered_file.h"
 #include "io/mix_setup_json.h"
 #include "io/spine_json.h"
@@ -1473,6 +1474,44 @@ std::vector<std::string> layerNames(const LayeredImage& drawing)
    return names;
 }
 
+// Examples are found by their folders, opened as pictures and copied whole.
+void testExamples()
+{
+   const auto shipped = emptyTestFolder("examples_shipped");
+   const std::filesystem::path player = std::filesystem::path(EXAMPLE_PROJECT_FILE).parent_path().parent_path();
+   std::filesystem::copy(player, shipped / "hero", std::filesystem::copy_options::recursive);
+   std::filesystem::create_directories(shipped / "notes");
+   std::ofstream(shipped / "notes" / "readme.txt") << "not an example";
+   std::filesystem::create_directories(shipped / "blob");
+   std::ofstream(shipped / "blob" / "blob.kinetik.json") << "{}";
+   savePng(filledImage(4, 4, {255, 0, 0, 255}), shipped / "blob" / "preview.png");
+
+   const std::vector<Example> examples = findExamples({shipped, shipped / "missing"});
+   check(examples.size() == 2, "every folder with a project file is an example, other folders are not");
+   if (examples.size() != 2)
+   {
+      return;
+   }
+   const Example& blob = examples[0];
+   const Example& hero = examples[1];
+   check((blob.name == "blob") && (hero.name == "hero"), "examples are named after their folders, in order");
+   check(hero.projectFile == shipped / "hero" / "spine" / "player.kinetik.json", "the project file is found below the example's folder");
+   check((blob.preview == shipped / "blob" / "preview.png") && hero.preview.empty(), "a preview.png is found when there is one");
+   check(exampleThumbnail(blob, 64).width == 4, "an example with a preview.png shows it");
+   const Image drawn = exampleThumbnail(hero, 64);
+   check(
+      (drawn.width == 64) && std::ranges::any_of(drawn.pixels, [](const Rgba& pixel) { return pixel.a == 255; }),
+      "an example without a preview shows its character, drawn to fit"
+   );
+
+   const auto copies = emptyTestFolder("examples_copies");
+   const auto copied = copyExample(hero, copies / "mine");
+   check(
+      copied && std::filesystem::exists(*copied) && (*copied == copies / "mine" / "spine" / "player.kinetik.json"), "a copy has all files"
+   );
+   check(!copyExample(hero, copies / "mine"), "a copy never goes into a folder that holds files");
+}
+
 void testPhotoshopLayers()
 {
    const Rgba red{200, 0, 0, 255};
@@ -1675,6 +1714,7 @@ int main(int argc, char** argv)
    testPhotoshopLayers();
    testAsepriteLayers();
    testLayerImport();
+   testExamples();
    testSlotKeys(check);
    testMeshes(check);
    testPaths(check);

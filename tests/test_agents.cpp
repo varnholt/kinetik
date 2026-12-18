@@ -126,6 +126,34 @@ void testMcpOverStdio(const Check& check)
    check(!isOk(answers.at(9)), "a call naming no real animation fails and says why");
 }
 
+// An agent starts from a sample character: it lists them and opens a copy it may change.
+void testAgentStartsFromExample(const Check& check)
+{
+   const auto folder = emptyTestFolder("mcp_example");
+   const auto shippedTime = std::filesystem::last_write_time(EXAMPLE_PROJECT_FILE);
+   const auto answers = runServer(
+      folder,
+      {request(1, "initialize", {{"protocolVersion", "2025-06-18"}, {"capabilities", Json::object()}}),
+       toolCall(2, "list_examples", Json::object()),
+       toolCall(3, "open_example", {{"name", "player"}, {"folder", (folder / "mine").string()}}),
+       toolCall(4, "save_project", Json::object()),
+       toolCall(5, "open_example", {{"name", "player"}, {"folder", (folder / "mine").string()}})}
+   );
+   if (answers.size() != 5)
+   {
+      check(false, "kinetik_mcp answers every example request");
+      return;
+   }
+   const std::string listed = answers.at(2)["result"]["content"][0].value("text", "");
+   check(isOk(answers.at(2)) && listed.contains("\"player\""), "the agent sees the examples that ship with Kinetik");
+   check(
+      isOk(answers.at(3)) && isOk(answers.at(4)) && std::filesystem::exists(folder / "mine" / "spine" / "player.kinetik.json"),
+      "the agent opens and saves a copy of an example in its own folder"
+   );
+   check(std::filesystem::last_write_time(EXAMPLE_PROJECT_FILE) == shippedTime, "the example itself stays as it is");
+   check(!isOk(answers.at(5)), "a copy never goes into a folder that holds files");
+}
+
 // An editor with the live link on, as the artist runs it, pumped beside the test.
 class RunningEditor
 {
@@ -212,6 +240,7 @@ void testAgentEditsReachOpenEditor(const Check& check)
 void testAgents(const Check& check)
 {
    testMcpOverStdio(check);
+   testAgentStartsFromExample(check);
    testOnlyThisComputerMayEdit(check);
    testAgentEditsReachOpenEditor(check);
 }

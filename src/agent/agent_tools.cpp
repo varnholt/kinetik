@@ -6,6 +6,7 @@
 #include "core/cycle_tools.h"
 #include "core/rig_building.h"
 #include "editor/editor.h"
+#include "editor/example_gallery.h"
 #include "exporters/export_all.h"
 #include "exporters/exporter_registry.h"
 #include "io/project_settings.h"
@@ -302,12 +303,59 @@ void AgentTools::addProjectTools()
       }
    );
    add(
+      {"list_examples",
+       "The sample characters that ship with Kinetik, rigged and animated, to start from or to learn from. Open one with "
+       "open_example.",
+       objectSchema(Json::object())},
+      [this](const Json&)
+      {
+         Json examples = Json::array();
+         for (const Example& example : _editor.examples())
+         {
+            examples.push_back({{"name", example.name}, {"title", exampleTitle(example)}, {"project_file", example.projectFile.string()}});
+         }
+         return textResult(examples.dump(1));
+      }
+   );
+   add(
+      {"open_example",
+       "Copies a sample character (see list_examples) with all its files into a new folder and opens the copy, so saving "
+       "never changes the example.",
+       objectSchema(
+          {{"name", stringProperty("The example's name, e.g. player")},
+           {"folder", stringProperty("A new or empty folder for the copy, e.g. C:/art/my_player")},
+           {"discard_changes", discardChangesProperty()}},
+          {"name", "folder"}
+       )},
+      [this](const Json& arguments)
+      {
+         checkUnsavedWorkMayGo(_editor, arguments);
+         const std::string name = arguments.at("name").get<std::string>();
+         const auto example = std::ranges::find(_editor.examples(), name, &Example::name);
+         if (example == _editor.examples().end())
+         {
+            throw ToolError("no example " + name + "; list_examples names them");
+         }
+         const auto copied = copyExample(*example, arguments.at("folder").get<std::string>());
+         if (!copied)
+         {
+            throw ToolError(copied.error());
+         }
+         _editor.openProject(*copied);
+         return textResult(describeProject(_editor).dump(1));
+      }
+   );
+   add(
       {"save_project",
        "Saves the character. With a path, saves it there as a new Spine skeleton (.json) and goes on with that copy.",
        objectSchema({{"path", stringProperty("Optional: save as this skeleton file instead")}})},
       [this](const Json& arguments)
       {
          openProject(_editor);
+         if (_editor.needsSaveLocation() && !arguments.contains("path"))
+         {
+            throw ToolError("the open character has no place on disk yet: pass a path");
+         }
          if (arguments.contains("path"))
          {
             _editor.saveCharacterAs(arguments["path"].get<std::string>());
