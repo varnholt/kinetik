@@ -1,0 +1,209 @@
+#include <filesystem>
+
+#include "agent/agent_arguments.h"
+#include "agent/agent_tools.h"
+#include "core/rig_building.h"
+#include "editor/editor.h"
+
+// Building the character as Rig mode does: parts from images, pivots, bones and what hangs on
+// what. Every change works on the setup pose and is one undo step.
+
+namespace
+{
+// Rig changes show in Rig mode, as when the artist makes them.
+Project& projectInRigMode(Editor& editor)
+{
+   Project& project = openProject(editor);
+   if (!editor.isRigMode())
+   {
+      editor.toggleRigMode();
+   }
+   return project;
+}
+
+Json describeBone(const Rig& rig, int bone)
+{
+   const WorldPose world = setupWorldWithoutIk(rig);
+   const Vec2 pivot = world.origin(bone);
+   const Vec2 tip = world.tip(bone, rig.bones[bone].length);
+   const int parent = rig.bones[bone].parent;
+   return {
+      {"bone", rig.bones[bone].name},
+      {"parent", (parent >= 0) ? Json(rig.bones[parent].name) : Json()},
+      {"pivot_in_rig", readablePoint(pivot)},
+      {"tip_in_rig", readablePoint(tip)}
+   };
+}
+
+// Runs a change of one bone's placement as one undo step; IK targets follow their chains.
+Json placeBone(Editor& editor, const std::string& label, const Json& arguments, const std::function<void(Rig&, int)>& change)
+{
+   Project& project = projectInRigMode(editor);
+   const int bone = boneNamed(project.spine.rig, arguments.at("bone").get<std::string>());
+   editor.editRig(
+      label,
+      [&]
+      {
+         change(project.spine.rig, bone);
+         fitIkTargetsToChains(project.spine.rig);
+      }
+   );
+   return textResult(describeBone(project.spine.rig, bone).dump());
+}
+
+Json boneAndPoint(const char* pointName, const std::string& pointDescription)
+{
+   return objectSchema(
+      {{"bone", stringProperty("The bone; a part's own bone has the part's name")}, {pointName, pointProperty(pointDescription)}},
+      {"bone", pointName}
+   );
+}
+}  // namespace
+
+void AgentTools::addRigTools()
+{
+   add(
+      {"add_parts",
+       std::string("Adds PNG images (or the PNGs in folders) as parts, each on a bone of its own, laid out around a point. "
+                   "Then place each part's pivot (set_pivot) and hang it on the part it belongs to (hang_on). "
+       ) + rigSpaceNote,
+       objectSchema(
+          {{"images", stringListProperty("PNG files or folders of them")},
+           {"at", pointProperty("Optional: where in rig space; default the middle of the stage")}},
+          {"images"}
+       )},
+      [this](const Json& arguments)
+      {
+         Project& project = projectInRigMode(_editor);
+         std::vector<std::filesystem::path> files;
+         for (const Json& image : arguments.at("images"))
+         {
+            files.emplace_back(image.get<std::string>());
+         }
+         const size_t partsBefore = project.spine.rig.slots.size();
+         _editor.addParts(files, arguments.contains("at") ? pointFrom(arguments["at"]) : _editor.stageMiddle());
+         const Rig& rig = project.spine.rig;
+         if (rig.slots.size() == partsBefore)
+         {
+            throw ToolError(_editor.statusMessage());
+         }
+         Json added = Json::array();
+         for (size_t slot = partsBefore; slot < rig.slots.size(); ++slot)
+         {
+            added.push_back(describeBone(rig, rig.slots[slot].bone));
+         }
+         return textResult(added.dump(1));
+      }
+   );
+   add(
+      {"set_pivot",
+       std::string("Moves the point a bone turns around (its joint), like dragging a part's dot in Rig mode. The part stays where "
+                   "it is. "
+       ) + rigSpaceNote,
+       boneAndPoint("at", "The pivot in rig space")},
+      [this](const Json& arguments)
+      { return placeBone(_editor, "move joint", arguments, [&](Rig& rig, int bone) { movePivot(rig, bone, pointFrom(arguments["at"])); }); }
+   );
+   add(
+      {"move_bone",
+       "Moves a part, or a bone, with everything on it, so its pivot lands on a point in rig space.",
+       boneAndPoint("to", "Where its pivot goes, in rig space")},
+      [this](const Json& arguments)
+      { return placeBone(_editor, "move part", arguments, [&](Rig& rig, int bone) { moveBone(rig, bone, pointFrom(arguments["to"])); }); }
+   );
+   add(
+      {"aim_bone",
+       "Turns a bone towards a point and makes it reach there, without moving its pictures or child bones: an upper arm "
+       "should point at the elbow, a forearm at the wrist.",
+       boneAndPoint("tip", "Where the bone's tip goes, in rig space")},
+      [this](const Json& arguments)
+      { return placeBone(_editor, "turn bone", arguments, [&](Rig& rig, int bone) { aimBone(rig, bone, pointFrom(arguments["tip"])); }); }
+   );
+   add(
+      {"hang_on",
+       "Hangs a bone (and its part) on another, like dropping a part onto the one it belongs to in Rig mode: nothing moves, "
+       "and the first part hung on a limb turns that limb's bone towards the joint. A hand or foot needs two parts above it; "
+       "then run_command 'Hand or foot: set up IK for the selected part' with the part makes it a hand or foot.",
+       objectSchema(
+          {{"bone", stringProperty("The bone or part to hang")}, {"on", stringProperty("The bone or part it hangs on")}}, {"bone", "on"}
+       )},
+      [this](const Json& arguments)
+      {
+         Project& project = projectInRigMode(_editor);
+         Rig& rig = project.spine.rig;
+         const std::string name = arguments.at("bone").get<std::string>();
+         const int bone = boneNamed(rig, name);
+         const int parent = boneNamed(rig, arguments.at("on").get<std::string>());
+         if ((bone == parent) || rig.isDescendant(parent, bone))
+         {
+            throw ToolError(arguments["on"].get<std::string>() + " hangs on " + name + " itself");
+         }
+         _editor.editRig("hang " + name, [&] { hangOn(project, bone, parent); });
+         return textResult(describeBone(rig, rig.findBone(name)).dump());
+      }
+   );
+   add(
+      {"add_bone",
+       std::string("Adds a bone without a picture from one point to another, under a parent bone, like the Bone tool. ") + rigSpaceNote,
+       objectSchema(
+          {{"parent", stringProperty("The bone it hangs on")},
+           {"from", pointProperty("Its pivot in rig space")},
+           {"to", pointProperty("Its tip in rig space")},
+           {"name", stringProperty("Optional: its name")}},
+          {"parent", "from", "to"}
+       )},
+      [this](const Json& arguments)
+      {
+         Project& project = projectInRigMode(_editor);
+         const int parent = boneNamed(project.spine.rig, arguments.at("parent").get<std::string>());
+         const std::string name = arguments.value("name", "");
+         if (!name.empty() && (project.spine.rig.findBone(name) >= 0))
+         {
+            throw ToolError("there is a bone " + name + " already");
+         }
+         int added = -1;
+         _editor.editRig(
+            "draw bone",
+            [&]
+            {
+               added = addBone(project, parent, pointFrom(arguments.at("from")), pointFrom(arguments.at("to")));
+               if (!name.empty())
+               {
+                  renameBone(project.spine.rig, added, name);
+               }
+            }
+         );
+         return textResult(describeBone(project.spine.rig, added).dump());
+      }
+   );
+   add(
+      {"rename",
+       "Renames a part (its bone too) or a bone.",
+       objectSchema(
+          {{"part", stringProperty("The part to rename")},
+           {"bone", stringProperty("Or the bone to rename")},
+           {"name", stringProperty("The new name")}},
+          {"name"}
+       )},
+      [this](const Json& arguments)
+      {
+         Rig& rig = openProject(_editor).spine.rig;
+         const std::string name = arguments.at("name").get<std::string>();
+         if ((rig.findBone(name) >= 0) || (rig.findSlot(name) >= 0))
+         {
+            throw ToolError("the name " + name + " is taken");
+         }
+         if (arguments.contains("part"))
+         {
+            const int part = partNamed(rig, arguments["part"].get<std::string>());
+            _editor.editRig("rename " + rig.slots[part].name, [&] { renamePart(rig, part, name); });
+         }
+         else
+         {
+            const int bone = boneNamed(rig, arguments.at("bone").get<std::string>());
+            _editor.editRig("rename " + rig.bones[bone].name, [&] { renameBone(rig, bone, name); });
+         }
+         return textResult("Renamed to " + name + ".");
+      }
+   );
+}

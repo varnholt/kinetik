@@ -1,24 +1,11 @@
 #include "link/link_snapshot.h"
 
-#include <stb_image_write.h>
-
 #include "core/mesh_binding.h"
 #include "exporters/spine_runtime_exporter.h"
 #include "exporters/texture_atlas.h"
 
 namespace
 {
-constexpr int bytesPerPixel = 4;
-
-std::string pngBytes(const Image& image)
-{
-   std::string bytes;
-   const auto append = [](void* context, void* data, int size)
-   { static_cast<std::string*>(context)->append(static_cast<const char*>(data), static_cast<size_t>(size)); };
-   stbi_write_png_to_func(append, &bytes, image.width, image.height, bytesPerPixel, image.pixels.data(), image.width * bytesPerPixel);
-   return bytes;
-}
-
 // Every part image any skin uses that is loaded; the export reports the missing ones.
 std::vector<NamedImage> loadedPartImages(const Project& project)
 {

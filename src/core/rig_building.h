@@ -37,6 +37,12 @@ void aimBone(Rig& rig, int bone, Vec2 tip);
 // `parent` is the bone itself or lies below it.
 bool setParent(Project& project, int bone, int parent);
 
+// Hangs `bone` on `parent` the way dropping a part onto another does in Rig mode: attached
+// without moving, and the first bone hung on a part that hangs on something itself turns that
+// part's bone towards its joint, as the bones of a limb point at the next joint. IK targets
+// follow. False (and no change) when `setParent` refuses.
+bool hangOn(Project& project, int bone, int parent);
+
 // Attaches a part's image to another bone, keeping it in place.
 void setSlotBone(Rig& rig, int slot, int bone);
 

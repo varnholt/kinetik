@@ -5,6 +5,11 @@
 
 #include <algorithm>
 
+namespace
+{
+constexpr int bytesPerPixel = 4;  // RGBA8
+}  // namespace
+
 Image::Image(int w, int h) : width(w), height(h), pixels(static_cast<size_t>(w) * h)
 {
 }
@@ -55,7 +60,18 @@ bool savePng(const Image& image, const std::filesystem::path& path)
       std::error_code ignored;
       std::filesystem::create_directories(path.parent_path(), ignored);
    }
-   return stbi_write_png(path.string().c_str(), image.width, image.height, 4, image.pixels.data(), image.width * 4) != 0;
+   return stbi_write_png(
+             path.string().c_str(), image.width, image.height, bytesPerPixel, image.pixels.data(), image.width * bytesPerPixel
+          ) != 0;
+}
+
+std::string pngBytes(const Image& image)
+{
+   std::string bytes;
+   const auto append = [](void* context, void* data, int size)
+   { static_cast<std::string*>(context)->append(static_cast<const char*>(data), static_cast<size_t>(size)); };
+   stbi_write_png_to_func(append, &bytes, image.width, image.height, bytesPerPixel, image.pixels.data(), image.width * bytesPerPixel);
+   return bytes;
 }
 
 void blit(const Image& source, Image& target, int x, int y)

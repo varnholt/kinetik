@@ -42,6 +42,22 @@ const Exporter* findExporter(std::string_view id)
    return (it == list.end()) ? nullptr : it->get();
 }
 
+std::optional<std::string> chooseOnlyFormats(ExportSettings& settings, const std::vector<std::string>& ids)
+{
+   for (const std::string& id : ids)
+   {
+      if (findExporter(id) == nullptr)
+      {
+         return id;
+      }
+   }
+   for (const auto& exporter : registry())
+   {
+      exporter->setChosen(settings, std::ranges::find(ids, exporter->id()) != ids.end());
+   }
+   return std::nullopt;
+}
+
 void addExporter(std::unique_ptr<Exporter> exporter)
 {
    registry().push_back(std::move(exporter));

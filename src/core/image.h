@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <optional>
+#include <string>
 #include <vector>
 
 struct Rgba
@@ -48,6 +49,8 @@ std::optional<Image> loadPng(const std::filesystem::path& path);
 // Decodes PNG file bytes held in memory (for example data embedded into the executable).
 std::optional<Image> decodePng(const unsigned char* bytes, std::size_t size);
 bool savePng(const Image& image, const std::filesystem::path& path);
+// The bytes of a PNG file of the image, as savePng would write them.
+std::string pngBytes(const Image& image);
 
 // Copies `source` into `target` at (x, y); pixels outside the target are dropped.
 void blit(const Image& source, Image& target, int x, int y);

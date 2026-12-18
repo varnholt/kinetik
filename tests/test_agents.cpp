@@ -1,0 +1,203 @@
+// AI agents: kinetik_mcp driven over standard input and output as an agent drives it, and agent
+// tool calls that reach an open editor through its live link.
+
+#include <atomic>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <sstream>
+#include <string>
+#include <thread>
+
+#include <nlohmann/json.hpp>
+
+#include "agent/editor_link.h"
+#include "check.h"
+#include "core/image.h"
+#include "editor/editor.h"
+#include "editor/live_link_panel.h"
+#include "io/program_pipe.h"
+#include "link/link_protocol.h"
+
+namespace
+{
+using Json = nlohmann::json;
+
+constexpr int partWidth = 40;
+constexpr int partHeight = 120;
+constexpr Rgba partColor{200, 60, 40, 255};
+
+Json request(int id, const std::string& method, const Json& params)
+{
+   return {{"jsonrpc", "2.0"}, {"id", id}, {"method", method}, {"params", params}};
+}
+
+Json toolCall(int id, const std::string& tool, const Json& arguments)
+{
+   return request(id, "tools/call", {{"name", tool}, {"arguments", arguments}});
+}
+
+// Runs kinetik_mcp with these lines as its input; its answers by request id.
+std::map<int, Json> runServer(const std::filesystem::path& folder, const std::vector<Json>& lines)
+{
+   const auto input = folder / "requests.jsonl";
+   {
+      std::ofstream out(input, std::ios::binary);
+      for (const Json& line : lines)
+      {
+         out << line.dump() << '\n';
+      }
+   }
+   // --port 0: never an editor the person running the tests has open
+   CommandText command = quoted(KINETIK_MCP_FILE) + commandText(" --port 0 < ") + quoted(input);
+#ifdef _WIN32
+   command = L"\"" + command + L"\"";  // cmd.exe takes off the outer quotes of a line that starts with one
+#endif
+   std::map<int, Json> answers;
+   std::istringstream output(readAll(command));
+   for (std::string line; std::getline(output, line);)
+   {
+      const Json answer = Json::parse(line, nullptr, false);
+      if (answer.is_object() && answer.contains("id"))
+      {
+         answers[answer["id"].get<int>()] = answer;
+      }
+   }
+   return answers;
+}
+
+// The picture a render answer holds, or an empty image.
+Image renderedPicture(const Json& answer, const std::filesystem::path& file)
+{
+   for (const Json& content : answer["result"].value("content", Json::array()))
+   {
+      if (content.value("type", "") == "image")
+      {
+         std::ofstream(file, std::ios::binary) << decodeBase64(content.value("data", "")).value_or("");
+         return loadPng(file).value_or(Image{});
+      }
+   }
+   return {};
+}
+
+bool isOk(const Json& answer)
+{
+   return answer.contains("result") && !answer["result"].value("isError", true);
+}
+
+void testMcpOverStdio(const Check& check)
+{
+   const auto folder = emptyTestFolder("mcp");
+   Image arm(partWidth, partHeight);
+   arm.clear(partColor);
+   savePng(arm, folder / "arm.png");
+   const auto answers = runServer(
+      folder,
+      {request(1, "initialize", {{"protocolVersion", "2025-06-18"}, {"capabilities", Json::object()}}),
+       {{"jsonrpc", "2.0"}, {"method", "notifications/initialized"}},
+       request(2, "tools/list", Json::object()),
+       toolCall(3, "new_character", {{"path", (folder / "hero.json").string()}}),
+       toolCall(4, "add_parts", {{"images", {(folder / "arm.png").string()}}}),
+       toolCall(5, "new_animation", {{"name", "swing"}, {"frames", 8}}),
+       toolCall(6, "set_keys", {{"animation", "swing"}, {"keys", {{{"frame", 4}, {"bone", "arm"}, {"rotate", 0}}}}}),
+       toolCall(7, "render", {{"animation", "swing"}, {"frame", 0}, {"bones", false}, {"fit", false}}),
+       toolCall(8, "render", {{"animation", "swing"}, {"frame", 4}, {"bones", false}, {"fit", false}}),
+       toolCall(9, "set_keys", {{"animation", "jump"}, {"keys", {{{"frame", 0}}}}})}
+   );
+   check(answers.size() == 9, "kinetik_mcp answers every request and no notification");
+   if (answers.size() != 9)
+   {
+      return;
+   }
+   check(answers.at(1)["result"]["serverInfo"].value("name", "") == "kinetik", "it introduces itself as kinetik");
+   bool listsKeysAndRender = false;
+   for (const Json& tool : answers.at(2)["result"]["tools"])
+   {
+      listsKeysAndRender = listsKeysAndRender || (tool.value("name", "") == "set_keys");
+   }
+   check(listsKeysAndRender, "the tools include setting keys");
+   check(isOk(answers.at(3)) && std::filesystem::exists(folder / "hero.json"), "a new character is saved where the agent asked");
+   check(isOk(answers.at(4)) && isOk(answers.at(5)) && isOk(answers.at(6)), "the agent adds a part, an animation and a key");
+   const Image upright = renderedPicture(answers.at(7), folder / "frame0.png");
+   const Image turned = renderedPicture(answers.at(8), folder / "frame4.png");
+   check(!upright.isEmpty() && (upright.width == turned.width), "render returns a picture the agent can look at");
+   check(upright.pixels != turned.pixels, "the key shows in the picture: the arm turns");
+   check(!isOk(answers.at(9)), "a call naming no real animation fails and says why");
+}
+
+// An editor with the live link on, as the artist runs it, pumped beside the test.
+class RunningEditor
+{
+public:
+   explicit RunningEditor(bool acceptsAgents) : _editor(emptyTestFolder("agents_editor"))
+   {
+      LiveLinkPanel::setSettings(_editor, {0, false, acceptsAgents});
+      _editor.liveLinkPanel().setOn(_editor, true);
+      _pump = std::thread(
+         [this]
+         {
+            while (_isRunning)
+            {
+               _editor.liveLinkPanel().update(_editor);
+               std::this_thread::sleep_for(std::chrono::milliseconds{2});
+            }
+         }
+      );
+   }
+
+   ~RunningEditor()
+   {
+      stop();
+   }
+
+   uint16_t port()
+   {
+      return _editor.liveLinkPanel().server().port();
+   }
+
+   // Stops pumping, so the test may look at the editor.
+   Editor& stop()
+   {
+      _isRunning = false;
+      if (_pump.joinable())
+      {
+         _pump.join();
+      }
+      return _editor;
+   }
+
+private:
+   Editor _editor;
+   std::atomic<bool> _isRunning{true};
+   std::thread _pump;
+};
+
+void testAgentEditsReachOpenEditor(const Check& check)
+{
+   {
+      RunningEditor closed(false);
+      EditorLink link;
+      std::string error;
+      check(!link.connect(closed.port(), error) && !error.empty(), "an editor that does not let agents edit turns them away, saying why");
+   }
+   RunningEditor open(true);
+   EditorLink link;
+   std::string error;
+   check(link.connect(open.port(), error), "kinetik_mcp connects to an editor that lets agents edit");
+   const auto opened = link.callTool("open_project", {{"path", EXAMPLE_PROJECT_FILE}});
+   const auto added = link.callTool("new_animation", {{"name", "agent_wave"}, {"frames", 6}});
+   check(opened && added && !opened->value("isError", true) && !added->value("isError", true), "the editor runs the agent's tools");
+   Editor& editor = open.stop();
+   check(
+      editor.hasProject() && (editor.animation() != nullptr) && (editor.animation()->name == "agent_wave"),
+      "the artist sees the new animation at once"
+   );
+   check(editor.canUndo() && (editor.nextUndoLabel() == "new animation"), "and can undo it like their own edit");
+}
+}  // namespace
+
+void testAgents(const Check& check)
+{
+   testMcpOverStdio(check);
+   testAgentEditsReachOpenEditor(check);
+}

@@ -4,8 +4,6 @@
 
 namespace
 {
-// Games only send short requests; longer lines are dropped.
-constexpr size_t maxRequestLength = 64 * 1024;
 constexpr const char* serverName = "Kinetik";
 constexpr const char* unnamedGame = "game";
 }  // namespace
@@ -36,9 +34,9 @@ std::vector<std::string> LiveLinkServer::clientNames() const
    return names;
 }
 
-std::vector<LinkPlayRequest> LiveLinkServer::poll()
+LinkRequests LiveLinkServer::poll()
 {
-   std::vector<LinkPlayRequest> requests;
+   LinkRequests requests;
    if (!isRunning())
    {
       return requests;
@@ -52,8 +50,8 @@ void LiveLinkServer::acceptClients()
 {
    for (TcpSocket socket = _listener.accept(); socket.isOpen(); socket = _listener.accept())
    {
-      Client client{std::move(socket), LineReader(maxRequestLength), {}, {}, {}};
-      enqueue(client, MessageKind::Once, encodeLinkMessage(LinkHello{linkProtocolVersion, serverName}));
+      Client client{_nextClientId++, std::move(socket), LineReader(maxLinkRequestLength), {}, {}, {}};
+      enqueue(client, MessageKind::Once, encodeLinkMessage(LinkHello{linkProtocolVersion, serverName, _acceptsAgents}));
       if (_snapshot)
       {
          enqueue(client, MessageKind::Snapshot, encodeLinkMessage(*_snapshot));
@@ -66,7 +64,7 @@ void LiveLinkServer::acceptClients()
    }
 }
 
-bool LiveLinkServer::readClient(Client& client, std::vector<LinkPlayRequest>& requests)
+bool LiveLinkServer::readClient(Client& client, LinkRequests& requests)
 {
    const bool isConnected = client.socket.receiveInto(client.incoming.buffer());
    while (const auto line = client.incoming.nextLine())
@@ -82,7 +80,11 @@ bool LiveLinkServer::readClient(Client& client, std::vector<LinkPlayRequest>& re
       }
       else if (const auto* request = std::get_if<LinkPlayRequest>(&*message))
       {
-         requests.push_back(*request);
+         requests.plays.push_back(*request);
+      }
+      else if (const auto* call = std::get_if<LinkToolCall>(&*message))
+      {
+         requests.tools.push_back({client.id, *call});
       }
    }
    return isConnected;
@@ -126,6 +128,20 @@ void LiveLinkServer::sendToAll(MessageKind kind, const std::string& line)
    for (Client& client : _clients)
    {
       enqueue(client, kind, line);
+   }
+}
+
+void LiveLinkServer::setAcceptsAgents(bool acceptsAgents)
+{
+   _acceptsAgents = acceptsAgents;
+}
+
+void LiveLinkServer::answerTool(int client, const LinkToolResult& result)
+{
+   const auto asking = std::ranges::find(_clients, client, &Client::id);
+   if (asking != _clients.end())
+   {
+      enqueue(*asking, MessageKind::Once, encodeLinkMessage(result));
    }
 }
 

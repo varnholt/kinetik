@@ -439,6 +439,25 @@ bool setParent(Project& project, int bone, int parent)
    return true;
 }
 
+bool hangOn(Project& project, int bone, int parent)
+{
+   Rig& rig = project.spine.rig;
+   const std::string name = rig.bones[bone].name;
+   const bool isFirstChild = std::ranges::none_of(rig.bones, [parent](const BoneData& b) { return b.parent == parent; });
+   if (!setParent(project, bone, parent))
+   {
+      return false;
+   }
+   const int hung = rig.findBone(name);  // bones were sorted, so its index may have changed
+   const int holder = rig.bones[hung].parent;
+   if (isFirstChild && (rig.bones[holder].parent >= 0))
+   {
+      aimBone(rig, holder, setupWorldWithoutIk(rig).origin(hung));
+   }
+   fitIkTargetsToChains(rig);
+   return true;
+}
+
 void setSlotBone(Rig& rig, int slot, int bone)
 {
    const WorldPose world = setupWorldWithoutIk(rig);

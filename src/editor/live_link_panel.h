@@ -52,6 +52,8 @@ private:
    void publishSnapshotWhenSettled(Editor& editor);
    void publishPlayback(Editor& editor);
    void playRequested(Editor& editor, const LinkPlayRequest& request);
+   // Runs a tool an AI agent asked for, if the artist lets agents edit, and sends the result back.
+   void runAgentTool(Editor& editor, const LinkToolRequest& request);
    void drawPopup(Editor& editor);
 
    LiveLinkServer _server;

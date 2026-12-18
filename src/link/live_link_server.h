@@ -11,8 +11,23 @@ struct LinkSettings
 {
    uint16_t port = defaultLinkPort;
    bool isOpenToNetwork = false;  // off: only games on this computer can connect
+   bool acceptsAgents = false;    // AI agents (kinetik_mcp) may edit through the link
 
    bool operator==(const LinkSettings&) const = default;
+};
+
+// A tool call from an AI agent, and the connection to answer on.
+struct LinkToolRequest
+{
+   int client = 0;
+   LinkToolCall call;
+};
+
+// What connected programs asked for since the last poll.
+struct LinkRequests
+{
+   std::vector<LinkPlayRequest> plays;
+   std::vector<LinkToolRequest> tools;
 };
 
 // Kinetik's side of the live link: games connect, get the latest character and playback at once,
@@ -43,7 +58,13 @@ public:
    std::vector<std::string> clientNames() const;
 
    // Takes in new games, sends what waits for them and reads what they ask for.
-   std::vector<LinkPlayRequest> poll();
+   LinkRequests poll();
+
+   // Whether the hello to new connections says that AI agents may edit.
+   void setAcceptsAgents(bool acceptsAgents);
+
+   // Sends a tool result to the connection that asked; nothing when it has gone.
+   void answerTool(int client, const LinkToolResult& result);
 
    void publishSnapshot(LinkSnapshot snapshot);
    void publishPlayback(const LinkPlayback& playback);
@@ -66,6 +87,7 @@ private:
 
    struct Client
    {
+      int id = 0;
       TcpSocket socket;
       LineReader incoming;
       std::string sending;  // the message on its way, maybe partly sent
@@ -79,12 +101,14 @@ private:
    // Sends what the client takes now; false when it went away.
    static bool sendClient(Client& client);
    // Reads one client's messages; false when it went away.
-   bool readClient(Client& client, std::vector<LinkPlayRequest>& requests);
+   bool readClient(Client& client, LinkRequests& requests);
 
    TcpSocket _listener;
    uint16_t _port = 0;
    std::string _error;
    std::vector<Client> _clients;
+   int _nextClientId = 1;
+   bool _acceptsAgents = false;
    std::optional<LinkSnapshot> _snapshot;
    std::optional<LinkPlayback> _playback;
 };

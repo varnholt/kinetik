@@ -71,7 +71,7 @@ jobs:
         shell: bash
         run: |
           mkdir kinetik
-          cp build/kinetik${{ matrix.exe }} build/kinetik_cli${{ matrix.exe }} README.md LICENSE CHANGELOG.md kinetik/
+          cp build/kinetik${{ matrix.exe }} build/kinetik_cli${{ matrix.exe }} build/kinetik_mcp${{ matrix.exe }} README.md LICENSE CHANGELOG.md kinetik/
           cp -r docs examples kinetik/
           # motion from video: the pose model and the ONNX Runtime library, when the build has them
           if [ -d build/models ]; then

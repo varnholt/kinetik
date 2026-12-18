@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Kinetik has an app icon: on the window, the task bar and the Windows executables.
+- AI agents: `kinetik_mcp` lets Claude Code and other agents build, animate, look at and export characters, and work live in the open editor when you tick "Let AI agents edit" in the live link popup ([AI agents](docs/ai-agents.md)).
 
 ## 1.0.1
 

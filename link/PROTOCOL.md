@@ -25,10 +25,11 @@ Ready-made clients (MIT) are in [clients](clients):
 
 On connect, Kinetik sends `hello`, then the latest `snapshot` and `playback` if it has them.
 
-`hello`: who is talking.
+`hello`: who is talking. `agents` is there, and true, when the artist lets AI agents edit (see
+[Agent tools](#agent-tools)).
 
 ```json
-{"type":"hello","protocol":1,"name":"Kinetik"}
+{"type":"hello","protocol":1,"name":"Kinetik","agents":true}
 ```
 
 `changed`: the character changed; a `snapshot` follows right after. Sent once edits rest for a
@@ -70,6 +71,26 @@ is empty for the setup pose; `seconds` is the frame's time in the animation.
 ```
 
 Lines a game sends are limited to 64 KiB.
+
+## Agent tools
+
+`kinetik_mcp`, the server AI agents talk to ([AI agents](../docs/ai-agents.md)), connects like a
+game and has the editor run its tools, so the artist sees every change at once. Kinetik runs them
+only while the artist has ticked "Let AI agents edit"; otherwise it answers with an error.
+
+`tool` (to Kinetik): run a tool. `name` and `arguments` are those of the Model Context
+Protocol's `tools/call`; `id` comes back with the result.
+
+```json
+{"type":"tool","id":7,"name":"set_keys","arguments":{"animation":"walk","keys":[{"frame":2,"bone":"head","rotate":5}]}}
+```
+
+`tool_result` (to the agent): the tool's result, as `tools/call` returns it: `content` (text, and
+PNG pictures as base64) and `isError`.
+
+```json
+{"type":"tool_result","id":7,"result":{"content":[{"type":"text","text":"Keyed 1 entry in walk."}],"isError":false}}
+```
 
 ## Versions
 

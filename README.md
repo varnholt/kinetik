@@ -60,6 +60,7 @@ and it opens Spine JSON files too.
 - [Pixel art](docs/pixel-art.md): sprites, palette, reference sheet, pixel exports
 - [Live link](docs/live-link.md): see your edits in the running game
 - [Plugins](docs/plugins.md): new formats, importers, panels and commands
+- [AI agents](docs/ai-agents.md): Claude Code and other agents build and animate with you
 
 ## Command line
 
@@ -71,6 +72,9 @@ and it opens Spine JSON files too.
 Export, save the mix preview's mixes as GIFs, or copy animations between characters from build
 scripts, without opening the editor. `--plugins <folder>` loads plugins first. More in
 [Exporting](docs/exporting.md#command-line).
+
+`kinetik_mcp` lets AI agents work with Kinetik over the Model Context Protocol:
+[AI agents](docs/ai-agents.md).
 
 ## Build it yourself
 
