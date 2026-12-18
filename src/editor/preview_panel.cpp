@@ -13,6 +13,7 @@
 #include "editor/theme.h"
 #include "editor/widgets.h"
 #include "exporters/export_all.h"
+#include "exporters/exporter_registry.h"
 #include "pixel/frame_renderer.h"
 
 namespace
@@ -28,6 +29,7 @@ constexpr float speedFieldWidth = 56.0f;
 constexpr float nameFieldWidth = 200.0f;
 constexpr float stageShare = 0.5f;  // of the panel height, above the track list
 constexpr float minimumStageHeight = 80.0f;
+constexpr double minimumArtScale = 0.01;  // keeps the smooth canvas a pixel or more in a tiny panel
 
 const std::vector<Animation>& animationsOf(Editor& editor)
 {
@@ -64,6 +66,26 @@ bool animationCombo(const char* id, const std::vector<Animation>& animations, in
       ImGui::EndCombo();
    }
    return isChanged;
+}
+
+// The animations a mix plays, each once, in list order.
+std::vector<int> animationsPlayedBy(const MixSetup& mix, const std::vector<Animation>& animations)
+{
+   std::vector<int> played;
+   for (const MixTrack& track : mix.tracks)
+   {
+      for (const MixStep& step : track.steps)
+      {
+         if ((step.animation >= 0) && (step.animation < static_cast<int>(animations.size())))
+         {
+            played.push_back(step.animation);
+         }
+      }
+   }
+   std::ranges::sort(played);
+   const auto repeated = std::ranges::unique(played);
+   played.erase(repeated.begin(), repeated.end());
+   return played;
 }
 }  // namespace
 
@@ -329,20 +351,47 @@ void PreviewPanel::saveGif(Editor& editor, const MixSetup& mix)
    editor.showStatus(report.errors.empty() ? "Saved " + report.written.front().string() : report.errors.front());
 }
 
+// Pixel art projects show the sprite at a whole zoom; the others the smooth art at the panel's size.
 void PreviewPanel::drawStage(Editor& editor, const MixSetup& mix, float height)
 {
    const Pose pose = mixTracks(editor.rig(), animationsOf(editor), mix.tracks, _seconds);
-   _sprite.upload(renderSprite(editor.project(), pose, editor.cell(), editor.shownSkin()));
-
    const ImVec2 available{ImGui::GetContentRegionAvail().x, height};
-   const float zoom = std::max(1.0f, std::floor(std::min(available.x / _sprite.width(), available.y / _sprite.height())));
-   const ImVec2 size{_sprite.width() * zoom, _sprite.height() * zoom};
+   const bool isPixelArt = makesPixelArt(editor.project().settings.exports);
+   if (isPixelArt)
+   {
+      _sprite.upload(renderSprite(editor.project(), pose, editor.cell(), editor.shownSkin()));
+   }
+   else
+   {
+      _smoothArt.upload(renderSmooth(editor.project(), pose, fittedFraming(editor, mix, available), editor.shownSkin()));
+   }
+   const Texture& shown = isPixelArt ? _sprite : _smoothArt;
+   const float zoom = isPixelArt ? std::max(1.0f, std::floor(std::min(available.x / shown.width(), available.y / shown.height()))) : 1.0f;
+   const ImVec2 size{shown.width() * zoom, shown.height() * zoom};
    const ImVec2 corner = ImGui::GetCursorScreenPos();
    ImDrawList* drawList = ImGui::GetWindowDrawList();
    drawList->AddRectFilled(corner, {corner.x + available.x, corner.y + available.y}, theme::color(theme::raisedBackground));
    const ImVec2 imageCorner{corner.x + std::floor((available.x - size.x) / 2), corner.y + std::floor((available.y - size.y) / 2)};
-   drawList->AddImage(_sprite.id(), imageCorner, {imageCorner.x + size.x, imageCorner.y + size.y});
+   drawList->AddImage(shown.id(), imageCorner, {imageCorner.x + size.x, imageCorner.y + size.y});
    ImGui::Dummy(available);
+}
+
+SmoothFraming PreviewPanel::fittedFraming(Editor& editor, const MixSetup& mix, ImVec2 area)
+{
+   const std::vector<int> played = animationsPlayedBy(mix, animationsOf(editor));
+   const FramingKey key{played, editor.shownSkin(), editor.revision()};
+   if (key != _framedFor)
+   {
+      std::vector<const Animation*> animations;
+      for (int animation : played)
+      {
+         animations.push_back(&animationsOf(editor)[animation]);
+      }
+      _artFraming = frameAnimations(editor.project(), animations, editor.shownSkin(), 1.0);
+      _framedFor = key;
+   }
+   const double factor = std::min(area.x / _artFraming.width, area.y / _artFraming.height);
+   return scaledFraming(_artFraming, std::max(factor, minimumArtScale));
 }
 
 void PreviewPanel::drawTracks(Editor& editor, const MixSetup& mix)

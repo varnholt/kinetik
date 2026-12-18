@@ -22,6 +22,10 @@ struct SmoothFraming
 // A canvas that fits every frame of `animation` as `skin` shows it, with the art `scale` times
 // its own size (1: one part image pixel per canvas pixel).
 SmoothFraming frameAnimation(const Project& project, const Animation& animation, int skin, double scale);
+// A canvas that fits every frame of all `animations`, like the ones a mix plays together.
+SmoothFraming frameAnimations(const Project& project, const std::vector<const Animation*>& animations, int skin, double scale);
+// The same framing at `factor` times its size.
+SmoothFraming scaledFraming(const SmoothFraming& framing, double factor);
 
 // Renders a pose smoothly into a canvas of the framing's size.
 Image renderSmooth(const Project& project, const Pose& pose, const SmoothFraming& framing, int skin);

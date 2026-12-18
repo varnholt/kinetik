@@ -51,3 +51,10 @@ void removeExporter(std::string_view id)
 {
    std::erase_if(registry(), [id](const auto& exporter) { return exporter->id() == id; });
 }
+
+bool makesPixelArt(const ExportSettings& settings)
+{
+   return std::ranges::any_of(
+      registry(), [&settings](const auto& exporter) { return (exporter->style() == OutputStyle::PixelArt) && exporter->isChosen(settings); }
+   );
+}

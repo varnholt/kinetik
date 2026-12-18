@@ -1,10 +1,12 @@
 #pragma once
 
 #include <array>
+#include <cstdint>
 #include <functional>
 #include <vector>
 
 #include "core/animation_mixer.h"
+#include "core/smooth_frames.h"
 #include "editor/panel.h"
 #include "editor/texture.h"
 
@@ -49,6 +51,8 @@ private:
    void deleteMix(Editor& editor, size_t index);
    void drawTransport(Editor& editor, const MixSetup& mix);
    void drawStage(Editor& editor, const MixSetup& mix, float height);
+   // The smooth canvas of the mix at the size of `area`; framed anew when the mix or the character changes.
+   SmoothFraming fittedFraming(Editor& editor, const MixSetup& mix, ImVec2 area);
    void drawTracks(Editor& editor, const MixSetup& mix);
    void drawTrack(Editor& editor, const MixTrack& track, size_t index);
    void saveGif(Editor& editor, const MixSetup& mix);
@@ -62,4 +66,16 @@ private:
    bool _isPlaying = false;
    bool _isFocusRequested = false;
    Texture _sprite{Texture::Filter::Pixelated};
+   Texture _smoothArt;
+
+   // What the smooth canvas was framed for: the animations played, the skin and the edit.
+   struct FramingKey
+   {
+      std::vector<int> animations;
+      int skin = -1;
+      uint64_t revision = 0;
+      bool operator==(const FramingKey&) const = default;
+   };
+   FramingKey _framedFor;
+   SmoothFraming _artFraming;  // at the art's own size
 };

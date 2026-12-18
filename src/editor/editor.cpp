@@ -49,7 +49,7 @@ void Editor::addBuiltInPanels()
    addBuiltInPanel<PoseLibraryPanel>();
    _skinsPanel = addBuiltInPanel<SkinsPanel>();
    _viewportPanel = addBuiltInPanel<ViewportPanel>();
-   addBuiltInPanel<PixelPanel>();
+   _pixelPanel = addBuiltInPanel<PixelPanel>();
    _previewPanel = addBuiltInPanel<PreviewPanel>();
    addBuiltInPanel<TimelinePanel>();
    _curvePanel = addBuiltInPanel<CurvePanel>();
@@ -318,6 +318,7 @@ void Editor::drawFrame()
 {
    watchFiles();
    updateExport();
+   followPixelOutput();
    handleShortcuts();
    advancePlayback();
    _mainMenu.draw(*this);
