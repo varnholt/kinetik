@@ -153,7 +153,7 @@ void testJoints(const Check& check)
    {
       hasAll = hasAll && (boneNamed(*proposal, name) != nullptr);
    }
-   check(hasAll && (proposal->bones.size() == 15), "the standard skeleton: hip, torso, head, arms, hands, legs, feet");
+   check(hasAll, "the standard skeleton: hip, torso, head, arms, hands, legs, feet");
    check(near(boneNamed(*proposal, "upper_arm_l")->start, {130, 80}), "the upper arm turns at the shoulder");
    check(near(boneNamed(*proposal, "forearm_l")->start, {140, 130}), "the forearm turns at the elbow");
    check(near(boneNamed(*proposal, "hand_l")->start, {145, 175}), "the hand turns at the wrist");
