@@ -407,6 +407,13 @@ Pose samplePose(const Rig& rig, const Animation& animation, double frame)
    {
       pose.drawOrder = completeDrawOrder(*order, static_cast<int>(rig.slots.size()));
    }
+   for (const auto& [target, keys] : animation.deforms)
+   {
+      if (const auto offsets = sampleKeys(keys, frame))
+      {
+         pose.deforms[target] = *offsets;
+      }
+   }
    return pose;
 }
 
@@ -520,6 +527,7 @@ Pose blendPoses(const Pose& a, const Pose& b, double t)
    {
       result.colors[i] = interpolate(a.colors[i], b.colors[i], t);
    }
+   result.deforms = blendDeforms(a.deforms, b.deforms, t);
    if (t >= 0.5)
    {
       result.attachments = b.attachments;
@@ -529,6 +537,25 @@ Pose blendPoses(const Pose& a, const Pose& b, double t)
          result.ik[i].bendPositive = b.ik[i].bendPositive;
          result.ik[i].compress = b.ik[i].compress;
          result.ik[i].stretch = b.ik[i].stretch;
+      }
+   }
+   return result;
+}
+
+std::map<DeformTarget, VertexOffsets>
+blendDeforms(const std::map<DeformTarget, VertexOffsets>& a, const std::map<DeformTarget, VertexOffsets>& b, double t)
+{
+   std::map<DeformTarget, VertexOffsets> result;
+   for (const auto& [target, offsets] : a)
+   {
+      const auto other = b.find(target);
+      result[target] = interpolate(offsets, (other != b.end()) ? other->second : VertexOffsets{}, t);
+   }
+   for (const auto& [target, offsets] : b)
+   {
+      if (!a.contains(target))
+      {
+         result[target] = interpolate(VertexOffsets{}, offsets, t);
       }
    }
    return result;

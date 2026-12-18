@@ -24,6 +24,20 @@ bool differs(const Color& a, const Color& b)
    return differs(a.r, b.r) || differs(a.g, b.g) || differs(a.b, b.b) || differs(a.a, b.a);
 }
 
+bool differs(const VertexOffsets& a, const VertexOffsets& b)
+{
+   const VertexOffsets change = interpolate(a, b, 1.0);  // b, as long as the longer list
+   const VertexOffsets start = interpolate(a, b, 0.0);   // a, as long as the longer list
+   for (size_t i = 0; i < change.size(); ++i)
+   {
+      if (differs(start[i], change[i]))
+      {
+         return true;
+      }
+   }
+   return false;
+}
+
 bool differs(const PathMix& a, const PathMix& b)
 {
    return differs(a.rotate, b.rotate) || differs(a.x, b.x) || differs(a.y, b.y);
@@ -159,6 +173,7 @@ void dropEmptyTimelines(Animation& animation)
    std::erase_if(animation.colors, [](const auto& entry) { return entry.second.empty(); });
    std::erase_if(animation.events, [](const auto& entry) { return entry.second.empty(); });
    std::erase_if(animation.physics, [](const auto& entry) { return entry.second.isEmpty(); });
+   std::erase_if(animation.deforms, [](const auto& entry) { return entry.second.empty(); });
 }
 
 void keyBone(const Rig& rig, Animation& animation, int frame, int bone, const BoneLocal& local)
@@ -198,6 +213,15 @@ void keyPose(const Rig& rig, Animation& animation, int frame, const Pose& pose, 
    if (pose.drawOrder.size() == rig.slots.size())
    {
       keyChannel(animation.drawOrder, frame, pose.drawOrder, pose.drawOrder != current.drawOrder, scope);
+   }
+   for (const auto& [target, offsets] : pose.deforms)
+   {
+      const auto before = current.deforms.find(target);
+      const bool changed = differs(offsets, (before != current.deforms.end()) ? before->second : VertexOffsets{});
+      if (changed || animation.deforms.contains(target))
+      {
+         keyChannel(animation.deforms[target], frame, offsets, changed, scope);
+      }
    }
    if (scope == KeyScope::Everything)
    {

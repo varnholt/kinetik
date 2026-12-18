@@ -433,6 +433,7 @@ void ViewportPanel::drawOverlays(Editor& editor, ImDrawList* draw)
    {
       drawBones(editor, draw);
    }
+   _deforms.draw(editor, draw, stageMapping());
 }
 
 // The selected bone's tip on every frame, the current frame larger.
@@ -529,7 +530,10 @@ void ViewportPanel::handleMouse(Editor& editor)
    {
       zoomWithWheel();
    }
-   if (!editor.isRigMode() && (_drag.kind == DragKind::None) && _hitboxes.handleMouse(editor, stageMapping(), _canvasHovered))
+   const bool isOverlayGrab =
+      !editor.isRigMode() && (_drag.kind == DragKind::None) &&
+      (_deforms.handleMouse(editor, stageMapping(), _canvasHovered) || _hitboxes.handleMouse(editor, stageMapping(), _canvasHovered));
+   if (isOverlayGrab)
    {
       _hoverBone = -1;
       return;

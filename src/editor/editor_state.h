@@ -1,6 +1,8 @@
 #pragma once
 
 #include "core/image.h"
+#include "core/mesh_generation.h"
+#include "core/mesh_weights.h"
 
 struct OnionSkin
 {
@@ -28,14 +30,27 @@ struct ViewOptions
 // What a drag on the stage does in Rig mode.
 enum class RigTool
 {
-   Arrange,  // move parts and their pivots, drop a loose part onto the one it belongs to
-   Bones,    // draw bones
-   Path      // draw paths for tails and ropes to follow
+   Arrange,     // move parts and their pivots, drop a loose part onto the one it belongs to
+   Bones,       // draw bones
+   Path,        // draw paths for tails and ropes to follow
+   MeshPoints,  // move, add and remove the points of the picked part's mesh
+   Weights      // paint how strongly the picked part's mesh points follow a bone
+};
+
+// The settings of Rig mode's mesh tools.
+struct MeshSettings
+{
+   float detail = static_cast<float>(defaultMeshDetail);  // 0: few big triangles, 1: many small ones
+   WeightBrush brush = WeightBrush::More;
+   int brushBone = -1;          // the bone the weight brush paints; -1: the picked part's own
+   float brushRadius = 40.0f;   // screen pixels
+   float brushStrength = 0.3f;  // per dab, 0 to 1
 };
 
 enum class PoseTool
 {
-   Pose,  // rotate bones, drag IK targets, move the root
-   Move,  // translate any bone
-   Chain  // drag a bone tip and bend the bones above it
+   Pose,   // rotate bones, drag IK targets, move the root
+   Move,   // translate any bone
+   Chain,  // drag a bone tip and bend the bones above it
+   Push    // drag the points of bending parts on this frame
 };

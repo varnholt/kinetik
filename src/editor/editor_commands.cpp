@@ -64,6 +64,7 @@ void Editor::registerCommands()
 
    // First: the dopesheet's commands go before the pose commands on the same keys (see goesBefore).
    registerRigCommands();
+   registerMeshCommands();
    registerKeyCommands();
    registerImportCommands();
    registerSlotCommands();
@@ -222,6 +223,14 @@ void Editor::registerCommands()
    addCommand("Pose tool (rotate, drag hands and feet)", "Q", ImGuiKey_Q, [this] { tool = PoseTool::Pose; }, always);
    addCommand("Move tool (translate bones)", "W", ImGuiKey_W, [this] { tool = PoseTool::Move; }, always);
    addCommand("Chain tool (drag a tip, bend the bones above)", "E", ImGuiKey_E, [this] { tool = PoseTool::Chain; }, always);
+   addCommand(
+      "Push tool (drag the points of bending parts on this frame)",
+      "D",
+      ImGuiKey_D,
+      [this] { tool = PoseTool::Push; },
+      [this] { return !_isRigMode; },
+      CommandContext::Animating
+   );
    addCommand("Toggle onion skin", "O", ImGuiKey_O, [this] { view.onion.enabled = !view.onion.enabled; }, always);
    addCommand("Toggle pixel grid", "G", ImGuiKey_G, [this] { view.showPixelGrid = !view.showPixelGrid; }, always);
    addCommand("Toggle bones", "B", ImGuiKey_B, [this] { view.showBones = !view.showBones; }, always);

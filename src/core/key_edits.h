@@ -23,7 +23,8 @@ enum class Channel
    PathMix,
    Color,
    DrawOrder,  // one list for the whole rig: its target is always 0
-   Event
+   Event,
+   Deform  // pushed mesh points; the target is the slot, and stands for every mesh of it
 };
 
 // One key: its channel, the bone, slot, constraint or event that channel belongs to, and its
