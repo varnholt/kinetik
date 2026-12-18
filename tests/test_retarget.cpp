@@ -5,12 +5,16 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <string>
 
 #include "check.h"
+#include "core/physics.h"
 #include "core/pose.h"
+#include "core/project.h"
 #include "core/retarget.h"
 #include "io/spine_json.h"
+#include "motion/auto_rig.h"
 
 namespace
 {
@@ -192,6 +196,150 @@ void testWalkTransfer(const Check& check, const SpineDocument& shortCharacterDoc
                                                   ) < footTolerance);
    check(isSame, "the transferred walk survives a save");
 }
+
+// The example character's picture as the pose model finds it (canvas pixels, y down), standing
+// `stretch` times as tall.
+BodyFrame examplePictureJoints(double stretch)
+{
+   constexpr double ground = 768;
+   BodyFrame frame;
+   const auto put = [&](Joint joint, double x, double y)
+   { frame.joints[static_cast<size_t>(joint)] = {{x, ground - ((ground - y) * stretch)}, 0.9}; };
+   put(Joint::HeadTop, 564, 203);
+   put(Joint::Neck, 548, 320);
+   put(Joint::HipCentre, 558, 547);
+   put(Joint::LeftShoulder, 473, 363);
+   put(Joint::RightShoulder, 631, 351);
+   put(Joint::LeftElbow, 437, 468);
+   put(Joint::RightElbow, 657, 450);
+   put(Joint::LeftWrist, 415, 543);
+   put(Joint::RightWrist, 673, 541);
+   put(Joint::LeftHip, 508, 559);
+   put(Joint::RightHip, 603, 555);
+   put(Joint::LeftKnee, 479, 660);
+   put(Joint::RightKnee, 603, 660);
+   put(Joint::LeftAnkle, 463, 739);
+   put(Joint::RightAnkle, 605, 745);
+   return frame;
+}
+
+Rig autoRiggedExample(double stretch)
+{
+   const auto folder = std::filesystem::temp_directory_path() / "kinetik_tests" / "retarget_auto_rig";
+   std::filesystem::create_directories(folder);
+   Project project = Project::create(folder / "picture.kinetik.json", "picture.json");
+   project.settings.layerSource.rootOnCanvas = {576, 768};
+   applyProposal(project, *proposeFromJoints(examplePictureJoints(stretch)));
+   return project.spine.rig;
+}
+
+struct Leg
+{
+   std::string thigh;
+   std::string shin;
+};
+
+struct LegPose
+{
+   Vec2 hip;
+   Vec2 knee;
+   Vec2 ankle;
+
+   // Which side of the line from hip to ankle the knee is on.
+   bool bendsLeft() const
+   {
+      const Vec2 reach = ankle - hip;
+      const Vec2 toKnee = knee - hip;
+      return ((reach.x * toKnee.y) - (reach.y * toKnee.x)) > 0;
+   }
+};
+
+LegPose legPose(const Rig& rig, const WorldPose& world, const Leg& leg)
+{
+   const int thigh = rig.findBone(leg.thigh);
+   const int shin = rig.findBone(leg.shin);
+   return {world.origin(thigh), world.origin(shin), world.tip(shin, rig.bones[static_cast<size_t>(shin)].length)};
+}
+
+double worldAngle(const WorldPose& world, int bone)
+{
+   const Affine& frame = world.bones[static_cast<size_t>(bone)];
+   return radiansToDegrees(std::atan2(frame.c, frame.a));
+}
+
+// Below this share of a leg's length a foot counts as standing still.
+constexpr double stepShare = 0.1;
+// How far the copy's head may lean away from the example's.
+constexpr double headTolerance = 15;
+// How far above its standing height a planted foot may be, in leg lengths.
+constexpr double groundShare = 0.05;
+
+// The example's walk and run on a picture of it that auto-rig rigged: head up, knees bending the
+// same way, and each foot stepping with the example's foot on the same side of the picture.
+void testAutoRiggedTarget(const Check& check, const Project& example, double stretch)
+{
+   const Rig& source = example.spine.rig;
+   const Rig target = autoRiggedExample(stretch);
+   const std::vector<Leg> sourceLegs{{"thigh_front", "shin_front"}, {"thigh_back", "shin_back"}};
+   const std::vector<Leg> targetLegs{{"thigh_l", "shin_l"}, {"thigh_r", "shin_r"}};
+   std::vector<Animation> moves;
+   std::ranges::copy_if(
+      example.spine.animations, std::back_inserter(moves), [](const Animation& a) { return (a.name == "walk") || (a.name == "run"); }
+   );
+   const RetargetResult result = retargetAnimations(source, moves, target, matchBones(source, target));
+
+   const WorldPose sourceSetup = solveWorld(source, setupPose(source));
+   const WorldPose targetSetup = solveWorld(target, setupPose(target));
+   // The copy's legs by where they stand: each source leg with the target leg standing nearest.
+   std::vector<size_t> sameSide;
+   for (const Leg& leg : sourceLegs)
+   {
+      const double x = legPose(source, sourceSetup, leg).ankle.x;
+      const auto distance = [&](const Leg& other) { return std::abs(legPose(target, targetSetup, other).ankle.x - x); };
+      sameSide.push_back(distance(targetLegs[0]) < distance(targetLegs[1]) ? 0 : 1);
+   }
+   const double legScale = legLength(source);
+
+   bool isHeadUp = true;
+   bool isBendKept = true;
+   bool isStepKept = true;
+   bool isPlanted = true;
+   for (size_t i = 0; i < moves.size(); ++i)
+   {
+      const Animation& from = moves[i];
+      const Animation& to = result.animations[i];
+      for (int frame = 0; frame < from.frameCount; ++frame)
+      {
+         const WorldPose sourceWorld = solveWorld(source, framePose(source, from, frame));
+         const WorldPose targetWorld = solveWorld(target, framePose(target, to, frame));
+         const double lean =
+            wrapDegrees(worldAngle(targetWorld, target.findBone("head")) - worldAngle(sourceWorld, source.findBone("head")));
+         isHeadUp = isHeadUp && (std::abs(lean) < headTolerance);
+         for (size_t leg = 0; leg < sourceLegs.size(); ++leg)
+         {
+            const Leg& targetLeg = targetLegs[sameSide[leg]];
+            const LegPose sourcePose = legPose(source, sourceWorld, sourceLegs[leg]);
+            const LegPose targetPose = legPose(target, targetWorld, targetLeg);
+            isBendKept = isBendKept && (sourcePose.bendsLeft() == targetPose.bendsLeft());
+            const Vec2 sourceStep = sourcePose.ankle - legPose(source, sourceSetup, sourceLegs[leg]).ankle;
+            const Vec2 targetStep = targetPose.ankle - legPose(target, targetSetup, targetLeg).ankle;
+            if (std::abs(sourceStep.x) > stepShare * legScale)
+            {
+               isStepKept = isStepKept && ((sourceStep.x > 0) == (targetStep.x > 0));
+            }
+            if (std::abs(sourceStep.y) < groundShare * legScale)
+            {
+               isPlanted = isPlanted && (std::abs(targetStep.y) < groundShare * legLength(target));
+            }
+         }
+      }
+   }
+   const std::string character = (stretch == 1) ? "a picture of the example" : "a stretched picture of the example";
+   check(isHeadUp, character + " keeps its head up in the example's walk and run");
+   check(isBendKept, character + " bends its knees the way the example does");
+   check(isStepKept, character + " steps each foot with the example's foot on the same side of the picture");
+   check(isPlanted, character + " keeps a foot on the ground where the example does");
+}
 }  // namespace
 
 void testRetarget(const Check& check)
@@ -205,6 +353,15 @@ void testRetarget(const Check& check)
    }
    testMatching(check, shortDocument.rig, tallDocument.rig);
    testWalkTransfer(check, shortDocument, tallDocument);
+   const auto example = Project::open(EXAMPLE_PROJECT_FILE);
+   check(example.has_value(), "the example character opens");
+   if (example)
+   {
+      for (const double stretch : {1.0, 1.3})
+      {
+         testAutoRiggedTarget(check, *example, stretch);
+      }
+   }
 
    Animation jump = shortDocument.animations.front();
    jump.cell = CellLayout{};

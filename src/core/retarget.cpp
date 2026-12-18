@@ -90,25 +90,70 @@ std::vector<std::string> joinLimbWords(const std::vector<std::string>& words)
    return joined;
 }
 
-enum class SideSpelling
+// A bone name reduced to its meaning: words with one spelling for each side and body part.
+std::vector<std::string> nameMeanings(const std::string& name)
 {
-   AsWritten,
-   FrontIsLeft  // side views name limbs front and back, front views left and right
-};
-
-// A bone name reduced to its meaning: sorted words with one spelling for each side and body part.
-std::string canonicalName(const std::string& name, SideSpelling sides)
-{
-   std::vector<std::string> words;
+   std::vector<std::string> meanings;
    for (const std::string& word : joinLimbWords(nameWords(name)))
    {
       const auto synonym = wordSynonyms().find(word);
-      std::string meaning = (synonym != wordSynonyms().end()) ? synonym->second : word;
-      if (sides == SideSpelling::FrontIsLeft)
+      meanings.push_back((synonym != wordSynonyms().end()) ? synonym->second : word);
+   }
+   return meanings;
+}
+
+bool hasMeaning(const std::vector<std::string>& meanings, const std::string& meaning)
+{
+   return std::ranges::find(meanings, meaning) != meanings.end();
+}
+
+enum class Limb
+{
+   Arm,
+   Leg,
+   Other
+};
+
+Limb limbOf(const std::vector<std::string>& meanings)
+{
+   for (const std::string& meaning : meanings)
+   {
+      if ((meaning == "upperarm") || (meaning == "forearm") || (meaning == "hand"))
       {
-         meaning = (meaning == "front") ? "left" : (meaning == "back") ? "right" : meaning;
+         return Limb::Arm;
       }
-      words.push_back(meaning);
+      if ((meaning == "thigh") || (meaning == "shin") || (meaning == "foot"))
+      {
+         return Limb::Leg;
+      }
+   }
+   return Limb::Other;
+}
+
+// How names are compared. Side views name limbs front and back, front views left and right; which
+// side the front limb is on is read from the pictures, per limb, as the drawings may differ.
+struct SideReading
+{
+   bool isFrontAsSide = false;  // false: sides as written
+   bool isFrontArmLeft = true;
+   bool isFrontLegLeft = true;
+};
+
+// A bone name reduced to its meaning: sorted words with one spelling for each side and body part.
+std::string canonicalName(const std::string& name, const SideReading& sides)
+{
+   std::vector<std::string> words = nameMeanings(name);
+   if (sides.isFrontAsSide)
+   {
+      const Limb limb = limbOf(words);
+      const bool isFrontLeft = (limb == Limb::Arm) ? sides.isFrontArmLeft : (limb == Limb::Leg) ? sides.isFrontLegLeft : true;
+      for (std::string& word : words)
+      {
+         if ((word == "front") || (word == "back"))
+         {
+            word = ((word == "front") == isFrontLeft) ? "left" : "right";
+         }
+      }
    }
    std::ranges::sort(words);
    std::string canonical;
@@ -119,12 +164,84 @@ std::string canonicalName(const std::string& name, SideSpelling sides)
    return canonical;
 }
 
+// Below this share of the character's height apart, two sides of a limb count as drawn in one place.
+constexpr double sideSeparationShare = 0.05;
+
+// Where one side of a limb lies across the picture in the setup pose: the mean x of its bone tips.
+std::optional<double> sideX(const Rig& rig, const WorldPose& world, Limb limb, const std::string& side)
+{
+   double sum = 0;
+   int count = 0;
+   for (size_t b = 0; b < rig.bones.size(); ++b)
+   {
+      const std::vector<std::string> meanings = nameMeanings(rig.bones[b].name);
+      if ((limbOf(meanings) == limb) && hasMeaning(meanings, side))
+      {
+         sum += world.tip(static_cast<int>(b), rig.bones[b].length).x;
+         ++count;
+      }
+   }
+   return (count > 0) ? std::optional<double>(sum / count) : std::nullopt;
+}
+
+double rigHeight(const Rig& rig)
+{
+   const WorldPose world = solveWorld(rig, setupPose(rig));
+   double low = 0;
+   double high = 0;
+   for (size_t i = 0; i < rig.bones.size(); ++i)
+   {
+      for (const Vec2 point : {world.origin(static_cast<int>(i)), world.tip(static_cast<int>(i), rig.bones[i].length)})
+      {
+         low = std::min(low, point.y);
+         high = std::max(high, point.y);
+      }
+   }
+   return high - low;
+}
+
+// Which way two sides of a limb lie across the picture: -1 first on the left, 1 first on the
+// right, 0 too close to tell or missing.
+int sideOrder(const Rig& rig, Limb limb, const std::string& first, const std::string& second)
+{
+   const WorldPose world = solveWorld(rig, setupPose(rig));
+   const std::optional<double> firstX = sideX(rig, world, limb, first);
+   const std::optional<double> secondX = sideX(rig, world, limb, second);
+   if (!firstX || !secondX || (std::abs(*firstX - *secondX) < sideSeparationShare * rigHeight(rig)))
+   {
+      return 0;
+   }
+   return (*firstX < *secondX) ? -1 : 1;
+}
+
+// The front limb is the left one, by convention, unless the drawings show it on the right's side.
+bool isFrontLeft(const Rig& source, const Rig& target, Limb limb)
+{
+   int frontOrder = sideOrder(source, limb, "front", "back");
+   int leftOrder = sideOrder(target, limb, "left", "right");
+   if ((frontOrder == 0) || (leftOrder == 0))
+   {
+      frontOrder = sideOrder(target, limb, "front", "back");
+      leftOrder = sideOrder(source, limb, "left", "right");
+   }
+   return (frontOrder == 0) || (leftOrder == 0) || (frontOrder == leftOrder);
+}
+
+SideReading frontAsSide(const Rig& source, const Rig& target)
+{
+   return {
+      .isFrontAsSide = true,
+      .isFrontArmLeft = isFrontLeft(source, target, Limb::Arm),
+      .isFrontLegLeft = isFrontLeft(source, target, Limb::Leg)
+   };
+}
+
 bool isSourceBoneTaken(const BoneMapping& mapping, int sourceBone)
 {
    return std::ranges::find(mapping.sourceOf, sourceBone) != mapping.sourceOf.end();
 }
 
-void matchByName(const Rig& source, const Rig& target, BoneMapping& mapping, std::optional<SideSpelling> sides)
+void matchByName(const Rig& source, const Rig& target, BoneMapping& mapping, std::optional<SideReading> sides)
 {
    for (size_t t = 0; t < target.bones.size(); ++t)
    {
@@ -246,22 +363,6 @@ double chainLength(const Rig& rig, const IkConstraintData& ik)
       length += rig.bones[static_cast<size_t>(bone)].length;
    }
    return length;
-}
-
-double rigHeight(const Rig& rig)
-{
-   const WorldPose world = solveWorld(rig, setupPose(rig));
-   double low = 0;
-   double high = 0;
-   for (size_t i = 0; i < rig.bones.size(); ++i)
-   {
-      for (const Vec2 point : {world.origin(static_cast<int>(i)), world.tip(static_cast<int>(i), rig.bones[i].length)})
-      {
-         low = std::min(low, point.y);
-         high = std::max(high, point.y);
-      }
-   }
-   return high - low;
 }
 
 double ratioOf(double targetLength, double sourceLength)
@@ -458,6 +559,38 @@ private:
          }
          to.ik[targetIk] = keys;
       }
+      keepSourceBends(from, to);
+   }
+
+   bool isChainAnimated(const Animation& animation, const IkConstraintData& ik) const
+   {
+      const auto isAnimated = [&animation](int bone) { return animation.bones.contains(bone); };
+      return isAnimated(ik.target) || std::ranges::any_of(ik.bones, isAnimated);
+   }
+
+   // Knees and elbows bend the way the motion was made for: a walk on knees that bend backwards
+   // falls apart. Moved chains whose bend the animation does not key get the source's setup bend.
+   void keepSourceBends(const Animation& from, Animation& to)
+   {
+      for (size_t i = 0; i < _target.ikConstraints.size(); ++i)
+      {
+         const int targetIk = static_cast<int>(i);
+         const int sourceIk = matchingIkConstraint(_source, _target, _mapping, targetIk);
+         const IkConstraintData& target = _target.ikConstraints[i];
+         if ((sourceIk < 0) || !target.hasBend() || to.ik.contains(targetIk))
+         {
+            continue;
+         }
+         const IkConstraintData& source = _source.ikConstraints[static_cast<size_t>(sourceIk)];
+         const bool sourceBend = source.setup.bendPositive;
+         if ((sourceBend != target.setup.bendPositive) && isChainAnimated(from, source))
+         {
+            Key<IkValue> bend;
+            bend.value = target.setup;
+            bend.value.bendPositive = sourceBend;
+            to.ik[targetIk] = {bend};
+         }
+      }
    }
 
    // Path and physics keys go to the target's constraint of the same name.
@@ -547,8 +680,8 @@ BoneMapping matchBones(const Rig& source, const Rig& target)
    mapping.sourceOf.assign(target.bones.size(), -1);
    mapping.reasons.assign(target.bones.size(), BoneMatchReason::None);
    matchByName(source, target, mapping, std::nullopt);
-   matchByName(source, target, mapping, SideSpelling::AsWritten);
-   matchByName(source, target, mapping, SideSpelling::FrontIsLeft);
+   matchByName(source, target, mapping, SideReading{});
+   matchByName(source, target, mapping, frontAsSide(source, target));
    if (!source.bones.empty() && !target.bones.empty() && (mapping.sourceOf[0] < 0) && !isSourceBoneTaken(mapping, 0))
    {
       mapping.sourceOf[0] = 0;  // both roots carry the whole character
