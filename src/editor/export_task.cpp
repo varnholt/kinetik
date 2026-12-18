@@ -10,6 +10,9 @@ void ExportTask::start(Project project, std::vector<int> skins, std::vector<cons
 {
    cancel();
    join();
+   // Copies of a palette share its colour lookup; the export gets its own, since the editor
+   // keeps using the original on its thread.
+   project.palette = Palette(project.palette.colors(), project.palette.ignoredIndex(), project.palette.lineIndex());
    _project = std::make_unique<Project>(std::move(project));
    _progress.done = 0;
    _progress.total = 0;
