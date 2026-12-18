@@ -117,12 +117,9 @@ void keyReduced(Keys<Value>& keys, const std::vector<Value>& values, double tole
 // Elbows and knees switch sides at once, so their keys hold until the next one.
 void keyBendChanges(Keys<IkValue>& keys, const std::vector<IkValue>& values)
 {
-   for (size_t frame = 0; frame < values.size(); ++frame)
+   for (const int frame : framesOfChange(values))
    {
-      if ((frame == 0) || (values[frame] != values[frame - 1]) || (frame + 1 == values.size()))
-      {
-         keys.push_back({static_cast<int>(frame), values[frame], {CurveType::Stepped}});
-      }
+      keys.push_back({frame, values[static_cast<size_t>(frame)], {CurveType::Stepped}});
    }
 }
 

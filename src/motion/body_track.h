@@ -42,6 +42,8 @@ enum class Joint
 };
 
 constexpr int jointCount = static_cast<int>(Joint::Count);
+// The joints every tracker knows (COCO's 17), from the nose to the ankles; the others follow them.
+constexpr int mainJointCount = static_cast<int>(Joint::HeadTop);
 
 struct JointSample
 {

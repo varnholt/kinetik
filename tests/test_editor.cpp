@@ -19,6 +19,7 @@
 #include "editor/act_out_panel.h"
 #include "editor/auto_rig_dialog.h"
 #include "editor/editor.h"
+#include "editor/live_camera_panel.h"
 #include "editor/live_link_panel.h"
 #include "editor/pixel_panel.h"
 #include "exporters/exporter_registry.h"
@@ -210,6 +211,112 @@ void testActOutRecording(const Check& check, Editor& editor)
    const size_t firstKeysOriginally = original.bones.contains(first) ? original.bones.at(first).rotate.size() : 0;
    check(rotateKeys(first) == firstKeysOriginally, "and the next undo the one before");
    check(!actOut.canCleanUpLastPass(editor), "after undo there is nothing to clean up");
+}
+
+// A person facing the camera, whole body in the picture, waving both arms: `wave` from hanging
+// (0) to raised sideways (1).
+BodyFrame wavingPerson(double wave)
+{
+   BodyFrame body;
+   const auto set = [&](Joint joint, Vec2 position) { body[joint] = {position, 0.9}; };
+   const double raise = wave * std::numbers::pi * 0.5;
+   set(Joint::HeadTop, {320, 60});
+   set(Joint::Nose, {320, 100});
+   set(Joint::LeftEar, {335, 95});
+   set(Joint::RightEar, {305, 95});
+   set(Joint::Neck, {320, 130});
+   set(Joint::HipCentre, {320, 270});
+   for (const double side : {-1.0, 1.0})
+   {
+      const bool isLeft = side > 0;  // facing the camera, the left side is on the picture's right
+      const Vec2 shoulder{320 + side * 35, 135};
+      const Vec2 arm{side * std::sin(raise), std::cos(raise)};
+      set(isLeft ? Joint::LeftShoulder : Joint::RightShoulder, shoulder);
+      set(isLeft ? Joint::LeftElbow : Joint::RightElbow, shoulder + arm * 60.0);
+      set(isLeft ? Joint::LeftWrist : Joint::RightWrist, shoulder + arm * 115.0);
+      set(isLeft ? Joint::LeftHip : Joint::RightHip, {320 + side * 20, 270});
+      set(isLeft ? Joint::LeftKnee : Joint::RightKnee, {320 + side * 22, 345});
+      set(isLeft ? Joint::LeftAnkle : Joint::RightAnkle, {320 + side * 24, 420});
+      set(isLeft ? Joint::LeftHeel : Joint::RightHeel, {320 + side * 24, 428});
+      set(isLeft ? Joint::LeftBigToe : Joint::RightBigToe, {320 + side * 30, 432});
+   }
+   return body;
+}
+
+// True if both animations put every bone in the same place on every frame.
+bool movesAlike(const Rig& rig, const Animation& a, const Animation& b)
+{
+   for (int frame = 0; frame <= std::max(a.frameCount, b.frameCount); ++frame)
+   {
+      const WorldPose first = solveWorld(rig, samplePose(rig, a, frame));
+      const WorldPose second = solveWorld(rig, samplePose(rig, b, frame));
+      for (size_t bone = 0; bone < rig.bones.size(); ++bone)
+      {
+         const int index = static_cast<int>(bone);
+         if (lengthOf(first.origin(index) - second.origin(index)) > 1e-6)
+         {
+            return false;
+         }
+      }
+   }
+   return true;
+}
+
+// The live camera: the character copies the person on the stage without keying it; recording
+// with the camera is one undo step per loop, like acting out with the mouse.
+void testLiveCameraRecording(const Check& check, Editor& editor)
+{
+   editor.selectAnimation(0);
+   const Animation original = *editor.animation();
+   LiveCameraPanel& live = editor.liveCameraPanel();
+   constexpr double secondsPerPicture = 1.0 / 30;
+   double seconds = 0;
+   const auto showPerson = [&](double wave)
+   {
+      live.follow(editor, {Image(), wavingPerson(wave), seconds});
+      seconds += secondsPerPicture;
+   };
+   for (int picture = 0; picture < 30; ++picture)
+   {
+      showPerson(0.5 + 0.5 * std::sin(picture * 0.3));
+   }
+   check(live.isFollowing(), "the live camera follows a person in the picture");
+   check(
+      editor.hasUnkeyedChanges() && movesAlike(editor.rig(), *editor.animation(), original),
+      "the character copies the person without keying anything"
+   );
+
+   live.setFollowedParts({.head = false, .body = false, .arms = true, .legs = false});
+   showPerson(1.0);
+   const Pose raised = editor.pose();
+   showPerson(0.0);
+   const Pose hanging = editor.pose();
+   const int hand = editor.rig().findBone("ik_hand_front");
+   const int thigh = editor.rig().findBone("thigh_front");
+   check(
+      lengthOf(raised.bones[static_cast<size_t>(hand)].position - hanging.bones[static_cast<size_t>(hand)].position) > 1.0,
+      "raised arms raise the character's hands"
+   );
+   check(
+      raised.bones[static_cast<size_t>(thigh)].rotation == hanging.bones[static_cast<size_t>(thigh)].rotation,
+      "with only the arms following, the legs keep their keys"
+   );
+
+   ActOutPanel& actOut = editor.actOutPanel();
+   actOut.start(editor, false, ActOutPanel::Performer::Camera);
+   check(actOut.isRecordingFromCamera(), "recording can take the person in front of the camera");
+   for (int frame = 0; frame < editor.animation()->frameCount; ++frame)
+   {
+      editor.setFrame(frame);
+      showPerson(0.5 + 0.5 * std::sin(frame * 0.5));
+   }
+   actOut.finishPass(editor);
+   check(editor.nextUndoLabel() == "act out with the camera", "a loop recorded with the camera is one undo step");
+   check(!movesAlike(editor.rig(), *editor.animation(), original), "and keys the moves");
+   actOut.stop(editor);
+   editor.undo();
+   check(movesAlike(editor.rig(), *editor.animation(), original), "undo takes the whole loop back");
+   live.setFollowedParts({});
 }
 }  // namespace
 
@@ -435,5 +542,6 @@ void testEditor(const Check& check)
    testCopyAnimationsCommand(check, editor);
    testLiveLinkSendsEdits(check, editor);
    testActOutRecording(check, editor);
+   testLiveCameraRecording(check, editor);
    testAutoRigCommands(check);
 }

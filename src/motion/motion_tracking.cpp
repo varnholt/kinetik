@@ -9,8 +9,6 @@
 
 namespace
 {
-// Big enough for the detector to see hands and feet of a person who fills a third of the picture.
-constexpr int trackedLongestSide = 640;
 constexpr int shownLongestSide = 320;
 
 Image shownFrame(const Image& frame)

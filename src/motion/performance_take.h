@@ -12,14 +12,16 @@
 struct PerformanceTake
 {
    std::map<int, std::map<int, BoneLocal>> bones;  // by bone, then by frame: the local transform held
+   std::map<int, std::map<int, IkValue>> ik;       // by IK constraint, then by frame: its setting held
 
    bool isEmpty() const
    {
-      return bones.empty();
+      return bones.empty() && ik.empty();
    }
 
-   // Remembers the local transform of each of `draggedBones` in `pose` on `frame`.
-   void capture(int frame, const Pose& pose, const std::vector<int>& draggedBones);
+   // Remembers the local transform of each of `draggedBones` in `pose` on `frame`, and the
+   // settings of `ikConstraints` (which way the elbows and knees bend).
+   void capture(int frame, const Pose& pose, const std::vector<int>& draggedBones, const std::vector<int>& ikConstraints = {});
 };
 
 // How a take is cleaned up before it becomes keys.
@@ -32,8 +34,9 @@ struct TakeCleanup
 // Writes `take` into `animation`. Only the channels the take changed get keys (a bone that was
 // only turned keeps its move keys), and only between the first and the last frame the bone was
 // held: keys there are replaced, keys outside stay. The movement is smoothed, then reduced to the
-// fewest keys that stay within the tolerance of `cleanup.detail`. A take that covers every frame
-// of a loop also closes the loop. Returns the number of keys written.
+// fewest keys that stay within the tolerance of `cleanup.detail`; IK settings get held keys where
+// they change. A take that covers every frame of a loop also closes the loop. Returns the number
+// of keys written.
 int writeTake(const Rig& rig, Animation& animation, const PerformanceTake& take, const TakeCleanup& cleanup);
 
 // The largest distance a recorded position may stray from the keys, in rig units, for the

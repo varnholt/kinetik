@@ -49,6 +49,7 @@ and it opens Spine JSON files too.
 - [Motion paths](docs/motion-paths.md): see and drag the arc of a hand or foot
 - [Act it out](docs/act-it-out.md): drag bones while it plays, Kinetik records keys
 - [Motion from video](docs/motion-from-video.md): film a move, get keys
+- [Live camera](docs/live-camera.md): the character copies you in front of the webcam, record it as keys
 - [Copy animations from another character](docs/copy-animations.md)
 - [Mix preview](docs/mix-preview.md): crossfades and layered animations, as a game plays them
 - [Skins](docs/skins.md): outfits and variants
