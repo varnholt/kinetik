@@ -4,8 +4,8 @@ See how your animations play together in a game, before you export.
 
 ![A mix: idle crossfading into run, with a punch on a second track](media/mix-preview.png)
 
-- Open the **Mix preview** tab on the right. It shows the pixel art sprite when the project
-  [exports pixel art](exporting.md), otherwise the smooth, full-size art.
+- Open the **Mix preview** tab on the right. It shows your animation as the game plays it
+  (the sprite, if you make [pixel art](pixel-art.md)).
 - **One after another**: pick `idle`, press **Then**, pick `run`. The **mix** field is how long
   the crossfade takes (0.2 s is a good start).
 - **At the same time**: **Add track** and pick `punch`. A higher track takes over the bones it

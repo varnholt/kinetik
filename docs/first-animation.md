@@ -5,8 +5,6 @@ Let's make this jump. You pose 5 frames, Kinetik draws the rest.
 To follow along, open `examples/player/spine/player.kinetik.json`. It already has a finished
 `jump` to compare with, so name yours `my_jump`.
 
-![The jump: puppet and sprite](media/jump.gif)
-
 ## 1. Plan a few key poses
 
 Pick the big moments of the move. For a jump:
@@ -35,7 +33,7 @@ On the left, set **Playback** to **Once**. A jump plays one time.
 2. Go to frame **2** with the **.** key.
 3. Drag the **hands and feet**. Arms and legs bend by themselves.
 4. Drag the **hips** to move the whole body down into the crouch.
-5. Check the **Pixel preview** on the right. That's what the game shows.
+5. Check the preview on the right. That's what the game shows.
 
 Repeat on frames **3**, **5** and **7**.
 
@@ -55,7 +53,8 @@ Something looks off? Change that frame and play again.
 ## 5. Save
 
 - **Ctrl+S** saves.
-- **Ctrl+E** exports sprite sheets, GIFs, videos and more ([Exporting](exporting.md)).
+- **Ctrl+E** exports frames, game files, videos and more ([Exporting](exporting.md)).
+  Making pixel art? See [Pixel art](pixel-art.md).
 
 ---
 

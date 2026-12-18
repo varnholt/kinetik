@@ -1,6 +1,6 @@
 # Colour, draw order, events and hitboxes
 
-![A hurt frame: the torso flashed red, a hitbox on the torso](media/part-keys.png)
+![A hurt frame: the torso keyed red, a hitbox on the torso](media/part-keys.png)
 
 Select a bone while animating; its part's settings are in **Properties**.
 
@@ -15,8 +15,6 @@ Select a bone while animating; its part's settings are in **Properties**.
   behind the body for one frame.
 
 ## Events
-
-![New event: name it, or pick footstep, hit, spawn or sound](media/events.png)
 
 - **Shift+E** or the flag in the timeline adds an event on this frame: footstep, hit, spawn.
 - Optional values (a number or text) go with it, e.g. how much damage a hit does.

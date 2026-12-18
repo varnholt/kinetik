@@ -29,7 +29,7 @@ images in `<name>_images` next to it.
 
 ## Pixel conversion
 
-Each sprite pixel takes the most common palette colour of its block of large-art pixels. Then a
+For artists: [Pixel art](pixel-art.md). Each sprite pixel takes the most common palette colour of its block of large-art pixels. Then a
 fresh 1 px outline is drawn around the figure, plus inner lines where the large art draws lines.
 
 ## Exports
