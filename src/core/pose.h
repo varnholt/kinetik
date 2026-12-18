@@ -13,13 +13,14 @@ struct BoneLocal
    Vec2 scale{1, 1};
 };
 
-// Local bone transforms, visible attachments, slot colours, draw order and IK settings at one
-// moment.
+// Local bone transforms, visible attachments, slot colours, draw order and constraint settings
+// at one moment.
 struct Pose
 {
    std::vector<BoneLocal> bones;
    std::vector<AttachmentName> attachments;  // by slot
    std::vector<IkValue> ik;                  // by IK constraint
+   std::vector<PathValue> paths;             // by path constraint
    std::vector<Color> colors;                // by slot
    DrawOrder drawOrder;                      // every slot, back to front
 };
@@ -43,11 +44,11 @@ struct WorldPose
 Pose setupPose(const Rig& rig);
 Pose samplePose(const Rig& rig, const Animation& animation, double frame);
 
-// Forward kinematics, then IK constraints in order. The pose's local rotations of
-// IK-driven bones are not changed; use `bakeIk` to read them back.
+// Forward kinematics, then the IK and path constraints in their order. The pose's local
+// transforms of constrained bones are not changed; use `bakeIk` to read them back.
 WorldPose solveWorld(const Rig& rig, const Pose& pose);
 
-// Local rotations as the IK left them, so they can be keyed as plain rotations.
+// Local transforms as the constraints left them, so they can be keyed as plain ones.
 Pose bakeIk(const Rig& rig, const Pose& pose);
 
 // Rotates `bone` and up to `chainLength - 1` of its ancestors so the bone's tip reaches
