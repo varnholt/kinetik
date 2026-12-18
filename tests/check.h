@@ -18,6 +18,9 @@ void testPaths(const Check& check);
 // Follow-through: physics constraints, their simulation, baking and Spine files (test_physics.cpp).
 void testPhysics(const Check& check);
 
+// Motion paths: arcs of bone tips and editing by moving their points (test_motion_path.cpp).
+void testMotionPath(const Check& check);
+
 // Texture atlases, smooth frames, PNG sequences and videos (test_smooth_output.cpp).
 void testSmoothOutput(const Check& check);
 
