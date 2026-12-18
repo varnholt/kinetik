@@ -8,14 +8,11 @@ by its hands and feet, and get pixel-art sprites, smooth frames, game files or v
 
 ![Kinetik playing a run: the rig on the stage, keys in the timeline, the pixel-art sprite on the right](docs/media/editor.gif)
 
-| | | |
-|:-:|:-:|:-:|
-| [<img src="docs/media/rig-mode.png" width="260" alt="Rig mode">](docs/your-character.md) | [<img src="docs/media/auto-rig.png" width="260" alt="Auto-rig">](docs/your-character.md) | [<img src="docs/media/motion-from-video.png" width="260" alt="Motion from video">](docs/motion-from-video.md) |
-| **Your own character**: drop in the parts | **Auto-rig**: bones from one picture | **Motion from video**: film it, get keys |
-| [<img src="docs/media/graph.png" width="260" alt="Curves">](docs/curves.md) | [<img src="docs/media/act-out.png" width="260" alt="Act it out">](docs/act-it-out.md) | [<img src="docs/media/copy-animations.png" width="260" alt="Copy animations">](docs/copy-animations.md) |
-| **Curves**: ease, overshoot, hold | **Act it out**: drag while it plays | **Copy animations** to another character |
-| [<img src="docs/media/meshes.png" width="260" alt="Meshes">](docs/meshes.md) | [<img src="docs/media/follow-through.png" width="260" alt="Follow-through">](docs/follow-through.md) | [<img src="docs/media/mix-preview.png" width="260" alt="Mix preview">](docs/mix-preview.md) |
-| **Meshes**: parts that bend | **Follow-through**: hair and cloth sway | **Mix preview**: crossfades, layers |
+<table>
+<tr><td align="center" width="33%"><a href="docs/your-character.md"><img src="docs/media/thumbs/rig-mode.png" alt="Your own character"></a><br><b>Your own character</b>: drop in the parts</td><td align="center" width="33%"><a href="docs/your-character.md"><img src="docs/media/thumbs/auto-rig.png" alt="Auto-rig"></a><br><b>Auto-rig</b>: bones from one picture</td><td align="center" width="33%"><a href="docs/motion-from-video.md"><img src="docs/media/thumbs/motion-from-video.png" alt="Motion from video"></a><br><b>Motion from video</b>: film it, get keys</td></tr>
+<tr><td align="center" width="33%"><a href="docs/curves.md"><img src="docs/media/thumbs/graph.png" alt="Curves"></a><br><b>Curves</b>: ease, overshoot, hold</td><td align="center" width="33%"><a href="docs/act-it-out.md"><img src="docs/media/thumbs/act-out.png" alt="Act it out"></a><br><b>Act it out</b>: drag while it plays</td><td align="center" width="33%"><a href="docs/copy-animations.md"><img src="docs/media/thumbs/copy-animations.png" alt="Copy animations"></a><br><b>Copy animations</b>: to another character</td></tr>
+<tr><td align="center" width="33%"><a href="docs/meshes.md"><img src="docs/media/thumbs/meshes.png" alt="Meshes"></a><br><b>Meshes</b>: parts that bend</td><td align="center" width="33%"><a href="docs/follow-through.md"><img src="docs/media/thumbs/follow-through.png" alt="Follow-through"></a><br><b>Follow-through</b>: hair and cloth sway</td><td align="center" width="33%"><a href="docs/mix-preview.md"><img src="docs/media/thumbs/mix-preview.png" alt="Mix preview"></a><br><b>Mix preview</b>: crossfades and layers</td></tr>
+</table>
 
 ## Get it
 
@@ -37,8 +34,6 @@ No other tool needed. Kinetik saves characters as Spine JSON, so Spine runtimes 
 and it opens Spine JSON files too.
 
 ## What you get
-
-![The jump: puppet and pixel-art sprite](docs/media/jump.gif)
 
 - **Pixel art**: sprite sheets facing right and mirrored left, Aseprite / TexturePacker JSON,
   GIFs, single frames
