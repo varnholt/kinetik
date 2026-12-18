@@ -9,6 +9,7 @@
 #include <imgui.h>
 
 #include "core/animation.h"
+#include "editor/character_pane.h"
 #include "editor/panel.h"
 #include "editor/texture.h"
 #include "motion/body_mapping.h"
@@ -44,19 +45,6 @@ private:
    {
       NewAnimation,
       ReplaceFrames
-   };
-
-   // Where a pane shows its picture on screen: corner and scale from picture pixels.
-   struct PaneView
-   {
-      ImVec2 corner;
-      float scale = 1;
-      Vec2 shownFrom;  // the picture pixel at the corner
-
-      ImVec2 toScreen(Vec2 p) const
-      {
-         return {corner.x + static_cast<float>(p.x - shownFrom.x) * scale, corner.y + static_cast<float>(p.y - shownFrom.y) * scale};
-      }
    };
 
    // The part of the video the person moves in, with some room around: the video pane zooms to it.

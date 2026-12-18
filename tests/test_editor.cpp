@@ -84,6 +84,13 @@ void testImporters(const Check& check, Editor& editor)
    );
 }
 
+void testCopyAnimationsCommand(const Check& check, const Editor& editor)
+{
+   const Command* command = editor.findCommand("Copy animations from another character...");
+   check(command != nullptr, "copying animations from another character is a command");
+   check((command != nullptr) && !command->isEnabled(), "copying animations needs an open project");
+}
+
 // The editor headless with the live link on, and a C++ game: an edit reaches the game.
 void testLiveLinkSendsEdits(const Check& check, Editor& editor)
 {
@@ -212,6 +219,7 @@ void testEditor(const Check& check)
    Editor editor;
    testEditorShortcuts(check, editor);
    testImporters(check, editor);
+   testCopyAnimationsCommand(check, editor);
    testLiveLinkSendsEdits(check, editor);
    testActOutRecording(check, editor);
 }
