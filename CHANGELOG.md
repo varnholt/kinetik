@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- While you drag or play a large character, the quick stand-in picture on the stage is half size instead of a quarter, so it is much less blurry and still quick.
+
 ## 1.1.1
 
 - Docs: the README and the guides show the key features as short clips recorded in the editor.
