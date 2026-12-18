@@ -3,6 +3,7 @@
 //    kinetik_cli export <project> [--skin <name>] [--format <id>[,<id>...]] [animation ...]
 //    kinetik_cli frame <project> [--skin <name>] <animation> <frame> <sprite.png> [large.png]
 //    kinetik_cli mix <project> [--skin <name>] [mix ...]
+//    kinetik_cli retarget <from project> <to project> [animation ...]
 //
 // --plugins <folder> loads the plugins in a folder first, so their export formats can be chosen.
 //
@@ -19,6 +20,7 @@
 
 #include "core/physics.h"
 #include "core/project.h"
+#include "core/retarget.h"
 #include "exporters/export_all.h"
 #include "exporters/exporter_registry.h"
 #include "pixel/frame_renderer.h"
@@ -33,6 +35,7 @@ int printUsage()
       "  kinetik_cli export <project> [--skin <name>] [--format <id>[,<id>...]] [animation ...]\n"
       "  kinetik_cli frame <project> [--skin <name>] <animation> <frame> <sprite.png> [large.png]\n"
       "  kinetik_cli mix <project> [--skin <name>] [mix ...]   GIFs of the mix preview's saved mixes\n"
+      "  kinetik_cli retarget <from project> <to project> [animation ...]   copies animations, all by default\n"
       "  --plugins <folder>   loads the plugins in a folder first, for their export formats\n"
       "export formats, as the project's export settings or --format choose them:"
    );
@@ -163,6 +166,39 @@ int runFrame(const Project& project, const std::vector<std::string>& args, int s
    }
    return ok ? 0 : 1;
 }
+// Copies animations of one character onto another (bones matched automatically) and saves it.
+int runRetarget(const std::string& fromPath, const std::string& toPath, const std::vector<std::string>& names)
+{
+   auto from = Project::open(fromPath);
+   auto to = Project::open(toPath);
+   if (!from || !to)
+   {
+      std::fprintf(stderr, "%s\n", (!from ? from.error() : to.error()).c_str());
+      return 1;
+   }
+   std::vector<Animation> chosen;
+   for (const Animation& animation : from->spine.animations)
+   {
+      if (names.empty() || (std::ranges::find(names, animation.name) != names.end()))
+      {
+         chosen.push_back(animation);
+      }
+   }
+   if (chosen.size() < std::max<size_t>(names.size(), 1))
+   {
+      std::fprintf(stderr, "%s has no such animation\n", fromPath.c_str());
+      return 1;
+   }
+   const BoneMapping mapping = matchBones(from->spine.rig, to->spine.rig);
+   RetargetResult result = retargetAnimations(from->spine.rig, chosen, to->spine.rig, mapping);
+   std::printf("%d of %zu bones matched, %zu animations copied\n", mapping.matchedCount(), mapping.sourceOf.size(), chosen.size());
+   for (const std::string& note : result.notes)
+   {
+      std::printf("  %s\n", note.c_str());
+   }
+   applyRetarget(to->spine.rig, to->spine.animations, std::move(result));
+   return to->save() ? 0 : 1;
+}
 }  // namespace
 
 int main(int argc, char** argv)
@@ -172,6 +208,10 @@ int main(int argc, char** argv)
       return printUsage();
    }
    const std::string command = argv[1];
+   if ((command == "retarget") && (argc >= 4))
+   {
+      return runRetarget(argv[2], argv[3], std::vector<std::string>(argv + 4, argv + argc));
+   }
    auto project = Project::open(argv[2]);
    if (!project)
    {

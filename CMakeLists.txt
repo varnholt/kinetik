@@ -118,6 +118,8 @@ add_library(
     src/core/project.h
     src/core/rasterizer.cpp
     src/core/rasterizer.h
+    src/core/retarget.cpp
+    src/core/retarget.h
     src/core/rig.cpp
     src/core/rig.h
     src/core/rig_building.cpp
@@ -366,6 +368,10 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/main_toolbar.h
         src/editor/motion_from_video_dialog.cpp
         src/editor/motion_from_video_dialog.h
+        src/editor/copy_animations_dialog.cpp
+        src/editor/copy_animations_dialog.h
+        src/editor/character_pane.cpp
+        src/editor/character_pane.h
         src/editor/new_cycle_dialog.cpp
         src/editor/new_cycle_dialog.h
         src/editor/opengl.h
@@ -447,6 +453,7 @@ if(KINETIK_BUILD_TESTS)
         tests/test_paths.cpp
         tests/test_physics.cpp
         tests/test_plugins.cpp
+        tests/test_retarget.cpp
         tests/test_slot_keys.cpp
         tests/test_smooth_output.cpp)
     target_link_libraries(kinetik_tests PRIVATE kinetik_core kinetik_link kinetik_motion
