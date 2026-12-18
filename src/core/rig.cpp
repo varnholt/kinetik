@@ -50,10 +50,28 @@ int Rig::findIkConstraint(const std::string& name) const
    return (it == ikConstraints.end()) ? -1 : static_cast<int>(it - ikConstraints.begin());
 }
 
+int Rig::findPathConstraint(const std::string& name) const
+{
+   const auto it = std::ranges::find(pathConstraints, name, &PathConstraintData::name);
+   return (it == pathConstraints.end()) ? -1 : static_cast<int>(it - pathConstraints.begin());
+}
+
 int Rig::findEvent(const std::string& name) const
 {
    const auto it = std::ranges::find(events, name, &EventData::name);
    return (it == events.end()) ? -1 : static_cast<int>(it - events.begin());
+}
+
+int Rig::findPhysicsConstraint(const std::string& name) const
+{
+   const auto it = std::ranges::find(physicsConstraints, name, &PhysicsConstraintData::name);
+   return (it == physicsConstraints.end()) ? -1 : static_cast<int>(it - physicsConstraints.begin());
+}
+
+int Rig::physicsConstraintOn(int bone) const
+{
+   const auto it = std::ranges::find(physicsConstraints, bone, &PhysicsConstraintData::bone);
+   return (it == physicsConstraints.end()) ? -1 : static_cast<int>(it - physicsConstraints.begin());
 }
 
 const BoundingBoxAttachment* Rig::findBoundingBox(int slot, const std::string& name) const
@@ -76,6 +94,17 @@ const RegionAttachment* Rig::findAttachment(int slot, const std::string& name) c
    const auto& attachments = slots[slot].attachments;
    const auto it = std::ranges::find(attachments, name, &RegionAttachment::name);
    return (it == attachments.end()) ? nullptr : &*it;
+}
+
+const PathAttachment* Rig::findPath(int slot, const std::string& name) const
+{
+   if ((slot < 0) || (slot >= static_cast<int>(slots.size())))
+   {
+      return nullptr;
+   }
+   const auto& paths = slots[slot].paths;
+   const auto it = std::ranges::find(paths, name, &PathAttachment::name);
+   return (it == paths.end()) ? nullptr : &*it;
 }
 
 std::optional<int> Rig::findSkin(const std::string& name) const
@@ -198,4 +227,55 @@ int Rig::ikConstraintFor(int bone) const
       return static_cast<int>(targeting - ikConstraints.begin());
    }
    return ikConstraintContaining(bone);
+}
+
+int Rig::pathConstraintContaining(int bone) const
+{
+   for (size_t i = 0; i < pathConstraints.size(); ++i)
+   {
+      if (std::ranges::find(pathConstraints[i].bones, bone) != pathConstraints[i].bones.end())
+      {
+         return static_cast<int>(i);
+      }
+   }
+   return -1;
+}
+
+std::vector<ConstraintStep> Rig::constraintSolveOrder() const
+{
+   struct Ordered
+   {
+      int order = 0;
+      ConstraintStep step;
+   };
+   std::vector<Ordered> all;
+   for (size_t i = 0; i < ikConstraints.size(); ++i)
+   {
+      all.push_back({ikConstraints[i].order, {ConstraintStep::Kind::Ik, static_cast<int>(i)}});
+   }
+   for (size_t i = 0; i < pathConstraints.size(); ++i)
+   {
+      all.push_back({pathConstraints[i].order, {ConstraintStep::Kind::Path, static_cast<int>(i)}});
+   }
+   std::ranges::stable_sort(all, {}, &Ordered::order);
+   std::vector<ConstraintStep> steps;
+   for (const Ordered& entry : all)
+   {
+      steps.push_back(entry.step);
+   }
+   return steps;
+}
+
+int Rig::nextConstraintOrder() const
+{
+   int next = 0;
+   for (const IkConstraintData& ik : ikConstraints)
+   {
+      next = std::max(next, ik.order + 1);
+   }
+   for (const PathConstraintData& path : pathConstraints)
+   {
+      next = std::max(next, path.order + 1);
+   }
+   return next;
 }

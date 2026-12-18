@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <string>
 
 #include "core/affine.h"
@@ -73,5 +74,14 @@ void unmarkLimbEnd(Project& project, int bone);
 // IK holds the setup pose exactly. Rig mode calls it after each change.
 void fitIkTargetsToChains(Rig& rig);
 
-// World transforms of the setup pose, before IK.
+// World transforms of the setup pose, before the constraints (IK and paths).
 WorldPose setupWorldWithoutIk(const Rig& rig);
+
+// The first bone without a parent, or -1.
+int rootBone(const Rig& rig);
+
+// `base`, or `base_2`, `base_3`, ... whichever `isTaken` does not refuse first.
+std::string uniqueName(const std::string& base, const std::function<bool(const std::string&)>& isTaken);
+
+// Adds `bone` at the end of the bone list; saved poses get its setup transform.
+void appendBone(Project& project, const BoneData& bone);

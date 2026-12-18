@@ -6,6 +6,7 @@
 
 #include "core/affine.h"
 #include "core/animation.h"
+#include "core/paths.h"
 
 // Setup data of a 2D cutout rig, following the Spine skeleton model: bones in a hierarchy,
 // slots in draw order (back to front), region attachments of the default skin and of other
@@ -64,6 +65,7 @@ struct SlotData
    std::optional<std::string> setupAttachment;
    std::vector<RegionAttachment> attachments;         // the default skin's
    std::vector<BoundingBoxAttachment> boundingBoxes;  // the default skin's
+   std::vector<PathAttachment> paths;                 // the default skin's
    Color color;                                       // the colour without animation
 };
 
@@ -114,8 +116,43 @@ struct IkConstraintData
    }
 
    int target = 0;
+   int order = 0;         // when it runs among all constraints (IK and paths), lowest first
    IkValue setup;         // the values without animation
    bool uniform = false;  // stretch and compress scale the bone's width too
+};
+
+// One constraint in the order the solver runs them.
+struct ConstraintStep
+{
+   enum class Kind
+   {
+      Ik,
+      Path
+   };
+
+   Kind kind = Kind::Ik;
+   int index = 0;  // into the rig's list of that kind
+
+   friend bool operator==(const ConstraintStep&, const ConstraintStep&) = default;
+};
+
+// A bone that sways behind the movement and settles by itself, like hair, cloth, a tail or ears
+// (Spine 4.2's physics constraint). x, y, rotate, scaleX and shearX say how much of each kind of
+// sway the bone takes (0..1); shear sways as a turn here.
+struct PhysicsConstraintData
+{
+   std::string name;
+   int bone = 0;
+   double x = 0;
+   double y = 0;
+   double rotate = 0;
+   double scaleX = 0;
+   double shearX = 0;
+   double limit = 5000;  // the fastest movement the sway follows, in pixels per second
+   int fps = 60;         // kept for Spine; the sway is always simulated 60 times a second
+   PhysicsValue setup;   // the values without animation
+   // Per setting (as in physicsProperties): the whole skeleton's physics keys change it.
+   std::array<bool, physicsProperties.size()> isGlobal{};
 };
 
 struct Rig
@@ -123,13 +160,20 @@ struct Rig
    std::vector<BoneData> bones;  // parents always come before their children
    std::vector<SlotData> slots;  // draw order, back to front
    std::vector<IkConstraintData> ikConstraints;
+   std::vector<PathConstraintData> pathConstraints;
    std::vector<Skin> skins;  // besides the default skin
    std::vector<EventData> events;
+   std::vector<PhysicsConstraintData> physicsConstraints;  // applied in order, after IK
+   double referenceScale = 100;                            // Spine's: wind and gravity grow with it
 
    int findBone(const std::string& name) const;
    int findSlot(const std::string& name) const;
    int findIkConstraint(const std::string& name) const;
+   int findPathConstraint(const std::string& name) const;
    int findEvent(const std::string& name) const;
+   int findPhysicsConstraint(const std::string& name) const;
+   // The physics constraint that makes `bone` sway, or -1.
+   int physicsConstraintOn(int bone) const;
 
    // The skin's index, `defaultSkin` for "default", or nullopt if there is no such skin.
    std::optional<int> findSkin(const std::string& name) const;
@@ -142,6 +186,9 @@ struct Rig
 
    // The attachment `name` of `slot` as `skin` shows it: the skin's own, else the default one.
    const RegionAttachment* resolveAttachment(int slot, const std::string& name, int skin) const;
+
+   // The default skin's path `name` of `slot`.
+   const PathAttachment* findPath(int slot, const std::string& name) const;
 
    // Every attachment name `slot` knows, in the default skin or any other, without repeats.
    std::vector<std::string> attachmentNames(int slot) const;
@@ -160,4 +207,13 @@ struct Rig
 
    // The IK constraint `bone` drives as its target, else the one whose chain holds it, or -1.
    int ikConstraintFor(int bone) const;
+
+   // The path constraint that moves `bone`, or -1.
+   int pathConstraintContaining(int bone) const;
+
+   // All constraints by their order, as Spine runs them; on equal order IK goes first.
+   std::vector<ConstraintStep> constraintSolveOrder() const;
+
+   // The order a new constraint gets so it runs after all others.
+   int nextConstraintOrder() const;
 };

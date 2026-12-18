@@ -4,6 +4,7 @@
 #include <cmath>
 #include <future>
 
+#include "core/physics.h"
 #include "core/rasterizer.h"
 
 namespace
@@ -36,9 +37,8 @@ SmoothFraming frameAnimation(const Project& project, const Animation& animation,
    scaled.d = -scale;
    const RenderOptions options = smoothOptions(project, scaled, skin);
    std::optional<CanvasBounds> all;
-   for (int frame = 0; frame < animation.frameCount; ++frame)
+   for (const Pose& pose : framePoses(project.spine.rig, animation))
    {
-      const Pose pose = samplePose(project.spine.rig, animation, frame);
       const auto bounds = drawnBounds(project.spine.rig, pose, solveWorld(project.spine.rig, pose), projectImages(project), options);
       if (bounds)
       {
@@ -71,14 +71,14 @@ Image renderSmooth(const Project& project, const Pose& pose, const SmoothFraming
 SmoothFrames renderSmoothFrames(const Project& project, const Animation& animation, int skin, double scale)
 {
    const SmoothFraming framing = frameAnimation(project, animation, skin, scale);
-   // Frames are independent, so they render side by side on every core.
+   // The sway is simulated first, in order; then the frames are independent and render side by
+   // side on every core.
+   const std::vector<Pose> poses = framePoses(project.spine.rig, animation);
    std::vector<std::future<Image>> unique;
    for (int frame = 0; frame < animation.frameCount; ++frame)
    {
       unique.push_back(std::async(
-         std::launch::async,
-         [&project, &animation, &framing, skin, frame]
-         { return renderSmooth(project, samplePose(project.spine.rig, animation, frame), framing, skin); }
+         std::launch::async, [&project, &poses, &framing, skin, frame] { return renderSmooth(project, poses[frame], framing, skin); }
       ));
    }
    std::vector<Image> rendered;
