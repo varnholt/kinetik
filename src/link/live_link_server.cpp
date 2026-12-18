@@ -44,7 +44,7 @@ std::vector<LinkPlayRequest> LiveLinkServer::poll()
       return requests;
    }
    acceptClients();
-   std::erase_if(_clients, [&](Client& client) { return !readClient(client, requests) || !client.socket.sendSome(client.outgoing); });
+   std::erase_if(_clients, [&](Client& client) { return !readClient(client, requests) || !sendClient(client); });
    return requests;
 }
 
@@ -52,15 +52,15 @@ void LiveLinkServer::acceptClients()
 {
    for (TcpSocket socket = _listener.accept(); socket.isOpen(); socket = _listener.accept())
    {
-      Client client{std::move(socket), LineReader(maxRequestLength), {}, {}};
-      client.outgoing = encodeLinkMessage(LinkHello{linkProtocolVersion, serverName});
+      Client client{std::move(socket), LineReader(maxRequestLength), {}, {}, {}};
+      enqueue(client, MessageKind::Once, encodeLinkMessage(LinkHello{linkProtocolVersion, serverName}));
       if (_snapshot)
       {
-         client.outgoing += encodeLinkMessage(*_snapshot);
+         enqueue(client, MessageKind::Snapshot, encodeLinkMessage(*_snapshot));
       }
       if (_playback)
       {
-         client.outgoing += encodeLinkMessage(*_playback);
+         enqueue(client, MessageKind::Playback, encodeLinkMessage(*_playback));
       }
       _clients.push_back(std::move(client));
    }
@@ -88,22 +88,55 @@ bool LiveLinkServer::readClient(Client& client, std::vector<LinkPlayRequest>& re
    return isConnected;
 }
 
-void LiveLinkServer::sendToAll(const std::string& line)
+void LiveLinkServer::enqueue(Client& client, MessageKind kind, std::string line)
+{
+   if (kind != MessageKind::Once)
+   {
+      std::erase_if(client.queued, [kind](const QueuedMessage& queued) { return queued.kind == kind; });
+   }
+   client.queued.push_back({kind, std::move(line)});
+}
+
+bool LiveLinkServer::sendClient(Client& client)
+{
+   while (true)
+   {
+      if (client.sending.empty())
+      {
+         if (client.queued.empty())
+         {
+            return true;
+         }
+         client.sending = std::move(client.queued.front().line);
+         client.queued.erase(client.queued.begin());
+      }
+      if (!client.socket.sendSome(client.sending))
+      {
+         return false;
+      }
+      if (!client.sending.empty())
+      {
+         return true;  // the connection takes no more right now
+      }
+   }
+}
+
+void LiveLinkServer::sendToAll(MessageKind kind, const std::string& line)
 {
    for (Client& client : _clients)
    {
-      client.outgoing += line;
+      enqueue(client, kind, line);
    }
 }
 
 void LiveLinkServer::publishSnapshot(LinkSnapshot snapshot)
 {
-   sendToAll(encodeLinkMessage(LinkChanged{snapshot.revision}) + encodeLinkMessage(snapshot));
+   sendToAll(MessageKind::Snapshot, encodeLinkMessage(LinkChanged{snapshot.revision}) + encodeLinkMessage(snapshot));
    _snapshot = std::move(snapshot);
 }
 
 void LiveLinkServer::publishPlayback(const LinkPlayback& playback)
 {
-   sendToAll(encodeLinkMessage(playback));
+   sendToAll(MessageKind::Playback, encodeLinkMessage(playback));
    _playback = playback;
 }
