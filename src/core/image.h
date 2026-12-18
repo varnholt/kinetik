@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <optional>
@@ -44,6 +45,8 @@ struct Image
 };
 
 std::optional<Image> loadPng(const std::filesystem::path& path);
+// Decodes PNG file bytes held in memory (for example data embedded into the executable).
+std::optional<Image> decodePng(const unsigned char* bytes, std::size_t size);
 bool savePng(const Image& image, const std::filesystem::path& path);
 
 // Copies `source` into `target` at (x, y); pixels outside the target are dropped.
@@ -54,4 +57,7 @@ void blendOver(const Image& source, Image& target, int x, int y);
 
 Image mirroredHorizontally(const Image& image);
 Image scaledNearest(const Image& image, int factor);
+// Shrinks by a whole factor; each pixel is the average of the block it covers, weighted by alpha
+// so transparent pixels do not darken the edges.
+Image scaledDownAveraged(const Image& image, int factor);
 Image cropped(const Image& image, int x, int y, int w, int h);

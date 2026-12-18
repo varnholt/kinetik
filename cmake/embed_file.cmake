@@ -1,6 +1,6 @@
 # Writes a C++ source file that holds the bytes of INPUT as the array SYMBOL and its length as
-# SYMBOL_size, so data files (fonts) are part of the executable. Usage: cmake -DINPUT=<file>
-# -DOUTPUT=<file.cpp> -DSYMBOL=<name> -P embed_file.cmake
+# SYMBOL_size, so data files (fonts, the icon) are part of the executable. Usage: cmake
+# -DINPUT=<file> -DOUTPUT=<file.cpp> -DSYMBOL=<name> -P embed_file.cmake
 file(READ "${INPUT}" hex HEX)
 string(LENGTH "${hex}" hexLength)
 math(EXPR byteCount "${hexLength} / 2")

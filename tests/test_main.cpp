@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <string>
@@ -17,6 +18,7 @@
 #include "core/animation_mixer.h"
 #include "core/curves.h"
 #include "core/cycle_tools.h"
+#include "core/image.h"
 #include "core/key_edits.h"
 #include "core/layer_import.h"
 #include "core/pose.h"
@@ -1616,6 +1618,28 @@ void testLayerImport()
    check((unchanged.added == 0) && (unchanged.updated == 0), "the drawing's layout is saved: importing it again changes nothing");
 }
 
+// The window icon: PNG bytes decoded from memory, then shrunk to the smaller icon sizes.
+void testIconImages()
+{
+   Image source(4, 2);
+   source.at(0, 0) = {200, 100, 50, 255};
+   source.at(1, 0) = {0, 0, 0, 0};
+   source.at(2, 0) = {0, 0, 255, 255};
+   source.at(3, 0) = {255, 0, 0, 255};
+   const auto file = emptyTestFolder("icon_images") / "icon.png";
+   savePng(source, file);
+   std::ifstream stream(file, std::ios::binary);
+   const std::vector<unsigned char> bytes((std::istreambuf_iterator<char>(stream)), std::istreambuf_iterator<char>());
+   const auto decoded = decodePng(bytes.data(), bytes.size());
+   check(decoded && (decoded->pixels == source.pixels), "PNG bytes in memory decode to the saved pixels");
+   check(!decodePng(bytes.data(), bytes.size() / 2), "cut-off PNG bytes are refused");
+
+   const Image half = scaledDownAveraged(source, 2);
+   check((half.width == 2) && (half.height == 1), "shrinking by two halves both sides");
+   check(half.at(0, 0) == Rgba{200, 100, 50, 63}, "transparent pixels fade the edge without darkening it");
+   check(half.at(1, 0) == Rgba{127, 0, 127, 127}, "opaque pixels average their colours");
+}
+
 int main(int argc, char** argv)
 {
    testIk();
@@ -1647,6 +1671,7 @@ int main(int argc, char** argv)
    testSkinRoundTrip();
    testSkinExport();
    testExporterRegistry();
+   testIconImages();
    testPhotoshopLayers();
    testAsepriteLayers();
    testLayerImport();

@@ -14,12 +14,11 @@ void Image::clear(Rgba color)
    std::fill(pixels.begin(), pixels.end(), color);
 }
 
-std::optional<Image> loadPng(const std::filesystem::path& path)
+namespace
 {
-   int w = 0;
-   int h = 0;
-   int channels = 0;
-   unsigned char* data = stbi_load(path.string().c_str(), &w, &h, &channels, 4);
+// Takes over pixels returned by stb_image (loaded as 4 channels) and frees them.
+std::optional<Image> takeStbPixels(unsigned char* data, int w, int h)
+{
    if (data == nullptr)
    {
       return std::nullopt;
@@ -28,6 +27,25 @@ std::optional<Image> loadPng(const std::filesystem::path& path)
    std::copy_n(reinterpret_cast<const Rgba*>(data), image.pixels.size(), image.pixels.begin());
    stbi_image_free(data);
    return image;
+}
+}  // namespace
+
+std::optional<Image> loadPng(const std::filesystem::path& path)
+{
+   int w = 0;
+   int h = 0;
+   int channels = 0;
+   unsigned char* data = stbi_load(path.string().c_str(), &w, &h, &channels, 4);
+   return takeStbPixels(data, w, h);
+}
+
+std::optional<Image> decodePng(const unsigned char* bytes, std::size_t size)
+{
+   int w = 0;
+   int h = 0;
+   int channels = 0;
+   unsigned char* data = stbi_load_from_memory(bytes, static_cast<int>(size), &w, &h, &channels, 4);
+   return takeStbPixels(data, w, h);
 }
 
 bool savePng(const Image& image, const std::filesystem::path& path)
@@ -113,6 +131,44 @@ Image scaledNearest(const Image& image, int factor)
       for (int x = 0; x < result.width; ++x)
       {
          result.at(x, y) = image.at(x / factor, y / factor);
+      }
+   }
+   return result;
+}
+
+Image scaledDownAveraged(const Image& image, int factor)
+{
+   Image result(image.width / factor, image.height / factor);
+   const int blockArea = factor * factor;
+   for (int y = 0; y < result.height; ++y)
+   {
+      for (int x = 0; x < result.width; ++x)
+      {
+         int red = 0;
+         int green = 0;
+         int blue = 0;
+         int alpha = 0;
+         for (int by = 0; by < factor; ++by)
+         {
+            for (int bx = 0; bx < factor; ++bx)
+            {
+               const Rgba& pixel = image.at(x * factor + bx, y * factor + by);
+               red += pixel.r * pixel.a;
+               green += pixel.g * pixel.a;
+               blue += pixel.b * pixel.a;
+               alpha += pixel.a;
+            }
+         }
+         if (alpha == 0)
+         {
+            continue;
+         }
+         result.at(x, y) = {
+            static_cast<uint8_t>(red / alpha),
+            static_cast<uint8_t>(green / alpha),
+            static_cast<uint8_t>(blue / alpha),
+            static_cast<uint8_t>(alpha / blockArea)
+         };
       }
    }
    return result;
