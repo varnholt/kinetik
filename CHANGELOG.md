@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Kinetik has an app icon: on the window, the task bar and the Windows executables.
+
 ## 1.0.1
 
 - Example character: the boots also have a side view, used when he walks, runs, sneaks, jumps, falls, lands, pushes or kicks, so his feet point the way he moves; the walk rolls from heel to toe and the run reaches out like a real stride.

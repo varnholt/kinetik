@@ -19,6 +19,7 @@
 #include "editor/editor.h"
 #include "editor/preview_panel.h"
 #include "editor/theme.h"
+#include "editor/window_icon.h"
 
 namespace
 {
@@ -394,6 +395,7 @@ int main(int argc, char** argv)
       glfwTerminate();
       return 1;
    }
+   setWindowIcon(window);
    glfwMakeContextCurrent(window);
    glfwSwapInterval(1);
 

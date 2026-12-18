@@ -1,4 +1,4 @@
-# Kinetik
+# <img src="resources/icon.png" alt="" width="48"> Kinetik
 
 [![Build](https://github.com/varnholt/kinetik/actions/workflows/build.yml/badge.svg)](https://github.com/varnholt/kinetik/actions/workflows/build.yml)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)

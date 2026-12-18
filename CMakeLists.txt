@@ -311,9 +311,10 @@ if(KINETIK_BUILD_EDITOR)
     FetchContent_MakeAvailable(glfw imgui inter_font icon_font icon_font_headers)
     find_package(OpenGL REQUIRED)
 
-    # Turns a font file into a generated source file holding its bytes (see cmake/embed_file.cmake).
+    # Turns a data file (font, icon) into a generated source file holding its bytes (see
+    # cmake/embed_file.cmake).
     set(EMBEDDED_DIR ${CMAKE_BINARY_DIR}/embedded)
-    function(embed_font input symbol)
+    function(embed_file input symbol)
         set(output ${EMBEDDED_DIR}/${symbol}.cpp)
         add_custom_command(
             OUTPUT ${output}
@@ -321,13 +322,14 @@ if(KINETIK_BUILD_EDITOR)
                     ${CMAKE_SOURCE_DIR}/cmake/embed_file.cmake
             DEPENDS ${input} ${CMAKE_SOURCE_DIR}/cmake/embed_file.cmake
             COMMENT "Embedding ${symbol}")
-        set(EMBEDDED_FONT_SOURCES
-            ${EMBEDDED_FONT_SOURCES} ${output}
+        set(EMBEDDED_SOURCES
+            ${EMBEDDED_SOURCES} ${output}
             PARENT_SCOPE)
     endfunction()
-    embed_font(${inter_font_SOURCE_DIR}/extras/ttf/Inter-Regular.ttf interRegularFont)
-    embed_font(${inter_font_SOURCE_DIR}/extras/ttf/Inter-SemiBold.ttf interSemiBoldFont)
-    embed_font(${icon_font_SOURCE_DIR}/fa-solid-900.ttf iconSolidFont)
+    embed_file(${inter_font_SOURCE_DIR}/extras/ttf/Inter-Regular.ttf interRegularFont)
+    embed_file(${inter_font_SOURCE_DIR}/extras/ttf/Inter-SemiBold.ttf interSemiBoldFont)
+    embed_file(${icon_font_SOURCE_DIR}/fa-solid-900.ttf iconSolidFont)
+    embed_file(${CMAKE_SOURCE_DIR}/resources/icon.png appIcon)
 
     add_library(
         imgui_lib STATIC
@@ -344,7 +346,7 @@ if(KINETIK_BUILD_EDITOR)
     # The editor without its window, so the tests can check its commands and importers.
     add_library(
         kinetik_editor STATIC
-        ${EMBEDDED_FONT_SOURCES}
+        ${EMBEDDED_SOURCES}
         src/editor/act_out_panel.cpp
         src/editor/act_out_panel.h
         src/editor/animations_panel.cpp
@@ -454,7 +456,9 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/viewport_panel.cpp
         src/editor/viewport_panel.h
         src/editor/widgets.cpp
-        src/editor/widgets.h)
+        src/editor/widgets.h
+        src/editor/window_icon.cpp
+        src/editor/window_icon.h)
     target_include_directories(kinetik_editor PUBLIC ${icon_font_headers_SOURCE_DIR})
     target_link_libraries(kinetik_editor PUBLIC kinetik_core kinetik_link kinetik_motion
                                                 kinetik_plugins imgui_lib)
@@ -464,6 +468,9 @@ if(KINETIK_BUILD_EDITOR)
     if(KINETIK_POSE_TRACKING)
         add_pose_tracking_files(kinetik)
     endif()
+    if(WIN32)
+        target_sources(kinetik PRIVATE resources/icon.rc)
+    endif()
     if(MSVC)
         set_target_properties(kinetik PROPERTIES LINK_FLAGS "/ENTRY:mainCRTStartup")
     endif()
@@ -472,6 +479,9 @@ endif()
 # Command line exporter: renders and exports a project without opening a window.
 add_executable(kinetik_cli src/cli.cpp)
 target_link_libraries(kinetik_cli PRIVATE kinetik_core kinetik_plugins)
+if(WIN32)
+    target_sources(kinetik_cli PRIVATE resources/icon.rc)
+endif()
 
 if(KINETIK_BUILD_TESTS)
     enable_testing()

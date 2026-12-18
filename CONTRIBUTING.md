@@ -18,6 +18,7 @@ Build: see the [README](README.md#build-it-yourself). Try every change with `exa
 | `src/motion` | motion from video: reading videos, pose tracking, turning a track into keys |
 | `src/editor` | the Dear ImGui editor: one file pair per panel or dialog |
 | `tests` | unit tests, run by CI on every push |
+| `resources` | the app icon: `icon.png` (embedded for the window), `icon.ico` and `icon.rc` for the Windows executables |
 
 A new feature gets its own files (`src/editor/curve_panel.cpp`, `src/core/curves.cpp`) rather than
 growing `editor.cpp`. The core folders (`core`, `io`, `pixel`, `exporters`, `motion`) never include
