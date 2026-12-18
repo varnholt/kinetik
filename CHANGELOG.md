@@ -26,5 +26,7 @@ The first release, built up feature by feature (see [ROADMAP.md](ROADMAP.md)).
 - Colour and draw order keys: tint, fade or flash a part, and put an arm behind the body on one frame (Ctrl+] and Ctrl+[).
 - Events on frames (footstep, hit) with optional values, and hitboxes on bones; both go to Spine JSON and, per frame, into the sheet JSON exports.
 - Show and hide hitboxes with Shift+H; H alone marks a hand or foot in Rig mode.
+- Paths: draw a curve in Rig mode (Shift+P), one click makes a tail or rope follow it; position, spacing and mixes are keyed, solved exactly like the Spine runtimes and kept in Spine JSON.
 - Smooth output: one-click export presets; Spine JSON with a packed texture atlas any Spine runtime loads; full-size anti-aliased PNG sequences; MP4 or WebM videos through FFmpeg when installed, animated PNG otherwise (`kinetik_cli export --format`).
+- Follow-through: one click makes hair, cloth, tails and ears sway and settle (Spine 4.2 physics), with styles and plain sliders, the same in every export, and baked to keys on request.
 - Copy animations from another character: bones are matched by name, naming style and hierarchy (fix any by hand), the walk is fitted to the new proportions with feet kept on the ground, previewed side by side and applied in one undoable step (`kinetik_cli retarget`).

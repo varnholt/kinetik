@@ -369,6 +369,7 @@ public:
       transferSlots(from, to);
       transferIk(from, to);
       transferEvents(from, to);
+      transferConstraintKeys(from, to);
       return to;
    }
 
@@ -456,6 +457,38 @@ private:
             continue;
          }
          to.ik[targetIk] = keys;
+      }
+   }
+
+   // Path and physics keys go to the target's constraint of the same name.
+   void transferConstraintKeys(const Animation& from, Animation& to)
+   {
+      for (const auto& [sourcePath, timelines] : from.paths)
+      {
+         const std::string& name = _source.pathConstraints[static_cast<size_t>(sourcePath)].name;
+         const int targetPath = _target.findPathConstraint(name);
+         if (targetPath < 0)
+         {
+            note(from, "path " + name + " is missing, its keys were skipped");
+            continue;
+         }
+         to.paths[targetPath] = timelines;
+      }
+      for (const auto& [sourcePhysics, timelines] : from.physics)
+      {
+         if (sourcePhysics == allPhysicsConstraints)
+         {
+            to.physics[allPhysicsConstraints] = timelines;
+            continue;
+         }
+         const std::string& name = _source.physicsConstraints[static_cast<size_t>(sourcePhysics)].name;
+         const int targetPhysics = _target.findPhysicsConstraint(name);
+         if (targetPhysics < 0)
+         {
+            note(from, "follow-through " + name + " is missing, its keys were skipped");
+            continue;
+         }
+         to.physics[targetPhysics] = timelines;
       }
    }
 

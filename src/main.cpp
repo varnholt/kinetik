@@ -96,7 +96,7 @@ std::vector<MixTrack> parsePreviewTracks(const std::vector<Animation>& animation
 //                                        wait=<frames> (before the mouse steps),
 //                                        preview=<a>><b>;<c>@<seconds> (mix preview tracks),
 //                                        newcharacter, saveas=<file.json>, rig (Rig mode), parts=<png or
-//                                        folder>;<...> (added mid-stage), part=<name>, bonetool, save (at the end),
+//                                        folder>;<...> (added mid-stage), part=<name>, bonetool, pathtool, save (at the end),
 //                                        and mouse input fed to the editor, one step after the
 //                                        other: hover=<x>:<y>, click=<x>:<y>, rclick=<x>:<y>, and
 //                                        press=<x>:<y> ... release=<x>:<y> for a left-button drag
@@ -304,6 +304,10 @@ private:
       else if (name == "bonetool")
       {
          editor.rigTool = RigTool::Bones;
+      }
+      else if (name == "pathtool")
+      {
+         editor.rigTool = RigTool::Path;
       }
       else if (name == "save")
       {

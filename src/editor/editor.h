@@ -128,6 +128,12 @@ public:
       return _pendingPose.has_value();
    }
 
+   // The pose drawn on the stage: pose(), with the sway of swaying bones (follow-through) while
+   // the animation shows its keys.
+   const Pose& shownPose();
+   // Every frame of the animation with its sway, as exports render it; empty when nothing sways.
+   const std::vector<Pose>& swayedFrames();
+
    // --- editing ----------------------------------------------------------------------------------
    // Records an undo step; call once at the start of a gesture or command.
    void beginEdit(const std::string& label);
@@ -166,6 +172,22 @@ public:
    void removeHitbox(int slot, const std::string& name);
    // Changes a hitbox's corners while it is dragged; the drag records its undo step (beginEdit).
    void setHitboxCorners(int slot, const std::string& name, const std::vector<Vec2>& corners);
+
+   // --- paths (path_commands.cpp) ---------------------------------------------------------------
+   // Keys a path constraint's position, spacing or mixes like a pose change: on this frame (auto
+   // key), unkeyed (press K), or the setup.
+   void setPathValue(int constraint, const PathValue& value);
+   // The same without an undo step, for a slider that recorded one with beginEdit.
+   void applyPathValue(int constraint, const PathValue& value);
+   // The path constraint that moves the selected bone, or -1.
+   int selectedPathConstraint() const;
+   // The path picked last (its slot), which a chain follows; -1 when none is picked.
+   int selectedPathSlot() const;
+   void selectPath(int slot);
+   // Makes the tail or rope that starts at the selected bone follow the picked path (or the
+   // only one there is), with Spine's usual settings for chains.
+   void followPathWithSelectedChain();
+   void stopFollowingPath(int constraint);
 
    // Runs `change` as one undoable step and refreshes everything that depends on the document.
    void edit(const std::string& label, const std::function<void()>& change);
@@ -334,9 +356,11 @@ private:
    void registerCommands();
    void registerKeyCommands();     // the dopesheet's, in key_commands.cpp
    void registerSlotCommands();    // draw order, events and hitboxes, in slot_commands.cpp
+   void registerPathCommands();    // in path_commands.cpp
    void registerImportCommands();  // in import_commands.cpp
    void registerImporters();       // in import_commands.cpp
    void registerRigCommands();     // Rig mode's, in rig_mode.cpp
+   void registerSwayCommands();    // follow-through, in sway_commands.cpp
    void chooseCharacterLocation();
    void drawRigPathPopup();
    void deleteSelectedRigItem();
@@ -392,6 +416,9 @@ private:
    std::map<int, std::unique_ptr<RenderedFrame>> _frameCache;
    uint64_t _frameCacheRevision = 0;
    int _frameCacheAnimation = noAnimation;
+   std::vector<Pose> _swayedFrames;
+   uint64_t _swayedRevision = 0;
+   int _swayedAnimation = noAnimation;
 
    ReferenceSheet _reference;
    std::string _referenceTexturesOf;
@@ -412,6 +439,7 @@ private:
    bool _isUntitled = false;  // a new character that has no place on disk yet
    int _animationBeforeRig = -1;
    int _selectedPart = -1;
+   int _selectedPathSlot = -1;
    enum class RigPathRequest
    {
       None,

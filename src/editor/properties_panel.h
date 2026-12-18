@@ -4,12 +4,14 @@
 
 #include "core/animation.h"
 #include "editor/panel.h"
+#include "editor/path_properties.h"
 #include "editor/slot_properties.h"
+#include "editor/sway_properties.h"
 
 class Editor;
 
-// The selected bone's transform, attachment swaps per slot, and the IK settings: bend and mix
-// for every limb, the rarer Spine options for the selected one.
+// The selected bone's transform and sway, attachment swaps per slot, the IK settings (bend and
+// mix for every limb, the rarer Spine options for the selected one) and the paths chains follow.
 class PropertiesPanel : public Panel
 {
 public:
@@ -37,6 +39,8 @@ private:
    bool sliderOnRelease(const char* id, double& value, float min, float max, const char* format);
 
    SlotProperties _slots;
+   PathProperties _paths;
+   SwayProperties _sway;
    bool _editing = false;  // a drag on a bone value has recorded its undo step
    ImGuiID _draggedSlider = 0;
    float _draggedValue = 0;

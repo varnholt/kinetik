@@ -420,8 +420,10 @@ void ViewportPanel::drawOverlays(Editor& editor, ImDrawList* draw)
    if (editor.isRigMode())
    {
       _rigStage.draw(editor, stageView(), draw);
+      _paths.draw(editor, draw, stageMapping());
       return;
    }
+   _paths.draw(editor, draw, stageMapping());
    if (editor.view.showMotionPath && (editor.selectedBone() >= 0) && (editor.animation() != nullptr))
    {
       drawMotionPath(editor, draw);
@@ -439,9 +441,10 @@ void ViewportPanel::drawMotionPath(Editor& editor, ImDrawList* draw)
    const Rig& rig = editor.rig();
    const int selected = editor.selectedBone();
    const Animation& animation = *editor.animation();
+   const std::vector<Pose>& swayed = editor.swayedFrames();
    for (int f = 0; f < animation.frameCount; ++f)
    {
-      const WorldPose world = solveWorld(rig, samplePose(rig, animation, f));
+      const WorldPose world = solveWorld(rig, swayed.empty() ? samplePose(rig, animation, f) : swayed[f]);
       const ImVec2 tip = toScreen(world.tip(selected, rig.bones[selected].length));
       const bool isCurrent = f == editor.frame();
       draw->AddCircleFilled(
@@ -454,7 +457,7 @@ void ViewportPanel::drawMotionPath(Editor& editor, ImDrawList* draw)
 void ViewportPanel::drawBones(Editor& editor, ImDrawList* draw)
 {
    const Rig& rig = editor.rig();
-   const WorldPose world = solveWorld(rig, editor.pose());
+   const WorldPose world = solveWorld(rig, editor.shownPose());
    const int selected = editor.selectedBone();
    for (size_t i = 0; i < rig.bones.size(); ++i)
    {
@@ -493,7 +496,7 @@ void ViewportPanel::drawBendButton(Editor& editor)
 int ViewportPanel::boneUnderMouse(Editor& editor) const
 {
    const Rig& rig = editor.rig();
-   const WorldPose world = solveWorld(rig, editor.pose());
+   const WorldPose world = solveWorld(rig, editor.shownPose());
    const ImVec2 mouse = ImGui::GetMousePos();
    int best = -1;
    float bestDistance = boneHitDistance;
@@ -537,7 +540,10 @@ void ViewportPanel::handleMouse(Editor& editor)
    }
    if (editor.isRigMode())
    {
-      _rigStage.handleMouse(editor, stageView(), _canvasHovered);
+      if (!_paths.handleMouse(editor, stageMapping(), _canvasHovered))
+      {
+         _rigStage.handleMouse(editor, stageView(), _canvasHovered);
+      }
       return;
    }
    if (_drag.kind == DragKind::None)

@@ -102,12 +102,16 @@ void MainToolbar::drawRigToggle(Editor& editor)
 
 void MainToolbar::drawRigTools(Editor& editor)
 {
-   static constexpr std::array<ui::Segment, 2> tools{{
+   static constexpr std::array<ui::Segment, 3> tools{{
       {ICON_FA_ARROW_POINTER,
        "Arrange: drag a part to move it, its round dot to place its joint, the end of its bone to turn it. Drop a loose part's dot onto "
        "the part it hangs from.",
        "V"},
       {ICON_FA_BONE, "Draw bones: drag from a joint to draw a bone, for parts that need more bones than images.", "N"},
+      {ICON_FA_BEZIER_CURVE,
+       "Draw paths for tails and ropes: click to place points, drag to pull out handles, click the first point to close. The path moves "
+       "with the picked bone.",
+       "Shift+P"},
    }};
    int selected = static_cast<int>(editor.rigTool);
    if (ui::segmented("rig tools", &selected, tools))
