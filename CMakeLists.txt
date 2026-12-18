@@ -114,6 +114,8 @@ add_library(
     src/core/mesh_generation.h
     src/core/mesh_weights.cpp
     src/core/mesh_weights.h
+    src/core/motion_path.cpp
+    src/core/motion_path.h
     src/core/path_constraint.cpp
     src/core/path_constraint.h
     src/core/path_edits.cpp
@@ -391,6 +393,8 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/auto_rig_dialog.h
         src/editor/motion_from_video_dialog.cpp
         src/editor/motion_from_video_dialog.h
+        src/editor/motion_path_overlay.cpp
+        src/editor/motion_path_overlay.h
         src/editor/copy_animations_dialog.cpp
         src/editor/copy_animations_dialog.h
         src/editor/character_pane.cpp
@@ -479,6 +483,7 @@ if(KINETIK_BUILD_TESTS)
         tests/test_live_link.cpp
         tests/test_main.cpp
         tests/test_meshes.cpp
+        tests/test_motion_path.cpp
         tests/test_paths.cpp
         tests/test_physics.cpp
         tests/test_plugins.cpp

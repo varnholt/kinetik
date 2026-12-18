@@ -1647,6 +1647,7 @@ int main(int argc, char** argv)
    testMeshes(check);
    testPaths(check);
    testPhysics(check);
+   testMotionPath(check);
    testSmoothOutput(check);
    testRetarget(check);
    testAutoRig(check);

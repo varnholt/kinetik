@@ -5,6 +5,7 @@
 #include "core/affine.h"
 #include "editor/deform_overlay.h"
 #include "editor/hitbox_overlay.h"
+#include "editor/motion_path_overlay.h"
 #include "editor/panel.h"
 #include "editor/path_overlay.h"
 #include "editor/rig_stage.h"
@@ -74,7 +75,6 @@ private:
    void drawZoomControls(ImVec2 areaMax);
    void drawStateBadge(Editor& editor, ImVec2 areaMin, ImVec2 areaMax);
    void drawOverlays(Editor& editor, ImDrawList* draw);
-   void drawMotionPath(Editor& editor, ImDrawList* draw);
    void drawBones(Editor& editor, ImDrawList* draw);
    void drawBendButton(Editor& editor);
    void handleMouse(Editor& editor);
@@ -104,6 +104,7 @@ private:
    int _hoverBone = -1;
    HitboxOverlay _hitboxes;
    DeformOverlay _deforms;
+   MotionPathOverlay _motionPath;
    PathOverlay _paths;
    ImVec2 _areaCentre{0, 0};
    RigStage _rigStage;
