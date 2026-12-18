@@ -144,6 +144,8 @@ add_library(
     src/core/slot_values.h
     src/core/smooth_frames.cpp
     src/core/smooth_frames.h
+    src/core/stale_frames.cpp
+    src/core/stale_frames.h
     src/core/sway.cpp
     src/core/sway.h
     src/exporters/animated_png.cpp
@@ -400,6 +402,8 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/export_task.h
         src/editor/file_dialog.cpp
         src/editor/file_dialog.h
+        src/editor/filmstrip.cpp
+        src/editor/filmstrip.h
         src/editor/frame_cache.cpp
         src/editor/history.cpp
         src/editor/history.h

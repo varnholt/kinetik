@@ -9,6 +9,8 @@
 
 struct BoneLocal
 {
+   friend bool operator==(const BoneLocal&, const BoneLocal&) = default;
+
    Vec2 position;
    double rotation = 0;
    Vec2 scale{1, 1};
@@ -18,6 +20,8 @@ struct BoneLocal
 // pushed mesh points at one moment.
 struct Pose
 {
+   friend bool operator==(const Pose&, const Pose&) = default;
+
    std::vector<BoneLocal> bones;
    std::vector<AttachmentName> attachments;        // by slot
    std::vector<IkValue> ik;                        // by IK constraint

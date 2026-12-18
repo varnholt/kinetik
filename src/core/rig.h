@@ -22,6 +22,8 @@ enum class TransformMode
 
 struct BoneData
 {
+   friend bool operator==(const BoneData&, const BoneData&) = default;
+
    std::string name;
    int parent = -1;
    Vec2 position;
@@ -37,6 +39,8 @@ struct BoneData
 // where new points land on the picture.
 struct RegionAttachment
 {
+   friend bool operator==(const RegionAttachment&, const RegionAttachment&) = default;
+
    std::string name;
    std::string path;  // image name without extension; empty means `name`
    Vec2 position;
@@ -75,6 +79,8 @@ enum class BlendMode
 
 struct SlotData
 {
+   friend bool operator==(const SlotData&, const SlotData&) = default;
+
    std::string name;
    int bone = 0;
    std::optional<std::string> setupAttachment;
@@ -88,6 +94,8 @@ struct SlotData
 // An event animations can fire (footstep, hit, spawn), with the values its keys start from.
 struct EventData
 {
+   friend bool operator==(const EventData&, const EventData&) = default;
+
    std::string name;
    EventValue defaults;
    std::string audio;  // a sound file the Spine runtimes can play with the event
@@ -97,6 +105,8 @@ struct EventData
 // for (e.g. "torso"); its image is the skin's own (e.g. "torso_armour").
 struct SkinAttachment
 {
+   friend bool operator==(const SkinAttachment&, const SkinAttachment&) = default;
+
    int slot = 0;
    RegionAttachment attachment;
 };
@@ -105,6 +115,8 @@ struct SkinAttachment
 // colour, a variant. Parts the skin does not hold show the default skin's.
 struct Skin
 {
+   friend bool operator==(const Skin&, const Skin&) = default;
+
    std::string name;
    std::vector<SkinAttachment> attachments;
 
@@ -123,6 +135,8 @@ constexpr const char* defaultSkinName = "default";
 
 struct IkConstraintData
 {
+   friend bool operator==(const IkConstraintData&, const IkConstraintData&) = default;
+
    std::string name;
    std::vector<int> bones;  // one or two bones, parent first
 
@@ -157,6 +171,8 @@ struct ConstraintStep
 // sway the bone takes (0..1); shear sways as a turn here.
 struct PhysicsConstraintData
 {
+   friend bool operator==(const PhysicsConstraintData&, const PhysicsConstraintData&) = default;
+
    std::string name;
    int bone = 0;
    double x = 0;
@@ -173,6 +189,8 @@ struct PhysicsConstraintData
 
 struct Rig
 {
+   friend bool operator==(const Rig&, const Rig&) = default;
+
    std::vector<BoneData> bones;  // parents always come before their children
    std::vector<SlotData> slots;  // draw order, back to front
    std::vector<IkConstraintData> ikConstraints;

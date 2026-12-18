@@ -169,13 +169,13 @@ void Editor::applyPose(const Pose& newPose, const std::vector<int>& changedBones
 void Editor::showUnkeyedPose(const Pose& newPose)
 {
    _pendingPose = newPose;
-   _isCurrentFrameValid = false;
+   invalidateCurrentFrame();
 }
 
 void Editor::dropUnkeyedPose()
 {
    _pendingPose.reset();
-   _isCurrentFrameValid = false;
+   invalidateCurrentFrame();
 }
 
 void Editor::setAttachment(int slot, const AttachmentName& name)
@@ -207,7 +207,7 @@ void Editor::setIkValue(int constraint, const IkValue& value)
       Pose changed = pose();
       changed.ik[constraint] = value;
       _pendingPose = std::move(changed);
-      _isCurrentFrameValid = false;
+      invalidateCurrentFrame();
       return;
    }
    edit(

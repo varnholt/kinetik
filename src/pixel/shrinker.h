@@ -7,6 +7,8 @@
 
 struct ShrinkSettings
 {
+   friend bool operator==(const ShrinkSettings&, const ShrinkSettings&) = default;
+
    int scale = 16;  // large-art pixels per sprite pixel
    // Share of a block covered by the big art's line colour that keeps a dark inner line
    // (e.g. where an arm crosses the jacket).

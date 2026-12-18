@@ -92,7 +92,7 @@ void Editor::pushMeshPoints(const DeformTarget& target, const VertexOffsets& off
       Pose changed = pose();
       changed.deforms[target] = offsets;
       _pendingPose = std::move(changed);
-      _isCurrentFrameValid = false;
+      invalidateCurrentFrame();
       return;
    }
    setKeyHoldingBefore(a->deforms[target], _frame, offsets, VertexOffsets{});

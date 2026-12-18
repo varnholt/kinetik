@@ -11,6 +11,8 @@ namespace
 {
 // Enough samples per pixel for clean edges and for shrinking the art to a quarter.
 constexpr int smoothSamplesPerAxis = 4;
+// A quarter of the samples: edges a little softer, four times quicker.
+constexpr int draftSamplesPerAxis = 2;
 // Transparent pixels around the art, so the soft edges are never cut.
 constexpr int borderPixels = 2;
 
@@ -80,11 +82,16 @@ SmoothFraming scaledFraming(const SmoothFraming& framing, double factor)
    return scaled;
 }
 
-Image renderSmooth(const Project& project, const Pose& pose, const SmoothFraming& framing, int skin)
+Image renderSmooth(const Project& project, const Pose& pose, const SmoothFraming& framing, int skin, SmoothQuality quality)
 {
    Image canvas(framing.width, framing.height);
    const WorldPose world = solveWorld(project.spine.rig, pose);
-   renderPose(project.spine.rig, pose, world, projectImages(project), smoothOptions(project, framing.view, skin), canvas);
+   RenderOptions options = smoothOptions(project, framing.view, skin);
+   if (quality == SmoothQuality::Draft)
+   {
+      options.samplesPerAxis = draftSamplesPerAxis;
+   }
+   renderPose(project.spine.rig, pose, world, projectImages(project), options, canvas);
    return canvas;
 }
 

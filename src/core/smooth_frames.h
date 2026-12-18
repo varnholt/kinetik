@@ -27,8 +27,22 @@ SmoothFraming frameAnimations(const Project& project, const std::vector<const An
 // The same framing at `factor` times its size.
 SmoothFraming scaledFraming(const SmoothFraming& framing, double factor);
 
+// How finely a smooth render samples each pixel: in full, as exports do, or as a quicker draft
+// with softer edges for previews that change every frame.
+enum class SmoothQuality
+{
+   Full,
+   Draft
+};
+
 // Renders a pose smoothly into a canvas of the framing's size.
-Image renderSmooth(const Project& project, const Pose& pose, const SmoothFraming& framing, int skin);
+Image renderSmooth(
+   const Project& project,
+   const Pose& pose,
+   const SmoothFraming& framing,
+   int skin,
+   SmoothQuality quality = SmoothQuality::Full
+);
 
 // Every frame of one playthrough of `animation` (ping-pong unrolled), rendered smoothly.
 struct SmoothFrames

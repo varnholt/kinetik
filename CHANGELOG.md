@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Large characters such as the dragon stay smooth in the editor: the mix preview draws only when something it shows changes, the timeline's frame pictures are drawn small and only for frames whose pose changed, frames are drawn on every processor core, and while you drag, scrub or play a quick picture stands in until the full one follows. Exports are unchanged.
+
 ## 1.1.0
 
 - Example character: a fire-breathing dragon end boss with 9 animations, a second skin, hit boxes and events. It opens the README.

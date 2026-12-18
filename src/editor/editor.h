@@ -6,6 +6,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -298,9 +299,17 @@ public:
    void togglePlay();
 
    // --- rendering (frame_cache.cpp) --------------------------------------------------------------
+   // The frame on screen. While the pose keeps changing (a drag) and a full render is slow, a
+   // quick one at a fraction of the size stands in; the full one follows when the changes stop.
    RenderedFrame& currentFrame();
-   // A cached frame of the current animation, or null while it is still being rendered.
+   // Size of the large art of the current cell, in large-art pixels, also while a quick render stands in.
+   ImVec2 largeArtSize();
+   // A cached frame of the current animation, or null while it is still being rendered. Asking
+   // for a frame queues it: frames are rendered when asked for, nearest to the playhead first.
    RenderedFrame* cachedFrame(int frame);
+   // True while the shown pose has changed in the last moments, e.g. during a drag: previews
+   // then render quick drafts and wait with costly work until the changes stop.
+   bool isChanging() const;
    ReferenceSheet& reference()
    {
       return _reference;
@@ -512,6 +521,7 @@ private:
    void restoreSnapshot(DocumentSnapshot snapshot);
    DocumentSnapshot snapshot(const std::string& label) const;
    void invalidateRenders();
+   void invalidateCurrentFrame();
    void watchFiles();
 
    std::optional<Project> _project;
@@ -539,6 +549,10 @@ private:
 
    std::unique_ptr<RenderedFrame> _currentFrame;
    bool _isCurrentFrameValid = false;
+   bool _isCurrentFrameDraft = false;                  // a quick render at a fraction of the size, see currentFrame
+   double _fullRenderMilliseconds = 0;                 // how long the last full render of the current frame took
+   std::chrono::steady_clock::time_point _lastChange;  // of the shown pose, see isChanging
+   std::set<int> _wantedFrames;                        // asked for but not cached yet
    std::map<int, std::unique_ptr<RenderedFrame>> _frameCache;
    uint64_t _frameCacheRevision = 0;
    int _frameCacheAnimation = noAnimation;
