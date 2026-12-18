@@ -15,6 +15,7 @@
 
 #include "check.h"
 #include "editor/act_out_panel.h"
+#include "editor/auto_rig_dialog.h"
 #include "editor/editor.h"
 #include "editor/live_link_panel.h"
 
@@ -213,6 +214,65 @@ void testActOutRecording(const Check& check, Editor& editor)
 }
 }  // namespace
 
+// A picture auto-rigged whole starts a project in Rig mode; Rig mode's Auto-rig then cuts it into
+// parts on the suggested bones, as one step that undo takes back.
+void testAutoRigCommands(const Check& check)
+{
+   const auto folder = std::filesystem::temp_directory_path() / "kinetik_tests" / "auto_rig_editor";
+   std::filesystem::remove_all(folder);
+   std::filesystem::create_directories(folder);
+   Image picture(40, 120);
+   picture.clear({0, 0, 0, 0});
+   for (int y = 10; y < 110; ++y)
+   {
+      for (int x = 12; x < 28; ++x)
+      {
+         picture.at(x, y) = {200, 120, 60, 255};
+      }
+   }
+   savePng(picture, folder / "worm.png");
+
+   Editor editor;
+   AutoRigPlan whole;
+   whole.source = folder / "worm.png";
+   whole.proposal = withWholePicture(proposeFromShape(picture), "worm", picture);
+   whole.drawing = {picture.width, picture.height, false, {{"worm", picture, 0, 0}}};
+   editor.applyAutoRig(whole);
+   check(editor.hasProject() && editor.isRigMode(), "auto-rigging a picture starts a character in Rig mode");
+   if (!editor.hasProject())
+   {
+      return;
+   }
+   check((editor.rig().slots.size() == 1) && (editor.rig().findBone("body_1") >= 0), "the whole picture hangs on the suggested bones");
+
+   AutoRigPlan cut;
+   cut.proposal = proposeFromShape(picture);
+   cut.drawing = cutIntoParts(picture, cut.proposal);
+   cut.replacedPart = 0;
+   editor.applyAutoRig(cut);
+   const Rig& rig = editor.rig();
+   check(rig.slots.size() == 3, "the one picture is cut into a part per bone");
+   bool partsOnBones = true;
+   for (const SlotData& slot : rig.slots)
+   {
+      partsOnBones = partsOnBones && (rig.bones[slot.bone].name == slot.name);
+   }
+   check(partsOnBones, "each cut part hangs on its bone");
+   editor.undo();
+   check(editor.rig().slots.size() == 1, "undo brings the whole picture back");
+
+   AutoRigPlan bending = whole;
+   bending.source.clear();
+   bending.replacedPart = 0;
+   bending.bends = true;
+   editor.applyAutoRig(bending);
+   const Rig& bent = editor.rig();
+   check(
+      (bent.slots.size() == 1) && bent.slots[0].attachments.front().mesh.has_value(),
+      "the picture can be one mesh that bends with the bones"
+   );
+}
+
 void testEditor(const Check& check)
 {
    testShortcutClashRules(check);
@@ -222,4 +282,5 @@ void testEditor(const Check& check)
    testCopyAnimationsCommand(check, editor);
    testLiveLinkSendsEdits(check, editor);
    testActOutRecording(check, editor);
+   testAutoRigCommands(check);
 }

@@ -260,6 +260,8 @@ if(KINETIK_POSE_TRACKING)
 endif()
 add_library(
     kinetik_motion STATIC
+    src/motion/auto_rig.cpp
+    src/motion/auto_rig.h
     src/motion/body_mapping.cpp
     src/motion/body_mapping.h
     src/motion/body_measures.cpp
@@ -384,6 +386,9 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/main_menu.h
         src/editor/main_toolbar.cpp
         src/editor/main_toolbar.h
+        src/editor/auto_rig_commands.cpp
+        src/editor/auto_rig_dialog.cpp
+        src/editor/auto_rig_dialog.h
         src/editor/motion_from_video_dialog.cpp
         src/editor/motion_from_video_dialog.h
         src/editor/copy_animations_dialog.cpp
@@ -470,6 +475,7 @@ if(KINETIK_BUILD_TESTS)
         tests/motion_tests.cpp
         tests/motion_tests.h
         tests/test_act_out.cpp
+        tests/test_auto_rig.cpp
         tests/test_live_link.cpp
         tests/test_main.cpp
         tests/test_meshes.cpp

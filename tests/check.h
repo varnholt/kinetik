@@ -29,6 +29,8 @@ void testEditor(const Check& check);
 
 // Copying animations to another character (test_retarget.cpp).
 void testRetarget(const Check& check);
+// Auto-rig: bones and parts suggested for a drawing (test_auto_rig.cpp).
+void testAutoRig(const Check& check);
 
 // The live link protocol, its server and the C++ game client (test_live_link.cpp).
 void testLiveLink(const Check& check);
