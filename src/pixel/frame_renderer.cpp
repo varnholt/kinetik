@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "core/physics.h"
 #include "core/rasterizer.h"
 #include "pixel/shrinker.h"
 
@@ -37,12 +38,13 @@ SpriteFrames renderAnimationSprites(const Project& project, const Animation& ani
    const int frameMs = static_cast<int>(std::lround(animation.frameMilliseconds));
    std::vector<Image> unique(animation.frameCount);
    std::vector<FrameMetadata> metadata(animation.frameCount);
+   const std::vector<Pose> poses = framePoses(project.spine.rig, animation);
    SpriteFrames result;
    for (int frame : animation.playbackFrames())
    {
       if (unique[frame].isEmpty())
       {
-         unique[frame] = renderSprite(project, samplePose(project.spine.rig, animation, frame), cell, skin);
+         unique[frame] = renderSprite(project, poses[frame], cell, skin);
          metadata[frame] = frameMetadata(project, animation, frame);
       }
       const Image& image = unique[frame];

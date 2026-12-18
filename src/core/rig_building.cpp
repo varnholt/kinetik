@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "core/slot_edits.h"
+#include "core/sway.h"
 
 namespace
 {
@@ -192,6 +193,10 @@ void reorderBones(Project& project, const std::vector<int>& order)
          bone = newIndex[bone];
       }
       ik.target = newIndex[ik.target];
+   }
+   for (PhysicsConstraintData& physics : rig.physicsConstraints)
+   {
+      physics.bone = newIndex[physics.bone];
    }
    for (Animation& animation : project.spine.animations)
    {
@@ -502,6 +507,9 @@ void deleteBone(Project& project, int bone)
       { return (ik.target == unmarked) || (std::ranges::find(ik.bones, unmarked) != ik.bones.end()); }
    );
    const int current = rig.findBone(name);
+   removePhysicsConstraints(
+      rig, project.spine.animations, [current](const PhysicsConstraintData& physics) { return physics.bone == current; }
+   );
    const int parent = rig.bones[current].parent;
    for (int child = 0; child < static_cast<int>(rig.bones.size()); ++child)
    {

@@ -15,7 +15,9 @@ constexpr double timeRoundingFactor = 10000.0;  // key times are written with fo
 constexpr double valueEpsilon = 1e-9;
 constexpr std::array<double, 9> commonFrameRates{30, 24, 60, 12, 15, 20, 25, 10, 8};
 constexpr const char* writtenSpineVersion = "4.1.00";
-constexpr int ikCurveChannels = 2;  // Spine eases an IK key's mix and softness separately
+constexpr const char* physicsSpineVersion = "4.2.00";  // the first Spine with physics constraints
+constexpr const char* globalSuffix = "Global";         // a physics setting the skeleton's keys change: "windGlobal"
+constexpr int ikCurveChannels = 2;                     // Spine eases an IK key's mix and softness separately
 constexpr int rgbaCurveChannels = 4;
 constexpr int rgbCurveChannels = 3;
 constexpr int alphaCurveChannels = 1;
@@ -301,7 +303,7 @@ std::vector<double> allKeyTimes(const OrderedJson& animations)
    };
    for (const auto& [name, animation] : animations.items())
    {
-      for (const char* group : {"bones", "slots"})
+      for (const char* group : {"bones", "slots", "physics"})
       {
          if (!animation.contains(group))
          {
@@ -823,6 +825,67 @@ void readEventTimeline(const OrderedJson& a, Rig& rig, double frameMs, Animation
    }
 }
 
+// Spine 4.2's physics constraints; absent fields take Spine's defaults.
+void readPhysics(const OrderedJson& root, Rig& rig)
+{
+   if (root.contains("skeleton"))
+   {
+      rig.referenceScale = numberOr(root["skeleton"], "referenceScale", rig.referenceScale);
+   }
+   for (const auto& c : root.value("physics", OrderedJson::array()))
+   {
+      PhysicsConstraintData physics;
+      physics.name = c.value("name", "");
+      physics.bone = rig.findBone(c.value("bone", ""));
+      if (physics.bone < 0)
+      {
+         continue;
+      }
+      physics.x = numberOr(c, "x", physics.x);
+      physics.y = numberOr(c, "y", physics.y);
+      physics.rotate = numberOr(c, "rotate", physics.rotate);
+      physics.scaleX = numberOr(c, "scaleX", physics.scaleX);
+      physics.shearX = numberOr(c, "shearX", physics.shearX);
+      physics.limit = numberOr(c, "limit", physics.limit);
+      physics.fps = c.value("fps", physics.fps);
+      for (size_t p = 0; p < physicsProperties.size(); ++p)
+      {
+         const PhysicsProperty& property = physicsProperties[p];
+         physics.setup.*(property.value) = numberOr(c, property.name, physics.setup.*(property.value));
+         physics.isGlobal[p] = c.value(std::string(property.name) + globalSuffix, false);
+      }
+      rig.physicsConstraints.push_back(physics);
+   }
+}
+
+// Physics keys by constraint name; the empty name keys every constraint that takes the setting
+// from the skeleton.
+void readPhysicsTimelines(const OrderedJson& a, const Rig& rig, double frameMs, Animation& animation)
+{
+   auto readValue = [](const OrderedJson& k, CurveValues& raw)
+   {
+      raw[0] = numberOr(k, "value", 0);
+      return raw[0];
+   };
+   for (const auto& [constraintName, timelines] : memberOrEmptyObject(a, "physics").items())
+   {
+      const int constraint = constraintName.empty() ? allPhysicsConstraints : rig.findPhysicsConstraint(constraintName);
+      if ((constraint < 0) && !constraintName.empty())
+      {
+         continue;
+      }
+      PhysicsTimelines& physics = animation.physics[constraint];
+      for (const PhysicsProperty& property : physicsProperties)
+      {
+         physics.*(property.keys) = readKeys<double>(timelines.value(property.name, OrderedJson::array()), frameMs, 1, readValue);
+      }
+      for (const auto& k : timelines.value("reset", OrderedJson::array()))
+      {
+         physics.resets.push_back(toFrame(numberOr(k, "time", 0), frameMs));
+      }
+   }
+}
+
 Animation readAnimation(const std::string& name, const OrderedJson& a, Rig& rig, double frameMs, const AnimationTiming* timing)
 {
    Animation animation;
@@ -834,6 +897,7 @@ Animation readAnimation(const std::string& name, const OrderedJson& a, Rig& rig,
    readColorTimelines(a, rig, frameMs, animation);
    readDrawOrderTimeline(a, rig, frameMs, animation);
    readEventTimeline(a, rig, frameMs, animation);
+   readPhysicsTimelines(a, rig, frameMs, animation);
 
    animation.frameCount = std::max(1, animation.lastKeyFrame());
    if (timing != nullptr)
@@ -1137,6 +1201,48 @@ void writeIkTimelines(const Animation& animation, const Rig& rig, OrderedJson& a
    }
 }
 
+void writePhysicsTimelines(const Animation& animation, const Rig& rig, OrderedJson& a)
+{
+   const double frameMs = animation.frameMilliseconds;
+   a.erase("physics");
+   if (animation.physics.empty())
+   {
+      return;
+   }
+   OrderedJson physics = OrderedJson::object();
+   for (const auto& [constraint, timelines] : animation.physics)
+   {
+      OrderedJson out = OrderedJson::object();
+      for (const PhysicsProperty& property : physicsProperties)
+      {
+         const Keys<double>& keys = timelines.*(property.keys);
+         if (!keys.empty())
+         {
+            out[property.name] = writeKeys(
+               keys,
+               frameMs,
+               [](OrderedJson& k, double v)
+               {
+                  k["value"] = v;
+                  return std::vector<double>{v};
+               }
+            );
+         }
+      }
+      if (!timelines.resets.empty())
+      {
+         OrderedJson resets = OrderedJson::array();
+         for (int frame : timelines.resets)
+         {
+            resets.push_back({{"time", keyTime(frame, frameMs)}});
+         }
+         out["reset"] = resets;
+      }
+      physics[(constraint == allPhysicsConstraints) ? std::string() : rig.physicsConstraints[constraint].name] = out;
+   }
+   a["physics"] = physics;
+}
+
 // Writes a field only where it differs from what the file already means, so untouched
 // constraints keep their exact text (explicit defaults stay, absent ones stay absent).
 template <typename Value>
@@ -1241,6 +1347,44 @@ void writeIkSetup(const Rig& rig, OrderedJson& root)
       constraints.push_back(out);
    }
    root["ik"] = constraints;
+}
+
+// The rig's physics constraints by name, keeping the fields the editor does not know.
+void writePhysicsSetup(const Rig& rig, OrderedJson& root)
+{
+   writeIfChanged(root["skeleton"], "referenceScale", rig.referenceScale, Rig{}.referenceScale);
+   if (!root.contains("physics") && rig.physicsConstraints.empty())
+   {
+      return;
+   }
+   const auto original = entriesByName(root.value("physics", OrderedJson::array()));
+   const PhysicsConstraintData neutral;
+   OrderedJson constraints = OrderedJson::array();
+   for (size_t i = 0; i < rig.physicsConstraints.size(); ++i)
+   {
+      const PhysicsConstraintData& physics = rig.physicsConstraints[i];
+      OrderedJson out = entryNamed(original, physics.name);
+      if (!out.contains("order"))
+      {
+         out["order"] = rig.ikConstraints.size() + i;
+      }
+      writeIfChanged(out, "bone", rig.bones[physics.bone].name, std::string());
+      writeIfChanged(out, "x", physics.x, neutral.x);
+      writeIfChanged(out, "y", physics.y, neutral.y);
+      writeIfChanged(out, "rotate", physics.rotate, neutral.rotate);
+      writeIfChanged(out, "scaleX", physics.scaleX, neutral.scaleX);
+      writeIfChanged(out, "shearX", physics.shearX, neutral.shearX);
+      writeIfChanged(out, "limit", physics.limit, neutral.limit);
+      writeIfChanged(out, "fps", physics.fps, neutral.fps);
+      for (size_t p = 0; p < physicsProperties.size(); ++p)
+      {
+         const PhysicsProperty& property = physicsProperties[p];
+         writeIfChanged(out, property.name, physics.setup.*(property.value), neutral.setup.*(property.value));
+         writeIfChanged(out, (std::string(property.name) + globalSuffix).c_str(), physics.isGlobal[p], false);
+      }
+      constraints.push_back(out);
+   }
+   root["physics"] = constraints;
 }
 
 void writeBones(const Rig& rig, OrderedJson& root)
@@ -1541,6 +1685,7 @@ OrderedJson writeAnimation(const Animation& animation, const Rig& rig, const Ord
    writeIkTimelines(animation, rig, a);
    writeDrawOrderTimeline(animation, rig, a);
    writeEventTimeline(animation, rig, a);
+   writePhysicsTimelines(animation, rig, a);
    return a;
 }
 }  // namespace
@@ -1567,6 +1712,7 @@ SpineLoadResult loadSpineJson(const std::filesystem::path& path, const std::map<
    readSkins(root, doc.rig);
    readIk(root, doc.rig);
    readEventDefinitions(root, doc.rig);
+   readPhysics(root, doc.rig);
    doc.skeletonFps = inferFrameRate(root);
 
    const std::string images = root.contains("skeleton") ? root["skeleton"].value("images", "") : "";
@@ -1594,12 +1740,17 @@ OrderedJson toSpineJson(const SpineDocument& document)
    {
       root["skeleton"]["spine"] = writtenSpineVersion;
    }
+   if (!rig.physicsConstraints.empty() && (root["skeleton"]["spine"].get<std::string>() < physicsSpineVersion))
+   {
+      root["skeleton"]["spine"] = physicsSpineVersion;
+   }
    root["skeleton"]["fps"] = document.skeletonFps;
 
    writeBones(rig, root);
    writeSlots(rig, root);
    writeDefaultSkin(rig, root);
    writeIkSetup(rig, root);
+   writePhysicsSetup(rig, root);
    writeSkins(rig, root);
    writeBoundingBoxes(rig, root);
    writeEventDefinitions(rig, root);
