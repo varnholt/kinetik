@@ -2,8 +2,9 @@
 
 Let's make this jump. You pose 5 frames, Kinetik draws the rest.
 
-To follow along, open `examples/player/spine/player.kinetik.json`. It already has a finished
-`jump` to compare with, so name yours `my_jump`.
+To follow along, click **Player** under **Start from an example** on the start screen. It
+already has a finished `jump` to compare with, so name yours `my_jump`. Saving asks for a new
+folder for your copy; the example itself stays as it is.
 
 ## 1. Plan a few key poses
 

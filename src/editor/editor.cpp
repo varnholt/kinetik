@@ -9,6 +9,7 @@
 #include "editor/curve_panel.h"
 #include "editor/editor_plugins.h"
 #include "editor/event_popup.h"
+#include "editor/example_gallery.h"
 #include "editor/export_dialog.h"
 #include "editor/export_task.h"
 #include "editor/live_link_panel.h"
@@ -34,6 +35,7 @@ Editor::Editor(std::filesystem::path settingsFolder)
    addBuiltInPanels();
    _userSettings = loadUserSettings(_settingsFolder);
    _recentFiles = loadRecentFiles();
+   _exampleGallery = std::make_unique<ExampleGallery>(findExamples(defaultExampleFolders()));
    registerCommands();
    registerImporters();
    buildMainMenu();

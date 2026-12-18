@@ -46,6 +46,10 @@ public:
    // `create` would: the next save writes everything there, images included.
    void moveTo(const std::filesystem::path& projectFile, const std::string& skeletonName);
 
+   // Follows a copy of all its files, laid out as before, to `projectFile` in the copy: the next
+   // save writes there, and the files of the copy are the ones watched for changes.
+   void relocate(const std::filesystem::path& projectFile);
+
    const std::filesystem::path& projectFile() const
    {
       return _projectFile;

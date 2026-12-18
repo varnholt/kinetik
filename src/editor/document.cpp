@@ -4,6 +4,7 @@
 
 #include "editor/act_out_panel.h"
 #include "editor/editor.h"
+#include "editor/example_gallery.h"
 #include "editor/export_dialog.h"
 #include "editor/export_task.h"
 #include "editor/pixel_panel.h"
@@ -68,6 +69,49 @@ void Editor::openProject(const std::filesystem::path& path)
    showStatus("Opened " + file);
 }
 
+const std::vector<Example>& Editor::examples() const
+{
+   return _exampleGallery->examples();
+}
+
+void Editor::openExample(const Example& example)
+{
+   auto opened = Project::open(example.projectFile);
+   if (!opened)
+   {
+      showStatus(opened.error());
+      return;
+   }
+   setProject(std::move(*opened));
+   _openExample = example;
+   showStatus("Opened the example " + exampleTitle(example) + ": saving asks where to keep your copy");
+}
+
+bool Editor::needsSaveLocation() const
+{
+   return _isUntitled || _openExample.has_value();
+}
+
+void Editor::saveExampleCopy(const std::filesystem::path& chosen)
+{
+   // A name picked in a save dialog may come with an extension; the copy is a folder.
+   const std::filesystem::path folder = chosen.parent_path() / chosen.stem();
+   const auto copied = copyExample(*_openExample, folder);
+   if (!copied)
+   {
+      showStatus(copied.error());
+      return;
+   }
+   _project->relocate(*copied);
+   _openExample.reset();
+   saveProject();
+   rememberRecentFile(_project->projectFile().string());
+   if (!hasUnsavedChanges())
+   {
+      showStatus("Saved a copy of the example in " + folder.string());
+   }
+}
+
 void Editor::setProject(Project project)
 {
    _project = std::move(project);
@@ -78,6 +122,7 @@ void Editor::setProject(Project project)
    _selectedPart = -1;
    _isRigMode = false;
    _isUntitled = false;
+   _openExample.reset();
    _shownSkinName = _project->settings.shownSkin.empty() ? std::string(defaultSkinName) : _project->settings.shownSkin;
    _revision = _savedRevision = _revision + 1;
    ++_renderRevision;
@@ -120,7 +165,7 @@ void Editor::saveProject()
    {
       return;
    }
-   if (_isUntitled)
+   if (needsSaveLocation())
    {
       chooseCharacterLocation();
       return;
@@ -141,6 +186,13 @@ void Editor::exportAll()
 {
    if (!hasProject() || isExporting())
    {
+      return;
+   }
+   if (_openExample)
+   {
+      // The exports would go into the example's folder; they belong next to the artist's copy.
+      chooseCharacterLocation();
+      showStatus("Save your copy of the example first, then export it");
       return;
    }
    const std::vector<const Exporter*> chosen = chosenExporters(_project->settings.exports);
@@ -201,7 +253,8 @@ std::string Editor::windowTitle() const
    {
       return "Kinetik";
    }
-   return std::string(hasUnsavedChanges() ? "* " : "") + _project->projectFile().filename().string() + " - Kinetik";
+   const std::string example = _openExample ? " (example)" : "";
+   return std::string(hasUnsavedChanges() ? "* " : "") + _project->projectFile().filename().string() + example + " - Kinetik";
 }
 
 void Editor::reloadReference()

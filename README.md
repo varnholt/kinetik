@@ -19,8 +19,9 @@ by its hands and feet, and get smooth frames, game files, videos or pixel-art sp
 Download the zip for Windows, macOS or Linux from
 [Releases](https://github.com/varnholt/kinetik/releases), unzip it and run `kinetik`.
 
-To try it right away, open `examples/player/spine/player.kinetik.json`: a finished character
-with 22 animations.
+To try it right away, click an example on the start screen (or **File > Open example**): a
+finished character, rigged and animated. It opens as a copy: the first save asks where to keep
+yours, and the example stays as it is.
 
 ## What you need
 

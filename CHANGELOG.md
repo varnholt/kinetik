@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Kinetik has an app icon: on the window, the task bar and the Windows executables.
+- Examples on the start screen and in **File > Open example**: one click opens a sample character; the first save asks where to keep your copy, so the example stays as it is. A new folder in `examples` shows up by itself. AI agents list and open them too (`list_examples`, `open_example`).
 - AI agents: `kinetik_mcp` lets Claude Code and other agents build, animate, look at and export characters, and work live in the open editor when you tick "Let AI agents edit" in the live link popup ([AI agents](docs/ai-agents.md)).
 - Long thin parts (tails, whiskers, ropes) bend smoothly: Make it bend puts points all along them, spaced by the part's thickness instead of its length.
 - Paths: end a chain at any bone (**End the chain at ...** in Properties), so a head on a neck or a hand on an arm keeps its own angle instead of following the path.

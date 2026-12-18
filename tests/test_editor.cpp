@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <string>
 
 #include <chrono>
@@ -375,6 +376,43 @@ void testSaveAs(const Check& check)
    );
 }
 
+// An example opens as it ships; saving puts a copy in a new folder and leaves the example as it is.
+void testExampleStaysUnchanged(const Check& check)
+{
+   const auto folder = emptyTestFolder("example_copy");
+   const std::filesystem::path player = std::filesystem::path(EXAMPLE_PROJECT_FILE).parent_path().parent_path();
+   std::filesystem::create_directories(folder / "shipped");
+   std::filesystem::copy(player, folder / "shipped" / "player", std::filesystem::copy_options::recursive);
+   const std::vector<Example> examples = findExamples({folder / "shipped"});
+   if (examples.empty())
+   {
+      check(false, "the test example is found");
+      return;
+   }
+   const auto readSkeleton = [](const std::filesystem::path& file)
+   {
+      std::ifstream in(file, std::ios::binary);
+      return std::string(std::istreambuf_iterator<char>(in), {});
+   };
+   const std::filesystem::path shippedSkeleton = examples[0].projectFile.parent_path() / "player.json";
+   const std::string before = readSkeleton(shippedSkeleton);
+
+   Editor editor(folder);
+   editor.openExample(examples[0]);
+   check(editor.hasProject() && editor.needsSaveLocation(), "an example opens and asks where to save");
+   editor.editRig("rename", [&] { renamePart(editor.project().spine.rig, 0, "renamed_part"); });
+   editor.saveCharacterAs(folder / "mine");
+   const std::filesystem::path copy = folder / "mine" / "spine" / "player.kinetik.json";
+   check(editor.project().projectFile() == copy, "saving goes on with a copy in the new folder");
+   check(!editor.needsSaveLocation() && !editor.hasUnsavedChanges(), "the copy is saved and has its own place");
+   check(readSkeleton(shippedSkeleton) == before, "the example's files stay as they are");
+
+   Editor reopened(folder);
+   reopened.openProject(copy);
+   check(reopened.hasProject() && (reopened.rig().findSlot("renamed_part") >= 0), "the copy holds the change");
+   check(reopened.project().palette.colors().size() == editor.project().palette.colors().size(), "the copy keeps the example's palette");
+}
+
 // The live link's port and reach, and the recent files, are there again in the next session.
 void testSettingsAreRemembered(const Check& check)
 {
@@ -429,6 +467,7 @@ void testEditor(const Check& check)
    testShownSkinIsRemembered(check);
    testRenamedPartKeepsColorKeys(check);
    testSaveAs(check);
+   testExampleStaysUnchanged(check);
    Editor editor(emptyTestFolder("editor"));
    testEditorShortcuts(check, editor);
    testImporters(check, editor);

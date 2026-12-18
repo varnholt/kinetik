@@ -180,6 +180,10 @@ add_library(
     src/io/aseprite_reader.cpp
     src/io/aseprite_reader.h
     src/io/byte_reader.h
+    src/io/examples.cpp
+    src/io/examples.h
+    src/io/executable_folder.cpp
+    src/io/executable_folder.h
     src/io/json_fields.h
     src/io/json_member.h
     src/io/layer_stack.cpp
@@ -296,9 +300,7 @@ else()
     target_sources(kinetik_motion PRIVATE src/motion/video_reader_no_system.cpp)
 endif()
 if(KINETIK_POSE_TRACKING)
-    target_sources(
-        kinetik_motion PRIVATE src/motion/executable_folder.cpp src/motion/executable_folder.h
-                               src/motion/pose_detector_onnx.cpp)
+    target_sources(kinetik_motion PRIVATE src/motion/pose_detector_onnx.cpp)
     target_link_libraries(kinetik_motion PRIVATE onnxruntime)
     target_compile_definitions(kinetik_motion
                                PRIVATE POSE_MODEL_FILE_NAME="${POSE_MODEL_FILE_NAME}")
@@ -374,6 +376,8 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/editor_state.h
         src/editor/event_popup.cpp
         src/editor/event_popup.h
+        src/editor/example_gallery.cpp
+        src/editor/example_gallery.h
         src/editor/export_dialog.cpp
         src/editor/export_dialog.h
         src/editor/export_task.cpp
@@ -469,6 +473,9 @@ if(KINETIK_BUILD_EDITOR)
     target_include_directories(kinetik_editor PUBLIC ${icon_font_headers_SOURCE_DIR})
     target_link_libraries(kinetik_editor PUBLIC kinetik_core kinetik_link kinetik_motion
                                                 kinetik_plugins imgui_lib)
+    # a build run from the source tree finds the examples there
+    target_compile_definitions(kinetik_editor
+                               PRIVATE SOURCE_EXAMPLES_FOLDER="${CMAKE_SOURCE_DIR}/examples")
 
     add_executable(kinetik WIN32 src/main.cpp)
     target_link_libraries(kinetik PRIVATE kinetik_editor)

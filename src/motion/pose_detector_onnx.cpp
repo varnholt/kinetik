@@ -7,7 +7,7 @@
 #include <thread>
 #include <vector>
 
-#include "motion/executable_folder.h"
+#include "io/executable_folder.h"
 #include "motion/pose_detector.h"
 
 // RTMPose (OpenMMLab, Apache-2.0), body7 training, Halpe 26 joints, run by ONNX Runtime (MIT) on
