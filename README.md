@@ -6,9 +6,16 @@
 Bone animation for 2D characters, made for artists. Build a character from your drawing, pose it
 by its hands and feet, and get pixel-art sprites, smooth frames, game files or videos out.
 
-![The jump: puppet and sprite](docs/media/jump.gif)
+![Kinetik playing a run: the rig on the stage, keys in the timeline, the pixel-art sprite on the right](docs/media/editor.gif)
 
-![Kinetik](docs/media/editor.png)
+| | | |
+|:-:|:-:|:-:|
+| [<img src="docs/media/rig-mode.png" width="260" alt="Rig mode">](docs/your-character.md) | [<img src="docs/media/auto-rig.png" width="260" alt="Auto-rig">](docs/your-character.md) | [<img src="docs/media/motion-from-video.png" width="260" alt="Motion from video">](docs/motion-from-video.md) |
+| **Your own character**: drop in the parts | **Auto-rig**: bones from one picture | **Motion from video**: film it, get keys |
+| [<img src="docs/media/graph.png" width="260" alt="Curves">](docs/curves.md) | [<img src="docs/media/act-out.png" width="260" alt="Act it out">](docs/act-it-out.md) | [<img src="docs/media/copy-animations.png" width="260" alt="Copy animations">](docs/copy-animations.md) |
+| **Curves**: ease, overshoot, hold | **Act it out**: drag while it plays | **Copy animations** to another character |
+| [<img src="docs/media/meshes.png" width="260" alt="Meshes">](docs/meshes.md) | [<img src="docs/media/follow-through.png" width="260" alt="Follow-through">](docs/follow-through.md) | [<img src="docs/media/mix-preview.png" width="260" alt="Mix preview">](docs/mix-preview.md) |
+| **Meshes**: parts that bend | **Follow-through**: hair and cloth sway | **Mix preview**: crossfades, layers |
 
 ## Get it
 
@@ -30,6 +37,8 @@ No other tool needed. Kinetik saves characters as Spine JSON, so Spine runtimes 
 and it opens Spine JSON files too.
 
 ## What you get
+
+![The jump: puppet and pixel-art sprite](docs/media/jump.gif)
 
 - **Pixel art**: sprite sheets facing right and mirrored left, Aseprite / TexturePacker JSON,
   GIFs, single frames
