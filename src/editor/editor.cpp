@@ -1,6 +1,7 @@
 #include "editor/editor.h"
 
 #include "core/cycle_tools.h"
+#include "editor/act_out_panel.h"
 #include "editor/animations_panel.h"
 #include "editor/command_palette.h"
 #include "editor/curve_panel.h"
@@ -49,6 +50,7 @@ void Editor::addBuiltInPanels()
    _commandPalette = addBuiltInPanel<CommandPalette>();
    _newCycleDialog = addBuiltInPanel<NewCycleDialog>();
    _liveLinkPanel = addBuiltInPanel<LiveLinkPanel>();
+   _actOutPanel = addBuiltInPanel<ActOutPanel>();
 }
 
 void Editor::addPanel(std::unique_ptr<Panel> panel)

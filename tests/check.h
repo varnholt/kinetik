@@ -23,3 +23,6 @@ void testEditor(const Check& check);
 
 // The live link protocol, its server and the C++ game client (test_live_link.cpp).
 void testLiveLink(const Check& check);
+
+// Acting out: recorded drags turned into keys (test_act_out.cpp).
+void testActOut(const Check& check);

@@ -6,6 +6,7 @@
 
 #include <IconsFontAwesome6.h>
 
+#include "editor/act_out_panel.h"
 #include "editor/editor.h"
 #include "editor/ik_bend_button.h"
 #include "editor/theme.h"
@@ -429,6 +430,7 @@ void ViewportPanel::drawOverlays(Editor& editor, ImDrawList* draw)
       drawMotionPath(editor, draw);
    }
    _hitboxes.draw(editor, draw, stageMapping());
+   editor.actOutPanel().drawStageOverlay(draw, stageMapping());
    if (editor.view.showBones)
    {
       drawBones(editor, draw);
@@ -644,7 +646,11 @@ void ViewportPanel::startDrag(Editor& editor)
    {
       _drag.kind = DragKind::Rotate;
    }
-   editor.beginEdit("pose " + rig.bones[_hoverBone].name);
+   // a recording pass is one undo step of its own
+   if (!editor.actOutPanel().isRecording())
+   {
+      editor.beginEdit("pose " + rig.bones[_hoverBone].name);
+   }
 }
 
 // Applies the running drag to the pose while the left button is held and the mouse moves.
@@ -660,7 +666,9 @@ void ViewportPanel::continueDrag(Editor& editor)
       return;
    }
    const ImGuiIO& io = ImGui::GetIO();
-   if ((io.MouseDelta.x == 0) && (io.MouseDelta.y == 0))
+   // while acting out, the animation moves under a still mouse, so the held pose counts each frame
+   ActOutPanel& actOut = editor.actOutPanel();
+   if (!actOut.isRecording() && (io.MouseDelta.x == 0) && (io.MouseDelta.y == 0))
    {
       return;
    }
@@ -702,6 +710,11 @@ void ViewportPanel::continueDrag(Editor& editor)
       case DragKind::None:
       case DragKind::Pan:
          return;
+   }
+   if (actOut.isRecording())
+   {
+      actOut.capture(editor, pose, changed);
+      return;
    }
    editor.applyPose(pose, changed);
 }

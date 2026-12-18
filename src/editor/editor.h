@@ -36,6 +36,7 @@ class EventPopup;
 class MotionFromVideoDialog;
 class RigPanel;
 class LiveLinkPanel;
+class ActOutPanel;
 
 // A rendered frame: the large art and its sprite, as images and textures.
 struct RenderedFrame
@@ -299,6 +300,12 @@ public:
       return *_liveLinkPanel;
    }
 
+   // Acting out: drags while the animation plays become keys.
+   ActOutPanel& actOutPanel()
+   {
+      return *_actOutPanel;
+   }
+
    const std::vector<std::unique_ptr<Panel>>& panels() const
    {
       return _panels;
@@ -371,6 +378,7 @@ private:
    void registerImporters();       // in import_commands.cpp
    void registerRigCommands();     // Rig mode's, in rig_mode.cpp
    void registerSwayCommands();    // follow-through, in sway_commands.cpp
+   void registerActOutCommands();  // recording drags, in act_out_panel.cpp
    void chooseCharacterLocation();
    void drawRigPathPopup();
    void deleteSelectedRigItem();
@@ -474,4 +482,5 @@ private:
    CommandPalette* _commandPalette = nullptr;
    NewCycleDialog* _newCycleDialog = nullptr;
    LiveLinkPanel* _liveLinkPanel = nullptr;
+   ActOutPanel* _actOutPanel = nullptr;
 };

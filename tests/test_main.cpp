@@ -1648,6 +1648,7 @@ int main(int argc, char** argv)
    testPhysics(check);
    testSmoothOutput(check);
    testLiveLink(check);
+   testActOut(check);
 #ifdef KINETIK_HAS_EDITOR
    testEditor(check);
 #endif

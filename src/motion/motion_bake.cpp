@@ -11,11 +11,6 @@
 
 namespace
 {
-// The tolerance a key reduction allows at no detail and at full detail, in degrees of a bone's
-// turn; positions allow what such a turn moves the end of a leg.
-constexpr double coarsestToleranceDegrees = 6.0;
-constexpr double finestToleranceDegrees = 0.1;
-
 // A cycle shorter than this is jitter, not a walk or a breath.
 constexpr double shortestLoopSeconds = 0.3;
 // A match this close to the best one counts as just as good; the earliest of them is one cycle.
@@ -37,12 +32,6 @@ constexpr Joint loopJoints[] = {
    Joint::LeftAnkle,
    Joint::RightAnkle,
 };
-
-double toleranceDegrees(double detail)
-{
-   const double clamped = std::clamp(detail, 0.0, 1.0);
-   return coarsestToleranceDegrees * std::pow(finestToleranceDegrees / coarsestToleranceDegrees, clamped);
-}
 
 // Rotations add up turn by turn instead of jumping at +-180, so keys never spin the long way.
 double continuing(double previous, double degrees)
@@ -139,6 +128,7 @@ void keyBendChanges(Keys<IkValue>& keys, const std::vector<IkValue>& values)
 
 void keySamples(const Rig& rig, const RetargetPlan& plan, const Samples& samples, double detail, Animation& animation)
 {
+   // positions allow what such a turn moves the end of a leg
    const double degrees = toleranceDegrees(detail);
    const double distance = plan.bodyLength * degreesToRadians(degrees);
    for (const auto& [bone, values] : samples.rotations)

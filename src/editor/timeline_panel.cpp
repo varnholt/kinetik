@@ -9,6 +9,7 @@
 #include <IconsFontAwesome6.h>
 
 #include "core/cycle_tools.h"
+#include "editor/act_out_panel.h"
 #include "editor/editor.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
@@ -324,6 +325,10 @@ void TimelinePanel::drawTransport(Editor& editor)
    commandButton(editor, ICON_FA_FORWARD_STEP, "Next frame", "Next frame");
    ImGui::SameLine();
    commandButton(editor, ICON_FA_FORWARD_FAST, "Last frame", "Last frame");
+   ImGui::SameLine();
+   ImGui::PushStyleColor(ImGuiCol_Text, editor.actOutPanel().isActive() ? theme::record : theme::recordSoft);
+   commandButton(editor, ICON_FA_CIRCLE, actOutCommand::record, "Act it out: play and record the bones you drag");
+   ImGui::PopStyleColor();
 }
 
 void TimelinePanel::drawTiming(Editor& editor, Animation& a)

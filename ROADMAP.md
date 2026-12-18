@@ -63,7 +63,7 @@ batches so that features touching the same code don't collide.
 - [ ] Auto-rig a drawing: drop in a character picture; Kinetik suggests bones, pivots and cut-out parts, you only fix them
 - [ ] Reuse on any character: a walk made for one character fits another with different proportions
 - [x] Live link to any game: edits show up in the running game at once, through a small open protocol with drop-in clients for common engines (Godot, Unity, plain C++), not tied to one game
-- [ ] Act it out: drag bones while the animation plays and Kinetik records the movement as keys
+- [x] Act it out: drag bones while the animation plays and Kinetik records the movement as keys
 - [ ] Motion paths: see and drag the arc a hand or foot travels, right in the viewport
 - [ ] Plugins: exporters, importers, panels and commands from outside, as compiled add-ons or scripts
 
