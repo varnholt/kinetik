@@ -92,7 +92,8 @@ std::vector<MixTrack> parsePreviewTracks(const std::vector<Animation>& animation
 //   KINETIK_SNAPSHOT_SIZE=<w>x<h>    window size in pixels
 //   KINETIK_SNAPSHOT_STATE=<steps>   comma-separated: animation=<name>, frame=<n>, bone=<name>,
 //                                        reference=<name>, palette=<query>, export, newcycle, graph, skin=<name>,
-//                                        motion=<video> (motion from video), wait=<frames> (before the mouse steps),
+//                                        motion=<video> (motion from video), autorig=<picture> (Auto-rig; empty: the parts),
+//                                        wait=<frames> (before the mouse steps),
 //                                        preview=<a>><b>;<c>@<seconds> (mix preview tracks),
 //                                        newcharacter, saveas=<file.json>, rig (Rig mode), parts=<png or
 //                                        folder>;<...> (added mid-stage), part=<name>, bonetool, pathtool, save (at the end),
@@ -228,6 +229,11 @@ private:
       if (name == "newcharacter")
       {
          editor.newCharacter();
+         return;
+      }
+      if (name == "autorig")
+      {
+         editor.openAutoRig(utf8Path(value.c_str()));
          return;
       }
       if (!editor.hasProject())

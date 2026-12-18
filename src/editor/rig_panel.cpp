@@ -85,6 +85,11 @@ void RigPanel::drawActions(Editor& editor)
       editor.toggleRigMode();
    }
    ui::tooltip("Leave Rig mode and animate", "R");
+   if (ImGui::Button(ICON_FA_WAND_MAGIC_SPARKLES "  Auto-rig", {ImGui::GetContentRegionAvail().x, 0}))
+   {
+      editor.openAutoRig();
+   }
+   ui::tooltip("Suggests bones, pivots and hands and feet for your parts, or cuts your one picture into parts");
 
    ImGui::Spacing();
 }

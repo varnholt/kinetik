@@ -165,11 +165,7 @@ void Editor::importLayeredFile(const std::filesystem::path& path)
       showStatus(drawing.error());
       return;
    }
-   const bool isNewProject = !hasProject() && !openProjectFor(path);
-   if (isNewProject)
-   {
-      setProject(newProjectFor(path));
-   }
+   const bool isNewProject = ensureProjectFor(path);
 
    // Imported into a copy first, so an import that changes nothing leaves no undo step.
    Project imported = *_project;
@@ -187,6 +183,16 @@ void Editor::importLayeredFile(const std::filesystem::path& path)
    }
    rememberLayerSourceTime();
    showStatus(describe(summary, path) + (isNewProject ? " - save to keep the new project" : ""));
+}
+
+bool Editor::ensureProjectFor(const std::filesystem::path& drawing)
+{
+   const bool isNewProject = !hasProject() && !openProjectFor(drawing);
+   if (isNewProject)
+   {
+      setProject(newProjectFor(drawing));
+   }
+   return isNewProject;
 }
 
 // The project of an earlier import of this drawing, if there is one next to it.

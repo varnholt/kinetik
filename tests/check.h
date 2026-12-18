@@ -21,5 +21,8 @@ void testSmoothOutput(const Check& check);
 // The editor's shortcuts and importers (test_editor.cpp), when the editor is built.
 void testEditor(const Check& check);
 
+// Auto-rig: bones and parts suggested for a drawing (test_auto_rig.cpp).
+void testAutoRig(const Check& check);
+
 // The live link protocol, its server and the C++ game client (test_live_link.cpp).
 void testLiveLink(const Check& check);

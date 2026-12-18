@@ -26,6 +26,8 @@ const wchar_t* filterFor(FileChoice choice)
          return L"PNG images (*.png)\0*.png\0";
       case FileChoice::Skeleton:
          return L"Spine skeleton (*.json)\0*.json\0";
+      case FileChoice::CharacterPicture:
+         return L"Character pictures (*.png, *.psd, *.aseprite)\0*.png;*.psd;*.aseprite;*.ase\0All files\0*.*\0";
       case FileChoice::Video:
          return L"Videos (*.mp4, *.mov, *.m4v, *.avi, *.wmv, *.mkv, *.webm)\0*.mp4;*.mov;*.m4v;*.avi;*.wmv;*.mkv;*.webm\0All files\0*.*\0";
    }
