@@ -15,8 +15,9 @@ namespace
 constexpr double frameCacheBudgetMs = 10.0;
 // A full render slower than this makes way for quick ones while the pose keeps changing.
 constexpr double slowRenderMs = 25.0;
-// Quick renders are this many times smaller each way (a sixteenth of the pixels).
-constexpr int draftReduction = 4;
+// Quick renders are this many times smaller each way (a quarter of the pixels): sharp enough to
+// judge a pose, and for the dragon about 7 ms against 23 ms for the full picture.
+constexpr int draftReduction = 2;
 // Changes closer together than this are one gesture, e.g. a drag or playback.
 constexpr std::chrono::milliseconds settleTime{250};
 
