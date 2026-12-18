@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Kinetik has an app icon: on the window, the task bar and the Windows executables.
+- Paths: end a chain at any bone (**End the chain at ...** in Properties), so a head on a neck or a hand on an arm keeps its own angle instead of following the path.
 
 ## 1.0.1
 

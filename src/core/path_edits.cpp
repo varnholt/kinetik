@@ -236,6 +236,22 @@ int followPath(Project& project, const std::vector<int>& chain, int pathSlot)
    return static_cast<int>(rig.pathConstraints.size()) - 1;
 }
 
+bool canEndPathChainAt(const Rig& rig, int bone)
+{
+   const int constraint = rig.pathConstraintContaining(bone);
+   return (constraint >= 0) && (rig.pathConstraints[constraint].bones.back() != bone);
+}
+
+void endPathChainAt(Rig& rig, int bone)
+{
+   if (!canEndPathChainAt(rig, bone))
+   {
+      return;
+   }
+   std::vector<int>& chain = rig.pathConstraints[rig.pathConstraintContaining(bone)].bones;
+   chain.erase(std::ranges::find(chain, bone) + 1, chain.end());
+}
+
 void removePathConstraints(Project& project, const std::function<bool(const PathConstraintData&)>& shouldRemove)
 {
    const std::vector<PathConstraintData>& constraints = project.spine.rig.pathConstraints;

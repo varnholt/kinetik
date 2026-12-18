@@ -366,6 +366,32 @@ void testDrawAndFollow(const Check& check)
    check(rig.pathConstraints.empty() && project.spine.animations[0].paths.empty(), "removing the path removes the constraint and its keys");
 }
 
+// A neck on a path with a head at its end: the chain ends at the neck, the head keeps its angle.
+void testChainEnd(const Check& check)
+{
+   Project project;
+   Rig& rig = project.spine.rig;
+   rig.bones.push_back({"root", -1, {0, 0}, 0, {1, 1}, 0, ""});
+   rig.bones.push_back({"neck1", 0, {0, 0}, 0, {1, 1}, 40, ""});
+   rig.bones.push_back({"neck2", 1, {40, 0}, 0, {1, 1}, 40, ""});
+   rig.bones.push_back({"head", 2, {40, 0}, -90, {1, 1}, 30, ""});
+   const std::vector<PathPointPlacement> points{{{0, 0}, {0, -60}, {0, 60}}, {{0, 180}, {0, 120}, {0, 240}}};
+   const int slot = addPath(project, 0, points, false);
+   const int neck2 = rig.findBone("neck2");
+   const int head = rig.findBone("head");
+   followPath(project, chainFrom(rig, rig.findBone("neck1"), slot), slot);
+   check(canEndPathChainAt(rig, neck2), "a chain with bones below the picked one can end there");
+   check(!canEndPathChainAt(rig, head) && !canEndPathChainAt(rig, 0), "the last bone of a chain, or a bone off it, cannot end it");
+
+   endPathChainAt(rig, neck2);
+   check(rig.pathConstraints[0].bones == std::vector<int>{1, neck2}, "the chain ends at the picked bone");
+   const WorldPose world = solved(rig);
+   check(near(world.origin(neck2).y, 40, 1e-6), "the neck still follows the path");
+   const double turn = directionDegrees(world.bones[head].apply({1, 0}) - world.origin(head)) -
+                       directionDegrees(world.bones[neck2].apply({1, 0}) - world.origin(neck2));
+   check(near(wrapDegrees(turn), -90, 1e-6), "the head keeps its own angle to the neck");
+}
+
 void testRoundTrip(const Check& check)
 {
    const std::string json = R"({
@@ -461,5 +487,6 @@ void testPaths(const Check& check)
    testOrderWithIk(check);
    testBoundPath(check);
    testDrawAndFollow(check);
+   testChainEnd(check);
    testRoundTrip(check);
 }

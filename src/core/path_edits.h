@@ -38,6 +38,13 @@ std::vector<int> chainFrom(const Rig& rig, int bone, int pathSlot);
 // Returns the path constraint.
 int followPath(Project& project, const std::vector<int>& chain, int pathSlot);
 
+// True if `bone` follows a path and bones below it follow too, so the chain can end at it.
+bool canEndPathChainAt(const Rig& rig, int bone);
+
+// Ends the chain that `bone` belongs to at `bone`: the bones below it stop following the path
+// and hang on it as before, e.g. a head at the end of a neck.
+void endPathChainAt(Rig& rig, int bone);
+
 // Removes the path constraints `shouldRemove` picks, with their keys.
 void removePathConstraints(Project& project, const std::function<bool(const PathConstraintData&)>& shouldRemove);
 
