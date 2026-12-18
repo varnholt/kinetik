@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Rig mode shows parts with their blend modes (Add, Screen, Multiply), so glow and shadows look as they do when animating.
+
 ## 1.1.1
 
 - Docs: the README and the guides show the key features as short clips recorded in the editor.
