@@ -30,3 +30,4 @@ The first release, built up feature by feature (see [ROADMAP.md](ROADMAP.md)).
 - Smooth output: one-click export presets; Spine JSON with a packed texture atlas any Spine runtime loads; full-size anti-aliased PNG sequences; MP4 or WebM videos through FFmpeg when installed, animated PNG otherwise (`kinetik_cli export --format`).
 - Follow-through: one click makes hair, cloth, tails and ears sway and settle (Spine 4.2 physics), with styles and plain sliders, the same in every export, and baked to keys on request.
 - Live link: one click in the status bar sends every edit to the running game at once and lets it follow the animation shown; an open protocol on this computer only (link/PROTOCOL.md) with drop-in clients for Godot, Unity and C++.
+- Motion paths: the arc of the selected hand or foot as a dot per frame (keys bigger, earlier frames warm, later cool); drag a dot to move that pose, an in-between becomes a key, Alt-drag between two dots evens out the spacing.

@@ -101,6 +101,8 @@ add_library(
     src/core/image.h
     src/core/key_edits.cpp
     src/core/key_edits.h
+    src/core/motion_path.cpp
+    src/core/motion_path.h
     src/core/layer_import.cpp
     src/core/layer_import.h
     src/core/layered_image.h
@@ -341,6 +343,8 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/main_menu.h
         src/editor/main_toolbar.cpp
         src/editor/main_toolbar.h
+    src/editor/motion_path_overlay.cpp
+    src/editor/motion_path_overlay.h
         src/editor/motion_from_video_dialog.cpp
         src/editor/motion_from_video_dialog.h
         src/editor/new_cycle_dialog.cpp
@@ -416,6 +420,7 @@ if(KINETIK_BUILD_TESTS)
         tests/motion_tests.h
         tests/test_live_link.cpp
         tests/test_main.cpp
+        tests/test_motion_path.cpp
         tests/test_paths.cpp
         tests/test_physics.cpp
         tests/test_slot_keys.cpp

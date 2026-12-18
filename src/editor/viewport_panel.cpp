@@ -41,8 +41,6 @@ constexpr float boneJointRadius = 3.5f;
 constexpr float ikHandleWidth = 2.5f;
 constexpr float ikHandleDotRadius = 3.0f;
 constexpr float rootCrossHalfSize = 8.0f;  // bones without length are drawn as a cross
-constexpr float motionPathDotRadius = 3.0f;
-constexpr float motionPathCurrentDotRadius = 5.0f;
 constexpr float fitMargin = 0.92f;
 constexpr float minimumZoom = 0.05f;
 constexpr float maximumZoom = 40.0f;
@@ -310,7 +308,12 @@ void ViewportPanel::drawViewToggles(Editor& editor, ImVec2 areaMin)
       v.showBones = !v.showBones;
    }
    ImGui::SameLine();
-   if (ui::toggleButton(ICON_FA_ROUTE, v.showMotionPath, "Motion path of the selected bone over all frames", "P"))
+   if (ui::toggleButton(
+          ICON_FA_ROUTE,
+          v.showMotionPath,
+          "Motion path: the arc of the selected bone over all frames. Drag a dot to move that pose, Alt-drag to even out the spacing",
+          "P"
+       ))
    {
       v.showMotionPath = !v.showMotionPath;
    }
@@ -424,33 +427,12 @@ void ViewportPanel::drawOverlays(Editor& editor, ImDrawList* draw)
       return;
    }
    _paths.draw(editor, draw, stageMapping());
-   if (editor.view.showMotionPath && (editor.selectedBone() >= 0) && (editor.animation() != nullptr))
-   {
-      drawMotionPath(editor, draw);
-   }
    _hitboxes.draw(editor, draw, stageMapping());
    if (editor.view.showBones)
    {
       drawBones(editor, draw);
    }
-}
-
-// The selected bone's tip on every frame, the current frame larger.
-void ViewportPanel::drawMotionPath(Editor& editor, ImDrawList* draw)
-{
-   const Rig& rig = editor.rig();
-   const int selected = editor.selectedBone();
-   const Animation& animation = *editor.animation();
-   const std::vector<Pose>& swayed = editor.swayedFrames();
-   for (int f = 0; f < animation.frameCount; ++f)
-   {
-      const WorldPose world = solveWorld(rig, swayed.empty() ? samplePose(rig, animation, f) : swayed[f]);
-      const ImVec2 tip = toScreen(world.tip(selected, rig.bones[selected].length));
-      const bool isCurrent = f == editor.frame();
-      draw->AddCircleFilled(
-         tip, isCurrent ? motionPathCurrentDotRadius : motionPathDotRadius, IM_COL32(255, 220, 80, isCurrent ? 255 : 150)
-      );
-   }
+   _motionPath.draw(editor, draw, stageMapping());
 }
 
 // Bones as lines from origin to tip, IK targets as rings, bones without length as crosses.
@@ -529,7 +511,8 @@ void ViewportPanel::handleMouse(Editor& editor)
    {
       zoomWithWheel();
    }
-   if (!editor.isRigMode() && (_drag.kind == DragKind::None) && _hitboxes.handleMouse(editor, stageMapping(), _canvasHovered))
+   if (!editor.isRigMode() && (_drag.kind == DragKind::None) &&
+       (_motionPath.handleMouse(editor, stageMapping(), _canvasHovered) || _hitboxes.handleMouse(editor, stageMapping(), _canvasHovered)))
    {
       _hoverBone = -1;
       return;
