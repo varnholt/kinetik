@@ -44,6 +44,7 @@ struct AutoRigPlan;
 class RigPanel;
 class LiveLinkPanel;
 class ActOutPanel;
+class LiveCameraPanel;
 class EditorPlugins;
 
 // A rendered frame: the large art and its sprite, as images and textures.
@@ -180,6 +181,10 @@ public:
 
    // Applies a changed pose: keys it (auto key), keeps it unkeyed, or edits the setup pose.
    void applyPose(const Pose& pose, const std::vector<int>& changedBones);
+   // Shows `pose` on the stage without keying it, like a change with auto key off: K keys it.
+   void showUnkeyedPose(const Pose& pose);
+   // Drops unkeyed changes: the stage shows the keys again.
+   void dropUnkeyedPose();
    void setAttachment(int slot, const AttachmentName& name);
    // Keys an IK change like a pose change: on this frame (auto key), unkeyed (press K), or the setup.
    void setIkValue(int constraint, const IkValue& value);
@@ -325,6 +330,8 @@ public:
    void openNewCyclePopup();
    // Opens Motion from video; with a video, starts tracking it.
    void openMotionFromVideo(const std::filesystem::path& video = {});
+   // Opens the live camera: the character copies the person in front of it.
+   void openLiveCamera();
    // Opens Copy animations from another character; with a project, loads that character.
    void openCopyAnimations(const std::filesystem::path& character = {});
    // Opens Auto-rig: with a picture, for that picture; without, for the parts of the open project.
@@ -360,6 +367,11 @@ public:
    ActOutPanel& actOutPanel()
    {
       return *_actOutPanel;
+   }
+
+   LiveCameraPanel& liveCameraPanel()
+   {
+      return *_liveCameraPanel;
    }
 
    const std::vector<std::unique_ptr<Panel>>& panels() const
@@ -574,5 +586,6 @@ private:
    NewCycleDialog* _newCycleDialog = nullptr;
    LiveLinkPanel* _liveLinkPanel = nullptr;
    ActOutPanel* _actOutPanel = nullptr;
+   LiveCameraPanel* _liveCameraPanel = nullptr;
    std::unique_ptr<EditorPlugins> _plugins;  // last, so plugins go before what they registered into
 };

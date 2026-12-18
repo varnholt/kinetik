@@ -10,6 +10,7 @@
 - Paths: end a chain at any bone (**End the chain at ...** in Properties), so a head on a neck or a hand on an arm keeps its own angle instead of following the path.
 - Paths: a chain runs on past bones on its side (fins, legs), through the bone that starts at the tip.
 - Paths: a body that follows a path moves before the IK of the legs hanging on it, so the feet stay on their targets instead of being left behind.
+- Live camera: the character copies you in front of the webcam, and Record turns your moves into keys, loop by loop, like act it out (Windows and Linux).
 
 ## 1.0.1
 

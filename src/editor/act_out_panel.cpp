@@ -9,6 +9,7 @@
 
 #include "core/cycle_tools.h"
 #include "editor/editor.h"
+#include "editor/live_camera_panel.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
 
@@ -60,22 +61,24 @@ void Editor::registerActOutCommands()
             _actOutPanel->stop(*this);
             return;
          }
-         _actOutPanel->start(*this);
+         // with the live camera following someone, they perform; else the mouse does
+         _actOutPanel->start(*this, true, _liveCameraPanel->isFollowing() ? ActOutPanel::Performer::Camera : ActOutPanel::Performer::Mouse);
       },
       [this] { return animation() != nullptr; },
       CommandContext::Animating
    );
 }
 
-void ActOutPanel::start(Editor& editor, bool withCountIn)
+void ActOutPanel::start(Editor& editor, bool withCountIn, Performer performer)
 {
    if (isActive() || (editor.animation() == nullptr))
    {
       return;
    }
+   _performer = performer;
    _recordedAnimation = editor.animationIndex();
    _speedBefore = editor.view.playbackSpeed;
-   editor.view.playbackSpeed = _speed;
+   editor.view.playbackSpeed = speed();
    if (editor.isPlaying())
    {
       editor.togglePlay();
@@ -128,22 +131,30 @@ Animation& ActOutPanel::recordedAnimation(Editor& editor) const
    return editor.project().spine.animations[static_cast<size_t>(_recordedAnimation)];
 }
 
-void ActOutPanel::capture(Editor& editor, const Pose& pose, const std::vector<int>& draggedBones)
+void ActOutPanel::capture(Editor& editor, const Pose& pose, const std::vector<int>& draggedBones, const std::vector<int>& ikConstraints)
 {
    if (!isRecording() || draggedBones.empty() || (editor.animationIndex() != _recordedAnimation))
    {
       return;
    }
    const int frame = editor.frame();
-   _take.capture(frame, pose, draggedBones);
-   const int shown = draggedBones.front();
-   _trail.push_back(solveWorld(editor.rig(), pose).tip(shown, editor.rig().bones[static_cast<size_t>(shown)].length));
+   _take.capture(frame, pose, draggedBones, ikConstraints);
+   if (_performer == Performer::Mouse)
+   {
+      const int shown = draggedBones.front();
+      _trail.push_back(solveWorld(editor.rig(), pose).tip(shown, editor.rig().bones[static_cast<size_t>(shown)].length));
+   }
    // shown at once; the pass keeps a copy of the animation from before, so these keys are dropped
    // again when the take is written as a whole
    Animation& animation = recordedAnimation(editor);
    for (const int bone : draggedBones)
    {
       keyBone(editor.rig(), animation, frame, bone, pose.bones[static_cast<size_t>(bone)]);
+   }
+   for (const int constraint : ikConstraints)
+   {
+      setKey(animation.ik[constraint], frame, pose.ik[static_cast<size_t>(constraint)]);
+      findKey(animation.ik[constraint], frame)->curve = {CurveType::Stepped};
    }
    editor.documentChanged();
 }
@@ -159,12 +170,13 @@ void ActOutPanel::finishPass(Editor& editor)
    _beforeLastTake = *_beforePass;
    _lastTake = std::move(_take);
    _take = {};
-   editor.edit(
-      "act out " + boneNames(editor.rig(), _lastTake), [&] { _lastKeyCount = writeTake(editor.rig(), animation, _lastTake, _cleanup); }
-   );
+   const std::string label =
+      (_performer == Performer::Camera) ? std::string("act out with the camera") : "act out " + boneNames(editor.rig(), _lastTake);
+   editor.edit(label, [&] { _lastKeyCount = writeTake(editor.rig(), animation, _lastTake, _cleanup); });
    _revisionAfterLastTake = editor.revision();
    _beforePass = animation;
-   editor.showStatus("Recorded " + std::to_string(_lastKeyCount) + " keys. Drag another limb on the next loop, or press Shift+R to stop");
+   const char* next = (_performer == Performer::Camera) ? "Act again on the next loop" : "Drag another limb on the next loop";
+   editor.showStatus("Recorded " + std::to_string(_lastKeyCount) + " keys. " + next + ", or press Shift+R to stop");
 }
 
 bool ActOutPanel::canCleanUpLastPass(const Editor& editor) const
@@ -251,16 +263,20 @@ void ActOutPanel::drawWindow(Editor& editor)
    if (isActive())
    {
       ImGui::TextColored(theme::record, ICON_FA_CIRCLE " %s", isRecording() ? "Recording" : "Get ready");
-      ui::hint("Drag a bone, a hand or a foot while it plays. Each loop records what you drag; the rest keeps playing.");
+      ui::hint(
+         (_performer == Performer::Camera)
+            ? "Move in front of the camera while it plays. Each loop records the parts that follow you; the rest keeps playing."
+            : "Drag a bone, a hand or a foot while it plays. Each loop records what you drag; the rest keeps playing."
+      );
       if (ui::beginProperties("act out", theme::px(labelWidth)))
       {
          ui::property("Speed", "Slower playback gives more control; the keys still play at full speed.");
          for (const SpeedChoice& choice : speedChoices)
          {
-            if (ImGui::RadioButton(choice.label, _speed == choice.speed))
+            if (ImGui::RadioButton(choice.label, speed() == choice.speed))
             {
-               _speed = choice.speed;
-               editor.view.playbackSpeed = _speed;
+               _speeds[static_cast<size_t>(_performer)] = choice.speed;
+               editor.view.playbackSpeed = choice.speed;
             }
             ImGui::SameLine();
          }
