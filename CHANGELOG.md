@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (1.0)
+## 1.0.0
 
 The first release, built up feature by feature (see [ROADMAP.md](ROADMAP.md)).
 
