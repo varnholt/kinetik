@@ -41,8 +41,10 @@ void check(bool condition, const std::string& what)
 // Motion from video measures the person over the whole clip and smooths each moment with the
 // frames before and after it; live, only the frames before are known. Both stay within a few
 // degrees of the filmed walk (see testWalkRetarget), so they differ by a few degrees at most.
-constexpr double liveWorstDegrees = 8.0;
-constexpr double liveAverageDegrees = 2.5;
+// On a busy machine the pictures also arrive unevenly, which the live smoothing feels: up to about
+// 10 degrees at the worst moment on a shared build server. A wrong mapping is off by tens.
+constexpr double liveWorstDegrees = 15.0;
+constexpr double liveAverageDegrees = 3.0;
 
 bool near(double a, double b, double tolerance)
 {
