@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Example character: a fire-breathing dragon end boss with 9 animations, a second skin, hit boxes and events. It opens the README.
 - Kinetik has an app icon: on the window, the task bar and the Windows executables.
 - AI agents: `kinetik_mcp` lets Claude Code and other agents build, animate, look at and export characters, and work live in the open editor when you tick "Let AI agents edit" in the live link popup ([AI agents](docs/ai-agents.md)).
 - Blend modes for parts: Add, Screen and Multiply, for fire, glow and shadows. Saved as Spine's slot blend, shown in the animation view, the previews and every export.
