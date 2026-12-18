@@ -14,12 +14,14 @@ Build: see the [README](README.md#build-it-yourself). Try every change with `exa
 | `src/core` | rig, animation, pose, IK, rendering: no UI, used by the editor, the command line and the tests |
 | `src/io` | reading and writing Spine JSON and the project file |
 | `src/pixel` | palette and pixel conversion |
-| `src/exporters` | sprite sheets, Aseprite JSON, GIFs, frames |
+| `src/exporters` | sprite sheets, Aseprite JSON, GIFs, frames: one `Exporter` per format |
+| `src/motion` | motion from video: reading videos, pose tracking, turning a track into keys |
 | `src/editor` | the Dear ImGui editor: one file pair per panel or dialog |
 | `tests` | unit tests, run by CI on every push |
 
 A new feature gets its own files (`src/editor/curve_panel.cpp`, `src/core/curves.cpp`) rather than
-growing `editor.cpp`.
+growing `editor.cpp`. The core folders (`core`, `io`, `pixel`, `exporters`, `motion`) never include
+ImGui, so the command line tool and the tests can use them.
 
 ### Style
 
@@ -36,18 +38,44 @@ growing `editor.cpp`.
 
 - **Every change to the animation goes through `Editor::edit("label", ...)`**: that makes it
   undoable, and the label shows up in Undo.
-- **Every action is a command** in `Editor::registerCommands()`: name, shortcut, what it does,
-  when it is enabled. It then appears in the command palette (Ctrl+K) and menus for free.
+- **Every action is a command**, added with `Editor::addCommand`: name, shortcut, what it does,
+  when it is enabled, and its context (everywhere, Rig mode, animating). It then appears in the
+  command palette (Ctrl+K) and can go into a menu. A test fails when two commands share a shortcut
+  where both could run.
 - **Use the shared widgets** in `src/editor/widgets.h` (`iconButton`, `tooltip`, `section`,
   `primaryButton`, `hint`, the property rows) and sizes through `theme::px()`, so everything looks
   and scales the same. No raw colours: they come from `src/editor/theme.h`.
 - **Keep it simple.** Kinetik is for artists: a new feature should feel obvious without reading a
   manual. Prefer one clear button over a settings page.
 
+### Extending Kinetik
+
+Each kind of extension is one class or one registration; nothing else has to change.
+
+- **Export format**: derive from `Exporter` (`src/exporters/exporter.h`): an id, the label of its
+  checkbox, its file kinds, its choice in the export settings, and `exportSkin` and/or
+  `exportAnimation`, which write through the `ExportJob` (shared sheet and sprites, the report).
+  Put it in its own file pair and add one line to `builtInExporters()` in
+  `src/exporters/exporter_registry.cpp`, or call `addExporter`. The export dialog, the editor's
+  export and `kinetik_cli export` pick it up.
+- **Importer**: add an `Importer` (`src/editor/importers.h`) to `Editor::importers()`: a name,
+  the file extensions it reads, whether it needs an open project, whether dropped files come in
+  together, and what it does with them. Optionally a command for the File menu and a start
+  screen button. Opening, dropping and the File menu find it by file kind. The built-in ones are
+  in `Editor::registerImporters()` (`src/editor/import_commands.cpp`).
+- **Panel or dialog**: derive from `Panel` (`src/editor/panel.h`): a title, its place in the
+  default layout (left, centre, right, bottom, or floating for dialogs), whether it needs a
+  project, and `draw`. Hand it to `Editor::addPanel`; it is drawn each frame and docked when the
+  layout is built.
+- **Command**: `Editor::addCommand(name, shortcut label, chord, run, isEnabled, context)`. Put it
+  into a menu with `editor.mainMenu().addItem("Animation", name)`. Changes to the document go
+  through `Editor::edit("label", ...)` so they can be undone.
+
 ### Tests
 
 New behaviour in `src/core`, `src/io`, `src/pixel` or `src/exporters` gets a check in
-`tests/test_main.cpp`. Check behaviour (what comes out), not internals.
+`tests/test_main.cpp`; editor commands and importers are checked in `tests/test_editor.cpp`.
+Check behaviour (what comes out), not internals.
 
 ### Pull requests
 
