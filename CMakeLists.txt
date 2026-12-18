@@ -242,9 +242,9 @@ add_library(
     src/motion/motion_smoothing.cpp
     src/motion/motion_smoothing.h
     src/motion/motion_tracking.cpp
+    src/motion/motion_tracking.h
     src/motion/performance_take.cpp
     src/motion/performance_take.h
-    src/motion/motion_tracking.h
     src/motion/pose_detector.h
     src/motion/tracking_job.cpp
     src/motion/tracking_job.h
@@ -420,11 +420,11 @@ if(KINETIK_BUILD_TESTS)
     add_executable(
         kinetik_tests
         tests/check.h
-        tests/test_act_out.cpp
         tests/layered_fixtures.cpp
         tests/layered_fixtures.h
         tests/motion_tests.cpp
         tests/motion_tests.h
+        tests/test_act_out.cpp
         tests/test_live_link.cpp
         tests/test_main.cpp
         tests/test_paths.cpp
