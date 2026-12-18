@@ -12,5 +12,8 @@ void testSlotKeys(const Check& check);
 // Texture atlases, smooth frames, PNG sequences and videos (test_smooth_output.cpp).
 void testSmoothOutput(const Check& check);
 
+// Script and compiled plugins: loading, exporting, editing, panels and errors (test_plugins.cpp).
+void testPlugins(const Check& check);
+
 // The editor's shortcuts and importers (test_editor.cpp), when the editor is built.
 void testEditor(const Check& check);
