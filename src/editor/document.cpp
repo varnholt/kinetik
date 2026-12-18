@@ -1,9 +1,11 @@
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 
 #include "editor/act_out_panel.h"
 #include "editor/editor.h"
 #include "editor/export_dialog.h"
+#include "editor/export_task.h"
 #include "exporters/export_all.h"
 
 // The open project: opening, saving, exporting, the recent files, undo and redo, and the files
@@ -119,8 +121,15 @@ void Editor::saveProject()
 
 void Editor::exportAll()
 {
-   if (!hasProject())
+   if (!hasProject() || isExporting())
    {
+      return;
+   }
+   const std::vector<const Exporter*> chosen = chosenExporters(_project->settings.exports);
+   if (std::ranges::all_of(chosen, [](const Exporter* exporter) { return exporter->runsOnAnyThread(); }))
+   {
+      _exportTask->start(*_project, skinsToExport(*_project, shownSkin()), chosen);
+      showStatus("Exporting...");
       return;
    }
    std::vector<const Animation*> all;
@@ -128,9 +137,35 @@ void Editor::exportAll()
    {
       all.push_back(&a);
    }
-   const ExportReport report = exportAnimations(*_project, all, skinsToExport(*_project, shownSkin()));
+   finishExport(exportAnimations(*_project, all, skinsToExport(*_project, shownSkin())), false);
+}
+
+bool Editor::isExporting() const
+{
+   return _exportTask->isRunning();
+}
+
+void Editor::cancelExport()
+{
+   _exportTask->cancel();
+}
+
+void Editor::updateExport()
+{
+   if (auto report = _exportTask->takeReport())
+   {
+      finishExport(*report, _exportTask->isCancelled());
+   }
+}
+
+void Editor::finishExport(const ExportReport& report, bool isCancelled)
+{
    _exportDialog->setLastReport(report);
-   if (report.errors.empty())
+   if (isCancelled)
+   {
+      showStatus("Export cancelled after " + std::to_string(report.written.size()) + " files");
+   }
+   else if (report.errors.empty())
    {
       showStatus(
          "Exported " + std::to_string(report.written.size()) + " files to " + _project->resolve(_project->settings.exports.folder).string()

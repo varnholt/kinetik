@@ -31,6 +31,8 @@ class PreviewPanel;
 class AnimationsPanel;
 class MainToolbar;
 class ExportDialog;
+class ExportTask;
+struct ExportReport;
 class CommandPalette;
 class NewCycleDialog;
 class EventPopup;
@@ -76,7 +78,19 @@ public:
    void importLayeredFile(const std::filesystem::path& path);
    void chooseLayeredFileToImport();
    void saveProject();
+   // Exports every animation with the last settings, on a thread of its own unless a script
+   // format is chosen; the status bar shows how far it got.
    void exportAll();
+   bool isExporting() const;
+   void cancelExport();
+   // Takes the report of a finished export; called once per frame.
+   void updateExport();
+   // A progress bar with a Cancel button while an export runs.
+   void drawExportProgress();
+   const std::string& statusMessage() const
+   {
+      return _status;
+   }
    const std::vector<std::string>& recentFiles() const
    {
       return _recentFiles;
@@ -449,6 +463,7 @@ private:
    void drawRecentFileRow(const std::string& file, float width);
    void drawEditingState();
    void drawStatusMessage();
+   void finishExport(const ExportReport& report, bool isCancelled);
    void rememberRecentFile(const std::string& file);
    void dropStaleFrameCache();
    void restoreSnapshot(DocumentSnapshot snapshot);
@@ -519,6 +534,7 @@ private:
    char _rigPath[1024] = {};
 
    std::unique_ptr<MainToolbar> _toolbar;
+   std::unique_ptr<ExportTask> _exportTask;
    std::vector<std::unique_ptr<Panel>> _panels;  // in drawing order
    // The built-in panels and dialogs the editor itself calls; owned by _panels.
    AnimationsPanel* _animationsPanel = nullptr;

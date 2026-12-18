@@ -47,7 +47,14 @@ std::string folderNameOf(const std::string& skinName)
    return name;
 }
 
-void exportSkin(const Project& project, const std::vector<const Animation*>& animations, int skin, ExportReport& report)
+void exportSkin(
+   const Project& project,
+   const std::vector<const Animation*>& animations,
+   int skin,
+   const std::vector<const Exporter*>& chosen,
+   ExportProgress& progress,
+   ExportReport& report
+)
 {
    const std::filesystem::path folder = skinExportFolder(project, skin);
    std::error_code error;
@@ -57,14 +64,6 @@ void exportSkin(const Project& project, const std::vector<const Animation*>& ani
       report.errors.push_back("Cannot create " + folder.string() + ": " + error.message());
       return;
    }
-   std::vector<const Exporter*> chosen;
-   for (const auto& exporter : exporters())
-   {
-      if (exporter->isChosen(project.settings.exports))
-      {
-         chosen.push_back(exporter.get());
-      }
-   }
    ExportJob job(project, animations, skin, folder, report);
    for (const Exporter* exporter : chosen)
    {
@@ -72,10 +71,15 @@ void exportSkin(const Project& project, const std::vector<const Animation*>& ani
    }
    for (const Animation* animation : animations)
    {
+      if (progress.isCancelled)
+      {
+         return;
+      }
       for (const Exporter* exporter : chosen)
       {
          exporter->exportAnimation(job, *animation);
       }
+      ++progress.done;
    }
 }
 }  // namespace
@@ -100,12 +104,42 @@ std::vector<int> skinsToExport(const Project& project, int shownSkin)
    return skins;
 }
 
+std::vector<const Exporter*> chosenExporters(const ExportSettings& settings)
+{
+   std::vector<const Exporter*> chosen;
+   for (const auto& exporter : exporters())
+   {
+      if (exporter->isChosen(settings))
+      {
+         chosen.push_back(exporter.get());
+      }
+   }
+   return chosen;
+}
+
 ExportReport exportAnimations(const Project& project, const std::vector<const Animation*>& animations, const std::vector<int>& skins)
 {
+   ExportProgress progress;
+   return exportAnimations(project, animations, skins, chosenExporters(project.settings.exports), progress);
+}
+
+ExportReport exportAnimations(
+   const Project& project,
+   const std::vector<const Animation*>& animations,
+   const std::vector<int>& skins,
+   const std::vector<const Exporter*>& chosen,
+   ExportProgress& progress
+)
+{
+   progress.total = static_cast<int>(animations.size() * skins.size());
    ExportReport report;
    for (int skin : skins)
    {
-      exportSkin(project, animations, skin, report);
+      if (progress.isCancelled)
+      {
+         break;
+      }
+      exportSkin(project, animations, skin, chosen, progress, report);
    }
    return report;
 }

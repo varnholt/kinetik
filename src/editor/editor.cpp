@@ -10,6 +10,7 @@
 #include "editor/editor_plugins.h"
 #include "editor/event_popup.h"
 #include "editor/export_dialog.h"
+#include "editor/export_task.h"
 #include "editor/live_link_panel.h"
 #include "editor/main_toolbar.h"
 #include "editor/motion_from_video_dialog.h"
@@ -27,6 +28,7 @@
 Editor::Editor(std::filesystem::path settingsFolder)
     : _currentFrame(std::make_unique<RenderedFrame>()),
       _toolbar(std::make_unique<MainToolbar>()),
+      _exportTask(std::make_unique<ExportTask>()),
       _settingsFolder(std::move(settingsFolder))
 {
    addBuiltInPanels();
@@ -314,6 +316,7 @@ void Editor::openExportDialog()
 void Editor::drawFrame()
 {
    watchFiles();
+   updateExport();
    handleShortcuts();
    advancePlayback();
    _mainMenu.draw(*this);

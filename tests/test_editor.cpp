@@ -269,6 +269,39 @@ void testAutoRigCommands(const Check& check)
 
 namespace
 {
+// Waits for the editor's export to finish, as its frames would.
+bool waitForExport(Editor& editor)
+{
+   const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(120);
+   while (editor.isExporting() && (std::chrono::steady_clock::now() < end))
+   {
+      std::this_thread::sleep_for(std::chrono::milliseconds(10));
+   }
+   editor.updateExport();
+   return !editor.isExporting();
+}
+
+// Exporting runs beside the editor: it returns at once, then reports; it can be cancelled.
+void testExportRunsInTheBackground(const Check& check)
+{
+   Editor editor(emptyTestFolder("export_editor"));
+   editor.openProject(EXAMPLE_PROJECT_FILE);
+   const auto folder = emptyTestFolder("export_editor_files");
+   editor.project().settings.exports.folder = folder.string();
+
+   editor.exportAll();
+   check(editor.isExporting() && (editor.statusMessage() == "Exporting..."), "export returns at once and runs beside the editor");
+   check(waitForExport(editor), "the export finishes");
+   check(editor.statusMessage().starts_with("Exported "), "the status bar reports the finished export: " + editor.statusMessage());
+   check(!std::filesystem::is_empty(folder), "the files are written");
+
+   std::filesystem::remove_all(folder);
+   editor.exportAll();
+   editor.cancelExport();
+   check(waitForExport(editor), "a cancelled export stops");
+   check(editor.statusMessage().starts_with("Export cancelled"), "the status bar says the export was cancelled");
+}
+
 // The live link's port and reach, and the recent files, are there again in the next session.
 void testSettingsAreRemembered(const Check& check)
 {
@@ -289,6 +322,7 @@ void testEditor(const Check& check)
 {
    testShortcutClashRules(check);
    testSettingsAreRemembered(check);
+   testExportRunsInTheBackground(check);
    Editor editor(emptyTestFolder("editor"));
    testEditorShortcuts(check, editor);
    testImporters(check, editor);

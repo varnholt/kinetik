@@ -123,6 +123,8 @@ public:
    virtual std::vector<std::string_view> fileKinds() const = 0;
    // Where the export dialog lists it.
    virtual OutputStyle style() const;
+   // False when it must run on the editor's thread, like a script that shares the editor's state.
+   virtual bool runsOnAnyThread() const;
 
    // Whether the project's export settings ask for this format.
    virtual bool isChosen(const ExportSettings& settings) const = 0;

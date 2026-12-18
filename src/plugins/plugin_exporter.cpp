@@ -29,6 +29,11 @@ OutputStyle PluginExporter::style() const
    return _spec.style;
 }
 
+bool PluginExporter::runsOnAnyThread() const
+{
+   return false;  // scripts run in the editor's Lua state
+}
+
 bool PluginExporter::isChosen(const ExportSettings& settings) const
 {
    return settings.pluginFormats.contains(_spec.id);
