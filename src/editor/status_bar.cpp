@@ -68,8 +68,10 @@ void Editor::drawEditingState()
       const Animation* a = animation();
       if (_isRigMode)
       {
-         static constexpr std::array<const char*, 4> toolNames{"Arrange parts", "Draw bones", "Mesh points", "Paint weights"};
-         ImGui::Text(ICON_FA_PERSON_RAYS "  Rig mode    %s", toolNames[static_cast<size_t>(rigTool)]);
+         static constexpr std::array<const char*, 5> rigToolNames{
+            "Arrange parts", "Draw bones", "Draw paths", "Mesh points", "Paint weights"
+         };
+         ImGui::Text(ICON_FA_PERSON_RAYS "  Rig mode    %s", rigToolNames[static_cast<size_t>(rigTool)]);
       }
       else if (a != nullptr)
       {

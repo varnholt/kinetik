@@ -127,7 +127,8 @@ void RigPanel::drawPartRow(Editor& editor, int slot)
 {
    const Rig& rig = editor.rig();
    ImGui::PushID(slot);
-   const std::string label = std::string(boneIcon(rig, rig.slots[slot].bone)) + "   " + rig.slots[slot].name;
+   const char* icon = rig.slots[slot].paths.empty() ? boneIcon(rig, rig.slots[slot].bone) : ICON_FA_BEZIER_CURVE;
+   const std::string label = std::string(icon) + "   " + rig.slots[slot].name;
    if (ImGui::Selectable(label.c_str(), editor.selectedPart() == slot))
    {
       editor.selectPart(slot);

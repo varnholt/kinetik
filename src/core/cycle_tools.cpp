@@ -38,6 +38,11 @@ bool differs(const VertexOffsets& a, const VertexOffsets& b)
    return false;
 }
 
+bool differs(const PathMix& a, const PathMix& b)
+{
+   return differs(a.rotate, b.rotate) || differs(a.x, b.x) || differs(a.y, b.y);
+}
+
 bool differs(const IkValue& a, const IkValue& b)
 {
    return differs(a.mix, b.mix) || differs(a.softness, b.softness) || (a.bendPositive != b.bendPositive) || (a.compress != b.compress) ||
@@ -78,7 +83,29 @@ void keyBoneChannels(
    keyChannel(timelines.scale, frame, scaleRatio(local.scale, setup.scale), differs(local.scale, before.scale), scope);
 }
 
-// Drops attachment and IK key lists that only repeat the setup values.
+void keyPathChannels(PathTimelines& timelines, int frame, const PathValue& value, const PathValue& before, KeyScope scope)
+{
+   keyChannel(timelines.position, frame, value.position, differs(value.position, before.position), scope);
+   keyChannel(timelines.spacing, frame, value.spacing, differs(value.spacing, before.spacing), scope);
+   keyChannel(timelines.mix, frame, value.mix, differs(value.mix, before.mix), scope);
+}
+
+// Empties the key lists of `timelines` whose keys all equal `setup`.
+void dropPathKeysEqualToSetup(PathTimelines& timelines, const PathValue& setup)
+{
+   auto dropIfSetup = [](auto& keys, const auto& value)
+   {
+      if (std::ranges::all_of(keys, [&](const auto& k) { return !differs(k.value, value); }))
+      {
+         keys.clear();
+      }
+   };
+   dropIfSetup(timelines.position, setup.position);
+   dropIfSetup(timelines.spacing, setup.spacing);
+   dropIfSetup(timelines.mix, setup.mix);
+}
+
+// Drops attachment, IK and path key lists that only repeat the setup values.
 void dropKeysEqualToSetup(const Rig& rig, Animation& animation)
 {
    std::erase_if(
@@ -97,6 +124,10 @@ void dropKeysEqualToSetup(const Rig& rig, Animation& animation)
          return std::ranges::all_of(entry.second, [&](const auto& k) { return !differs(k.value, setup); });
       }
    );
+   for (auto& [constraint, timelines] : animation.paths)
+   {
+      dropPathKeysEqualToSetup(timelines, rig.pathConstraints[constraint].setup);
+   }
    std::erase_if(
       animation.colors,
       [&rig](const auto& entry)
@@ -138,6 +169,7 @@ void dropEmptyTimelines(Animation& animation)
    std::erase_if(animation.bones, [](const auto& entry) { return entry.second.isEmpty(); });
    std::erase_if(animation.attachments, [](const auto& entry) { return entry.second.empty(); });
    std::erase_if(animation.ik, [](const auto& entry) { return entry.second.empty(); });
+   std::erase_if(animation.paths, [](const auto& entry) { return entry.second.isEmpty(); });
    std::erase_if(animation.colors, [](const auto& entry) { return entry.second.empty(); });
    std::erase_if(animation.events, [](const auto& entry) { return entry.second.empty(); });
    std::erase_if(animation.physics, [](const auto& entry) { return entry.second.isEmpty(); });
@@ -159,6 +191,10 @@ void keyPose(const Rig& rig, Animation& animation, int frame, const Pose& pose, 
       const int bone = static_cast<int>(i);
       const bool isIkDriven = rig.ikConstraintContaining(bone) >= 0;
       keyBoneChannels(rig.bones[i], animation.bones[bone], frame, pose.bones[i], current.bones[i], scope, !isIkDriven);
+   }
+   for (size_t i = 0; (i < rig.pathConstraints.size()) && (i < pose.paths.size()); ++i)
+   {
+      keyPathChannels(animation.paths[static_cast<int>(i)], frame, pose.paths[i], current.paths[i], scope);
    }
    for (size_t i = 0; i < rig.slots.size(); ++i)
    {

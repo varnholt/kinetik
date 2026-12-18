@@ -32,6 +32,7 @@ enum class RigTool
 {
    Arrange,     // move parts and their pivots, drop a loose part onto the one it belongs to
    Bones,       // draw bones
+   Path,        // draw paths for tails and ropes to follow
    MeshPoints,  // move, add and remove the points of the picked part's mesh
    Weights      // paint how strongly the picked part's mesh points follow a bone
 };

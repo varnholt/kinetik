@@ -67,6 +67,7 @@ void Editor::registerCommands()
    registerKeyCommands();
    registerImportCommands();
    registerSlotCommands();
+   registerPathCommands();
    registerSwayCommands();
 
    addCommand("Open project or Spine skeleton...", "Ctrl+O", ImGuiMod_Ctrl | ImGuiKey_O, [this] { choosePathToOpen(); }, always);

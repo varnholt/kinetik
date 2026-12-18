@@ -18,6 +18,7 @@ struct TrackPose
    std::vector<double> scaleWeights;       // by bone
    std::vector<double> attachmentWeights;  // by slot
    std::vector<double> ikWeights;          // by IK constraint
+   std::vector<double> pathWeights;        // by path constraint
 };
 
 bool isPlayable(const std::vector<Animation>& animations, const MixStep& step)
@@ -60,6 +61,7 @@ TrackPose sampleAnimation(const Rig& rig, const Animation& animation, double sec
    sampled.scaleWeights.assign(rig.bones.size(), 0.0);
    sampled.attachmentWeights.assign(rig.slots.size(), 0.0);
    sampled.ikWeights.assign(rig.ikConstraints.size(), 0.0);
+   sampled.pathWeights.assign(rig.pathConstraints.size(), 0.0);
    for (const auto& [bone, timelines] : animation.bones)
    {
       if (bone < static_cast<int>(rig.bones.size()))
@@ -81,6 +83,13 @@ TrackPose sampleAnimation(const Rig& rig, const Animation& animation, double sec
       if (constraint < static_cast<int>(rig.ikConstraints.size()))
       {
          sampled.ikWeights[constraint] = keyedWeight(!keys.empty());
+      }
+   }
+   for (const auto& [constraint, timelines] : animation.paths)
+   {
+      if (constraint < static_cast<int>(rig.pathConstraints.size()))
+      {
+         sampled.pathWeights[constraint] = keyedWeight(!timelines.isEmpty());
       }
    }
    return sampled;
@@ -126,6 +135,11 @@ TrackPose crossfade(const TrackPose& from, const TrackPose& to, double progress)
       {
          mixed.pose.ik[i].bendPositive = from.pose.ik[i].bendPositive;
       }
+   }
+   for (size_t i = 0; i < mixed.pose.paths.size(); ++i)
+   {
+      mixWeights(from.pathWeights[i], to.pathWeights[i], mixed.pathWeights[i], share);
+      mixed.pose.paths[i] = interpolate(from.pose.paths[i], mixed.pose.paths[i], share);
    }
    mixed.pose.deforms = blendDeforms(from.pose.deforms, to.pose.deforms, progress);
    return mixed;
@@ -188,6 +202,10 @@ void layer(Pose& lower, const TrackPose& upper, double alpha)
       {
          lower.ik[i].bendPositive = upper.pose.ik[i].bendPositive;
       }
+   }
+   for (size_t i = 0; i < lower.paths.size(); ++i)
+   {
+      lower.paths[i] = interpolate(lower.paths[i], upper.pose.paths[i], alpha * upper.pathWeights[i]);
    }
    // Only keyed meshes have pushes in a sampled pose, so each one lays over fully.
    for (const auto& [target, offsets] : upper.pose.deforms)

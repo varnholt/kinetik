@@ -6,8 +6,10 @@
 #include <map>
 
 #include "core/mesh_binding.h"
+#include "io/json_fields.h"
 #include "io/json_member.h"
 #include "io/spine_mesh_json.h"
+#include "io/spine_paths.h"
 
 namespace
 {
@@ -20,6 +22,7 @@ constexpr const char* writtenSpineVersion = "4.1.00";
 constexpr const char* physicsSpineVersion = "4.2.00";  // the first Spine with physics constraints
 constexpr const char* globalSuffix = "Global";         // a physics setting the skeleton's keys change: "windGlobal"
 constexpr int ikCurveChannels = 2;                     // Spine eases an IK key's mix and softness separately
+constexpr int pathMixCurveChannels = 3;                // rotate, x and y
 constexpr int rgbaCurveChannels = 4;
 constexpr int rgbCurveChannels = 3;
 constexpr int alphaCurveChannels = 1;
@@ -29,12 +32,6 @@ constexpr size_t rgbaHexDigits = 8;
 
 // The values of one key that a curve eases: one per channel, up to a colour's four.
 using CurveValues = std::array<double, rgbaCurveChannels>;
-
-double numberOr(const OrderedJson& j, const char* key, double fallback)
-{
-   const auto it = j.find(key);
-   return ((it != j.end()) && it->is_number()) ? it->get<double>() : fallback;
-}
 
 double roundedTime(double seconds)
 {
@@ -554,6 +551,7 @@ void readSkins(const OrderedJson& root, Rig& rig)
                attachments, rig, [&rig](int slot, const RegionAttachment& region) { rig.slots[slot].attachments.push_back(region); }
             );
             readBoundingBoxes(attachments, rig);
+            readPathAttachments(attachments, rig);
             return;
          }
          Skin skin;
@@ -591,10 +589,11 @@ void readIk(const OrderedJson& root, Rig& rig)
       ik.target = rig.findBone(c.value("target", ""));
       ik.setup = readIkValue(c, IkValue{});
       ik.uniform = c.value("uniform", false);
+      ik.order = c.value("order", static_cast<int>(ordered.size()));
       const bool valid = (ik.target >= 0) && !ik.bones.empty() && std::ranges::none_of(ik.bones, [](int b) { return b < 0; });
       if (valid)
       {
-         ordered.emplace_back(c.value("order", static_cast<int>(ordered.size())), ik);
+         ordered.emplace_back(ik.order, ik);
       }
    }
    std::ranges::stable_sort(ordered, {}, &std::pair<int, IkConstraintData>::first);
@@ -746,6 +745,52 @@ void holdSetupBeforeFirstKey(Keys<Value>& keys, const Value& setup)
    if (!keys.empty() && (keys.front().frame > 0))
    {
       keys.insert(keys.begin(), {0, setup, {CurveType::Stepped}});
+   }
+}
+
+// Spine 4's path keys hold "value" and the three mixes; Spine 3.8's named them after the timeline.
+void readPathTimelines(const OrderedJson& a, const Rig& rig, double frameMs, Animation& animation)
+{
+   for (const auto& [constraintName, timelines] : memberOrEmptyObject(a, "path").items())
+   {
+      const int constraint = rig.findPathConstraint(constraintName);
+      if (constraint < 0)
+      {
+         continue;
+      }
+      const PathValue& setup = rig.pathConstraints[constraint].setup;
+      auto readNumber = [](const char* legacyName, double fallback)
+      {
+         return [legacyName, fallback](const OrderedJson& k, CurveValues& raw)
+         {
+            raw[0] = numberOr(k, "value", numberOr(k, legacyName, fallback));
+            return raw[0];
+         };
+      };
+      PathTimelines t;
+      t.position = readKeys<double>(timelines.value("position", OrderedJson::array()), frameMs, 1, readNumber("position", 0));
+      t.spacing = readKeys<double>(timelines.value("spacing", OrderedJson::array()), frameMs, 1, readNumber("spacing", 0));
+      t.mix = readKeys<PathMix>(
+         timelines.value("mix", OrderedJson::array()),
+         frameMs,
+         pathMixCurveChannels,
+         [](const OrderedJson& k, CurveValues& raw)
+         {
+            PathMix mix;
+            mix.rotate = numberOr(k, "mixRotate", numberOr(k, "rotateMix", 1));
+            mix.x = numberOr(k, "mixX", numberOr(k, "translateMix", 1));
+            mix.y = numberOr(k, "mixY", mix.x);
+            raw = {mix.rotate, mix.x, mix.y};
+            return mix;
+         }
+      );
+      holdSetupBeforeFirstKey(t.position, setup.position);
+      holdSetupBeforeFirstKey(t.spacing, setup.spacing);
+      holdSetupBeforeFirstKey(t.mix, setup.mix);
+      if (!t.isEmpty())
+      {
+         animation.paths[constraint] = std::move(t);
+      }
    }
 }
 
@@ -1005,6 +1050,7 @@ Animation readAnimation(const std::string& name, const OrderedJson& a, Rig& rig,
    readBoneTimelines(a, rig, frameMs, animation);
    readAttachmentTimelines(a, rig, frameMs, animation);
    readIkTimelines(a, rig, frameMs, animation);
+   readPathTimelines(a, rig, frameMs, animation);
    readColorTimelines(a, rig, frameMs, animation);
    readDrawOrderTimeline(a, rig, frameMs, animation);
    readEventTimeline(a, rig, frameMs, animation);
@@ -1355,22 +1401,48 @@ void writePhysicsTimelines(const Animation& animation, const Rig& rig, OrderedJs
    a["physics"] = physics;
 }
 
-// Writes a field only where it differs from what the file already means, so untouched
-// constraints keep their exact text (explicit defaults stay, absent ones stay absent).
-template <typename Value>
-void writeIfChanged(OrderedJson& out, const char* key, Value value, Value neutral)
+void writePathTimelines(const Animation& animation, const Rig& rig, OrderedJson& a)
 {
-   const Value current = out.contains(key) ? out[key].get<Value>() : neutral;
-   if (current == value)
+   const double frameMs = animation.frameMilliseconds;
+   a.erase("path");
+   if (animation.paths.empty())
    {
       return;
    }
-   if (value == neutral)
+   auto writeNumber = [](OrderedJson& k, double value)
    {
-      out.erase(key);
-      return;
+      k["value"] = value;
+      return std::vector<double>{value};
+   };
+   OrderedJson paths = OrderedJson::object();
+   for (const auto& [constraint, timelines] : animation.paths)
+   {
+      OrderedJson out = OrderedJson::object();
+      if (!timelines.position.empty())
+      {
+         out["position"] = writeKeys(timelines.position, frameMs, writeNumber);
+      }
+      if (!timelines.spacing.empty())
+      {
+         out["spacing"] = writeKeys(timelines.spacing, frameMs, writeNumber);
+      }
+      if (!timelines.mix.empty())
+      {
+         out["mix"] = writeKeys(
+            timelines.mix,
+            frameMs,
+            [](OrderedJson& k, const PathMix& mix)
+            {
+               k["mixRotate"] = mix.rotate;
+               k["mixX"] = mix.x;
+               k["mixY"] = mix.y;
+               return std::vector<double>{mix.rotate, mix.x, mix.y};
+            }
+         );
+      }
+      paths[rig.pathConstraints[constraint].name] = out;
    }
-   out[key] = value;
+   a["path"] = paths;
 }
 
 bool holdsNumber(const OrderedJson& out, const char* key, double value)
@@ -1399,26 +1471,6 @@ void writeNumber(OrderedJson& out, const char* key, double value, double neutral
    {
       out.erase(key);
    }
-}
-
-// The entries of a named list ("bones", "slots") by name, so fields the editor does not know survive.
-std::map<std::string, OrderedJson> entriesByName(const OrderedJson& list)
-{
-   std::map<std::string, OrderedJson> entries;
-   if (list.is_array())
-   {
-      for (const auto& entry : list)
-      {
-         entries[entry.value("name", "")] = entry;
-      }
-   }
-   return entries;
-}
-
-OrderedJson entryNamed(const std::map<std::string, OrderedJson>& entries, const std::string& name)
-{
-   const auto it = entries.find(name);
-   return (it != entries.end()) ? it->second : OrderedJson{{"name", name}};
 }
 
 // The rig's IK constraints by name: new ones (e.g. a hand marked in Rig mode) are added,
@@ -1638,6 +1690,16 @@ void writeBoundingBoxes(const Rig& rig, OrderedJson& root)
          out["vertexCount"] = box.vertices.size();
          out["vertices"] = vertices;
       }
+   }
+}
+
+// Writes the rig's paths into the default skin, which a rig without paths leaves alone.
+void writePaths(const Rig& rig, OrderedJson& root)
+{
+   const bool hasPaths = std::ranges::any_of(rig.slots, [](const SlotData& slot) { return !slot.paths.empty(); });
+   if (hasPaths || root.contains("skins"))
+   {
+      writePathAttachments(rig, defaultSkinAttachmentsForWriting(root));
    }
 }
 
@@ -1940,6 +2002,7 @@ OrderedJson writeAnimation(const Animation& animation, const Rig& rig, DeformLay
    writeBoneTimelines(animation, rig, a);
    writeSlotTimelines(animation, rig, a);
    writeIkTimelines(animation, rig, a);
+   writePathTimelines(animation, rig, a);
    writeDrawOrderTimeline(animation, rig, a);
    writeEventTimeline(animation, rig, a);
    writeDeformTimelines(animation, rig, deformLayout, a);
@@ -1969,6 +2032,7 @@ SpineLoadResult loadSpineJson(const std::filesystem::path& path, const std::map<
    readSlots(root, doc.rig);
    readSkins(root, doc.rig);
    readIk(root, doc.rig);
+   readPathConstraints(root, doc.rig);
    readEventDefinitions(root, doc.rig);
    readPhysics(root, doc.rig);
    doc.skeletonFps = inferFrameRate(root);
@@ -2011,6 +2075,9 @@ OrderedJson toSpineJson(const SpineDocument& document)
    writePhysicsSetup(rig, root);
    writeSkins(rig, root);
    writeBoundingBoxes(rig, root);
+   writePaths(rig, root);
+   writePathConstraints(rig, root);
+   writeConstraintOrder(rig, root);
    writeEventDefinitions(rig, root);
 
    OrderedJson animations = OrderedJson::object();

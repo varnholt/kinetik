@@ -29,6 +29,12 @@ void forEachChannel(AnimationType& animation, Visit&& visit)
    {
       visit(Channel::Ik, constraint, keys);
    }
+   for (auto& [constraint, timelines] : animation.paths)
+   {
+      visit(Channel::PathPosition, constraint, timelines.position);
+      visit(Channel::PathSpacing, constraint, timelines.spacing);
+      visit(Channel::PathMix, constraint, timelines.mix);
+   }
    for (auto& [slot, keys] : animation.colors)
    {
       visit(Channel::Color, slot, keys);
@@ -67,6 +73,15 @@ void visitChannel(Animation& animation, Channel channel, int target, Visit&& vis
          return;
       case Channel::Ik:
          visit(animation.ik[target]);
+         return;
+      case Channel::PathPosition:
+         visit(animation.paths[target].position);
+         return;
+      case Channel::PathSpacing:
+         visit(animation.paths[target].spacing);
+         return;
+      case Channel::PathMix:
+         visit(animation.paths[target].mix);
          return;
       case Channel::Color:
          visit(animation.colors[target]);
@@ -323,28 +338,12 @@ void setEasing(Animation& animation, const KeySelection& selection, const Curve&
    );
 }
 
-// Adds `key` to the list of `channel` and `target` in `animation`, if that list holds its kind.
-template <typename KeyType>
-void appendKey(Animation& animation, Channel channel, int target, const KeyType& key)
+namespace
 {
-   visitChannel(
-      animation,
-      channel,
-      target,
-      [&](auto& list)
-      {
-         if constexpr (std::is_same_v<typename std::decay_t<decltype(list)>::value_type, KeyType>)
-         {
-            list.push_back(key);
-         }
-      }
-   );
-}
-
-// Puts `key` into the list of `channel` and `target` in `animation`, replacing a key on its frame.
-// (Named helpers rather than nested generic lambdas: MSVC 19.52 fails on those.)
+// Puts `key` into the list of `channel`, replacing a key on its frame. A function of its own,
+// not a lambda inside forEachChannel's generic lambda: MSVC crashes compiling that nesting.
 template <typename KeyType>
-void pasteKey(Animation& animation, Channel channel, int target, const KeyType& key)
+void placeKeyIn(Animation& animation, Channel channel, int target, const KeyType& key)
 {
    visitChannel(
       animation,
@@ -359,6 +358,7 @@ void pasteKey(Animation& animation, Channel channel, int target, const KeyType& 
       }
    );
 }
+}  // namespace
 
 KeyClipboard copyKeys(const Animation& animation, const KeySelection& selection)
 {
@@ -379,7 +379,7 @@ KeyClipboard copyKeys(const Animation& animation, const KeySelection& selection)
             if (copied.contains({channel, target, key.frame}))
             {
                key.frame -= first;
-               appendKey(clipboard.keys, channel, target, key);
+               placeKeyIn(clipboard.keys, channel, target, key);
             }
          }
       }
@@ -390,8 +390,8 @@ KeyClipboard copyKeys(const Animation& animation, const KeySelection& selection)
 KeySelection pasteKeys(Animation& animation, const KeyClipboard& clipboard, int frame, std::optional<int> ontoBone)
 {
    const Animation& copied = clipboard.keys;
-   const bool isFromOneBone = (copied.bones.size() == 1) && copied.attachments.empty() && copied.ik.empty() && copied.colors.empty() &&
-                              copied.drawOrder.empty() && copied.events.empty();
+   const bool isFromOneBone = (copied.bones.size() == 1) && copied.attachments.empty() && copied.ik.empty() && copied.paths.empty() &&
+                              copied.colors.empty() && copied.drawOrder.empty() && copied.events.empty();
    const bool isRetargeted = ontoBone.has_value() && isFromOneBone;
    KeySelection pasted;
    forEachChannel(
@@ -406,7 +406,7 @@ KeySelection pasteKeys(Animation& animation, const KeyClipboard& clipboard, int 
             {
                continue;
             }
-            pasteKey(animation, channel, destination, key);
+            placeKeyIn(animation, channel, destination, key);
             pasted.insert({channel, destination, key.frame});
          }
       }

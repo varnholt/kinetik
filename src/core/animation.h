@@ -85,6 +85,30 @@ struct IkValue
    friend bool operator==(const IkValue&, const IkValue&) = default;
 };
 
+// The keyable mixes of a path constraint, as in Spine's path mix timeline (0..1 each).
+struct PathMix
+{
+   double rotate = 1;  // how strongly the bones turn along the path
+   double x = 1;       // how strongly they move onto it, sideways
+   double y = 1;       // and up and down
+
+   friend bool operator==(const PathMix&, const PathMix&) = default;
+};
+
+// The keys of one path constraint: where the chain starts on the path, the gap between its
+// bones and the mixes. Values are absolute, as in Spine's path timelines.
+struct PathTimelines
+{
+   Keys<double> position;
+   Keys<double> spacing;
+   Keys<PathMix> mix;
+
+   bool isEmpty() const
+   {
+      return position.empty() && spacing.empty() && mix.empty();
+   }
+};
+
 // The keyable settings of a physics constraint, as in Spine 4.2's physics timelines: how a bone
 // sways behind the movement and settles.
 struct PhysicsValue
@@ -208,6 +232,7 @@ struct Animation
    std::map<int, BoneTimelines> bones;               // by bone index
    std::map<int, Keys<AttachmentName>> attachments;  // by slot index
    std::map<int, Keys<IkValue>> ik;                  // by IK constraint index
+   std::map<int, PathTimelines> paths;               // by path constraint index
    std::map<int, Keys<Color>> colors;                // by slot index
    Keys<DrawOrder> drawOrder;
    std::map<int, Keys<EventValue>> events;               // by event index (Rig::events); a key fires on its frame
@@ -222,8 +247,8 @@ struct Animation
 };
 
 // Calls `visit(keys)` on every key list of `animation`: the rotate, translate and scale keys of
-// each bone, then the attachment, IK, colour, draw order, event, physics and deform keys. Takes const and mutable
-// animations.
+// each bone, then the attachment, IK, path, colour, draw order, event, physics and deform keys.
+// Takes const and mutable animations.
 template <typename AnimationType, typename Visit>
 void forEachKeyList(AnimationType& animation, Visit&& visit)
 {
@@ -240,6 +265,12 @@ void forEachKeyList(AnimationType& animation, Visit&& visit)
    for (auto& [constraint, keys] : animation.ik)
    {
       visit(keys);
+   }
+   for (auto& [constraint, timelines] : animation.paths)
+   {
+      visit(timelines.position);
+      visit(timelines.spacing);
+      visit(timelines.mix);
    }
    for (auto& [slot, keys] : animation.colors)
    {
@@ -268,6 +299,7 @@ void forEachKeyList(AnimationType& animation, Visit&& visit)
 double interpolate(double a, double b, double t);
 Vec2 interpolate(Vec2 a, Vec2 b, double t);
 IkValue interpolate(const IkValue& a, const IkValue& b, double t);
+PathMix interpolate(const PathMix& a, const PathMix& b, double t);
 AttachmentName interpolate(const AttachmentName& a, const AttachmentName& b, double t);
 
 // The value at normalized time t between two neighbouring keys, eased by the first key's curves.

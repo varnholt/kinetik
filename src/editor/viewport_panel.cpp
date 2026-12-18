@@ -420,8 +420,10 @@ void ViewportPanel::drawOverlays(Editor& editor, ImDrawList* draw)
    if (editor.isRigMode())
    {
       _rigStage.draw(editor, stageView(), draw);
+      _paths.draw(editor, draw, stageMapping());
       return;
    }
+   _paths.draw(editor, draw, stageMapping());
    if (editor.view.showMotionPath && (editor.selectedBone() >= 0) && (editor.animation() != nullptr))
    {
       drawMotionPath(editor, draw);
@@ -542,7 +544,10 @@ void ViewportPanel::handleMouse(Editor& editor)
    }
    if (editor.isRigMode())
    {
-      _rigStage.handleMouse(editor, stageView(), _canvasHovered);
+      if (!_paths.handleMouse(editor, stageMapping(), _canvasHovered))
+      {
+         _rigStage.handleMouse(editor, stageView(), _canvasHovered);
+      }
       return;
    }
    if (_drag.kind == DragKind::None)

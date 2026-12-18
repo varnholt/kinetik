@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "core/mesh_binding.h"
+#include "core/path_edits.h"
 #include "core/slot_edits.h"
 #include "core/sway.h"
 
@@ -103,28 +104,6 @@ void setBoneWorld(Rig& rig, int bone, const Affine& newWorld)
    setBoneLocal(rig.bones[bone], parentWorld(rig, world, bone).inverse() * newWorld);
 }
 
-int rootBone(const Rig& rig)
-{
-   const auto it = std::ranges::find_if(rig.bones, [](const BoneData& b) { return b.parent < 0; });
-   return (it == rig.bones.end()) ? -1 : static_cast<int>(it - rig.bones.begin());
-}
-
-std::string uniqueName(const std::string& base, const std::function<bool(const std::string&)>& isTaken)
-{
-   if (!isTaken(base))
-   {
-      return base;
-   }
-   for (int number = 2;; ++number)
-   {
-      const std::string candidate = base + "_" + std::to_string(number);
-      if (!isTaken(candidate))
-      {
-         return candidate;
-      }
-   }
-}
-
 // A name no bone and no part has yet: a part and its own bone share it.
 std::string uniquePartName(const Rig& rig, const std::string& base)
 {
@@ -197,6 +176,7 @@ void reorderBones(Project& project, const std::vector<int>& order)
       }
       ik.target = newIndex[ik.target];
    }
+   renumberPathBones(rig, newIndex);
    for (PhysicsConstraintData& physics : rig.physicsConstraints)
    {
       physics.bone = newIndex[physics.bone];
@@ -270,15 +250,6 @@ void sortBonesParentsFirst(Project& project)
    }
 }
 
-void appendBone(Project& project, const BoneData& bone)
-{
-   project.spine.rig.bones.push_back(bone);
-   for (SavedPose& saved : project.poses)
-   {
-      saved.pose.bones.push_back({bone.position, bone.rotation, bone.scale});
-   }
-}
-
 bool isUsedBySlot(const Rig& rig, int bone)
 {
    return std::ranges::any_of(rig.slots, [bone](const SlotData& s) { return s.bone == bone; });
@@ -314,10 +285,42 @@ void removeIkConstraints(Project& project, const std::function<bool(const IkCons
 }
 }  // namespace
 
+int rootBone(const Rig& rig)
+{
+   const auto it = std::ranges::find_if(rig.bones, [](const BoneData& b) { return b.parent < 0; });
+   return (it == rig.bones.end()) ? -1 : static_cast<int>(it - rig.bones.begin());
+}
+
+std::string uniqueName(const std::string& base, const std::function<bool(const std::string&)>& isTaken)
+{
+   if (!isTaken(base))
+   {
+      return base;
+   }
+   for (int number = 2;; ++number)
+   {
+      const std::string candidate = base + "_" + std::to_string(number);
+      if (!isTaken(candidate))
+      {
+         return candidate;
+      }
+   }
+}
+
+void appendBone(Project& project, const BoneData& bone)
+{
+   project.spine.rig.bones.push_back(bone);
+   for (SavedPose& saved : project.poses)
+   {
+      saved.pose.bones.push_back({bone.position, bone.rotation, bone.scale});
+   }
+}
+
 WorldPose setupWorldWithoutIk(const Rig& rig)
 {
    Rig withoutIk = rig;
    withoutIk.ikConstraints.clear();
+   withoutIk.pathConstraints.clear();
    return solveWorld(withoutIk, setupPose(withoutIk));
 }
 
@@ -528,6 +531,7 @@ void deleteBone(Project& project, int bone)
          setSlotBone(rig, slot, parent);
       }
    }
+   detachPathsFromBone(project, current, parent);
    reorderBones(project, allIndicesExcept(rig.bones.size(), [current](int b) { return b == current; }));
 }
 

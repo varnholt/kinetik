@@ -60,7 +60,7 @@ void appendChannelRow(std::vector<KeyRow>& rows, const char* label, Channel chan
 }
 
 // The rows of the sheet: all keys, the events a game gets, then one row per bone (with a row
-// per channel when it is expanded), slot, IK constraint and slot colour, and the draw order.
+// per channel when it is expanded), slot, IK and path constraint and slot colour, and the draw order.
 std::vector<KeyRow> buildRows(const Rig& rig, const Animation& a, const std::set<int>& expandedBones)
 {
    std::vector<KeyRow> rows;
@@ -95,6 +95,14 @@ std::vector<KeyRow> buildRows(const Rig& rig, const Animation& a, const std::set
    {
       KeyRow row{rig.ikConstraints[constraint].name, {}, RowKind::Ik, constraint};
       appendKeys(row, Channel::Ik, constraint, keys);
+      rows.push_back(row);
+   }
+   for (const auto& [constraint, t] : a.paths)
+   {
+      KeyRow row{rig.pathConstraints[constraint].name, {}, RowKind::Path, constraint};
+      appendKeys(row, Channel::PathPosition, constraint, t.position);
+      appendKeys(row, Channel::PathSpacing, constraint, t.spacing);
+      appendKeys(row, Channel::PathMix, constraint, t.mix);
       rows.push_back(row);
    }
    for (const auto& [slot, keys] : a.colors)
@@ -137,6 +145,8 @@ const char* rowIcon(RowKind kind)
          return ICON_FA_IMAGE;
       case RowKind::Ik:
          return ICON_FA_LINK;
+      case RowKind::Path:
+         return ICON_FA_BEZIER_CURVE;
       case RowKind::Color:
          return ICON_FA_PALETTE;
       case RowKind::DrawOrder:

@@ -6,6 +6,7 @@
 #include "editor/deform_overlay.h"
 #include "editor/hitbox_overlay.h"
 #include "editor/panel.h"
+#include "editor/path_overlay.h"
 #include "editor/rig_stage.h"
 
 class Editor;
@@ -103,6 +104,7 @@ private:
    int _hoverBone = -1;
    HitboxOverlay _hitboxes;
    DeformOverlay _deforms;
+   PathOverlay _paths;
    ImVec2 _areaCentre{0, 0};
    RigStage _rigStage;
 };
