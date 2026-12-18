@@ -6,7 +6,9 @@
 #include "editor/editor.h"
 #include "editor/export_dialog.h"
 #include "editor/export_task.h"
+#include "editor/pixel_panel.h"
 #include "exporters/export_all.h"
+#include "exporters/exporter_registry.h"
 
 // The open project: opening, saving, exporting, the recent files, undo and redo, and the files
 // it watches on disk.
@@ -83,6 +85,22 @@ void Editor::setProject(Project project)
    selectAnimation(_project->spine.animations.empty() ? -1 : 0);
    reloadReference();
    rememberLayerSourceTime();
+   _wasPixelArtChosen = makesPixelArt(_project->settings.exports);
+   _pixelPanel->setOpen(_wasPixelArtChosen);
+}
+
+void Editor::followPixelOutput()
+{
+   if (!hasProject())
+   {
+      return;
+   }
+   const bool isPixelArtChosen = makesPixelArt(_project->settings.exports);
+   if (isPixelArtChosen && !_wasPixelArtChosen)
+   {
+      _pixelPanel->setOpen(true);
+   }
+   _wasPixelArtChosen = isPixelArtChosen;
 }
 
 void Editor::rememberRecentFile(const std::string& file)

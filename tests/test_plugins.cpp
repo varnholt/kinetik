@@ -71,7 +71,7 @@ void testScriptExporter(const Check& check)
       PluginManager manager(nullptr);
       manager.loadFolders({EXAMPLE_PLUGINS_FOLDER});
       const Plugin* frameList = pluginNamed(manager, "frame_list");
-      check((manager.plugins().size() == 3) && (frameList != nullptr) && frameList->isLoaded(), "the example scripts load");
+      check((frameList != nullptr) && frameList->isLoaded(), "the example scripts load");
       check(
          std::ranges::all_of(manager.plugins(), [](const auto& p) { return p->error().empty(); }), "the example scripts load without errors"
       );

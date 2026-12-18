@@ -108,6 +108,12 @@ Project Project::create(const std::filesystem::path& projectFile, const std::str
    const std::string imagesFolder = name + "_images";
    project.settings.skeleton = skeletonName;
    project.settings.exports.sheetName = name;
+   // A new character is not pixel art until the artist asks for it: it exports smooth frames.
+   ExportSettings& exports = project.settings.exports;
+   exports.engineSpriteset = false;
+   exports.asepriteSheet = false;
+   exports.gifs = false;
+   exports.pngSequences = true;
    project.spine.imagesFolder = project._projectFile.parent_path() / imagesFolder;
    project.spine.original = OrderedJson{{"skeleton", {{"images", "./" + imagesFolder + "/"}}}, {"bones", OrderedJson::array()}};
    return project;

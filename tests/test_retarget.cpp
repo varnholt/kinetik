@@ -274,7 +274,10 @@ constexpr double stepShare = 0.1;
 constexpr double headTolerance = 15;
 // Below this share of a leg's length a knee counts as straight: it bends neither way.
 constexpr double straightShare = 0.05;
-// How far above its standing height a planted foot may be, in leg lengths.
+// Below this share of a leg's length above its standing height, the example's foot is on the
+// ground. A heel lifting at toe-off is higher and is not a planted foot.
+constexpr double plantedShare = 0.01;
+// How far above its standing height the copy's planted foot may be, in leg lengths.
 constexpr double groundShare = 0.05;
 
 // The example's walk and run on a picture of it that auto-rig rigged: head up, knees bending the
@@ -332,7 +335,7 @@ void testAutoRiggedTarget(const Check& check, const Project& example, double str
             {
                isStepKept = isStepKept && ((sourceStep.x > 0) == (targetStep.x > 0));
             }
-            if (std::abs(sourceStep.y) < groundShare * legScale)
+            if (std::abs(sourceStep.y) < plantedShare * legScale)
             {
                isPlanted = isPlanted && (std::abs(targetStep.y) < groundShare * legLength(target));
             }

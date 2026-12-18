@@ -28,6 +28,7 @@ class ViewportPanel;
 class CurvePanel;
 class SkinsPanel;
 class PreviewPanel;
+class PixelPanel;
 class AnimationsPanel;
 class MainToolbar;
 class ExportDialog;
@@ -85,6 +86,8 @@ public:
    void cancelExport();
    // Takes the report of a finished export; called once per frame.
    void updateExport();
+   // Opens the pixel preview when pixel art is chosen for the project; called once per frame.
+   void followPixelOutput();
    // A progress bar with a Cancel button while an export runs.
    void drawExportProgress();
    const std::string& statusMessage() const
@@ -328,6 +331,12 @@ public:
       return *_previewPanel;
    }
 
+   // Shown for projects that make pixel art; the artist can open or close it any time.
+   PixelPanel& pixelPanel()
+   {
+      return *_pixelPanel;
+   }
+
    // Adds a panel or dialog; it is drawn after the ones added before it.
    void addPanel(std::unique_ptr<Panel> panel);
 
@@ -541,6 +550,8 @@ private:
    SkinsPanel* _skinsPanel = nullptr;
    ViewportPanel* _viewportPanel = nullptr;
    PreviewPanel* _previewPanel = nullptr;
+   PixelPanel* _pixelPanel = nullptr;
+   bool _wasPixelArtChosen = true;  // whether the project asked for pixel art in the last frame
    CurvePanel* _curvePanel = nullptr;
    EventPopup* _eventPopup = nullptr;
    RigPanel* _rigPanel = nullptr;

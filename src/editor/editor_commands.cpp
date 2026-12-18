@@ -6,6 +6,7 @@
 #include "editor/editor.h"
 #include "editor/live_link_panel.h"
 #include "editor/main_menu.h"
+#include "editor/pixel_panel.h"
 #include "editor/skins_panel.h"
 #include "editor/sway_properties.h"
 #include "editor/viewport_panel.h"
@@ -250,6 +251,7 @@ void Editor::registerCommands()
    addCommand("Fit the puppet into the stage", "Z", 0, [this] { _viewportPanel->requestFit(); }, hasProjectCheck);
    addCommand("Switch between keys and curves", "Ctrl+G", ImGuiMod_Ctrl | ImGuiKey_G, [this] { toggleGraph(); }, hasProjectCheck);
    addCommand("Reset panel layout", "", 0, [this] { _layoutResetRequested = true; }, always);
+   addCommand("Show or hide the pixel preview", "", 0, [this] { _pixelPanel->setOpen(!_pixelPanel->isOpen()); }, hasProjectCheck);
    addCommand("Command palette", "Ctrl+K", ImGuiMod_Ctrl | ImGuiKey_K, [this] { openCommandPalette(); }, always);
    for (const EasingPreset& preset : easingPresets())
    {
@@ -376,13 +378,28 @@ void Editor::buildMainMenu()
       {
          ImGui::MenuItem("Bones", "B", &view.showBones);
          ImGui::MenuItem("Onion skin", "O", &view.onion.enabled);
-         ImGui::MenuItem("Reference ghost", "F", &view.showReferenceGhost);
-         ImGui::MenuItem("Pixel grid", "G", &view.showPixelGrid);
+         // The ghost and the grid belong to pixel art, which the pixel preview stands for.
+         if (_pixelPanel->isOpen())
+         {
+            ImGui::MenuItem("Reference ghost", "F", &view.showReferenceGhost);
+            ImGui::MenuItem("Pixel grid", "G", &view.showPixelGrid);
+         }
          ImGui::MenuItem("Motion path", "P", &view.showMotionPath);
          ImGui::MenuItem("Sprite cell", nullptr, &view.showCell);
       }
    );
    m.addSeparator("View");
+   m.addCustomItem(
+      "View",
+      [this]
+      {
+         bool isOpen = _pixelPanel->isOpen();
+         if (ImGui::MenuItem("Pixel preview", nullptr, &isOpen, hasProject()))
+         {
+            _pixelPanel->setOpen(isOpen);
+         }
+      }
+   );
    m.addItem("View", "Fit the puppet into the stage");
    m.addItem("View", "Switch between keys and curves");
    m.addItem("View", "Reset panel layout");

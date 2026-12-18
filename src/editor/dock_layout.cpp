@@ -38,7 +38,10 @@ void Editor::drawDockspace()
       buildDefaultLayout(dockId);
       _layoutResetRequested = false;
    }
-   ImGui::DockSpace(dockId, {0, 0}, ImGuiDockNodeFlags_NoWindowMenuButton);
+   // A closable panel closes from its own tab, not from a second button at the dock's edge.
+   ImGui::DockSpace(
+      dockId, {0, 0}, ImGuiDockNodeFlags_NoWindowMenuButton | static_cast<ImGuiDockNodeFlags>(ImGuiDockNodeFlags_NoCloseButton)
+   );
    ImGui::End();
 }
 
