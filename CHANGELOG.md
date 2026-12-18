@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The Pixel preview shows only for characters that export pixel art (and from View > Pixel preview); new characters start with PNG frames, and the Mix preview shows them as smooth, full-size art.
+
 ## 1.0.0
 
 The first release, built up feature by feature (see [ROADMAP.md](ROADMAP.md)).

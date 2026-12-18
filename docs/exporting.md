@@ -13,6 +13,8 @@ then **Export**. The settings are saved with the project.
 | **PNG frames** | smooth, full-size PNG frames of each animation, for video editors and engines |
 
 - Pixel art is drawn from your large art with the project's palette, like the **Pixel preview**.
+  A new character starts with **PNG frames**; ticking a pixel art format brings up the Pixel
+  preview (or open it from **View > Pixel preview**).
 - **Both directions** writes each animation facing right and mirrored left (`_r`, `_l`).
 - **Every skin** writes each [skin](skins.md) into a folder of its name.
 - Events and hitboxes of every frame go into the sheet JSON.

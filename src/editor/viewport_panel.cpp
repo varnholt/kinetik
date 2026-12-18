@@ -9,6 +9,7 @@
 #include "editor/act_out_panel.h"
 #include "editor/editor.h"
 #include "editor/ik_bend_button.h"
+#include "editor/pixel_panel.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
 
@@ -291,17 +292,21 @@ void ViewportPanel::drawViewToggles(Editor& editor, ImVec2 areaMin)
    ImGui::PopStyleVar();
    ui::tooltip("Onion skin settings");
    drawOnionSettings(editor);
-   ImGui::SameLine();
-   if (ui::toggleButton(
-          ICON_FA_GHOST, v.showReferenceGhost, "Reference ghost: the game's own frame behind the puppet (pick it in Pixel preview)", "F"
-       ))
+   // The ghost and the grid belong to pixel art, which the pixel preview stands for.
+   if (editor.pixelPanel().isOpen())
    {
-      v.showReferenceGhost = !v.showReferenceGhost;
-   }
-   ImGui::SameLine();
-   if (ui::toggleButton(ICON_FA_TABLE_CELLS, v.showPixelGrid, "Pixel grid: one cell per sprite pixel", "G"))
-   {
-      v.showPixelGrid = !v.showPixelGrid;
+      ImGui::SameLine();
+      if (ui::toggleButton(
+             ICON_FA_GHOST, v.showReferenceGhost, "Reference ghost: the game's own frame behind the puppet (pick it in Pixel preview)", "F"
+          ))
+      {
+         v.showReferenceGhost = !v.showReferenceGhost;
+      }
+      ImGui::SameLine();
+      if (ui::toggleButton(ICON_FA_TABLE_CELLS, v.showPixelGrid, "Pixel grid: one cell per sprite pixel", "G"))
+      {
+         v.showPixelGrid = !v.showPixelGrid;
+      }
    }
    ImGui::SameLine();
    if (ui::toggleButton(ICON_FA_BONE, v.showBones, "Bones and IK handles", "B"))

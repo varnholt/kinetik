@@ -450,10 +450,65 @@ void testSpineRuntimeExport(const Check& check)
       "the Spine JSON next to the atlas holds the rig, its skins and its animations"
    );
 }
+
+// The mix preview's smooth canvas fits every animation the mix plays, at the size the panel has.
+void testFramingSeveralAnimations(const Check& check)
+{
+   const auto example = Project::open(EXAMPLE_PROJECT_FILE);
+   check(example.has_value() && (example->spine.animations.size() > 1), "the example character has several animations");
+   if (!example || (example->spine.animations.size() < 2))
+   {
+      return;
+   }
+   const auto& animations = example->spine.animations;
+   const SmoothFraming both = frameAnimations(*example, {&animations[0], &animations[1]}, defaultSkin, 1.0);
+   bool fitsEach = true;
+   for (const Animation& animation : {animations[0], animations[1]})
+   {
+      const SmoothFraming own = frameAnimation(*example, animation, defaultSkin, 1.0);
+      fitsEach = fitsEach && (both.width >= own.width) && (both.height >= own.height);
+   }
+   check(fitsEach, "a canvas for two animations fits each of them");
+
+   const Pose pose = samplePose(example->spine.rig, animations[1], 0);
+   const SmoothFraming doubled = scaledFraming(both, 2.0);
+   double coverage = 0;
+   double doubledCoverage = 0;
+   const auto [x, y] = coverageCentre(renderSmooth(*example, pose, both, defaultSkin), coverage);
+   const auto [doubledX, doubledY] = coverageCentre(renderSmooth(*example, pose, doubled, defaultSkin), doubledCoverage);
+   check(
+      (doubled.width == both.width * 2) && (std::abs(doubledCoverage - coverage * 4) < 0.05 * doubledCoverage) &&
+         (std::abs(doubledX - x * 2) < 1.0) && (std::abs(doubledY - y * 2) < 1.0),
+      "a scaled canvas shows the same pose, bigger"
+   );
+}
+
+// Pixel art is one kind of output: the example character makes it, a new character does not until
+// a pixel art format is chosen.
+void testPixelArtOutputIsChosen(const Check& check)
+{
+   const auto example = Project::open(EXAMPLE_PROJECT_FILE);
+   check(example.has_value() && makesPixelArt(example->settings.exports), "the example character makes pixel art");
+
+   Project created = Project::create(emptyTestFolder("pixel_output") / "hero.kinetik.json", "hero.json");
+   ExportSettings& exports = created.settings.exports;
+   check(!makesPixelArt(exports), "a new character makes no pixel art");
+   check(
+      std::ranges::any_of(exporters(), [&exports](const auto& exporter) { return exporter->isChosen(exports); }),
+      "a new character still exports something"
+   );
+   findExporter("gif")->setChosen(exports, true);
+   check(makesPixelArt(exports), "choosing a pixel art format turns pixel art on");
+   findExporter("gif")->setChosen(exports, false);
+   findExporter("spine")->setChosen(exports, true);
+   check(!makesPixelArt(exports), "smooth formats are no pixel art");
+}
 }  // namespace
 
 void testSmoothOutput(const Check& check)
 {
+   testPixelArtOutputIsChosen(check);
+   testFramingSeveralAnimations(check);
    testAtlasPacking(check);
    testAnimatedPng(check);
    testSmoothRender(check);

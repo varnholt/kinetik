@@ -13,6 +13,7 @@
 #include "editor/editor.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
+#include "exporters/exporter_registry.h"
 
 namespace
 {
@@ -650,6 +651,8 @@ void TimelinePanel::drawHeader(Editor& editor, const Animation& a, const SheetLa
    draw->AddRectFilled({layout.origin.x, top}, {layout.origin.x + layout.visible.x, bottom}, theme::color(theme::panelBackground));
 
    const bool hasRoomForEveryLabel = layout.cellWidth >= theme::px(minimumLabeledCell);
+   // The filmstrip shows what the project makes: sprites for pixel art, the smooth art otherwise.
+   const bool isPixelArt = makesPixelArt(editor.project().settings.exports);
    for (int f = 0; f <= a.frameCount; ++f)
    {
       const float x = layout.frameX(f);
@@ -684,7 +687,8 @@ void TimelinePanel::drawHeader(Editor& editor, const Animation& a, const SheetLa
          const float drawW = std::min(w, h * layout.thumbAspect);
          const float drawH = drawW / layout.thumbAspect;
          const ImVec2 p{std::floor(thumbMin.x + 1 + (w - drawW) * 0.5f), std::floor(thumbMin.y + 1 + (h - drawH) * 0.5f)};
-         draw->AddImage(r->spriteTexture.id(), p, {p.x + drawW, p.y + drawH}, layout.thumbUvMin, layout.thumbUvMax);
+         const Texture& thumbnail = isPixelArt ? r->spriteTexture : r->largeTexture;
+         draw->AddImage(thumbnail.id(), p, {p.x + drawW, p.y + drawH}, layout.thumbUvMin, layout.thumbUvMax);
       }
       if (current)
       {

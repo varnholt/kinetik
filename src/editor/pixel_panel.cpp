@@ -21,9 +21,25 @@ constexpr ImVec2 zoomTextInset{4.0f, 2.0f};  // from the preview's bottom-right 
 
 }  // namespace
 
+void PixelPanel::setOpen(bool isOpen)
+{
+   _isFrontRequested = isOpen && !_isOpen;
+   _isOpen = isOpen;
+}
+
 void PixelPanel::draw(Editor& editor)
 {
-   ImGui::Begin(windowName, nullptr, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+   if (!_isOpen)
+   {
+      return;
+   }
+   if (_isFrontRequested)
+   {
+      ImGui::SetNextWindowFocus();
+   }
+   const bool isVisible = ImGui::Begin(windowName, &_isOpen, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+   // A docked tab only comes to the front once its dock is set up, so ask until it shows.
+   _isFrontRequested = _isFrontRequested && !(isVisible && !ImGui::IsWindowAppearing());
    drawHeader(editor);
    const CellLayout cell = editor.cell();
    const ImVec2 available = ImGui::GetContentRegionAvail();
