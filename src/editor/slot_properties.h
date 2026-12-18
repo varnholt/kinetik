@@ -6,7 +6,7 @@
 
 class Editor;
 
-// The Properties panel's sections for slots: the colour of the selected bone's parts, their
+// The Properties panel's sections for slots: the colour and blend mode of the selected bone's parts, their
 // hitboxes, and the draw order of all parts on this frame.
 class SlotProperties
 {
@@ -17,6 +17,7 @@ public:
 
 private:
    void drawColorRow(Editor& editor, int slot, const Color& color);
+   void drawBlendRow(Editor& editor, int slot);
    void drawOrderButtons(Editor& editor);
    void drawOrderList(Editor& editor, const DrawOrder& order);
 

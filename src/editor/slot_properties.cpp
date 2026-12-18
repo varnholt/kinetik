@@ -58,7 +58,29 @@ void SlotProperties::drawColors(Editor& editor)
       ui::endProperties();
    }
    ui::hint("Tint and transparency, keyed on this frame. Keys fade into each other.");
+   if (ui::beginProperties("blends", labelWidth))
+   {
+      for (int slot : slots)
+      {
+         drawBlendRow(editor, slot);
+      }
+      ui::endProperties();
+   }
+   ui::hint("Blend: Add and Screen brighten what is behind (fire, glow), Multiply darkens it (shadow).");
    ImGui::Spacing();
+}
+
+void SlotProperties::drawBlendRow(Editor& editor, int slot)
+{
+   ImGui::PushID(slot);
+   ui::property(editor.rig().slots[slot].name.c_str(), "How this part is laid over the parts behind it");
+   int blend = static_cast<int>(editor.rig().slots[slot].blend);
+   ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+   if (ImGui::Combo("##blend", &blend, "Normal\0Add\0Multiply\0Screen\0"))
+   {
+      editor.setSlotBlend(slot, static_cast<BlendMode>(blend));
+   }
+   ImGui::PopID();
 }
 
 void SlotProperties::drawColorRow(Editor& editor, int slot, const Color& color)

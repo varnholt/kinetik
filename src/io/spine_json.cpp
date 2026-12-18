@@ -1,5 +1,6 @@
 #include "io/spine_json.h"
 
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -426,6 +427,38 @@ void readBones(const OrderedJson& root, Rig& rig)
    }
 }
 
+// Spine's names of the slot blend modes.
+constexpr std::array<std::pair<BlendMode, const char*>, 4> blendModeNames{{
+   {BlendMode::Normal, "normal"},
+   {BlendMode::Additive, "additive"},
+   {BlendMode::Multiply, "multiply"},
+   {BlendMode::Screen, "screen"},
+}};
+
+BlendMode blendModeNamed(const std::string& name)
+{
+   for (const auto& [mode, modeName] : blendModeNames)
+   {
+      if (name == modeName)
+      {
+         return mode;
+      }
+   }
+   return BlendMode::Normal;
+}
+
+const char* blendModeName(BlendMode mode)
+{
+   for (const auto& [m, modeName] : blendModeNames)
+   {
+      if (m == mode)
+      {
+         return modeName;
+      }
+   }
+   return "normal";
+}
+
 void readSlots(const OrderedJson& root, Rig& rig)
 {
    for (const auto& s : root.value("slots", OrderedJson::array()))
@@ -441,6 +474,7 @@ void readSlots(const OrderedJson& root, Rig& rig)
       {
          slot.color = parseColor(s["color"], slot.color);
       }
+      slot.blend = blendModeNamed(s.value("blend", ""));
       rig.slots.push_back(slot);
    }
 }
@@ -1601,6 +1635,11 @@ void writeSlots(const Rig& rig, OrderedJson& root)
          {
             out["color"] = colorHex(s.color);
          }
+      }
+      out.erase("blend");
+      if (s.blend != BlendMode::Normal)
+      {
+         out["blend"] = blendModeName(s.blend);
       }
       slots.push_back(out);
    }

@@ -1,4 +1,4 @@
-// Tests for slot colours, draw order, events and hitboxes: how they render, key, round-trip
+// Tests for slot colours, blend modes, draw order, events and hitboxes: how they render, key, round-trip
 // through Spine JSON and reach the sheet exports.
 
 #include <cmath>
@@ -111,6 +111,69 @@ void testRenderingColorAndOrder(const Check& check)
    Pose hidden = setupPose(tinted);
    hidden.attachments[1].reset();
    check(centreOf(tinted, hidden) == (Rgba{255, 0, 0, 255}), "a slot colour tints the image");
+}
+
+// A grey part (front) over a red one (back), as each blend mode lays it on.
+void testBlendModes(const Check& check)
+{
+   static const Image redImage = solid(Rgba{200, 0, 0, 255});
+   static const Image greyImage = solid(Rgba{128, 128, 128, 255});
+   auto centre = [](BlendMode blend, bool withBack)
+   {
+      Rig rig = makeTwoSlotRig();
+      rig.slots[1].blend = blend;
+      Pose pose = setupPose(rig);
+      if (!withBack)
+      {
+         pose.attachments[0].reset();
+      }
+      Image canvas(canvasSize, canvasSize);
+      RenderOptions options;
+      options.view.d = -1;
+      options.view.tx = canvasSize / 2.0;
+      options.view.ty = canvasSize / 2.0;
+      renderPose(
+         rig,
+         pose,
+         solveWorld(rig, pose),
+         [](const std::string& name) { return (name == "back") ? &redImage : &greyImage; },
+         options,
+         canvas
+      );
+      return canvas.at(canvasSize / 2, canvasSize / 2);
+   };
+   check(centre(BlendMode::Normal, true) == (Rgba{128, 128, 128, 255}), "a normal part covers what is behind it");
+   check(centre(BlendMode::Additive, true) == (Rgba{255, 128, 128, 255}), "an additive part adds its light to what is behind it");
+   check(centre(BlendMode::Multiply, true) == (Rgba{100, 0, 0, 255}), "a multiplied part darkens what is behind it");
+   check(centre(BlendMode::Screen, true) == (Rgba{228, 128, 128, 255}), "a screened part brightens what is behind it");
+   for (BlendMode blend : {BlendMode::Additive, BlendMode::Multiply, BlendMode::Screen})
+   {
+      check(centre(blend, false) == (Rgba{128, 128, 128, 255}), "on an empty canvas every blend mode shows the part as it is");
+   }
+
+   const std::string json = R"({
+      "skeleton": {"spine": "4.1.00"},
+      "bones": [{"name": "root"}],
+      "slots": [{"name": "fire", "bone": "root", "attachment": "fire", "blend": "additive"},
+                {"name": "soot", "bone": "root", "attachment": "soot", "blend": "multiply"},
+                {"name": "body", "bone": "root", "attachment": "body"}],
+      "skins": [{"name": "default", "attachments": {
+         "fire": {"fire": {"width": 4, "height": 4}}, "soot": {"soot": {"width": 4, "height": 4}}, "body": {"body": {"width": 4, "height": 4}}
+      }}]
+   })";
+   const SpineLoadResult loaded = loadSpineJson(writeTemporary("blend.json", json), {});
+   check(loaded.ok && (loaded.document.rig.slots[0].blend == BlendMode::Additive), "a slot's blend mode loads");
+   if (!loaded.ok)
+   {
+      return;
+   }
+   SpineDocument edited = loaded.document;
+   edited.rig.slots[1].blend = BlendMode::Normal;
+   edited.rig.slots[2].blend = BlendMode::Screen;
+   const OrderedJson saved = toSpineJson(edited);
+   check(saved["slots"][0]["blend"] == "additive", "a blend mode is saved");
+   check(!saved["slots"][1].contains("blend"), "a slot set back to normal leaves the blend mode out");
+   check(saved["slots"][2]["blend"] == "screen", "a newly chosen blend mode is saved");
 }
 
 // The mix preview plays colour and draw order keys as the animations do on their own.
@@ -363,6 +426,7 @@ void testHitboxes(const Check& check)
 void testSlotKeys(const Check& check)
 {
    testRenderingColorAndOrder(check);
+   testBlendModes(check);
    testHitboxesFollowSway(check);
    testMixPlaysColorAndOrder(check);
    testDrawOrderMoves(check);

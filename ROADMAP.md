@@ -79,6 +79,7 @@ batches so that features touching the same code don't collide.
 ### After 1.0: gaps found building the boss example
 
 - [x] Paths: end a chain at any bone, so a head on a neck stays free
+- [x] Blend modes for parts (add, screen, multiply), for fire, glow and shadows
 
 ### Later
 
