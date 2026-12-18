@@ -101,11 +101,11 @@ add_library(
     src/core/image.h
     src/core/key_edits.cpp
     src/core/key_edits.h
-    src/core/motion_path.cpp
-    src/core/motion_path.h
     src/core/layer_import.cpp
     src/core/layer_import.h
     src/core/layered_image.h
+    src/core/motion_path.cpp
+    src/core/motion_path.h
     src/core/path_constraint.cpp
     src/core/path_constraint.h
     src/core/path_edits.cpp
@@ -345,10 +345,10 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/main_menu.h
         src/editor/main_toolbar.cpp
         src/editor/main_toolbar.h
-    src/editor/motion_path_overlay.cpp
-    src/editor/motion_path_overlay.h
         src/editor/motion_from_video_dialog.cpp
         src/editor/motion_from_video_dialog.h
+        src/editor/motion_path_overlay.cpp
+        src/editor/motion_path_overlay.h
         src/editor/copy_animations_dialog.cpp
         src/editor/copy_animations_dialog.h
         src/editor/character_pane.cpp
