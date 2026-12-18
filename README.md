@@ -4,9 +4,9 @@
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
 
 Bone animation for 2D characters, made for artists. Build a character from your drawing, pose it
-by its hands and feet, and get pixel-art sprites, smooth frames, game files or videos out.
+by its hands and feet, and get smooth frames, game files, videos or pixel-art sprites out.
 
-![Kinetik playing a run: the rig on the stage, keys in the timeline, the pixel-art sprite on the right](docs/media/editor.gif)
+![Kinetik playing a run: the rig on the stage, keys in the timeline, the mix preview on the right](docs/media/editor.gif)
 
 <table>
 <tr><td align="center" width="33%"><a href="docs/your-character.md"><img src="docs/media/thumbs/rig-mode.png" alt="Your own character"></a><br><b>Your own character</b>: drop in the parts</td><td align="center" width="33%"><a href="docs/your-character.md"><img src="docs/media/thumbs/auto-rig.png" alt="Auto-rig"></a><br><b>Auto-rig</b>: bones from one picture</td><td align="center" width="33%"><a href="docs/motion-from-video.md"><img src="docs/media/thumbs/motion-from-video.png" alt="Motion from video"></a><br><b>Motion from video</b>: film it, get keys</td></tr>
@@ -35,10 +35,9 @@ and it opens Spine JSON files too.
 
 ## What you get
 
-- **Pixel art**: sprite sheets facing right and mirrored left, Aseprite / TexturePacker JSON,
-  GIFs, single frames
 - **Smooth art**: Spine JSON with a packed texture atlas, full-size PNG sequences, MP4 or WebM
   videos
+- **Pixel art**: sprite sheets, Aseprite JSON and GIFs, drawn from your animation ([more](docs/pixel-art.md))
 - Events and hitboxes on every frame, for the game
 
 ## Start here
@@ -57,7 +56,8 @@ and it opens Spine JSON files too.
 - [Meshes](docs/meshes.md): parts that bend
 - [Paths](docs/paths.md): tails and ropes that follow a curve
 - [Follow-through](docs/follow-through.md): hair and cloth that sway by themselves
-- [Exporting](docs/exporting.md): pixel art, smooth frames, videos, command line
+- [Exporting](docs/exporting.md): smooth frames, game files, videos, command line
+- [Pixel art](docs/pixel-art.md): sprites, palette, reference sheet, pixel exports
 - [Live link](docs/live-link.md): see your edits in the running game
 - [Plugins](docs/plugins.md): new formats, importers, panels and commands
 
