@@ -6,6 +6,10 @@
 
 namespace
 {
+// The tolerance at no detail and at full detail.
+constexpr double coarsestToleranceDegrees = 6.0;
+constexpr double finestToleranceDegrees = 0.1;
+
 double distanceBetween(double a, double b)
 {
    return std::abs(a - b);
@@ -87,4 +91,10 @@ std::vector<int> framesToKeep(std::span<const double> samples, double tolerance)
 std::vector<int> framesToKeep(std::span<const Vec2> samples, double tolerance)
 {
    return keepWithin(samples, tolerance);
+}
+
+double toleranceDegrees(double detail)
+{
+   const double clamped = std::clamp(detail, 0.0, 1.0);
+   return coarsestToleranceDegrees * std::pow(finestToleranceDegrees / coarsestToleranceDegrees, clamped);
 }

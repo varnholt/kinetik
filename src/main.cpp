@@ -93,7 +93,7 @@ std::vector<MixTrack> parsePreviewTracks(const std::vector<Animation>& animation
 //   KINETIK_SNAPSHOT_STATE=<steps>   comma-separated: animation=<name>, frame=<n>, bone=<name>,
 //                                        reference=<name>, palette=<query>, export, newcycle, graph, skin=<name>,
 //                                        motion=<video> (motion from video), copyfrom=<project> (copy animations),
-//                                        autorig=<picture> (Auto-rig; empty: the parts),
+//                                        autorig=<picture> (Auto-rig; empty: the parts), command=<name> (runs it),
 //                                        wait=<frames> (before the mouse steps),
 //                                        preview=<a>><b>;<c>@<seconds> (mix preview tracks),
 //                                        newcharacter, saveas=<file.json>, rig (Rig mode), parts=<png or
@@ -294,6 +294,10 @@ private:
       else if (name == "graph")
       {
          editor.toggleGraph();
+      }
+      else if (name == "command")
+      {
+         editor.runCommand(value);
       }
       else if (name == "rig")
       {

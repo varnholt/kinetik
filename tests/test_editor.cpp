@@ -6,12 +6,15 @@
 #include <string>
 
 #include <chrono>
+#include <cmath>
+#include <numbers>
 #include <optional>
 #include <thread>
 
 #include <live_link_client.h>
 
 #include "check.h"
+#include "editor/act_out_panel.h"
 #include "editor/auto_rig_dialog.h"
 #include "editor/editor.h"
 #include "editor/live_link_panel.h"
@@ -150,6 +153,65 @@ void testLiveLinkSendsEdits(const Check& check, Editor& editor)
    );
    link.setOn(editor, false);
 }
+// One pass of acting out: `bone` turns by a swing on every frame, fed without a mouse.
+void actOutPass(Editor& editor, int bone, double degrees)
+{
+   ActOutPanel& actOut = editor.actOutPanel();
+   const int frameCount = editor.animation()->frameCount;
+   for (int frame = 0; frame < frameCount; ++frame)
+   {
+      editor.setFrame(frame);
+      Pose pose = editor.pose();
+      pose.bones[static_cast<size_t>(bone)].rotation += degrees * std::sin(2.0 * std::numbers::pi * frame / frameCount);
+      actOut.capture(editor, pose, {bone});
+   }
+   actOut.finishPass(editor);
+}
+
+// Acting out: each pass is one undo step, passes layer limbs, the detail cleans up the last one.
+void testActOutRecording(const Check& check, Editor& editor)
+{
+   editor.selectAnimation(0);
+   const Animation original = *editor.animation();
+   // the first bones under the root of the example: two limbs to layer
+   const int first = 1;
+   const int second = 2;
+   const auto rotateKeys = [&](int bone) -> size_t
+   {
+      const auto it = editor.animation()->bones.find(bone);
+      return (it == editor.animation()->bones.end()) ? 0 : it->second.rotate.size();
+   };
+   const size_t secondKeysBefore = rotateKeys(second);
+
+   ActOutPanel& actOut = editor.actOutPanel();
+   check(editor.findCommand(actOutCommand::record) != nullptr, "acting out has a command with a shortcut");
+   actOut.start(editor, false);
+   check(actOut.isRecording() && editor.isPlaying(), "recording plays the animation");
+   constexpr double swing = 35.0;
+   actOutPass(editor, first, swing);
+   check(editor.nextUndoLabel().starts_with("act out"), "a recording pass is one undo step");
+   const size_t firstKeys = rotateKeys(first);
+   check(firstKeys > 0, "the dragged bone gets keys");
+   actOutPass(editor, second, -swing);
+   check(rotateKeys(first) == firstKeys, "the next loop keeps what the first one recorded");
+   check(rotateKeys(second) != secondKeysBefore, "and layers the next limb on top");
+   actOut.stop(editor);
+   check(!actOut.isActive() && !editor.isPlaying(), "stopping ends the recording and the playback");
+
+   check(actOut.canCleanUpLastPass(editor), "right after recording the last pass can be cleaned up");
+   actOut.cleanUpLastPass(editor, {.detail = 1.0, .smoothing = 0});
+   const int manyKeys = actOut.lastKeyCount();
+   actOut.cleanUpLastPass(editor, {.detail = 0.0, .smoothing = 0});
+   check(actOut.lastKeyCount() < manyKeys, "the detail slider changes how many keys the pass keeps");
+   check(editor.nextUndoLabel().starts_with("act out"), "cleaning up adds no undo step");
+
+   editor.undo();
+   check((rotateKeys(second) == secondKeysBefore) && (rotateKeys(first) == firstKeys), "undo takes back one pass");
+   editor.undo();
+   const size_t firstKeysOriginally = original.bones.contains(first) ? original.bones.at(first).rotate.size() : 0;
+   check(rotateKeys(first) == firstKeysOriginally, "and the next undo the one before");
+   check(!actOut.canCleanUpLastPass(editor), "after undo there is nothing to clean up");
+}
 }  // namespace
 
 // A picture auto-rigged whole starts a project in Rig mode; Rig mode's Auto-rig then cuts it into
@@ -219,5 +281,6 @@ void testEditor(const Check& check)
    testImporters(check, editor);
    testCopyAnimationsCommand(check, editor);
    testLiveLinkSendsEdits(check, editor);
+   testActOutRecording(check, editor);
    testAutoRigCommands(check);
 }

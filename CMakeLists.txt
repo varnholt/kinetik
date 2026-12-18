@@ -280,6 +280,8 @@ add_library(
     src/motion/motion_smoothing.h
     src/motion/motion_tracking.cpp
     src/motion/motion_tracking.h
+    src/motion/performance_take.cpp
+    src/motion/performance_take.h
     src/motion/pose_detector.h
     src/motion/tracking_job.cpp
     src/motion/tracking_job.h
@@ -343,6 +345,8 @@ if(KINETIK_BUILD_EDITOR)
     add_library(
         kinetik_editor STATIC
         ${EMBEDDED_FONT_SOURCES}
+        src/editor/act_out_panel.cpp
+        src/editor/act_out_panel.h
         src/editor/animations_panel.cpp
         src/editor/animations_panel.h
         src/editor/command_palette.cpp
@@ -474,6 +478,7 @@ if(KINETIK_BUILD_TESTS)
         tests/layered_fixtures.h
         tests/motion_tests.cpp
         tests/motion_tests.h
+        tests/test_act_out.cpp
         tests/test_auto_rig.cpp
         tests/test_live_link.cpp
         tests/test_main.cpp

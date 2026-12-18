@@ -1,6 +1,7 @@
 #include <filesystem>
 #include <fstream>
 
+#include "editor/act_out_panel.h"
 #include "editor/editor.h"
 #include "editor/export_dialog.h"
 #include "exporters/export_all.h"
@@ -259,6 +260,10 @@ void Editor::documentChanged()
 
 void Editor::undo()
 {
+   if (_actOutPanel->isActive())  // the pass in progress becomes its own undo step when it ends
+   {
+      return;
+   }
    if (auto previous = _history.undo(snapshot("")))
    {
       showStatus("Undo " + previous->label);

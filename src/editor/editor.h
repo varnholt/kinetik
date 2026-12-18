@@ -39,6 +39,7 @@ class AutoRigDialog;
 struct AutoRigPlan;
 class RigPanel;
 class LiveLinkPanel;
+class ActOutPanel;
 class EditorPlugins;
 
 // A rendered frame: the large art and its sprite, as images and textures.
@@ -309,6 +310,12 @@ public:
       return *_liveLinkPanel;
    }
 
+   // Acting out: drags while the animation plays become keys.
+   ActOutPanel& actOutPanel()
+   {
+      return *_actOutPanel;
+   }
+
    const std::vector<std::unique_ptr<Panel>>& panels() const
    {
       return _panels;
@@ -405,6 +412,7 @@ private:
    void registerMeshCommands();     // in mesh_commands.cpp
    void registerSwayCommands();     // follow-through, in sway_commands.cpp
    void registerAutoRigCommands();  // in auto_rig_commands.cpp
+   void registerActOutCommands();   // recording drags, in act_out_panel.cpp
    // Opens the project of an earlier import of `drawing`, or starts one; true when started.
    bool ensureProjectFor(const std::filesystem::path& drawing);
    void chooseCharacterLocation();
@@ -512,5 +520,6 @@ private:
    CommandPalette* _commandPalette = nullptr;
    NewCycleDialog* _newCycleDialog = nullptr;
    LiveLinkPanel* _liveLinkPanel = nullptr;
+   ActOutPanel* _actOutPanel = nullptr;
    std::unique_ptr<EditorPlugins> _plugins;  // last, so plugins go before what they registered into
 };
