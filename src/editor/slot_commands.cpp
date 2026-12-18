@@ -37,6 +37,11 @@ void Editor::applySlotColor(int slot, const Color& color)
    documentChanged();
 }
 
+void Editor::setSlotBlend(int slot, BlendMode blend)
+{
+   editRig("change blend mode", [this, slot, blend] { _project->spine.rig.slots[slot].blend = blend; });
+}
+
 void Editor::setDrawOrder(const DrawOrder& order)
 {
    Animation* a = animation();

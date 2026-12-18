@@ -209,6 +209,7 @@ void Editor::registerCommands()
    addCommand("Reverse animation", "", 0, [this] { edit("reverse", [this] { reverseAnimation(*animation()); }); }, hasAnimation);
    addCommand("New cycle...", "Ctrl+N", ImGuiMod_Ctrl | ImGuiKey_N, [this] { openNewCyclePopup(); }, hasProjectCheck);
    addCommand("Motion from video...", "", 0, [this] { openMotionFromVideo(); }, hasProjectCheck);
+   addCommand("Live camera...", "", 0, [this] { openLiveCamera(); }, hasProjectCheck);
    addCommand("Copy animations from another character...", "", 0, [this] { openCopyAnimations(); }, hasProjectCheck);
    addCommand(
       "Rename animation",
@@ -378,6 +379,7 @@ void Editor::buildMainMenu()
    for (const char* command :
         {"New cycle...",
          "Motion from video...",
+         "Live camera...",
          "Copy animations from another character...",
          "Rename animation",
          "Duplicate animation",

@@ -16,6 +16,9 @@ Film the move with a phone or webcam; Kinetik turns it into keys on your charact
 
 The result is a normal animation: clean it up like any other. One undo takes it back.
 
+No time to film? The [live camera](live-camera.md) lets the character copy you in front of the
+webcam and records it straight away.
+
 On macOS and Linux, Kinetik reads videos with [FFmpeg](https://ffmpeg.org): install it first.
 
 The pose model (RTMPose, Apache 2.0) was trained partly on datasets that allow only

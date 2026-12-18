@@ -274,8 +274,13 @@ add_library(
     src/motion/body_measures.h
     src/motion/body_track.cpp
     src/motion/body_track.h
+    src/motion/camera.h
     src/motion/key_reduction.cpp
     src/motion/key_reduction.h
+    src/motion/live_follow.cpp
+    src/motion/live_follow.h
+    src/motion/live_tracking.cpp
+    src/motion/live_tracking.h
     src/motion/motion_bake.cpp
     src/motion/motion_bake.h
     src/motion/motion_retarget.cpp
@@ -294,10 +299,21 @@ add_library(
     src/motion/video_reader_ffmpeg.cpp)
 target_link_libraries(kinetik_motion PUBLIC kinetik_core)
 if(WIN32)
-    target_sources(kinetik_motion PRIVATE src/motion/video_reader_media_foundation.cpp)
+    target_sources(
+        kinetik_motion PRIVATE src/motion/media_foundation.cpp src/motion/media_foundation.h
+                               src/motion/video_reader_media_foundation.cpp)
     target_link_libraries(kinetik_motion PRIVATE mfplat mfreadwrite mfuuid ole32)
 else()
     target_sources(kinetik_motion PRIVATE src/motion/video_reader_no_system.cpp)
+endif()
+# The live camera: one module per system, built with pose tracking only.
+if(KINETIK_POSE_TRACKING AND WIN32)
+    target_sources(kinetik_motion PRIVATE src/motion/camera_media_foundation.cpp)
+    target_link_libraries(kinetik_motion PRIVATE mf)
+elseif(KINETIK_POSE_TRACKING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_sources(kinetik_motion PRIVATE src/motion/camera_v4l2.cpp)
+else()
+    target_sources(kinetik_motion PRIVATE src/motion/camera_unavailable.cpp)
 endif()
 if(KINETIK_POSE_TRACKING)
     target_sources(kinetik_motion PRIVATE src/motion/pose_detector_onnx.cpp)
@@ -397,6 +413,8 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/importers.cpp
         src/editor/importers.h
         src/editor/key_commands.cpp
+        src/editor/live_camera_panel.cpp
+        src/editor/live_camera_panel.h
         src/editor/live_link_panel.cpp
         src/editor/live_link_panel.h
         src/editor/main_menu.cpp

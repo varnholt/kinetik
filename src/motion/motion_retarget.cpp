@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace
 {
@@ -332,11 +333,17 @@ RetargetPlan planRetarget(const Rig& rig, const BodyMapping& mapping, const Body
 
 Pose retargetPose(const Rig& rig, const RetargetPlan& plan, const BodyFrame& body, double seconds, const Pose& previous)
 {
-   Pose pose = setupPose(rig);
-   for (size_t i = 0; (i < pose.ik.size()) && (i < previous.ik.size()); ++i)
+   Pose base = setupPose(rig);
+   for (size_t i = 0; (i < base.ik.size()) && (i < previous.ik.size()); ++i)
    {
-      pose.ik[i].bendPositive = previous.ik[i].bendPositive;
+      base.ik[i].bendPositive = previous.ik[i].bendPositive;
    }
+   return retargetOnto(rig, plan, body, seconds, std::move(base));
+}
+
+Pose retargetOnto(const Rig& rig, const RetargetPlan& plan, const BodyFrame& body, double seconds, Pose base)
+{
+   Pose pose = std::move(base);
    placeHips(rig, plan, body, seconds, pose);
    if (plan.mapping[BodyPart::Torso] != plan.mapping[BodyPart::Hips])
    {

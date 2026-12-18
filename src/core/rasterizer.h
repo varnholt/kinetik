@@ -23,8 +23,8 @@ struct RenderOptions
 };
 
 // Draws all visible attachments of `pose`, as the options' skin shows them, in its draw order,
-// tinted by the slot colours, with bilinear filtering. Meshes are drawn as their triangles, with
-// the points where their bones and deform keys put them.
+// tinted by the slot colours and laid on as their blend modes say, with bilinear filtering.
+// Meshes are drawn as their triangles, with the points where their bones and deform keys put them.
 void renderPose(
    const Rig& rig,
    const Pose& pose,

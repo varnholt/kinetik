@@ -12,6 +12,10 @@
 // Reads a video and tracks the person in it, frame by frame. Slow (a few seconds for a short
 // clip), so it is meant to run on its own thread.
 
+// Frames are tracked at this size (longer side, in pixels): big enough for the detector to see
+// hands and feet of a person who fills a third of the picture.
+constexpr int trackedLongestSide = 640;
+
 // Clips are actions, not films: longer videos are tracked up to this length.
 constexpr double longestTrackedSeconds = 20.0;
 
