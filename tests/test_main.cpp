@@ -765,8 +765,7 @@ void testSkinRoundTrip()
 
    SpineDocument edited = loaded.document;
    edited.rig.skins[0].set(1, {.name = "head", .path = "helmet", .width = 12, .height = 12});
-   edited.rig.skins.push_back(
-      {.name = "red team", .attachments = {{0, {.name = "torso", .path = "torso_red", .width = 20, .height = 30}}}}
+   edited.rig.skins.push_back({.name = "red team", .attachments = {{0, {.name = "torso", .path = "torso_red", .width = 20, .height = 30}}}}
    );
    const auto saved = toSpineJson(edited);
    const SpineLoadResult reloaded = loadSpineJson(writeTemporary("skins_saved.json", saved.dump()), {});
