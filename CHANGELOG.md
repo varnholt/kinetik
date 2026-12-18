@@ -26,3 +26,4 @@ The first release, built up feature by feature (see [ROADMAP.md](ROADMAP.md)).
 - Colour and draw order keys: tint, fade or flash a part, and put an arm behind the body on one frame (Ctrl+] and Ctrl+[).
 - Events on frames (footstep, hit) with optional values, and hitboxes on bones; both go to Spine JSON and, per frame, into the sheet JSON exports.
 - Show and hide hitboxes with Shift+H; H alone marks a hand or foot in Rig mode.
+- Follow-through: one click makes hair, cloth, tails and ears sway and settle (Spine 4.2 physics), with styles and plain sliders, the same in every export, and baked to keys on request.

@@ -6,6 +6,7 @@
 #include "editor/editor.h"
 #include "editor/main_menu.h"
 #include "editor/skins_panel.h"
+#include "editor/sway_properties.h"
 #include "editor/viewport_panel.h"
 
 // The editor's commands, their shortcuts and the menu bar.
@@ -65,6 +66,7 @@ void Editor::registerCommands()
    registerKeyCommands();
    registerImportCommands();
    registerSlotCommands();
+   registerSwayCommands();
 
    addCommand("Open project or Spine skeleton...", "Ctrl+O", ImGuiMod_Ctrl | ImGuiKey_O, [this] { choosePathToOpen(); }, always);
    addCommand("Save", "Ctrl+S", ImGuiMod_Ctrl | ImGuiKey_S, [this] { saveProject(); }, hasProjectCheck);
@@ -332,6 +334,11 @@ void Editor::buildMainMenu()
          "Close the loop (key frame 0 at the end)",
          "Insert a frame here",
          "Delete this frame"})
+   {
+      m.addItem("Animation", command);
+   }
+   m.addSeparator("Animation");
+   for (const char* command : {swayCommand::add, swayCommand::bake, swayCommand::remove})
    {
       m.addItem("Animation", command);
    }

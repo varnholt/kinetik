@@ -84,6 +84,65 @@ struct IkValue
    friend bool operator==(const IkValue&, const IkValue&) = default;
 };
 
+// The keyable settings of a physics constraint, as in Spine 4.2's physics timelines: how a bone
+// sways behind the movement and settles.
+struct PhysicsValue
+{
+   double inertia = 1;     // how much the bone stays behind when the bones above it move (0..1)
+   double strength = 100;  // how hard it springs back to the animated pose
+   double damping = 1;     // the share of its speed it keeps each 1/60 second; less settles sooner
+   double mass = 1;        // heavier swings slower
+   double wind = 0;        // a steady push along x
+   double gravity = 0;     // a steady pull down
+   double mix = 1;         // how much of the sway shows (0: none)
+
+   friend bool operator==(const PhysicsValue&, const PhysicsValue&) = default;
+};
+
+// Spine's damping is the share of speed kept per 1/60 second, whatever the simulation step.
+constexpr double physicsDampingRate = 60.0;
+
+// Keys of the physics settings. On a reset frame the sway starts over from rest.
+struct PhysicsTimelines
+{
+   Keys<double> inertia;
+   Keys<double> strength;
+   Keys<double> damping;
+   Keys<double> mass;
+   Keys<double> wind;
+   Keys<double> gravity;
+   Keys<double> mix;
+   std::vector<int> resets;
+
+   bool isEmpty() const
+   {
+      return inertia.empty() && strength.empty() && damping.empty() && mass.empty() && wind.empty() && gravity.empty() && mix.empty() &&
+             resets.empty();
+   }
+};
+
+// One physics setting: its name in Spine files, its value and its keys.
+struct PhysicsProperty
+{
+   const char* name;
+   double PhysicsValue::*value;
+   Keys<double> PhysicsTimelines::*keys;
+};
+
+inline constexpr std::array<PhysicsProperty, 7> physicsProperties{{
+   {"inertia", &PhysicsValue::inertia, &PhysicsTimelines::inertia},
+   {"strength", &PhysicsValue::strength, &PhysicsTimelines::strength},
+   {"damping", &PhysicsValue::damping, &PhysicsTimelines::damping},
+   {"mass", &PhysicsValue::mass, &PhysicsTimelines::mass},
+   {"wind", &PhysicsValue::wind, &PhysicsTimelines::wind},
+   {"gravity", &PhysicsValue::gravity, &PhysicsTimelines::gravity},
+   {"mix", &PhysicsValue::mix, &PhysicsTimelines::mix},
+}};
+
+// Physics keys under this index change every constraint that takes the setting from the whole
+// skeleton (Spine's global physics timelines).
+constexpr int allPhysicsConstraints = -1;
+
 struct BoneTimelines
 {
    Keys<double> rotate;
@@ -150,7 +209,8 @@ struct Animation
    std::map<int, Keys<IkValue>> ik;                  // by IK constraint index
    std::map<int, Keys<Color>> colors;                // by slot index
    Keys<DrawOrder> drawOrder;
-   std::map<int, Keys<EventValue>> events;  // by event index (Rig::events); a key fires on its frame
+   std::map<int, Keys<EventValue>> events;   // by event index (Rig::events); a key fires on its frame
+   std::map<int, PhysicsTimelines> physics;  // by physics constraint index, or allPhysicsConstraints
 
    int lastKeyFrame() const;
    bool hasKeyAt(int frame) const;
@@ -160,7 +220,7 @@ struct Animation
 };
 
 // Calls `visit(keys)` on every key list of `animation`: the rotate, translate and scale keys of
-// each bone, then the attachment, IK, colour, draw order and event keys. Takes const and mutable
+// each bone, then the attachment, IK, colour, draw order, event and physics keys. Takes const and mutable
 // animations.
 template <typename AnimationType, typename Visit>
 void forEachKeyList(AnimationType& animation, Visit&& visit)
@@ -187,6 +247,13 @@ void forEachKeyList(AnimationType& animation, Visit&& visit)
    for (auto& [event, keys] : animation.events)
    {
       visit(keys);
+   }
+   for (auto& [constraint, timelines] : animation.physics)
+   {
+      for (const PhysicsProperty& property : physicsProperties)
+      {
+         visit(timelines.*(property.keys));
+      }
    }
 }
 

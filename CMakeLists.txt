@@ -104,6 +104,8 @@ add_library(
     src/core/layer_import.cpp
     src/core/layer_import.h
     src/core/layered_image.h
+    src/core/physics.cpp
+    src/core/physics.h
     src/core/pose.cpp
     src/core/pose.h
     src/core/project.cpp
@@ -120,6 +122,8 @@ add_library(
     src/core/slot_edits.h
     src/core/slot_values.cpp
     src/core/slot_values.h
+    src/core/sway.cpp
+    src/core/sway.h
     src/exporters/animation_exporters.cpp
     src/exporters/animation_exporters.h
     src/exporters/aseprite_sheet.cpp
@@ -325,6 +329,9 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/slot_properties.h
         src/editor/start_screen.cpp
         src/editor/status_bar.cpp
+        src/editor/sway_commands.cpp
+        src/editor/sway_properties.cpp
+        src/editor/sway_properties.h
         src/editor/texture.cpp
         src/editor/texture.h
         src/editor/theme.cpp
@@ -362,6 +369,7 @@ if(KINETIK_BUILD_TESTS)
         tests/motion_tests.cpp
         tests/motion_tests.h
         tests/test_main.cpp
+        tests/test_physics.cpp
         tests/test_slot_keys.cpp)
     target_link_libraries(kinetik_tests PRIVATE kinetik_core kinetik_motion)
     if(KINETIK_POSE_TRACKING)
