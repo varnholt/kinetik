@@ -18,6 +18,7 @@
 #include "editor/live_link_panel.h"
 #include "io/program_pipe.h"
 #include "link/link_protocol.h"
+#include "link/tcp_socket.h"
 
 namespace
 {
@@ -172,6 +173,18 @@ private:
    std::thread _pump;
 };
 
+// Agent tools save and read files, so only programs on this computer may call them, also when
+// the live link lets games on other computers in.
+void testOnlyThisComputerMayEdit(const Check& check)
+{
+   constexpr uint32_t localhost = 0x7f000001;       // 127.0.0.1
+   constexpr uint32_t otherLoopback = 0x7f010203;   // 127.1.2.3
+   constexpr uint32_t homeNetwork = 0xc0a80114;     // 192.168.1.20
+   constexpr uint32_t companyNetwork = 0x0a000001;  // 10.0.0.1
+   check(isLoopbackAddress(localhost) && isLoopbackAddress(otherLoopback), "connections from this computer count as local");
+   check(!isLoopbackAddress(homeNetwork) && !isLoopbackAddress(companyNetwork), "connections from other computers do not");
+}
+
 void testAgentEditsReachOpenEditor(const Check& check)
 {
    {
@@ -199,5 +212,6 @@ void testAgentEditsReachOpenEditor(const Check& check)
 void testAgents(const Check& check)
 {
    testMcpOverStdio(check);
+   testOnlyThisComputerMayEdit(check);
    testAgentEditsReachOpenEditor(check);
 }

@@ -21,6 +21,9 @@ struct LinkToolRequest
 {
    int client = 0;
    LinkToolCall call;
+   // Agents may edit only from this computer, even when the link is open to the network: their
+   // tools save and read files.
+   bool isFromThisComputer = false;
 };
 
 // What connected programs asked for since the last poll.
@@ -93,6 +96,7 @@ private:
       std::string sending;  // the message on its way, maybe partly sent
       std::vector<QueuedMessage> queued;
       std::string name;
+      bool isFromThisComputer = false;
    };
 
    void acceptClients();

@@ -50,8 +50,10 @@ void LiveLinkServer::acceptClients()
 {
    for (TcpSocket socket = _listener.accept(); socket.isOpen(); socket = _listener.accept())
    {
-      Client client{_nextClientId++, std::move(socket), LineReader(maxLinkRequestLength), {}, {}, {}};
-      enqueue(client, MessageKind::Once, encodeLinkMessage(LinkHello{linkProtocolVersion, serverName, _acceptsAgents}));
+      const bool isFromThisComputer = socket.isFromThisComputer();
+      Client client{_nextClientId++, std::move(socket), LineReader(maxLinkRequestLength), {}, {}, {}, isFromThisComputer};
+      const bool acceptsThisAgent = _acceptsAgents && isFromThisComputer;
+      enqueue(client, MessageKind::Once, encodeLinkMessage(LinkHello{linkProtocolVersion, serverName, acceptsThisAgent}));
       if (_snapshot)
       {
          enqueue(client, MessageKind::Snapshot, encodeLinkMessage(*_snapshot));
@@ -84,7 +86,7 @@ bool LiveLinkServer::readClient(Client& client, LinkRequests& requests)
       }
       else if (const auto* call = std::get_if<LinkToolCall>(&*message))
       {
-         requests.tools.push_back({client.id, *call});
+         requests.tools.push_back({client.id, *call, client.isFromThisComputer});
       }
    }
    return isConnected;

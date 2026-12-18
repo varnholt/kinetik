@@ -279,6 +279,24 @@ bool TcpSocket::receiveInto(std::string& buffer) const
    }
 }
 
+bool isLoopbackAddress(uint32_t address)
+{
+   constexpr uint32_t loopbackNetwork = 0x7f000000;  // 127.0.0.0
+   constexpr uint32_t loopbackMask = 0xff000000;     // /8
+   return (address & loopbackMask) == loopbackNetwork;
+}
+
+bool TcpSocket::isFromThisComputer() const
+{
+   sockaddr_in address{};
+   socklen_t length = sizeof(address);
+   if (getpeername(native(_handle), reinterpret_cast<sockaddr*>(&address), &length) != 0)
+   {
+      return false;
+   }
+   return (address.sin_family == AF_INET) && isLoopbackAddress(ntohl(address.sin_addr.s_addr));
+}
+
 bool TcpSocket::waitForData(std::chrono::milliseconds timeout) const
 {
    fd_set readable;

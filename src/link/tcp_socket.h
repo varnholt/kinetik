@@ -5,6 +5,10 @@
 #include <string>
 #include <string_view>
 
+// Whether an IPv4 address (host byte order) belongs to this computer's loopback network,
+// 127.0.0.0/8, which only programs on this computer can connect from.
+bool isLoopbackAddress(uint32_t address);
+
 // A TCP socket that never blocks, the same on Windows, Linux and macOS. Only the live link uses it:
 // the editor listens, and kinetik_mcp connects to an open editor.
 class TcpSocket
@@ -38,6 +42,9 @@ public:
 
    // Sends what the connection takes right now and removes it from `data`; false when it is gone.
    bool sendSome(std::string& data) const;
+
+   // Whether the other side of the connection is a program on this computer (a loopback address).
+   bool isFromThisComputer() const;
 
    // Appends what has arrived to `buffer`; false when the other side closed the connection.
    bool receiveInto(std::string& buffer) const;

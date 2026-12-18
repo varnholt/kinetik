@@ -26,6 +26,8 @@ with his front hand. Render a few frames and check them."
   **Undo** takes it back like your own.
 - Without an open editor, `kinetik_mcp` works on its own, in an editor without a window, and
   saves the files when the agent saves.
+- Only an agent on this computer can edit, even when **Allow games on other computers** is
+  ticked.
 - Changed the live link port? Add `--port <number>` after `kinetik_mcp.exe`.
 
 ## What the agent can do

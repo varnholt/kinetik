@@ -76,7 +76,9 @@ Lines a game sends are limited to 64 KiB.
 
 `kinetik_mcp`, the server AI agents talk to ([AI agents](../docs/ai-agents.md)), connects like a
 game and has the editor run its tools, so the artist sees every change at once. Kinetik runs them
-only while the artist has ticked "Let AI agents edit"; otherwise it answers with an error.
+only while the artist has ticked "Let AI agents edit", and only for connections from this
+computer (a loopback address), even when the link is open to the network; otherwise it answers
+with an error, and its `hello` to other computers never says `agents`.
 
 `tool` (to Kinetik): run a tool. `name` and `arguments` are those of the Model Context
 Protocol's `tools/call`; `id` comes back with the result.

@@ -140,9 +140,19 @@ void LiveLinkPanel::playRequested(Editor& editor, const LinkPlayRequest& request
 
 void LiveLinkPanel::runAgentTool(Editor& editor, const LinkToolRequest& request)
 {
-   const Json result = editor.userSettings().link.acceptsAgents
-                          ? AgentTools(editor).callTool(request.call.name, Json::parse(request.call.arguments, nullptr, false))
-                          : errorResult("The artist has not let AI agents edit: tick 'Let AI agents edit' in Kinetik's live link popup");
+   Json result;
+   if (!request.isFromThisComputer)
+   {
+      result = errorResult("AI agents may edit only from this computer: run kinetik_mcp where Kinetik runs");
+   }
+   else if (!editor.userSettings().link.acceptsAgents)
+   {
+      result = errorResult("The artist has not let AI agents edit: tick 'Let AI agents edit' in Kinetik's live link popup");
+   }
+   else
+   {
+      result = AgentTools(editor).callTool(request.call.name, Json::parse(request.call.arguments, nullptr, false));
+   }
    _server.answerTool(request.client, {request.call.id, result.dump()});
 }
 
@@ -188,7 +198,10 @@ void LiveLinkPanel::drawPopup(Editor& editor)
       ui::hint("Anyone on your network can then connect and read the character.");
    }
    ImGui::Checkbox("Let AI agents edit", &settings.acceptsAgents);
-   ui::hint("An AI agent like Claude Code, through kinetik_mcp, changes the character here as you would. Every change can be undone.");
+   ui::hint(
+      "An AI agent like Claude Code, through kinetik_mcp, changes the character here as you would. Every change can be undone. "
+      "Only agents on this computer can edit, also when games on other computers may connect."
+   );
    setSettings(editor, settings);
    for (const std::string& name : _server.clientNames())
    {
