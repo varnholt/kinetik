@@ -52,7 +52,7 @@ private:
    void drawActualSize(Editor& editor, const CellLayout& cell);
    int fittingZoom(const CellLayout& cell, int panes, ImVec2 area) const;
 
-   bool _isOpen = true;
+   bool _isOpen = false;  // opens with a project that makes pixel art
    bool _isFrontRequested = false;
    ReferenceMode _referenceMode = ReferenceMode::SideBySide;
    int _zoomOverride = 0;  // 0: largest whole zoom that fits

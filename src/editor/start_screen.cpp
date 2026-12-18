@@ -6,7 +6,7 @@
 #include "editor/animations_panel.h"
 #include "editor/editor.h"
 #include "editor/file_dialog.h"
-#include "editor/pixel_panel.h"
+#include "editor/preview_panel.h"
 #include "editor/properties_panel.h"
 #include "editor/theme.h"
 #include "editor/timeline_panel.h"
@@ -98,7 +98,7 @@ void Editor::drawWelcome()
    ImGui::EndGroup();
    ImGui::End();
 
-   for (const char* name : {AnimationsPanel::windowName, PixelPanel::windowName, PropertiesPanel::windowName, TimelinePanel::windowName})
+   for (const char* name : {AnimationsPanel::windowName, PreviewPanel::windowName, PropertiesPanel::windowName, TimelinePanel::windowName})
    {
       ImGui::Begin(name);
       ui::emptyState("", "No project open");

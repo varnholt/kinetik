@@ -394,6 +394,7 @@ void testSettingsAreRemembered(const Check& check)
 void testPixelPreviewFollowsPixelArt(const Check& check)
 {
    Editor editor(emptyTestFolder("pixel_preview"));
+   check(!editor.pixelPanel().isOpen(), "with no project open there is no pixel preview");
    editor.openProject(EXAMPLE_PROJECT_FILE);
    check(editor.pixelPanel().isOpen(), "the example character opens with the pixel preview");
    editor.newCharacter();
