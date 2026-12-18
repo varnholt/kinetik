@@ -1,6 +1,6 @@
 # Follow-through: hair and cloth that sway
 
-![The back hair set to sway while the run plays](media/follow-through.png)
+![The dragon flinches; its spines and wing tips settle by themselves](media/clips/follow-through.gif)
 
 Hair, cloth, tails and ears swing behind the movement and settle by themselves.
 

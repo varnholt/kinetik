@@ -20,6 +20,9 @@ Press **R** (or the **Rig** button) to build or fix the character.
 - **Drop a loose part onto the part it hangs from**, or pick it under **Hangs on**.
 - **N** draws extra bones. **Page Up** / **Page Down** move a part in front of or behind others.
 - **H** marks a hand or foot. It gets IK: drag it and the arm or leg follows.
+
+  ![The dragon: a foot dragged forward, then the body lowered while the claws stay planted](media/clips/ik.gif)
+
 - **Done** (or **R**) goes back to animating.
 
 Saved as Spine JSON with the images, so Spine runtimes can load it.
