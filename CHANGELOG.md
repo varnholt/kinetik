@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Kinetik has an app icon: on the window, the task bar and the Windows executables.
+- Paths: a body that follows a path moves before the IK of the legs hanging on it, so the feet stay on their targets instead of being left behind.
 
 ## 1.0.1
 
