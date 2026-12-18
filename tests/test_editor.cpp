@@ -5,8 +5,15 @@
 #include <fstream>
 #include <string>
 
+#include <chrono>
+#include <optional>
+#include <thread>
+
+#include <live_link_client.h>
+
 #include "check.h"
 #include "editor/editor.h"
+#include "editor/live_link_panel.h"
 
 namespace
 {
@@ -73,6 +80,68 @@ void testImporters(const Check& check, Editor& editor)
       "a folder stands for its images in name order"
    );
 }
+
+// The editor headless with the live link on, and a C++ game: an edit reaches the game.
+void testLiveLinkSendsEdits(const Check& check, Editor& editor)
+{
+   constexpr std::chrono::seconds timeout{10};
+   constexpr std::chrono::milliseconds pause{5};
+   LiveLinkPanel& link = editor.liveLinkPanel();
+   check(!link.isOn(), "the live link is off until the artist turns it on");
+   // opening remembers the file in the recent list, which is written to the working folder
+   const auto workingFolder = std::filesystem::current_path();
+   const auto scratch = std::filesystem::temp_directory_path() / "kinetik_tests" / "live_link_editor";
+   std::filesystem::create_directories(scratch);
+   std::filesystem::current_path(scratch);
+   editor.openProject(EXAMPLE_PROJECT_FILE);
+   std::filesystem::current_path(workingFolder);
+   link.settings().port = 0;
+   link.setOn(editor, true);
+   check(link.isOn(), "the live link starts");
+
+   live_link::Client game("test game");
+   std::optional<live_link::Snapshot> received;
+   std::optional<live_link::Playback> playback;
+   game.onSnapshot = [&](const live_link::Snapshot& snapshot) { received = snapshot; };
+   game.onPlayback = [&](const live_link::Playback& shown) { playback = shown; };
+   check(game.connect("127.0.0.1", link.server().port()), "a game connects to the editor");
+   const auto pumpUntil = [&](const auto& isDone)
+   {
+      const auto end = std::chrono::steady_clock::now() + timeout;
+      while (!isDone() && (std::chrono::steady_clock::now() < end))
+      {
+         link.update(editor);
+         game.poll();
+         std::this_thread::sleep_for(pause);
+      }
+      return isDone();
+   };
+   check(pumpUntil([&] { return received.has_value() && playback.has_value(); }), "the game gets the character and the animation shown");
+   if (!received)
+   {
+      return;
+   }
+   const std::string before = received->skeleton;
+   const uint64_t revisionBefore = received->revision;
+   editor.edit("Move the root", [&] { editor.project().spine.rig.bones[0].position.x += 17; });
+   check(
+      pumpUntil([&] { return received->revision > revisionBefore; }) && (received->skeleton != before),
+      "after an edit the game gets the changed character"
+   );
+
+   const std::string shownBefore = playback->animation;
+   const int other = (editor.animationIndex() == 0) ? 1 : 0;
+   editor.selectAnimation(other);
+   const std::string otherName = editor.project().spine.animations[other].name;
+   check(pumpUntil([&] { return playback->animation == otherName; }), "the game follows the animation picked in the editor");
+
+   game.requestPlay(shownBefore);
+   check(
+      pumpUntil([&] { return editor.isPlaying() && (editor.animation()->name == shownBefore); }),
+      "a game can start an animation in the editor"
+   );
+   link.setOn(editor, false);
+}
 }  // namespace
 
 void testEditor(const Check& check)
@@ -81,4 +150,5 @@ void testEditor(const Check& check)
    Editor editor;
    testEditorShortcuts(check, editor);
    testImporters(check, editor);
+   testLiveLinkSendsEdits(check, editor);
 }
