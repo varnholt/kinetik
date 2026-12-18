@@ -50,7 +50,7 @@ RetargetResult
 retargetAnimations(const Rig& source, const std::vector<Animation>& animations, const Rig& target, const BoneMapping& mapping);
 
 // Adds the result to a rig and its animations: new events go to the rig, animations replace the
-// ones with the same name or are appended.
+// ones with the same name (keeping their sprite cell) or are appended.
 void applyRetarget(Rig& rig, std::vector<Animation>& animations, RetargetResult result);
 
 // Leg length of a standing rig: its two-bone IK legs, else its height. The scale of moves.

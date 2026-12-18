@@ -314,6 +314,10 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/main_toolbar.h
         src/editor/motion_from_video_dialog.cpp
         src/editor/motion_from_video_dialog.h
+        src/editor/copy_animations_dialog.cpp
+        src/editor/copy_animations_dialog.h
+        src/editor/character_pane.cpp
+        src/editor/character_pane.h
         src/editor/new_cycle_dialog.cpp
         src/editor/new_cycle_dialog.h
         src/editor/opengl.h

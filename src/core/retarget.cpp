@@ -364,6 +364,7 @@ public:
       to.frameMilliseconds = from.frameMilliseconds;
       to.loopMode = from.loopMode;
       to.facesRight = from.facesRight;
+      to.cell = from.cell;  // a jump or a kick that needed a larger sprite cell needs it on the target too
       transferBones(from, to);
       transferSlots(from, to);
       transferIk(from, to);
@@ -571,6 +572,7 @@ void applyRetarget(Rig& rig, std::vector<Animation>& animations, RetargetResult 
       const auto existing = std::ranges::find(animations, animation.name, &Animation::name);
       if (existing != animations.end())
       {
+         animation.cell = existing->cell;  // the replaced animation's sprite cell still fits this character
          *existing = std::move(animation);
       }
       else

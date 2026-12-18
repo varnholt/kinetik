@@ -3,6 +3,7 @@
 #include "core/cycle_tools.h"
 #include "editor/animations_panel.h"
 #include "editor/command_palette.h"
+#include "editor/copy_animations_dialog.h"
 #include "editor/curve_panel.h"
 #include "editor/event_popup.h"
 #include "editor/export_dialog.h"
@@ -45,6 +46,7 @@ void Editor::addBuiltInPanels()
    _rigPanel = addBuiltInPanel<RigPanel>();
    _exportDialog = addBuiltInPanel<ExportDialog>();
    _motionFromVideoDialog = addBuiltInPanel<MotionFromVideoDialog>();
+   _copyAnimationsDialog = addBuiltInPanel<CopyAnimationsDialog>();
    _commandPalette = addBuiltInPanel<CommandPalette>();
    _newCycleDialog = addBuiltInPanel<NewCycleDialog>();
 }
@@ -276,6 +278,14 @@ void Editor::openMotionFromVideo(const std::filesystem::path& video)
    if (hasProject())
    {
       _motionFromVideoDialog->open(video);
+   }
+}
+
+void Editor::openCopyAnimations(const std::filesystem::path& character)
+{
+   if (hasProject())
+   {
+      _copyAnimationsDialog->open(character);
    }
 }
 

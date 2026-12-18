@@ -132,7 +132,13 @@ void testWalkTransfer(const Check& check, const SpineDocument& shortCharacterDoc
    const auto mentions = [&](const std::string& word)
    { return std::ranges::any_of(result.notes, [&](const std::string& note) { return note.find(word) != std::string::npos; }); };
    check(mentions("tail"), "the tail the tall character lacks is skipped with a note");
+   Animation ownWalk;
+   ownWalk.name = "walk";
+   ownWalk.cell = CellLayout{};
+   tall.animations.push_back(ownWalk);
    applyRetarget(tall.rig, tall.animations, std::move(result));
+   check(tall.animations.size() == 1, "the walk replaces the character's own walk");
+   check(tall.animations.front().cell.has_value(), "the replaced walk keeps its own sprite cell");
    const Animation* walk = findAnimation(tall.animations, "walk");
    const Animation* original = findAnimation(shortCharacterDocument.animations, "walk");
    if ((walk == nullptr) || (original == nullptr))
@@ -199,4 +205,10 @@ void testRetarget(const Check& check)
    }
    testMatching(check, shortDocument.rig, tallDocument.rig);
    testWalkTransfer(check, shortDocument, tallDocument);
+
+   Animation jump = shortDocument.animations.front();
+   jump.cell = CellLayout{};
+   const RetargetResult jumpResult =
+      retargetAnimations(shortDocument.rig, {jump}, tallDocument.rig, matchBones(shortDocument.rig, tallDocument.rig));
+   check(jumpResult.animations.front().cell.has_value(), "an animation with its own sprite cell keeps it on the target");
 }
