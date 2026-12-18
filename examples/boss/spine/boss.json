@@ -890,6 +890,11 @@
    "attachment": "head"
   },
   {
+   "name": "cheek",
+   "bone": "head",
+   "attachment": "cheek"
+  },
+  {
    "name": "eye",
    "bone": "head",
    "attachment": "eye"
@@ -9455,6 +9460,15 @@
       ],
       "color": "ff3f3fff"
      }
+    },
+    "cheek": {
+     "cheek": {
+      "x": 167.4,
+      "y": 13.5,
+      "rotation": -180.0,
+      "width": 702,
+      "height": 432
+     }
     }
    }
   },
@@ -12724,14 +12738,14 @@
       "path": "jaw_phase2"
      }
     },
-    "brow": {
-     "brow": {
-      "x": 71.93,
-      "y": 96.98,
-      "rotation": 170.0,
+    "cheek": {
+     "cheek": {
+      "x": 167.4,
+      "y": 13.5,
+      "rotation": -180.0,
       "width": 702,
       "height": 432,
-      "path": "brow_phase2"
+      "path": "cheek_phase2"
      }
     },
     "hind_near_upper": {
@@ -12744,16 +12758,6 @@
       "path": "hind_near_upper_phase2"
      }
     },
-    "hind_near_lower": {
-     "hind_near_lower": {
-      "x": 89.93,
-      "y": -0.19,
-      "rotation": 31.416,
-      "width": 361,
-      "height": 274,
-      "path": "hind_near_lower_phase2"
-     }
-    },
     "fore_near_upper": {
      "fore_near_upper": {
       "x": 80.62,
@@ -12762,36 +12766,6 @@
       "width": 243,
       "height": 518,
       "path": "fore_near_upper_phase2"
-     }
-    },
-    "fore_near_lower": {
-     "fore_near_lower": {
-      "x": 84.3,
-      "y": -0.13,
-      "rotation": 149.63,
-      "width": 355,
-      "height": 265,
-      "path": "fore_near_lower_phase2"
-     }
-    },
-    "hind_far_upper": {
-     "hind_far_upper": {
-      "x": 80.36,
-      "y": 0.0,
-      "rotation": 103.89,
-      "width": 299,
-      "height": 522,
-      "path": "hind_far_upper_phase2"
-     }
-    },
-    "fore_far_upper": {
-     "fore_far_upper": {
-      "x": 80.61,
-      "y": 0.14,
-      "rotation": 85.687,
-      "width": 239,
-      "height": 518,
-      "path": "fore_far_upper_phase2"
      }
     }
    }
@@ -14337,25 +14311,25 @@
         0.7333,
         6,
         0.8667,
-        30
+        23
        ]
       },
       {
        "time": 1.0,
-       "value": 30,
+       "value": 23,
        "curve": [
         1.3111,
-        30,
+        23,
         1.6222,
-        28
+        22
        ]
       },
       {
        "time": 1.9333,
-       "value": 28,
+       "value": 22,
        "curve": [
         2.0889,
-        28,
+        22,
         2.2444,
         0
        ]
@@ -14843,25 +14817,25 @@
         0.1333,
         0,
         0.2667,
-        32
+        24
        ]
       },
       {
        "time": 0.4,
-       "value": 32,
+       "value": 24,
        "curve": [
         0.4778,
-        32,
+        24,
         0.5555,
-        30
+        23
        ]
       },
       {
        "time": 0.6333,
-       "value": 30,
+       "value": 23,
        "curve": [
         0.6666,
-        30,
+        23,
         0.7,
         0
        ]
@@ -21462,25 +21436,25 @@
         1.2222,
         10,
         1.4445,
-        32
+        24
        ]
       },
       {
        "time": 1.6667,
-       "value": 32,
+       "value": 24,
        "curve": [
         2.0222,
-        32,
+        24,
         2.3778,
-        30
+        23
        ]
       },
       {
        "time": 2.7333,
-       "value": 30,
+       "value": 23,
        "curve": [
         2.8889,
-        30,
+        23,
         3.0444,
         0
        ]
