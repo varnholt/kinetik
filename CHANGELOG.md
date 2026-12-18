@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Kinetik has an app icon: on the window, the task bar and the Windows executables.
+- Long thin parts (tails, whiskers, ropes) bend smoothly: Make it bend puts points all along them, spaced by the part's thickness instead of its length.
 
 ## 1.0.1
 

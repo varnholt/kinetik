@@ -10,8 +10,9 @@
 namespace
 {
 constexpr uint8_t drawnAlpha = 8;  // fainter pixels count as transparent
-// At detail 0 the outline may stray this share of the picture's size from the pixels, and inner
-// points are this far apart; at detail 1 the outline keeps within a pixel.
+// At detail 0 the outline may stray this share of the picture's short side from the pixels, and
+// inner points are this far apart; at detail 1 the outline keeps within a pixel. The short side,
+// not the long one: a long thin part (a tail, a whisker) needs points all along it to bend.
 constexpr double coarseOutlineShare = 0.08;
 constexpr double coarseSpacingShare = 0.35;
 constexpr double fineSpacingShare = 0.05;
@@ -560,9 +561,9 @@ MeshLayout generateMeshLayout(const Image& image, double detail)
       return layout;
    }
    detail = std::clamp(detail, 0.0, 1.0);
-   const double size = std::max(image.width, image.height);
-   const double tolerance = std::max(finestOutlineTolerance, size * coarseOutlineShare * (1.0 - detail));
-   const double spacing = std::max(smallestSpacing, size * (coarseSpacingShare + ((fineSpacingShare - coarseSpacingShare) * detail)));
+   const double shortSide = std::min(image.width, image.height);
+   const double tolerance = std::max(finestOutlineTolerance, shortSide * coarseOutlineShare * (1.0 - detail));
+   const double spacing = std::max(smallestSpacing, shortSide * (coarseSpacingShare + ((fineSpacingShare - coarseSpacingShare) * detail)));
    layout.points = withSplitEdges(outlineOf(image, tolerance), spacing);
    layout.hullLength = static_cast<int>(layout.points.size());
    for (const Vec2& p : innerPoints(layout.points, spacing, image.width, image.height))
