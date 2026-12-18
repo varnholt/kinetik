@@ -102,7 +102,7 @@ void MainToolbar::drawRigToggle(Editor& editor)
 
 void MainToolbar::drawRigTools(Editor& editor)
 {
-   static constexpr std::array<ui::Segment, 3> tools{{
+   static constexpr std::array<ui::Segment, 5> tools{{
       {ICON_FA_ARROW_POINTER,
        "Arrange: drag a part to move it, its round dot to place its joint, the end of its bone to turn it. Drop a loose part's dot onto "
        "the part it hangs from.",
@@ -112,6 +112,13 @@ void MainToolbar::drawRigTools(Editor& editor)
        "Draw paths for tails and ropes: click to place points, drag to pull out handles, click the first point to close. The path moves "
        "with the picked bone.",
        "Shift+P"},
+      {ICON_FA_DRAW_POLYGON,
+       "Mesh: drag a point of a bending part to move it, double-click to add one, right-click to remove one. Make a part bend in the "
+       "Rig panel.",
+       "M"},
+      {ICON_FA_PAINTBRUSH,
+       "Weights: paint how strongly a bending part follows a bone. Red follows it fully, blue not at all. Hold Shift to paint less.",
+       "Shift+W"},
    }};
    int selected = static_cast<int>(editor.rigTool);
    if (ui::segmented("rig tools", &selected, tools))
@@ -122,7 +129,7 @@ void MainToolbar::drawRigTools(Editor& editor)
 
 void MainToolbar::drawTools(Editor& editor)
 {
-   static constexpr std::array<ui::Segment, 3> tools{{
+   static constexpr std::array<ui::Segment, 4> tools{{
       {ICON_FA_ARROW_POINTER,
        "Pose tool: drag a bone to rotate it, drag hands and feet (IK), drag the root to move the body. Alt-drag bends a chain.",
        "Q"},
@@ -130,6 +137,9 @@ void MainToolbar::drawTools(Editor& editor)
        "Move tool: drag any bone to move it. Arrow keys nudge by one sprite pixel, Shift+arrows by one art pixel.",
        "W"},
       {ICON_FA_LINK, "Chain tool: drag a bone's tip and the bones above it bend to follow (Ctrl: three bones).", "E"},
+      {ICON_FA_HAND_POINTER,
+       "Push tool: drag a point of a bending part to push it on this frame, for a bulge or a squash. Make a part bend in Rig mode.",
+       "D"},
    }};
    int selected = static_cast<int>(editor.tool);
    if (ui::segmented("tools", &selected, tools))

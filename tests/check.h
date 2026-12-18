@@ -9,6 +9,9 @@ using Check = std::function<void(bool condition, const std::string& what)>;
 // Slot colours, draw order, events and hitboxes (test_slot_keys.cpp).
 void testSlotKeys(const Check& check);
 
+// Meshes, weights and deform keys (test_meshes.cpp).
+void testMeshes(const Check& check);
+
 // Paths and path constraints (test_paths.cpp).
 void testPaths(const Check& check);
 
@@ -21,6 +24,8 @@ void testSmoothOutput(const Check& check);
 // The editor's shortcuts and importers (test_editor.cpp), when the editor is built.
 void testEditor(const Check& check);
 
+// Copying animations to another character (test_retarget.cpp).
+void testRetarget(const Check& check);
 // Auto-rig: bones and parts suggested for a drawing (test_auto_rig.cpp).
 void testAutoRig(const Check& check);
 

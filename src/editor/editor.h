@@ -34,6 +34,7 @@ class CommandPalette;
 class NewCycleDialog;
 class EventPopup;
 class MotionFromVideoDialog;
+class CopyAnimationsDialog;
 class AutoRigDialog;
 struct AutoRigPlan;
 class RigPanel;
@@ -282,6 +283,8 @@ public:
    void openNewCyclePopup();
    // Opens Motion from video; with a video, starts tracking it.
    void openMotionFromVideo(const std::filesystem::path& video = {});
+   // Opens Copy animations from another character; with a project, loads that character.
+   void openCopyAnimations(const std::filesystem::path& character = {});
    // Opens Auto-rig: with a picture, for that picture; without, for the parts of the open project.
    void openAutoRig(const std::filesystem::path& picture = {});
    // Brings in and rigs what the Auto-rig dialog suggests, as one undoable step.
@@ -340,6 +343,22 @@ public:
    // The same within a gesture whose undo step `beginEdit` has recorded.
    void changeRig(const std::function<void()>& change);
 
+   // --- meshes (mesh_commands.cpp) ---------------------------------------------------------------
+   MeshSettings meshSettings;
+   // The picture the picked part shows, or null. A part in a skin that shares the default skin's
+   // mesh gives that mesh's owner, since that is what an edit changes.
+   RegionAttachment* pickedPicture();
+   bool canPickedPartBend();
+   void makePickedPartBend();
+   void makePickedPartRigid();
+   void autoWeightPickedPart();
+   // Changes the picked part's mesh within a gesture whose undo step `beginEdit` has recorded;
+   // deform keys and linked meshes follow.
+   void changePickedMesh(const std::function<void(Mesh&)>& change);
+   // Pushes mesh points on the frame shown: keyed (auto key), unkeyed until K, like a pose change.
+   // The drag that does it records the undo step (beginEdit).
+   void pushMeshPoints(const DeformTarget& target, const VertexOffsets& offsets);
+
    // Adds PNG files, and the PNGs in folders, as parts around `centre` (rig space).
    void addParts(const std::vector<std::filesystem::path>& files, Vec2 centre);
    void chooseImagesToAdd();
@@ -376,6 +395,7 @@ private:
    void registerImportCommands();   // in import_commands.cpp
    void registerImporters();        // in import_commands.cpp
    void registerRigCommands();      // Rig mode's, in rig_mode.cpp
+   void registerMeshCommands();     // in mesh_commands.cpp
    void registerSwayCommands();     // follow-through, in sway_commands.cpp
    void registerAutoRigCommands();  // in auto_rig_commands.cpp
    // Opens the project of an earlier import of `drawing`, or starts one; true when started.
@@ -480,6 +500,7 @@ private:
    RigPanel* _rigPanel = nullptr;
    ExportDialog* _exportDialog = nullptr;
    MotionFromVideoDialog* _motionFromVideoDialog = nullptr;
+   CopyAnimationsDialog* _copyAnimationsDialog = nullptr;
    AutoRigDialog* _autoRigDialog = nullptr;
    CommandPalette* _commandPalette = nullptr;
    NewCycleDialog* _newCycleDialog = nullptr;

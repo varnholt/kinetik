@@ -1644,9 +1644,11 @@ int main(int argc, char** argv)
    testAsepriteLayers();
    testLayerImport();
    testSlotKeys(check);
+   testMeshes(check);
    testPaths(check);
    testPhysics(check);
    testSmoothOutput(check);
+   testRetarget(check);
    testAutoRig(check);
    testLiveLink(check);
 #ifdef KINETIK_HAS_EDITOR

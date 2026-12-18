@@ -104,6 +104,16 @@ add_library(
     src/core/layer_import.cpp
     src/core/layer_import.h
     src/core/layered_image.h
+    src/core/mesh.cpp
+    src/core/mesh.h
+    src/core/mesh_binding.cpp
+    src/core/mesh_binding.h
+    src/core/mesh_edits.cpp
+    src/core/mesh_edits.h
+    src/core/mesh_generation.cpp
+    src/core/mesh_generation.h
+    src/core/mesh_weights.cpp
+    src/core/mesh_weights.h
     src/core/path_constraint.cpp
     src/core/path_constraint.h
     src/core/path_edits.cpp
@@ -118,6 +128,8 @@ add_library(
     src/core/project.h
     src/core/rasterizer.cpp
     src/core/rasterizer.h
+    src/core/retarget.cpp
+    src/core/retarget.h
     src/core/rig.cpp
     src/core/rig.h
     src/core/rig_building.cpp
@@ -182,6 +194,8 @@ add_library(
     src/io/psd_reader.h
     src/io/spine_json.cpp
     src/io/spine_json.h
+    src/io/spine_mesh_json.cpp
+    src/io/spine_mesh_json.h
     src/io/spine_paths.cpp
     src/io/spine_paths.h
     src/pixel/frame_renderer.cpp
@@ -329,6 +343,8 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/frame_cache.cpp
         src/editor/history.cpp
         src/editor/history.h
+        src/editor/deform_overlay.cpp
+        src/editor/deform_overlay.h
         src/editor/hitbox_overlay.cpp
         src/editor/hitbox_overlay.h
         src/editor/ik_bend_button.cpp
@@ -348,6 +364,10 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/auto_rig_dialog.h
         src/editor/motion_from_video_dialog.cpp
         src/editor/motion_from_video_dialog.h
+        src/editor/copy_animations_dialog.cpp
+        src/editor/copy_animations_dialog.h
+        src/editor/character_pane.cpp
+        src/editor/character_pane.h
         src/editor/new_cycle_dialog.cpp
         src/editor/new_cycle_dialog.h
         src/editor/opengl.h
@@ -369,6 +389,9 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/reference_sheet.cpp
         src/editor/reference_sheet.h
         src/editor/rig_mode.cpp
+        src/editor/mesh_commands.cpp
+        src/editor/mesh_tools.cpp
+        src/editor/mesh_tools.h
         src/editor/rig_panel.cpp
         src/editor/rig_panel.h
         src/editor/rig_stage.cpp
@@ -422,8 +445,10 @@ if(KINETIK_BUILD_TESTS)
         tests/test_auto_rig.cpp
         tests/test_live_link.cpp
         tests/test_main.cpp
+        tests/test_meshes.cpp
         tests/test_paths.cpp
         tests/test_physics.cpp
+        tests/test_retarget.cpp
         tests/test_slot_keys.cpp
         tests/test_smooth_output.cpp)
     target_link_libraries(kinetik_tests PRIVATE kinetik_core kinetik_link kinetik_motion)

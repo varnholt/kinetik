@@ -356,7 +356,8 @@ TextureAtlas packAtlas(const std::vector<NamedImage>& images, const AtlasSetting
       {
          continue;
       }
-      parts.push_back({&named, settings.trim ? visibleBox(*named.image) : Box{0, 0, named.image->width, named.image->height}});
+      const bool isTrimmed = settings.trim && named.mayTrim;
+      parts.push_back({&named, isTrimmed ? visibleBox(*named.image) : Box{0, 0, named.image->width, named.image->height}});
    }
    // Big parts first: they are the hardest to place.
    std::ranges::stable_sort(

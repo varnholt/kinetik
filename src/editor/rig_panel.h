@@ -7,8 +7,8 @@
 class Editor;
 
 // Rig mode's panel: add images, the picked part's name, parent, hand or foot switch and delete,
-// the parts in draw order (drag to reorder) and the skeleton (drag a bone onto another to
-// attach it).
+// whether the part bends (its mesh and weights), the parts in draw order (drag to reorder) and
+// the skeleton (drag a bone onto another to attach it).
 class RigPanel : public Panel
 {
 public:
@@ -49,6 +49,8 @@ private:
    void drawNameField(Editor& editor, int bone);
    void drawParentChoice(Editor& editor, int bone);
    void drawLimbSwitch(Editor& editor, int bone);
+   void drawBend(Editor& editor);
+   void drawWeightBrush(Editor& editor);
    void attach(Editor& editor, int bone, int parent);
 
    bool _isFocusRequested = false;

@@ -44,10 +44,15 @@ void AnimationsPanel::drawHeader(Editor& editor)
    ImGui::PushStyleColor(ImGuiCol_Text, theme::textDim);
    ImGui::Text("%d animations", static_cast<int>(editor.project().spine.animations.size()));
    ImGui::PopStyleColor();
-   ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::GetFrameHeight() * 2 - ImGui::GetStyle().ItemSpacing.x);
+   ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::GetFrameHeight() * 3 - ImGui::GetStyle().ItemSpacing.x * 2);
    if (ui::iconButton(ICON_FA_VIDEO, "Motion from video: act it out, Kinetik keys it"))
    {
       editor.openMotionFromVideo();
+   }
+   ImGui::SameLine();
+   if (ui::iconButton(ICON_FA_PEOPLE_ARROWS, "Copy animations from another character"))
+   {
+      editor.openCopyAnimations();
    }
    ImGui::SameLine();
    if (ui::iconButton(ICON_FA_CIRCLE_PLUS, "New cycle", "Ctrl+N"))

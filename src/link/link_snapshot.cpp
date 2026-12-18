@@ -2,6 +2,7 @@
 
 #include <stb_image_write.h>
 
+#include "core/mesh_binding.h"
 #include "exporters/spine_runtime_exporter.h"
 #include "exporters/texture_atlas.h"
 
@@ -26,7 +27,7 @@ std::vector<NamedImage> loadedPartImages(const Project& project)
    {
       if (const Image* image = project.image(name))
       {
-         images.push_back({name, image});
+         images.push_back({name, image, !isMeshImage(project.spine.rig, name)});
       }
    }
    return images;
