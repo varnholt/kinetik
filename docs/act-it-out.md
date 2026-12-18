@@ -1,6 +1,6 @@
 # Act it out
 
-![Recording: a red frame around the stage, the count-in, the speed](media/act-out.png)
+![After the count-in, the hand is dragged while the walk plays; the next loop plays the recorded wave](media/clips/act-it-out.gif)
 
 Perform the move with the mouse instead of posing frame by frame.
 

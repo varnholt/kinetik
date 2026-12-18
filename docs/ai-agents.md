@@ -1,6 +1,6 @@
 # AI agents
 
-![An animation an AI agent made, open in the editor: the character waves with his front hand](media/ai-agents.png)
+![An AI agent keys the raised hand and the head through the live link; the open editor shows it at once](media/clips/ai-agents.gif)
 
 Let an AI agent like Claude Code build and animate characters with you. It works the way you
 do: it adds parts, places joints, sets keys and looks at the result.
