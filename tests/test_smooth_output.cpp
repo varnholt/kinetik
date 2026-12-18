@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "check.h"
+#include "core/physics.h"
 #include "core/project.h"
 #include "core/smooth_frames.h"
 #include "exporters/animated_png.h"
@@ -421,6 +422,17 @@ void testSmoothExports(const Check& check)
    const bool isDoubled = (std::abs(doubled.frames[0].width - 2 * normal.frames[0].width) <= 6) &&
                           (std::abs(doubled.frames[0].height - 2 * normal.frames[0].height) <= 6);
    check(isDoubled, "the size setting scales the smooth frames");
+
+   // Exports draw each frame in one pass, the editor in bands on every core: the same pictures.
+   const SmoothFraming framing = frameAnimation(*project, swing, defaultSkin, 1.0);
+   const std::vector<Pose> poses = framePoses(project->spine.rig, swing);
+   const std::vector<int> playback = swing.playbackFrames();
+   bool isSameAsEditor = (playback.size() == normal.frames.size());
+   for (size_t index = 0; isSameAsEditor && (index < playback.size()); ++index)
+   {
+      isSameAsEditor = (renderSmooth(*project, poses[playback[index]], framing, defaultSkin).pixels == normal.frames[index].pixels);
+   }
+   check(isSameAsEditor, "exported smooth frames match the editor's picture pixel for pixel");
 }
 
 void testSpineRuntimeExport(const Check& check)
