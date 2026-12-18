@@ -4,6 +4,8 @@
 
 #include "exporters/animation_exporters.h"
 #include "exporters/sheet_exporters.h"
+#include "exporters/smooth_exporters.h"
+#include "exporters/spine_runtime_exporter.h"
 
 namespace
 {
@@ -15,6 +17,9 @@ std::vector<std::unique_ptr<Exporter>> builtInExporters()
    list.push_back(std::make_unique<GifExporter>());
    list.push_back(std::make_unique<SpriteFramesExporter>());
    list.push_back(std::make_unique<LargeFramesExporter>());
+   list.push_back(std::make_unique<SpineRuntimeExporter>());
+   list.push_back(std::make_unique<PngSequenceExporter>());
+   list.push_back(std::make_unique<VideoExporter>());
    return list;
 }
 

@@ -79,6 +79,26 @@ Json writePixel(const PixelSettings& pixel)
    return j;
 }
 
+void readAtlas(const Json& j, AtlasSettings& a)
+{
+   a.padding = j.value("padding", a.padding);
+   a.maxPageSize = j.value("max_page_size", a.maxPageSize);
+   a.powerOfTwo = j.value("power_of_two", a.powerOfTwo);
+   a.rotate = j.value("rotate", a.rotate);
+   a.trim = j.value("trim", a.trim);
+}
+
+Json writeAtlas(const AtlasSettings& a)
+{
+   return Json{
+      {"padding", a.padding},
+      {"max_page_size", a.maxPageSize},
+      {"power_of_two", a.powerOfTwo},
+      {"rotate", a.rotate},
+      {"trim", a.trim},
+   };
+}
+
 void readExports(const Json& j, ExportSettings& e)
 {
    e.folder = j.value("folder", e.folder);
@@ -93,7 +113,13 @@ void readExports(const Json& j, ExportSettings& e)
    e.gifs = j.value("gifs", e.gifs);
    e.spriteFrames = j.value("sprite_frames", e.spriteFrames);
    e.largeFrames = j.value("large_frames", e.largeFrames);
+   e.spineRuntime = j.value("spine_runtime", e.spineRuntime);
+   e.pngSequences = j.value("png_sequences", e.pngSequences);
+   e.videos = j.value("videos", e.videos);
    e.gifScale = j.value("gif_scale", e.gifScale);
+   e.smoothScale = j.value("smooth_scale", e.smoothScale);
+   e.videoFormat = j.value("video_format", e.videoFormat);
+   readAtlas(j.value("atlas", Json::object()), e.atlas);
    if (j.contains("gif_background"))
    {
       e.gifBackground = parseHexColor(j["gif_background"].get<std::string>());
@@ -115,8 +141,14 @@ Json writeExports(const ExportSettings& e)
       {"gifs", e.gifs},
       {"sprite_frames", e.spriteFrames},
       {"large_frames", e.largeFrames},
+      {"spine_runtime", e.spineRuntime},
+      {"png_sequences", e.pngSequences},
+      {"videos", e.videos},
       {"gif_scale", e.gifScale},
       {"gif_background", toHexColor(e.gifBackground)},
+      {"smooth_scale", e.smoothScale},
+      {"video_format", e.videoFormat},
+      {"atlas", writeAtlas(e.atlas)},
    };
 }
 

@@ -846,7 +846,10 @@ void testExporterRegistry()
       exporter->setChosen(settings, false);
       check(isChosenAfterChoosing && !exporter->isChosen(settings), "choosing an export format is kept in the settings");
    }
-   check(ids == std::vector<std::string_view>{"engine", "aseprite", "gif", "frames", "large"}, "the built-in export formats, in order");
+   check(
+      ids == std::vector<std::string_view>{"engine", "aseprite", "gif", "frames", "large", "spine", "sequence", "video"},
+      "the built-in export formats, in order"
+   );
    check((findExporter("gif") != nullptr) && (findExporter("nothing") == nullptr), "export formats are found by id");
 
    const auto folder = std::filesystem::temp_directory_path() / "kinetik_tests" / "exporter_registry";
@@ -1641,6 +1644,7 @@ int main(int argc, char** argv)
    testAsepriteLayers();
    testLayerImport();
    testSlotKeys(check);
+   testSmoothOutput(check);
 #ifdef KINETIK_HAS_EDITOR
    testEditor(check);
 #endif

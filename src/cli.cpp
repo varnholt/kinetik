@@ -1,16 +1,18 @@
 // Command line access to the same exports as the editor, for scripts and batch runs.
 //
-//    kinetik_cli export <project> [--skin <name>] [animation ...]
+//    kinetik_cli export <project> [--skin <name>] [--format <id>[,<id>...]] [animation ...]
 //    kinetik_cli frame <project> [--skin <name>] <animation> <frame> <sprite.png> [large.png]
 //    kinetik_cli mix <project> [--skin <name>] [mix ...]
 //
 // Without --skin, export writes the skins the project's export settings ask for; frame and mix
-// render the default skin. Export writes the formats chosen in the project's export settings.
+// render the default skin. Export writes the formats chosen in the project's export settings, or
+// the ones --format names.
 
 #include <algorithm>
 #include <cstdio>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "core/project.h"
@@ -24,10 +26,10 @@ int printUsage()
 {
    std::puts(
       "usage:\n"
-      "  kinetik_cli export <project> [--skin <name>] [animation ...]\n"
+      "  kinetik_cli export <project> [--skin <name>] [--format <id>[,<id>...]] [animation ...]\n"
       "  kinetik_cli frame <project> [--skin <name>] <animation> <frame> <sprite.png> [large.png]\n"
       "  kinetik_cli mix <project> [--skin <name>] [mix ...]   GIFs of the mix preview's saved mixes\n"
-      "export formats, as the project's export settings choose them:"
+      "export formats, as the project's export settings or --format choose them:"
    );
    for (const auto& exporter : exporters())
    {
@@ -54,6 +56,10 @@ int printReport(const ExportReport& report)
    {
       std::printf("wrote %s\n", path.string().c_str());
    }
+   for (const auto& note : report.notes)
+   {
+      std::printf("%s\n", note.c_str());
+   }
    for (const auto& error : report.errors)
    {
       std::fprintf(stderr, "%s\n", error.c_str());
@@ -61,10 +67,10 @@ int printReport(const ExportReport& report)
    return report.errors.empty() ? 0 : 1;
 }
 
-// Takes `--skin <name>` out of `args`; the name, if it was there.
-std::optional<std::string> takeSkinOption(std::vector<std::string>& args)
+// Takes `<option> <value>` out of `args`; the value, if it was there.
+std::optional<std::string> takeOption(std::vector<std::string>& args, std::string_view option)
 {
-   const auto it = std::ranges::find(args, "--skin");
+   const auto it = std::ranges::find(args, option);
    if ((it == args.end()) || (std::next(it) == args.end()))
    {
       return std::nullopt;
@@ -72,6 +78,31 @@ std::optional<std::string> takeSkinOption(std::vector<std::string>& args)
    std::string name = *std::next(it);
    args.erase(it, std::next(it, 2));
    return name;
+}
+
+// Chooses exactly the formats in the comma separated list of ids; false for an unknown id.
+bool chooseFormats(ExportSettings& settings, const std::string& ids)
+{
+   std::vector<std::string> wanted;
+   for (size_t start = 0; start <= ids.size();)
+   {
+      const size_t comma = std::min(ids.find(',', start), ids.size());
+      wanted.push_back(ids.substr(start, comma - start));
+      start = comma + 1;
+   }
+   for (const std::string& id : wanted)
+   {
+      if (findExporter(id) == nullptr)
+      {
+         std::fprintf(stderr, "no export format %s\n", id.c_str());
+         return false;
+      }
+   }
+   for (const auto& exporter : exporters())
+   {
+      exporter->setChosen(settings, std::ranges::find(wanted, exporter->id()) != wanted.end());
+   }
+   return true;
 }
 
 int runExport(const Project& project, const std::vector<std::string>& names, const std::vector<int>& skins)
@@ -143,7 +174,12 @@ int main(int argc, char** argv)
       return 1;
    }
    std::vector<std::string> rest(argv + 3, argv + argc);
-   const std::optional<std::string> skinName = takeSkinOption(rest);
+   const std::optional<std::string> skinName = takeOption(rest, "--skin");
+   const std::optional<std::string> formats = takeOption(rest, "--format");
+   if (formats && !chooseFormats(project->settings.exports, *formats))
+   {
+      return 1;
+   }
    const std::optional<int> skin = project->spine.rig.findSkin(skinName.value_or(defaultSkinName));
    if (!skin)
    {
