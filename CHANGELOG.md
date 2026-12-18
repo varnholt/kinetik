@@ -1,7 +1,9 @@
 # Changelog
 
-## Unreleased
+## 1.0.1
 
+- Example character: the boots also have a side view, used when he walks, runs, sneaks, jumps, falls, lands, pushes or kicks, so his feet point the way he moves; the walk rolls from heel to toe and the run reaches out like a real stride.
+- Docs: pictures show smooth art; pixel art has its own page.
 - The Pixel preview shows only for characters that export pixel art (and from View > Pixel preview); new characters start with PNG frames, and the Mix preview shows them as smooth, full-size art.
 - With no project open, the right dock shows the Mix preview instead of an empty Pixel preview.
 
