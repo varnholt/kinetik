@@ -22,7 +22,7 @@ Press **R** (or the **Rig** button) to build or fix the character.
 - **H** marks a hand or foot. It gets IK: drag it and the arm or leg follows.
 - **Done** (or **R**) goes back to animating.
 
-Everything is saved as Spine JSON next to the images.
+Saved as Spine JSON with the images, so Spine runtimes can load it.
 
 ## Auto-rig
 
