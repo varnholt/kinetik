@@ -22,6 +22,7 @@
 #include "editor/panel.h"
 #include "editor/reference_sheet.h"
 #include "editor/texture.h"
+#include "editor/user_settings.h"
 
 class ViewportPanel;
 class CurvePanel;
@@ -54,7 +55,8 @@ struct RenderedFrame
 class Editor
 {
 public:
-   Editor();
+   // `settingsFolder` holds the recent files and the user settings; empty: the working folder.
+   explicit Editor(std::filesystem::path settingsFolder = {});
    ~Editor();
 
    void openProject(const std::filesystem::path& path);
@@ -81,6 +83,17 @@ public:
    }
    void drawFrame();
    std::string windowTitle() const;
+
+   // What the editor remembers between sessions; call saveUserSettings() after changing it.
+   const UserSettings& userSettings() const
+   {
+      return _userSettings;
+   }
+   UserSettings& userSettings()
+   {
+      return _userSettings;
+   }
+   void saveUserSettings() const;
 
    // --- document (document.cpp) ------------------------------------------------------------------
    bool hasProject() const
@@ -399,7 +412,7 @@ private:
    }
 
    bool isContextActive(CommandContext context) const;
-   static std::vector<std::string> loadRecentFiles();
+   std::vector<std::string> loadRecentFiles() const;
    void addBuiltInPanels();
    void buildMainMenu();  // in editor_commands.cpp
    void registerCommands();
@@ -485,6 +498,8 @@ private:
    std::chrono::steady_clock::time_point _statusTime;
    bool _openRequested = false;
    char _openPath[1024] = {};
+   std::filesystem::path _settingsFolder;
+   UserSettings _userSettings;
    std::vector<std::string> _recentFiles;
    bool _layoutResetRequested = false;
    const char* _panelToFocus = nullptr;  // the Timeline or the Graph, after a switch

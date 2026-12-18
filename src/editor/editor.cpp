@@ -24,9 +24,13 @@
 #include "editor/timeline_panel.h"
 #include "editor/viewport_panel.h"
 
-Editor::Editor() : _currentFrame(std::make_unique<RenderedFrame>()), _toolbar(std::make_unique<MainToolbar>())
+Editor::Editor(std::filesystem::path settingsFolder)
+    : _currentFrame(std::make_unique<RenderedFrame>()),
+      _toolbar(std::make_unique<MainToolbar>()),
+      _settingsFolder(std::move(settingsFolder))
 {
    addBuiltInPanels();
+   _userSettings = loadUserSettings(_settingsFolder);
    _recentFiles = loadRecentFiles();
    registerCommands();
    registerImporters();

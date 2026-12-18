@@ -1,3 +1,4 @@
 build/
 examples/*/export/
 kinetik_recent.txt
+kinetik_settings.json

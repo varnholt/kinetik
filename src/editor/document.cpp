@@ -17,9 +17,9 @@ constexpr const char* legacyRecentFilesName = "pixelpuppet_recent.txt";
 constexpr size_t maxRecentFiles = 8;
 constexpr std::chrono::seconds fileWatchInterval{1};
 
-void saveRecentFiles(const std::vector<std::string>& files)
+void saveRecentFiles(const std::vector<std::string>& files, const std::filesystem::path& folder)
 {
-   std::ofstream out(recentFilesName);
+   std::ofstream out(folder / recentFilesName);
    for (const auto& f : files)
    {
       out << f << '\n';
@@ -27,11 +27,13 @@ void saveRecentFiles(const std::vector<std::string>& files)
 }
 }  // namespace
 
-std::vector<std::string> Editor::loadRecentFiles()
+std::vector<std::string> Editor::loadRecentFiles() const
 {
    std::vector<std::string> files;
-   const bool useLegacy = !std::filesystem::exists(recentFilesName) && std::filesystem::exists(legacyRecentFilesName);
-   std::ifstream in(useLegacy ? legacyRecentFilesName : recentFilesName);
+   const auto current = _settingsFolder / recentFilesName;
+   const auto legacy = _settingsFolder / legacyRecentFilesName;
+   const bool useLegacy = !std::filesystem::exists(current) && std::filesystem::exists(legacy);
+   std::ifstream in(useLegacy ? legacy : current);
    for (std::string line; std::getline(in, line);)
    {
       if (!line.empty())
@@ -40,6 +42,11 @@ std::vector<std::string> Editor::loadRecentFiles()
       }
    }
    return files;
+}
+
+void Editor::saveUserSettings() const
+{
+   ::saveUserSettings(_userSettings, _settingsFolder);
 }
 
 void Editor::openProject(const std::filesystem::path& path)
@@ -84,7 +91,7 @@ void Editor::rememberRecentFile(const std::string& file)
    {
       _recentFiles.resize(maxRecentFiles);
    }
-   saveRecentFiles(_recentFiles);
+   saveRecentFiles(_recentFiles, _settingsFolder);
 }
 
 void Editor::saveProject()

@@ -447,6 +447,8 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/theme.h
         src/editor/timeline_panel.cpp
         src/editor/timeline_panel.h
+        src/editor/user_settings.cpp
+        src/editor/user_settings.h
         src/editor/viewport_panel.cpp
         src/editor/viewport_panel.h
         src/editor/widgets.cpp

@@ -11,6 +11,8 @@ struct LinkSettings
 {
    uint16_t port = defaultLinkPort;
    bool isOpenToNetwork = false;  // off: only games on this computer can connect
+
+   bool operator==(const LinkSettings&) const = default;
 };
 
 // Kinetik's side of the live link: games connect, get the latest character and playback at once,

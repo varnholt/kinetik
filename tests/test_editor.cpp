@@ -99,14 +99,8 @@ void testLiveLinkSendsEdits(const Check& check, Editor& editor)
    constexpr std::chrono::milliseconds pause{5};
    LiveLinkPanel& link = editor.liveLinkPanel();
    check(!link.isOn(), "the live link is off until the artist turns it on");
-   // opening remembers the file in the recent list, which is written to the working folder
-   const auto workingFolder = std::filesystem::current_path();
-   const auto scratch = std::filesystem::temp_directory_path() / "kinetik_tests" / "live_link_editor";
-   std::filesystem::create_directories(scratch);
-   std::filesystem::current_path(scratch);
    editor.openProject(EXAMPLE_PROJECT_FILE);
-   std::filesystem::current_path(workingFolder);
-   link.settings().port = 0;
+   LiveLinkPanel::setSettings(editor, {0, false});
    link.setOn(editor, true);
    check(link.isOn(), "the live link starts");
 
@@ -232,7 +226,7 @@ void testAutoRigCommands(const Check& check)
    }
    savePng(picture, folder / "worm.png");
 
-   Editor editor;
+   Editor editor(emptyTestFolder("auto_rig_settings"));
    AutoRigPlan whole;
    whole.source = folder / "worm.png";
    whole.proposal = withWholePicture(proposeFromShape(picture), "worm", picture);
@@ -273,10 +267,29 @@ void testAutoRigCommands(const Check& check)
    );
 }
 
+namespace
+{
+// The live link's port and reach, and the recent files, are there again in the next session.
+void testSettingsAreRemembered(const Check& check)
+{
+   const auto folder = emptyTestFolder("editor_settings");
+   {
+      Editor editor(folder);
+      check(editor.userSettings().link == LinkSettings{}, "a first session starts with the default live link settings");
+      LiveLinkPanel::setSettings(editor, {4321, true});
+      editor.openProject(EXAMPLE_PROJECT_FILE);
+   }
+   Editor next(folder);
+   check(next.userSettings().link == (LinkSettings{4321, true}), "the live link port and reach are remembered");
+   check((next.recentFiles().size() == 1), "the recent files are kept in the settings folder");
+}
+}  // namespace
+
 void testEditor(const Check& check)
 {
    testShortcutClashRules(check);
-   Editor editor;
+   testSettingsAreRemembered(check);
+   Editor editor(emptyTestFolder("editor"));
    testEditorShortcuts(check, editor);
    testImporters(check, editor);
    testCopyAnimationsCommand(check, editor);

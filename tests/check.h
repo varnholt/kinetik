@@ -1,10 +1,21 @@
 #pragma once
 
+#include <filesystem>
 #include <functional>
 #include <string>
 
 // Records one test result: whether it held, and what was checked.
 using Check = std::function<void(bool condition, const std::string& what)>;
+
+// An empty folder for one test's files, e.g. the settings of an editor, so tests never write into
+// the working folder.
+inline std::filesystem::path emptyTestFolder(const std::string& name)
+{
+   const auto folder = std::filesystem::temp_directory_path() / "kinetik_tests" / name;
+   std::filesystem::remove_all(folder);
+   std::filesystem::create_directories(folder);
+   return folder;
+}
 
 // Slot colours, draw order, events and hitboxes (test_slot_keys.cpp).
 void testSlotKeys(const Check& check);

@@ -38,10 +38,8 @@ public:
       return _server;
    }
 
-   LinkSettings& settings()
-   {
-      return _settings;
-   }
+   // The port and reach, remembered in the user settings; used the next time the link starts.
+   static void setSettings(Editor& editor, const LinkSettings& settings);
 
    // Sends the character once edits have settled, the playback when it changes, and plays what
    // games ask for. Needs no window, so tests can run it.
@@ -57,7 +55,6 @@ private:
    void drawPopup(Editor& editor);
 
    LiveLinkServer _server;
-   LinkSettings _settings;
    uint64_t _seenRevision = 0;
    uint64_t _sentRevision = 0;
    std::chrono::steady_clock::time_point _changeTime;
