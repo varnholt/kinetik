@@ -140,6 +140,7 @@ void dropEmptyTimelines(Animation& animation)
    std::erase_if(animation.ik, [](const auto& entry) { return entry.second.empty(); });
    std::erase_if(animation.colors, [](const auto& entry) { return entry.second.empty(); });
    std::erase_if(animation.events, [](const auto& entry) { return entry.second.empty(); });
+   std::erase_if(animation.physics, [](const auto& entry) { return entry.second.isEmpty(); });
    std::erase_if(animation.deforms, [](const auto& entry) { return entry.second.empty(); });
 }
 

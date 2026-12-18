@@ -19,10 +19,10 @@ struct BoneLocal
 struct Pose
 {
    std::vector<BoneLocal> bones;
-   std::vector<AttachmentName> attachments;  // by slot
-   std::vector<IkValue> ik;                  // by IK constraint
-   std::vector<Color> colors;                // by slot
-   DrawOrder drawOrder;                      // every slot, back to front
+   std::vector<AttachmentName> attachments;        // by slot
+   std::vector<IkValue> ik;                        // by IK constraint
+   std::vector<Color> colors;                      // by slot
+   DrawOrder drawOrder;                            // every slot, back to front
    std::map<DeformTarget, VertexOffsets> deforms;  // meshes without an entry are not pushed
 };
 
@@ -52,6 +52,13 @@ WorldPose solveWorld(const Rig& rig, const Pose& pose);
 // Local rotations as the IK left them, so they can be keyed as plain rotations.
 Pose bakeIk(const Rig& rig, const Pose& pose);
 
+// solveWorld and bakeIk in one go: `pose` receives the local rotations the IK left.
+WorldPose solveAndBakeIk(const Rig& rig, Pose& pose);
+
+// Recomputes the world transforms of `bone` and the bones below it from the local transforms of
+// `pose`, without IK (e.g. after one bone of a pose solved with solveAndBakeIk changed).
+void updateWorldBelow(const Rig& rig, const Pose& pose, WorldPose& world, int bone);
+
 // Rotates `bone` and up to `chainLength - 1` of its ancestors so the bone's tip reaches
 // `target` (world space). Used by the pose tool for chains without an IK constraint.
 void reachWithChain(const Rig& rig, Pose& pose, int bone, int chainLength, Vec2 target);
@@ -68,6 +75,5 @@ Pose blendPoses(const Pose& a, const Pose& b, double t);
 
 // Blends pushed mesh points (t = 0 gives a, 1 gives b); a mesh pushed in only one of them blends
 // with no push.
-std::map<DeformTarget, VertexOffsets> blendDeforms(
-   const std::map<DeformTarget, VertexOffsets>& a, const std::map<DeformTarget, VertexOffsets>& b, double t
-);
+std::map<DeformTarget, VertexOffsets>
+blendDeforms(const std::map<DeformTarget, VertexOffsets>& a, const std::map<DeformTarget, VertexOffsets>& b, double t);

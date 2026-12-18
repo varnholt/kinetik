@@ -47,7 +47,8 @@ const RegionAttachment* linkedParent(const Rig& rig, int slot, const MeshLink& l
    {
       return nullptr;
    }
-   const RegionAttachment* parent = (*skin == defaultSkin) ? rig.findAttachment(slot, link.parent) : rig.skins[*skin].find(slot, link.parent);
+   const RegionAttachment* parent =
+      (*skin == defaultSkin) ? rig.findAttachment(slot, link.parent) : rig.skins[*skin].find(slot, link.parent);
    return ((parent != nullptr) && parent->mesh && !parent->link) ? parent : nullptr;
 }
 
@@ -110,7 +111,8 @@ DeformTarget deformTargetOf(const Rig& rig, int slot, const std::string& name, i
 VertexOffsets poseDeformOf(const Rig& rig, const Pose& pose, int slot, int skin, const RegionAttachment& attachment)
 {
    const auto it = pose.deforms.find(deformTargetOf(rig, slot, attachment.name, skin));
-   const bool fits = (it != pose.deforms.end()) && attachment.mesh && (static_cast<int>(it->second.size()) == attachment.mesh->influenceCount());
+   const bool fits =
+      (it != pose.deforms.end()) && attachment.mesh && (static_cast<int>(it->second.size()) == attachment.mesh->influenceCount());
    return fits ? it->second : VertexOffsets{};
 }
 

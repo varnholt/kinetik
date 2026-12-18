@@ -11,7 +11,13 @@ class Editor;
 struct StageView;
 
 // Draws a mesh part's picture as its triangles, at `points` on the screen.
-void drawMeshPicture(ImDrawList* draw, ImTextureID texture, const Mesh& mesh, const std::vector<ImVec2>& points, ImU32 tint = IM_COL32_WHITE);
+void drawMeshPicture(
+   ImDrawList* draw,
+   ImTextureID texture,
+   const Mesh& mesh,
+   const std::vector<ImVec2>& points,
+   ImU32 tint = IM_COL32_WHITE
+);
 
 // Where on the picture (0..1) the mesh drawn at `points` shows `spot`, or nothing off the mesh.
 std::optional<Vec2> meshPictureSpot(const Mesh& mesh, const std::vector<Vec2>& points, Vec2 spot);

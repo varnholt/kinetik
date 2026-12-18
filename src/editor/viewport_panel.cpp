@@ -440,9 +440,10 @@ void ViewportPanel::drawMotionPath(Editor& editor, ImDrawList* draw)
    const Rig& rig = editor.rig();
    const int selected = editor.selectedBone();
    const Animation& animation = *editor.animation();
+   const std::vector<Pose>& swayed = editor.swayedFrames();
    for (int f = 0; f < animation.frameCount; ++f)
    {
-      const WorldPose world = solveWorld(rig, samplePose(rig, animation, f));
+      const WorldPose world = solveWorld(rig, swayed.empty() ? samplePose(rig, animation, f) : swayed[f]);
       const ImVec2 tip = toScreen(world.tip(selected, rig.bones[selected].length));
       const bool isCurrent = f == editor.frame();
       draw->AddCircleFilled(
@@ -455,7 +456,7 @@ void ViewportPanel::drawMotionPath(Editor& editor, ImDrawList* draw)
 void ViewportPanel::drawBones(Editor& editor, ImDrawList* draw)
 {
    const Rig& rig = editor.rig();
-   const WorldPose world = solveWorld(rig, editor.pose());
+   const WorldPose world = solveWorld(rig, editor.shownPose());
    const int selected = editor.selectedBone();
    for (size_t i = 0; i < rig.bones.size(); ++i)
    {
@@ -494,7 +495,7 @@ void ViewportPanel::drawBendButton(Editor& editor)
 int ViewportPanel::boneUnderMouse(Editor& editor) const
 {
    const Rig& rig = editor.rig();
-   const WorldPose world = solveWorld(rig, editor.pose());
+   const WorldPose world = solveWorld(rig, editor.shownPose());
    const ImVec2 mouse = ImGui::GetMousePos();
    int best = -1;
    float bestDistance = boneHitDistance;
@@ -527,9 +528,9 @@ void ViewportPanel::handleMouse(Editor& editor)
    {
       zoomWithWheel();
    }
-   const bool isOverlayGrab = !editor.isRigMode() && (_drag.kind == DragKind::None) &&
-                              (_deforms.handleMouse(editor, stageMapping(), _canvasHovered) ||
-                               _hitboxes.handleMouse(editor, stageMapping(), _canvasHovered));
+   const bool isOverlayGrab =
+      !editor.isRigMode() && (_drag.kind == DragKind::None) &&
+      (_deforms.handleMouse(editor, stageMapping(), _canvasHovered) || _hitboxes.handleMouse(editor, stageMapping(), _canvasHovered));
    if (isOverlayGrab)
    {
       _hoverBone = -1;

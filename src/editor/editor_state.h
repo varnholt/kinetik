@@ -48,8 +48,8 @@ struct MeshSettings
 
 enum class PoseTool
 {
-   Pose,  // rotate bones, drag IK targets, move the root
-   Move,  // translate any bone
+   Pose,   // rotate bones, drag IK targets, move the root
+   Move,   // translate any bone
    Chain,  // drag a bone tip and bend the bones above it
    Push    // drag the points of bending parts on this frame
 };

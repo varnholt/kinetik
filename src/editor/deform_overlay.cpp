@@ -164,14 +164,17 @@ void DeformOverlay::dragPoint(Editor& editor, const StageMapping& stage)
       editor,
       [&](const ShownMesh& shown)
       {
-         if (isFound || (shown.slot != _drag.slot) || (shown.target != _drag.target) || (_drag.point >= static_cast<int>(shown.points.size())))
+         if (isFound || (shown.slot != _drag.slot) || (shown.target != _drag.target) ||
+             (_drag.point >= static_cast<int>(shown.points.size())))
          {
             return;
          }
          isFound = true;
          const Rig& rig = editor.rig();
          VertexOffsets offsets = shown.offsets;
-         pushPointTo(*shown.mesh, solveWorld(rig, editor.pose()), _drag.point, shown.points[_drag.point], stage.toRig(io.MousePos), offsets);
+         pushPointTo(
+            *shown.mesh, solveWorld(rig, editor.pose()), _drag.point, shown.points[_drag.point], stage.toRig(io.MousePos), offsets
+         );
          editor.pushMeshPoints(shown.target, offsets);
       }
    );

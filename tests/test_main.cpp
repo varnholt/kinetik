@@ -1645,6 +1645,7 @@ int main(int argc, char** argv)
    testLayerImport();
    testSlotKeys(check);
    testMeshes(check);
+   testPhysics(check);
    testSmoothOutput(check);
 #ifdef KINETIK_HAS_EDITOR
    testEditor(check);

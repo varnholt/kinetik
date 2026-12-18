@@ -53,9 +53,9 @@ batches so that features touching the same code don't collide.
 ### Batch 3: beyond pixel art
 
 - [x] Smooth output: full-size frames, packed texture atlases, PNG sequences, video
-- [ ] Meshes and weights: images that bend, stretched by points that follow the bones
+- [x] Meshes and weights: images that bend, stretched by points that follow the bones
 - [ ] Paths: bones follow a drawn curve (tails, ropes, chains)
-- [ ] Follow-through: hair and clothes sway and settle by themselves
+- [x] Follow-through: hair and clothes sway and settle by themselves
 
 ### Batch 4: beyond Spine
 

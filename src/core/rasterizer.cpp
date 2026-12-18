@@ -216,10 +216,17 @@ public:
          std::swap(texels[1], texels[2]);
       }
       // Canvas to image: texel = t0 + [t1 - t0, t2 - t0] * inverse([c1 - c0, c2 - c0]) * (p - c0).
-      const Affine cornerFrame{corners[1].x - corners[0].x, corners[2].x - corners[0].x, corners[1].y - corners[0].y, corners[2].y - corners[0].y, 0, 0};
-      const Affine texelFrame{texels[1].x - texels[0].x, texels[2].x - texels[0].x, texels[1].y - texels[0].y, texels[2].y - texels[0].y, 0, 0};
-      const Affine canvasToImage = Affine::translation(texels[0]) * texelFrame * cornerFrame.inverse() * Affine::translation(Vec2{} - corners[0]);
-      const std::array<EdgeTest, 3> edges{EdgeTest(corners[0], corners[1]), EdgeTest(corners[1], corners[2]), EdgeTest(corners[2], corners[0])};
+      const Affine cornerFrame{
+         corners[1].x - corners[0].x, corners[2].x - corners[0].x, corners[1].y - corners[0].y, corners[2].y - corners[0].y, 0, 0
+      };
+      const Affine texelFrame{
+         texels[1].x - texels[0].x, texels[2].x - texels[0].x, texels[1].y - texels[0].y, texels[2].y - texels[0].y, 0, 0
+      };
+      const Affine canvasToImage =
+         Affine::translation(texels[0]) * texelFrame * cornerFrame.inverse() * Affine::translation(Vec2{} - corners[0]);
+      const std::array<EdgeTest, 3> edges{
+         EdgeTest(corners[0], corners[1]), EdgeTest(corners[1], corners[2]), EdgeTest(corners[2], corners[0])
+      };
       const int x0 = std::max(_x0, static_cast<int>(std::floor(std::min({corners[0].x, corners[1].x, corners[2].x}))));
       const int y0 = std::max(_y0, static_cast<int>(std::floor(std::min({corners[0].y, corners[1].y, corners[2].y}))));
       const int x1 = std::min(_x1, static_cast<int>(std::ceil(std::max({corners[0].x, corners[1].x, corners[2].x}))) + 1);
@@ -354,7 +361,9 @@ void forEachDrawn(
          draw(*image, imageToCanvas, color, nullptr);
          continue;
       }
-      MeshOnCanvas placed{*attachment->mesh, meshWorldPoints(*attachment->mesh, world, poseDeformOf(rig, pose, slot, options.skin, *attachment))};
+      MeshOnCanvas placed{
+         *attachment->mesh, meshWorldPoints(*attachment->mesh, world, poseDeformOf(rig, pose, slot, options.skin, *attachment))
+      };
       for (Vec2& p : placed.points)
       {
          p = options.view.apply(p);

@@ -12,6 +12,7 @@
 #include "core/mesh_edits.h"
 #include "core/mesh_generation.h"
 #include "core/mesh_weights.h"
+#include "core/physics.h"
 #include "core/rasterizer.h"
 #include "core/rig_building.h"
 #include "core/skins.h"
@@ -118,8 +119,8 @@ void testMeshCoversPicture(const Check& check)
 
    Image empty(8, 8);
    const MeshLayout whole = generateMeshLayout(empty, defaultMeshDetail);
-   const bool coversRectangle = isInAnyTriangle(whole.points, whole.triangles, {0.5, 0.5}) &&
-                                isInAnyTriangle(whole.points, whole.triangles, {7.5, 7.5});
+   const bool coversRectangle =
+      isInAnyTriangle(whole.points, whole.triangles, {0.5, 0.5}) && isInAnyTriangle(whole.points, whole.triangles, {7.5, 7.5});
    check(coversRectangle, "a picture without drawn pixels gets its rectangle");
 }
 
@@ -339,6 +340,17 @@ void testPushingPoints(const Check& check)
    const double early = animation.deforms[deformed].front().curve.progressAt(0.25);
    check(early < 0.25, "an ease-in deform curve starts slowly");
    check(near(eased.deforms.at(deformed)[1], offsets[1] * early), "deform keys follow the curve's shape");
+
+   // With follow-through, the swayed frames keep the pushed points and bend the mesh with the sway.
+   Rig swaying = rig;
+   PhysicsConstraintData sway;
+   sway.name = "sway";
+   sway.bone = 2;
+   swaying.physicsConstraints.push_back(sway);
+   setKey(animation.bones[1].rotate, 0, 0.0);
+   setKey(animation.bones[1].rotate, 8, 60.0);
+   const Pose swayed = framePose(swaying, animation, 4);
+   check(swayed.deforms.contains(deformed) && near(swayed.deforms.at(deformed)[0], sampled[0]), "swayed frames keep the pushed points");
 }
 
 Project makeArmProject(const std::string& name)
@@ -386,8 +398,7 @@ void testRenderingMeshes(const Check& check)
       return different;
    };
    check(differentPixels(plain, render(setupPose(rig))) == 0, "a picture turned into a mesh looks exactly as before");
-   check(differentPixels(plainSmooth, render(setupPose(rig), smoothSamples)) == 0,
-         "... also smooth, with no seams between its triangles");
+   check(differentPixels(plainSmooth, render(setupPose(rig), smoothSamples)) == 0, "... also smooth, with no seams between its triangles");
 
    Pose bent = setupPose(rig);
    bent.bones[2].rotation = 90;
@@ -437,7 +448,9 @@ void testRigEditsKeepMeshes(const Check& check)
       [&](const auto& point)
       {
          return std::ranges::all_of(
-            point, [&](const BoneInfluence& influence) { return (influence.bone > root) && (influence.bone < static_cast<int>(project.spine.rig.bones.size())); }
+            point,
+            [&](const BoneInfluence& influence)
+            { return (influence.bone > root) && (influence.bone < static_cast<int>(project.spine.rig.bones.size())); }
          );
       }
    );
@@ -528,10 +541,14 @@ void testSpineMeshFiles(const Check& check)
    check(canvas.at(5, 2).a == 0, "... and not beyond its triangles");
 
    const OrderedJson saved = toSpineJson(loaded.document);
-   check(saved["animations"]["wave"].contains("deform") && !saved["animations"]["wave"].contains("attachments"),
-         "deform keys stay in the layout of the file's Spine version");
-   check(saved["skins"][0]["attachments"]["flag"]["flag"] == OrderedJson::parse(spineMeshFile)["skins"][0]["attachments"]["flag"]["flag"],
-         "an unchanged mesh is written back exactly");
+   check(
+      saved["animations"]["wave"].contains("deform") && !saved["animations"]["wave"].contains("attachments"),
+      "deform keys stay in the layout of the file's Spine version"
+   );
+   check(
+      saved["skins"][0]["attachments"]["flag"]["flag"] == OrderedJson::parse(spineMeshFile)["skins"][0]["attachments"]["flag"]["flag"],
+      "an unchanged mesh is written back exactly"
+   );
 }
 
 void testMeshRoundTrip(const Check& check)
@@ -563,7 +580,9 @@ void testMeshRoundTrip(const Check& check)
    const OrderedJson& written = json["skins"][0]["attachments"]["arm"]["arm"];
    check(written.value("type", "") == "mesh", "a mesh is written as a Spine mesh");
    check(written["vertices"].size() > written["uvs"].size(), "weighted points are written with their bones");
-   check(json["animations"]["wave"]["attachments"]["default"]["arm"]["arm"].contains("deform"), "deform keys are written as Spine 4.1 does");
+   check(
+      json["animations"]["wave"]["attachments"]["default"]["arm"]["arm"].contains("deform"), "deform keys are written as Spine 4.1 does"
+   );
 
    const auto file = temporaryFolder() / "round_trip_saved.json";
    std::ofstream(file) << json.dump(1);
@@ -592,8 +611,11 @@ void testMeshRoundTrip(const Check& check)
    }
    check(isSame, "a weighted mesh round-trips through Spine JSON");
    const RegionAttachment* linked = again.skins.empty() ? nullptr : again.skins[0].find(0, "arm");
-   check((linked != nullptr) && linked->link && (linked->link->parent == "arm") && linked->mesh && (linked->mesh->pointCount() == original.pointCount()),
-         "a linked mesh round-trips and shares its parent's mesh");
+   check(
+      (linked != nullptr) && linked->link && (linked->link->parent == "arm") && linked->mesh &&
+         (linked->mesh->pointCount() == original.pointCount()),
+      "a linked mesh round-trips and shares its parent's mesh"
+   );
    check(json["skins"][1]["attachments"]["arm"]["arm"].value("type", "") == "linkedmesh", "a skin's mesh is written as a linked mesh");
 
    const Animation& read = reloaded.document.animations.front();
@@ -660,8 +682,10 @@ void testRuntimeExport(const Check& check)
    check(report.errors.empty(), "a rig with meshes exports for game runtimes");
    std::ifstream atlasFile(folder / "export" / "runtime.atlas");
    const std::string atlas((std::istreambuf_iterator<char>(atlasFile)), std::istreambuf_iterator<char>());
-   check((atlas.find("\narm\n") != std::string::npos) && (atlas.find("\narm_red\n") != std::string::npos),
-         "the atlas holds a mesh's picture and its skins' pictures");
+   check(
+      (atlas.find("\narm\n") != std::string::npos) && (atlas.find("\narm_red\n") != std::string::npos),
+      "the atlas holds a mesh's picture and its skins' pictures"
+   );
    std::ifstream skeletonFile(folder / "export" / "runtime.json");
    const OrderedJson skeleton = OrderedJson::parse(skeletonFile, nullptr, false);
    const bool isMesh = !skeleton.is_discarded() && (skeleton["skins"][0]["attachments"]["arm"]["arm"].value("type", "") == "mesh");

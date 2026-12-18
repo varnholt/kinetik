@@ -323,6 +323,43 @@ void setEasing(Animation& animation, const KeySelection& selection, const Curve&
    );
 }
 
+// Adds `key` to the list of `channel` and `target` in `animation`, if that list holds its kind.
+template <typename KeyType>
+void appendKey(Animation& animation, Channel channel, int target, const KeyType& key)
+{
+   visitChannel(
+      animation,
+      channel,
+      target,
+      [&](auto& list)
+      {
+         if constexpr (std::is_same_v<typename std::decay_t<decltype(list)>::value_type, KeyType>)
+         {
+            list.push_back(key);
+         }
+      }
+   );
+}
+
+// Puts `key` into the list of `channel` and `target` in `animation`, replacing a key on its frame.
+// (Named helpers rather than nested generic lambdas: MSVC 19.52 fails on those.)
+template <typename KeyType>
+void pasteKey(Animation& animation, Channel channel, int target, const KeyType& key)
+{
+   visitChannel(
+      animation,
+      channel,
+      target,
+      [&](auto& list)
+      {
+         if constexpr (std::is_same_v<typename std::decay_t<decltype(list)>::value_type, KeyType>)
+         {
+            placeKey(list, key);
+         }
+      }
+   );
+}
+
 KeyClipboard copyKeys(const Animation& animation, const KeySelection& selection)
 {
    KeyClipboard clipboard;
@@ -342,18 +379,7 @@ KeyClipboard copyKeys(const Animation& animation, const KeySelection& selection)
             if (copied.contains({channel, target, key.frame}))
             {
                key.frame -= first;
-               visitChannel(
-                  clipboard.keys,
-                  channel,
-                  target,
-                  [&](auto& list)
-                  {
-                     if constexpr (std::is_same_v<std::decay_t<decltype(list)>, std::decay_t<decltype(keys)>>)
-                     {
-                        list.push_back(key);
-                     }
-                  }
-               );
+               appendKey(clipboard.keys, channel, target, key);
             }
          }
       }
@@ -380,18 +406,7 @@ KeySelection pasteKeys(Animation& animation, const KeyClipboard& clipboard, int 
             {
                continue;
             }
-            visitChannel(
-               animation,
-               channel,
-               destination,
-               [&](auto& list)
-               {
-                  if constexpr (std::is_same_v<std::decay_t<decltype(list)>, std::decay_t<decltype(keys)>>)
-                  {
-                     placeKey(list, key);
-                  }
-               }
-            );
+            pasteKey(animation, channel, destination, key);
             pasted.insert({channel, destination, key.frame});
          }
       }

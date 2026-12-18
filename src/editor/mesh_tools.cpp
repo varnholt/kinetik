@@ -136,7 +136,8 @@ void MeshTools::draw(Editor& editor, const StageView& stage, ImDrawList* draw) c
    drawWire(draw, *mesh, points);
    for (int i = 0; i < static_cast<int>(points.size()); ++i)
    {
-      const bool isHovered = (i == _dragPoint) || ((_dragPoint < 0) && (distance(points[i], ImGui::GetMousePos()) < theme::px(pointHitDistance)));
+      const bool isHovered =
+         (i == _dragPoint) || ((_dragPoint < 0) && (distance(points[i], ImGui::GetMousePos()) < theme::px(pointHitDistance)));
       const float radius = theme::px(isHovered ? pointRadius + 1.5f : pointRadius);
       draw->AddCircleFilled(points[i], radius + 1, pointOutline);
       draw->AddCircleFilled(points[i], radius, (i < mesh->hullLength) ? hullPointColor : pointColor);
@@ -265,8 +266,8 @@ bool MeshTools::handlePoints(Editor& editor, const StageView& stage)
       return true;
    }
    // A press on the picked part itself does nothing in this tool, so a slip does not pick another.
-   const bool isOnMesh = meshPictureSpot(*pickedMesh(editor), meshWorldPoints(*pickedMesh(editor), setupWorld(editor.rig())), stage.toRig(mouse))
-                            .has_value();
+   const bool isOnMesh =
+      meshPictureSpot(*pickedMesh(editor), meshWorldPoints(*pickedMesh(editor), setupWorld(editor.rig())), stage.toRig(mouse)).has_value();
    return isOnMesh && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
 }
 

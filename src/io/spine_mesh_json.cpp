@@ -77,7 +77,8 @@ bool followsOnlyBone(const Mesh& mesh, int bone)
 {
    return std::ranges::all_of(
       mesh.influences,
-      [bone](const std::vector<BoneInfluence>& point) { return (point.size() == 1) && (point.front().bone == bone) && (point.front().weight == 1.0); }
+      [bone](const std::vector<BoneInfluence>& point)
+      { return (point.size() == 1) && (point.front().bone == bone) && (point.front().weight == 1.0); }
    );
 }
 

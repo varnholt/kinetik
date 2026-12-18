@@ -499,8 +499,8 @@ void makeDelaunay(const std::vector<Vec2>& points, std::vector<Triangle>& triang
             const int c = triangles[t][corner];
             const int d = triangles[other->second.first][other->second.second];
             // Triangle (c, a, b) is counter-clockwise; d lies across edge a-b.
-            const bool isConvex = (cross(points[c], points[a], points[d]) > geometryEpsilon) &&
-                                  (cross(points[d], points[b], points[c]) > geometryEpsilon);
+            const bool isConvex =
+               (cross(points[c], points[a], points[d]) > geometryEpsilon) && (cross(points[d], points[b], points[c]) > geometryEpsilon);
             if (isConvex && isInCircle(points[c], points[a], points[b], points[d]))
             {
                triangles[t] = {c, a, d};

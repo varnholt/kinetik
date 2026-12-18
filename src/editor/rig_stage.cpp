@@ -82,7 +82,8 @@ bool hasOwnPart(const Rig& rig, int bone)
 }
 
 // A mesh part's points on the screen, as the pose shown bends and pushes them.
-std::vector<ImVec2> meshOnScreen(Editor& editor, const StageView& stage, const WorldPose& world, int slot, const RegionAttachment& attachment)
+std::vector<ImVec2>
+meshOnScreen(Editor& editor, const StageView& stage, const WorldPose& world, int slot, const RegionAttachment& attachment)
 {
    const Rig& rig = editor.rig();
    const VertexOffsets offsets = poseDeformOf(rig, editor.pose(), slot, editor.shownSkin(), attachment);
@@ -303,8 +304,9 @@ int RigStage::partAt(Editor& editor, const StageView& stage, ImVec2 screen, int 
       if (attachment->mesh)
       {
          const Mesh& mesh = *attachment->mesh;
-         const std::optional<Vec2> spot =
-            meshPictureSpot(mesh, meshWorldPoints(mesh, world, poseDeformOf(rig, pose, slot, editor.shownSkin(), *attachment)), stage.toRig(screen));
+         const std::optional<Vec2> spot = meshPictureSpot(
+            mesh, meshWorldPoints(mesh, world, poseDeformOf(rig, pose, slot, editor.shownSkin(), *attachment)), stage.toRig(screen)
+         );
          const int x = spot ? std::clamp(static_cast<int>(spot->x * image->width), 0, image->width - 1) : 0;
          const int y = spot ? std::clamp(static_cast<int>(spot->y * image->height), 0, image->height - 1) : 0;
          if (spot && (image->at(x, y).a >= pickAlpha))

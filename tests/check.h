@@ -12,6 +12,9 @@ void testSlotKeys(const Check& check);
 // Meshes, weights and deform keys (test_meshes.cpp).
 void testMeshes(const Check& check);
 
+// Follow-through: physics constraints, their simulation, baking and Spine files (test_physics.cpp).
+void testPhysics(const Check& check);
+
 // Texture atlases, smooth frames, PNG sequences and videos (test_smooth_output.cpp).
 void testSmoothOutput(const Check& check);
 

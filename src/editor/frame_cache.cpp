@@ -1,6 +1,7 @@
 #include <chrono>
 
 #include "core/cycle_tools.h"
+#include "core/physics.h"
 #include "editor/editor.h"
 #include "pixel/frame_renderer.h"
 
@@ -27,7 +28,7 @@ RenderedFrame& Editor::currentFrame()
 {
    if (!_isCurrentFrameValid && hasProject())
    {
-      renderInto(*_currentFrame, pose());
+      renderInto(*_currentFrame, shownPose());
       _isCurrentFrameValid = true;
    }
    return *_currentFrame;
@@ -39,6 +40,29 @@ void Editor::renderInto(RenderedFrame& rendered, const Pose& shownPose)
    rendered.sprite = shrinkLargeToSprite(*_project, rendered.large);
    rendered.largeTexture.upload(rendered.large);
    rendered.spriteTexture.upload(rendered.sprite);
+}
+
+const std::vector<Pose>& Editor::swayedFrames()
+{
+   if ((_swayedRevision != _renderRevision) || (_swayedAnimation != _animationIndex))
+   {
+      const Animation* a = animation();
+      const bool sways = (a != nullptr) && !_isRigMode && hasSway(rig(), *a);
+      _swayedFrames = sways ? framePoses(rig(), *a) : std::vector<Pose>{};
+      _swayedRevision = _renderRevision;
+      _swayedAnimation = _animationIndex;
+   }
+   return _swayedFrames;
+}
+
+const Pose& Editor::shownPose()
+{
+   if (_pendingPose || !hasProject())
+   {
+      return pose();
+   }
+   const std::vector<Pose>& swayed = swayedFrames();
+   return swayed.empty() ? pose() : swayed[wrapFrame(_frame, static_cast<int>(swayed.size()))];
 }
 
 void Editor::dropStaleFrameCache()
@@ -78,7 +102,8 @@ void Editor::fillFrameCache()
             continue;
          }
          auto rendered = std::make_unique<RenderedFrame>();
-         renderInto(*rendered, samplePose(rig(), *a, wrapped));
+         const std::vector<Pose>& swayed = swayedFrames();
+         renderInto(*rendered, swayed.empty() ? samplePose(rig(), *a, wrapped) : swayed[wrapped]);
          _frameCache[wrapped] = std::move(rendered);
          if (millisecondsSince(start) > frameCacheBudgetMs)
          {

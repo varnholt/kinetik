@@ -27,3 +27,5 @@ The first release, built up feature by feature (see [ROADMAP.md](ROADMAP.md)).
 - Events on frames (footstep, hit) with optional values, and hitboxes on bones; both go to Spine JSON and, per frame, into the sheet JSON exports.
 - Show and hide hitboxes with Shift+H; H alone marks a hand or foot in Rig mode.
 - Smooth output: one-click export presets; Spine JSON with a packed texture atlas any Spine runtime loads; full-size anti-aliased PNG sequences; MP4 or WebM videos through FFmpeg when installed, animated PNG otherwise (`kinetik_cli export --format`).
+- Follow-through: one click makes hair, cloth, tails and ears sway and settle (Spine 4.2 physics), with styles and plain sliders, the same in every export, and baked to keys on request.
+- Meshes: one click in Rig mode makes a part bend (mesh from its outline, weights to the nearby bones); move, add and remove its points (M), paint weights (Shift+W), push points per frame while animating (D). Drawn in every export, read and written as Spine meshes, linked meshes and deform keys.
