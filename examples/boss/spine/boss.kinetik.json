@@ -3,12 +3,12 @@
  "pixel": {
   "scale": 4,
   "cell": [
-   500,
-   330
+   780,
+   340
   ],
   "origin": [
-   178,
-   322
+   450,
+   330
   ],
   "marker_slot": "grid_marker",
   "palette": "palette.json",
@@ -24,14 +24,14 @@
   "both_directions": true,
   "merge_identical_frames": true,
   "every_skin": false,
-  "engine_spriteset": true,
-  "aseprite_sheet": true,
-  "gifs": true,
+  "engine_spriteset": false,
+  "aseprite_sheet": false,
+  "gifs": false,
   "sprite_frames": false,
   "large_frames": false,
-  "spine_runtime": false,
-  "png_sequences": false,
-  "videos": false,
+  "spine_runtime": true,
+  "png_sequences": true,
+  "videos": true,
   "gif_scale": 4,
   "gif_background": "#282834",
   "smooth_scale": 1.0,
@@ -51,9 +51,57 @@
  },
  "animations": {
   "idle": {
-   "frames": 60,
+   "frames": 90,
    "frame_ms": 33.333,
    "loop": "loop",
+   "faces": "left"
+  },
+  "roar": {
+   "frames": 80,
+   "frame_ms": 33.333,
+   "loop": "once",
+   "faces": "left"
+  },
+  "bite": {
+   "frames": 40,
+   "frame_ms": 33.333,
+   "loop": "once",
+   "faces": "left"
+  },
+  "fire_breath": {
+   "frames": 110,
+   "frame_ms": 33.333,
+   "loop": "once",
+   "faces": "left"
+  },
+  "wing_gust": {
+   "frames": 60,
+   "frame_ms": 33.333,
+   "loop": "once",
+   "faces": "left"
+  },
+  "tail_sweep": {
+   "frames": 54,
+   "frame_ms": 33.333,
+   "loop": "once",
+   "faces": "left"
+  },
+  "hurt": {
+   "frames": 24,
+   "frame_ms": 33.333,
+   "loop": "once",
+   "faces": "left"
+  },
+  "phase_change": {
+   "frames": 100,
+   "frame_ms": 33.333,
+   "loop": "once",
+   "faces": "left"
+  },
+  "death": {
+   "frames": 110,
+   "frame_ms": 33.333,
+   "loop": "once",
    "faces": "left"
   }
  },

@@ -6,7 +6,9 @@
 Bone animation for 2D characters, made for artists. Build a character from your drawing, pose it
 by its hands and feet, and get smooth frames, game files, videos or pixel-art sprites out.
 
-![Kinetik playing a run: the rig on the stage, keys in the timeline, the mix preview on the right](docs/media/editor.gif)
+![The dragon example breathing fire: one character, 9 animations, made in Kinetik](docs/media/dragon/hero.gif)
+
+![The dragon mid-roar in the editor: bones, the spine path, foot IK, hit boxes and keys in the timeline](docs/media/dragon/editor-roar.png)
 
 <table>
 <tr><td align="center" width="33%"><a href="docs/your-character.md"><img src="docs/media/thumbs/rig-mode.png" alt="Your own character"></a><br><b>Your own character</b>: drop in the parts</td><td align="center" width="33%"><a href="docs/your-character.md"><img src="docs/media/thumbs/auto-rig.png" alt="Auto-rig"></a><br><b>Auto-rig</b>: bones from one picture</td><td align="center" width="33%"><a href="docs/motion-from-video.md"><img src="docs/media/thumbs/motion-from-video.png" alt="Motion from video"></a><br><b>Motion from video</b>: film it, get keys</td></tr>
@@ -19,8 +21,14 @@ by its hands and feet, and get smooth frames, game files, videos or pixel-art sp
 Download the zip for Windows, macOS or Linux from
 [Releases](https://github.com/varnholt/kinetik/releases), unzip it and run `kinetik`.
 
-To try it right away, open `examples/player/spine/player.kinetik.json`: a finished character
-with 22 animations.
+To try it right away, open one of the examples:
+
+- `examples/boss/spine/boss.kinetik.json`: a fire-breathing dragon, an end boss with 9 animations
+  (idle, roar, bite, fire breath, wing gust, tail sweep, hurt, phase change, death). Its spine,
+  neck and tail follow one path, four legs stand on IK, the wings are bending meshes, fire and
+  glow use the Add blend mode, a second skin cracks it open with molten light, and hit boxes and
+  events mark every attack. More: [the dragon](docs/dragon.md).
+- `examples/player/spine/player.kinetik.json`: a pixel-art hero with 22 animations.
 
 ## What you need
 
@@ -90,7 +98,8 @@ Rig format, project file, pixel conversion and scripting details: [technical not
 
 ## Credits
 
-- Character art in the examples: dstar, used with permission.
+- Character art of the player example: dstar, used with permission. The dragon example was made
+  for Kinetik and is MIT licensed like the rest.
 - Built with [Dear ImGui](https://github.com/ocornut/imgui), [GLFW](https://www.glfw.org/),
   [nlohmann/json](https://github.com/nlohmann/json), [stb](https://github.com/nothings/stb),
   [gif-h](https://github.com/charlietangora/gif-h), [tinyik](https://github.com/varnholt/tinyik)
