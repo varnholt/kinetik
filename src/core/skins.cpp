@@ -30,6 +30,11 @@ RegionAttachment swappedPart(const RegionAttachment& base, const Image* baseImag
 {
    RegionAttachment part = base;
    part.path = (imageName == base.name) ? std::string() : imageName;
+   if (part.mesh && !part.link)
+   {
+      // The new picture bends exactly like the one it replaces: it shares that mesh.
+      part.link = MeshLink{defaultSkinName, base.name, true};
+   }
    const bool canScale = (baseImage != nullptr) && (image != nullptr) && !baseImage->isEmpty() && !image->isEmpty();
    if (canScale)
    {

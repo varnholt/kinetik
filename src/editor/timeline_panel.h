@@ -26,7 +26,8 @@ enum class RowKind
    Path,
    Color,
    DrawOrder,
-   Event
+   Event,
+   Deform  // pushed mesh points of a slot
 };
 
 // One row of the key sheet: its name and its keys.

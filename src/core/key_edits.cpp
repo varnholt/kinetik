@@ -47,6 +47,10 @@ void forEachChannel(AnimationType& animation, Visit&& visit)
    {
       visit(Channel::Event, event, keys);
    }
+   for (auto& [target, keys] : animation.deforms)
+   {
+      visit(Channel::Deform, target.slot, keys);
+   }
 }
 
 // Calls `visit(keys)` on one key list of `animation`, creating it when it does not exist yet.
@@ -87,6 +91,16 @@ void visitChannel(Animation& animation, Channel channel, int target, Visit&& vis
          return;
       case Channel::Event:
          visit(animation.events[target]);
+         return;
+      case Channel::Deform:
+         // Only lists that exist: a slot alone does not say which mesh a new list would push.
+         for (auto& [deformed, keys] : animation.deforms)
+         {
+            if (deformed.slot == target)
+            {
+               visit(keys);
+            }
+         }
          return;
    }
 }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <map>
 #include <vector>
 
 #include "core/affine.h"
@@ -13,16 +14,17 @@ struct BoneLocal
    Vec2 scale{1, 1};
 };
 
-// Local bone transforms, visible attachments, slot colours, draw order and constraint settings
-// at one moment.
+// Local bone transforms, visible attachments, slot colours, draw order, constraint settings and
+// pushed mesh points at one moment.
 struct Pose
 {
    std::vector<BoneLocal> bones;
-   std::vector<AttachmentName> attachments;  // by slot
-   std::vector<IkValue> ik;                  // by IK constraint
-   std::vector<PathValue> paths;             // by path constraint
-   std::vector<Color> colors;                // by slot
-   DrawOrder drawOrder;                      // every slot, back to front
+   std::vector<AttachmentName> attachments;        // by slot
+   std::vector<IkValue> ik;                        // by IK constraint
+   std::vector<PathValue> paths;                   // by path constraint
+   std::vector<Color> colors;                      // by slot
+   DrawOrder drawOrder;                            // every slot, back to front
+   std::map<DeformTarget, VertexOffsets> deforms;  // meshes without an entry are not pushed
 };
 
 // World transforms of all bones (y up, root at the origin) after IK.
@@ -68,6 +70,11 @@ void aimBone(const Rig& rig, Pose& pose, int bone, Vec2 target);
 // Moves `bone` so its origin lands on `target` (world space).
 void moveBoneTo(const Rig& rig, Pose& pose, int bone, Vec2 target);
 
-// Blends two poses (t = 0 gives a, 1 gives b). Colours blend; attachments, the draw order and IK
-// switches (bend, stretch, compress) change at the halfway point.
+// Blends two poses (t = 0 gives a, 1 gives b). Colours and pushed mesh points blend; attachments,
+// the draw order and IK switches (bend, stretch, compress) change at the halfway point.
 Pose blendPoses(const Pose& a, const Pose& b, double t);
+
+// Blends pushed mesh points (t = 0 gives a, 1 gives b); a mesh pushed in only one of them blends
+// with no push.
+std::map<DeformTarget, VertexOffsets>
+blendDeforms(const std::map<DeformTarget, VertexOffsets>& a, const std::map<DeformTarget, VertexOffsets>& b, double t);
