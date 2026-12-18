@@ -12,6 +12,7 @@
 #include "core/rasterizer.h"
 #include "core/rig_building.h"
 #include "editor/editor.h"
+#include "editor/opengl.h"
 #include "editor/theme.h"
 
 namespace
@@ -108,6 +109,27 @@ void drawHint(ImDrawList* draw, ImVec2 at, const std::string& text, const ImVec4
    draw->AddRect(min, max, theme::color(color, 0.6f), theme::px(4));
    draw->AddText({min.x + padding, min.y + padding}, theme::color(color), text.c_str());
 }
+
+// Lays the next pictures on as `blend` says, with the blend functions Spine's runtimes use for
+// pictures that are not premultiplied, so a glow looks in Rig mode as it does when animating.
+void blendPicturesAs(const ImDrawList*, const ImDrawCmd* command)
+{
+   switch (static_cast<BlendMode>(reinterpret_cast<intptr_t>(command->UserCallbackData)))
+   {
+      case BlendMode::Normal:
+         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+         break;
+      case BlendMode::Additive:
+         glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+         break;
+      case BlendMode::Multiply:
+         glBlendFunc(GL_DST_COLOR, GL_ONE_MINUS_SRC_ALPHA);
+         break;
+      case BlendMode::Screen:
+         glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_COLOR);
+         break;
+   }
+}
 }  // namespace
 
 ImVec2 StageView::toScreen(Vec2 rigPoint) const
@@ -172,14 +194,26 @@ void RigStage::drawParts(Editor& editor, const StageView& stage, ImDrawList* dra
          continue;
       }
       const ImTextureID texture = textureOf(attachment->imageName(), *image)->id();
+      const BlendMode blend = rig.slots[slot].blend;
+      if (blend != BlendMode::Normal)
+      {
+         draw->AddCallback(blendPicturesAs, reinterpret_cast<void*>(static_cast<intptr_t>(blend)));
+      }
       if (attachment->mesh)
       {
          drawMeshPicture(draw, texture, *attachment->mesh, meshOnScreen(editor, stage, world, slot, *attachment));
-         continue;
       }
-      const Affine imageToCanvas = attachmentToCanvas(*attachment, *image, world.bones[rig.slots[slot].bone], stage.view);
-      const std::array<ImVec2, 4> c = imageCorners(stage, imageToCanvas, *image);
-      draw->AddImageQuad(texture, c[0], c[1], c[2], c[3], {0, 0}, {1, 0}, {1, 1}, {0, 1});
+      else
+      {
+         const Affine imageToCanvas = attachmentToCanvas(*attachment, *image, world.bones[rig.slots[slot].bone], stage.view);
+         const std::array<ImVec2, 4> c = imageCorners(stage, imageToCanvas, *image);
+         draw->AddImageQuad(texture, c[0], c[1], c[2], c[3], {0, 0}, {1, 0}, {1, 1}, {0, 1});
+      }
+      if (blend != BlendMode::Normal)
+      {
+         // Back to ImGui's own state, normal blending included, for the parts and outlines after.
+         draw->AddCallback(ImDrawCallback_ResetRenderState, nullptr);
+      }
    }
 }
 
