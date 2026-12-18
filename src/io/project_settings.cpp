@@ -120,6 +120,7 @@ void readExports(const Json& j, ExportSettings& e)
    e.smoothScale = j.value("smooth_scale", e.smoothScale);
    e.videoFormat = j.value("video_format", e.videoFormat);
    readAtlas(j.value("atlas", Json::object()), e.atlas);
+   e.pluginFormats = j.value("plugin_formats", e.pluginFormats);
    if (j.contains("gif_background"))
    {
       e.gifBackground = parseHexColor(j["gif_background"].get<std::string>());
@@ -128,7 +129,7 @@ void readExports(const Json& j, ExportSettings& e)
 
 Json writeExports(const ExportSettings& e)
 {
-   return Json{
+   Json j{
       {"folder", e.folder},
       {"sheet_name", e.sheetName},
       {"name_prefix", e.namePrefix},
@@ -150,6 +151,11 @@ Json writeExports(const ExportSettings& e)
       {"video_format", e.videoFormat},
       {"atlas", writeAtlas(e.atlas)},
    };
+   if (!e.pluginFormats.empty())
+   {
+      j["plugin_formats"] = e.pluginFormats;
+   }
+   return j;
 }
 
 AnimationTiming readTiming(const Json& j, const CellLayout& defaultCell)

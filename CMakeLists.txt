@@ -234,6 +234,27 @@ if(WIN32)
     target_link_libraries(kinetik_link PUBLIC ws2_32)
 endif()
 
+# Plugins: Lua scripts and compiled add-ons that bring export formats, importers, panels and
+# commands from outside (see plugins/README.md).
+include(cmake/lua.cmake)
+add_library(
+    kinetik_plugins STATIC
+    src/plugins/native_plugin.cpp
+    src/plugins/native_plugin.h
+    src/plugins/plugin.cpp
+    src/plugins/plugin.h
+    src/plugins/plugin_api.h
+    src/plugins/plugin_exporter.cpp
+    src/plugins/plugin_exporter.h
+    src/plugins/plugin_manager.cpp
+    src/plugins/plugin_manager.h
+    src/plugins/script_plugin.cpp
+    src/plugins/script_plugin.h)
+target_link_libraries(
+    kinetik_plugins
+    PUBLIC kinetik_core
+    PRIVATE lua_lib ${CMAKE_DL_LIBS})
+
 # Motion from video: turning a filmed person into keys. Retargeting and key reduction always build;
 # reading videos and tracking poses depend on the system and on KINETIK_POSE_TRACKING.
 if(KINETIK_POSE_TRACKING)
@@ -333,6 +354,8 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/editor.cpp
         src/editor/editor.h
         src/editor/editor_commands.cpp
+        src/editor/editor_plugins.cpp
+        src/editor/editor_plugins.h
         src/editor/editor_state.h
         src/editor/event_popup.cpp
         src/editor/event_popup.h
@@ -379,6 +402,8 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/pixel_panel.cpp
         src/editor/pixel_panel.h
         src/editor/playback.cpp
+        src/editor/plugins_panel.cpp
+        src/editor/plugins_panel.h
         src/editor/pose_library_panel.cpp
         src/editor/pose_library_panel.h
         src/editor/preview_panel.cpp
@@ -395,6 +420,8 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/rig_panel.h
         src/editor/rig_stage.cpp
         src/editor/rig_stage.h
+        src/editor/scripted_panel.cpp
+        src/editor/scripted_panel.h
         src/editor/skins_panel.cpp
         src/editor/skins_panel.h
         src/editor/slot_commands.cpp
@@ -416,7 +443,8 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/widgets.cpp
         src/editor/widgets.h)
     target_include_directories(kinetik_editor PUBLIC ${icon_font_headers_SOURCE_DIR})
-    target_link_libraries(kinetik_editor PUBLIC kinetik_core kinetik_link kinetik_motion imgui_lib)
+    target_link_libraries(kinetik_editor PUBLIC kinetik_core kinetik_link kinetik_motion
+                                                kinetik_plugins imgui_lib)
 
     add_executable(kinetik WIN32 src/main.cpp)
     target_link_libraries(kinetik PRIVATE kinetik_editor)
@@ -430,7 +458,7 @@ endif()
 
 # Command line exporter: renders and exports a project without opening a window.
 add_executable(kinetik_cli src/cli.cpp)
-target_link_libraries(kinetik_cli PRIVATE kinetik_core)
+target_link_libraries(kinetik_cli PRIVATE kinetik_core kinetik_plugins)
 
 if(KINETIK_BUILD_TESTS)
     enable_testing()
@@ -447,10 +475,21 @@ if(KINETIK_BUILD_TESTS)
         tests/test_motion_path.cpp
         tests/test_paths.cpp
         tests/test_physics.cpp
+        tests/test_plugins.cpp
         tests/test_retarget.cpp
         tests/test_slot_keys.cpp
         tests/test_smooth_output.cpp)
-    target_link_libraries(kinetik_tests PRIVATE kinetik_core kinetik_link kinetik_motion)
+    target_link_libraries(kinetik_tests PRIVATE kinetik_core kinetik_link kinetik_motion
+                                                kinetik_plugins)
+    # Compiled add-ons for the plugin tests: one that exports, one made for another interface.
+    add_library(example_sprite_count MODULE plugins/examples/sprite_count/sprite_count.c)
+    target_include_directories(example_sprite_count PRIVATE src/plugins)
+    add_library(test_wrong_version MODULE tests/plugins/wrong_version.c)
+    target_include_directories(test_wrong_version PRIVATE src/plugins)
+    foreach(addon example_sprite_count test_wrong_version)
+        set_target_properties(${addon} PROPERTIES PREFIX "" C_VISIBILITY_PRESET hidden)
+        add_dependencies(kinetik_tests ${addon})
+    endforeach()
     # the C++ game client, checked against the editor's server
     target_include_directories(kinetik_tests PRIVATE link/clients/cpp)
     if(KINETIK_POSE_TRACKING)
@@ -459,7 +498,10 @@ if(KINETIK_BUILD_TESTS)
     target_compile_definitions(
         kinetik_tests
         PRIVATE EXAMPLE_PROJECT_FILE="${CMAKE_SOURCE_DIR}/examples/player/spine/player.kinetik.json"
-    )
+                EXAMPLE_PLUGINS_FOLDER="${CMAKE_SOURCE_DIR}/plugins/examples"
+                TEST_PLUGINS_FOLDER="${CMAKE_SOURCE_DIR}/tests/plugins"
+                SPRITE_COUNT_ADDON="$<TARGET_FILE:example_sprite_count>"
+                WRONG_VERSION_ADDON="$<TARGET_FILE:test_wrong_version>")
     if(KINETIK_BUILD_EDITOR)
         target_sources(kinetik_tests PRIVATE tests/test_editor.cpp)
         target_link_libraries(kinetik_tests PRIVATE kinetik_editor)

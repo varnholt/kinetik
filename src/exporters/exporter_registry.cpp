@@ -46,3 +46,8 @@ void addExporter(std::unique_ptr<Exporter> exporter)
 {
    registry().push_back(std::move(exporter));
 }
+
+void removeExporter(std::string_view id)
+{
+   std::erase_if(registry(), [id](const auto& exporter) { return exporter->id() == id; });
+}

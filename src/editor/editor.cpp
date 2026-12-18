@@ -5,6 +5,7 @@
 #include "editor/command_palette.h"
 #include "editor/copy_animations_dialog.h"
 #include "editor/curve_panel.h"
+#include "editor/editor_plugins.h"
 #include "editor/event_popup.h"
 #include "editor/export_dialog.h"
 #include "editor/live_link_panel.h"
@@ -12,6 +13,7 @@
 #include "editor/motion_from_video_dialog.h"
 #include "editor/new_cycle_dialog.h"
 #include "editor/pixel_panel.h"
+#include "editor/plugins_panel.h"
 #include "editor/pose_library_panel.h"
 #include "editor/preview_panel.h"
 #include "editor/properties_panel.h"
@@ -27,6 +29,7 @@ Editor::Editor() : _currentFrame(std::make_unique<RenderedFrame>()), _toolbar(st
    registerCommands();
    registerImporters();
    buildMainMenu();
+   _plugins = std::make_unique<EditorPlugins>(*this);
 }
 
 Editor::~Editor() = default;
@@ -46,6 +49,7 @@ void Editor::addBuiltInPanels()
    _eventPopup = addBuiltInPanel<EventPopup>();
    _rigPanel = addBuiltInPanel<RigPanel>();
    _exportDialog = addBuiltInPanel<ExportDialog>();
+   addBuiltInPanel<PluginsPanel>();
    _motionFromVideoDialog = addBuiltInPanel<MotionFromVideoDialog>();
    _copyAnimationsDialog = addBuiltInPanel<CopyAnimationsDialog>();
    _commandPalette = addBuiltInPanel<CommandPalette>();
@@ -316,11 +320,14 @@ void Editor::drawFrame()
    {
       drawWelcome();
    }
-   for (const auto& panel : _panels)
+   _plugins->followProject();
+   // By index: turning a plugin on in the Plugins panel may add a panel while they are drawn.
+   for (size_t i = 0; i < _panels.size(); ++i)
    {
-      if (hasProject() || !panel->needsProject())
+      Panel& panel = *_panels[i];
+      if (hasProject() || !panel.needsProject())
       {
-         panel->draw(*this);
+         panel.draw(*this);
       }
    }
    drawOpenPopup();

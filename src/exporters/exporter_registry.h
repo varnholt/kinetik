@@ -14,3 +14,6 @@ const Exporter* findExporter(std::string_view id);
 
 // Adds a format after the built-in ones.
 void addExporter(std::unique_ptr<Exporter> exporter);
+
+// Takes away the format with this id, like a plugin's when it is unloaded.
+void removeExporter(std::string_view id);
