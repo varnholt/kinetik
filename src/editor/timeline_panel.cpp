@@ -109,6 +109,17 @@ std::vector<KeyRow> buildRows(const Rig& rig, const Animation& a, const std::set
       appendKeys(row, Channel::DrawOrder, 0, a.drawOrder);
       rows.push_back(row);
    }
+   for (const auto& [target, keys] : a.deforms)
+   {
+      if (!rows.empty() && (rows.back().kind == RowKind::Deform) && (rows.back().index == target.slot))
+      {
+         appendKeys(rows.back(), Channel::Deform, target.slot, keys);  // another mesh of the same slot
+         continue;
+      }
+      KeyRow row{rig.slots[target.slot].name + " mesh", {}, RowKind::Deform, target.slot};
+      appendKeys(row, Channel::Deform, target.slot, keys);
+      rows.push_back(row);
+   }
    return rows;
 }
 
@@ -132,6 +143,8 @@ const char* rowIcon(RowKind kind)
          return ICON_FA_LAYER_GROUP;
       case RowKind::Event:
          return ICON_FA_FLAG;
+      case RowKind::Deform:
+         return ICON_FA_DRAW_POLYGON;
    }
    return "";
 }

@@ -31,6 +31,9 @@ struct BoneData
    TransformMode transform = TransformMode::Normal;
 };
 
+// A picture on a bone. Placed whole (Spine's region attachment), or, with a mesh, cut into
+// triangles whose points follow bones so it bends. The placement stays with a mesh: it tells
+// where new points land on the picture.
 struct RegionAttachment
 {
    std::string name;
@@ -40,6 +43,8 @@ struct RegionAttachment
    Vec2 scale{1, 1};
    double width = 0;
    double height = 0;
+   std::optional<Mesh> mesh;
+   std::optional<MeshLink> link;  // the mesh is shared with another part (then `mesh` is its copy)
 
    const std::string& imageName() const
    {

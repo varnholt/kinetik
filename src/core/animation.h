@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "core/affine.h"
+#include "core/mesh.h"
 #include "core/slot_values.h"
 
 // Animations are authored on a frame grid, because the result is pixel-art frames. A cycle
@@ -151,6 +152,7 @@ struct Animation
    std::map<int, Keys<Color>> colors;                // by slot index
    Keys<DrawOrder> drawOrder;
    std::map<int, Keys<EventValue>> events;  // by event index (Rig::events); a key fires on its frame
+   std::map<DeformTarget, Keys<VertexOffsets>> deforms;  // mesh points pushed on frames
 
    int lastKeyFrame() const;
    bool hasKeyAt(int frame) const;
@@ -160,7 +162,7 @@ struct Animation
 };
 
 // Calls `visit(keys)` on every key list of `animation`: the rotate, translate and scale keys of
-// each bone, then the attachment, IK, colour, draw order and event keys. Takes const and mutable
+// each bone, then the attachment, IK, colour, draw order, event and deform keys. Takes const and mutable
 // animations.
 template <typename AnimationType, typename Visit>
 void forEachKeyList(AnimationType& animation, Visit&& visit)
@@ -185,6 +187,10 @@ void forEachKeyList(AnimationType& animation, Visit&& visit)
    }
    visit(animation.drawOrder);
    for (auto& [event, keys] : animation.events)
+   {
+      visit(keys);
+   }
+   for (auto& [target, keys] : animation.deforms)
    {
       visit(keys);
    }

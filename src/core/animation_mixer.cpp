@@ -127,6 +127,7 @@ TrackPose crossfade(const TrackPose& from, const TrackPose& to, double progress)
          mixed.pose.ik[i].bendPositive = from.pose.ik[i].bendPositive;
       }
    }
+   mixed.pose.deforms = blendDeforms(from.pose.deforms, to.pose.deforms, progress);
    return mixed;
 }
 
@@ -187,6 +188,11 @@ void layer(Pose& lower, const TrackPose& upper, double alpha)
       {
          lower.ik[i].bendPositive = upper.pose.ik[i].bendPositive;
       }
+   }
+   // Only keyed meshes have pushes in a sampled pose, so each one lays over fully.
+   for (const auto& [target, offsets] : upper.pose.deforms)
+   {
+      lower.deforms[target] = interpolate(lower.deforms[target], offsets, alpha);
    }
 }
 }  // namespace

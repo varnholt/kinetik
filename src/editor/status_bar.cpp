@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 #include <chrono>
 
 #include <IconsFontAwesome6.h>
@@ -23,6 +24,8 @@ const char* toolName(PoseTool tool)
          return "Move tool";
       case PoseTool::Chain:
          return "Chain tool";
+      case PoseTool::Push:
+         return "Push tool";
    }
    return "";
 }
@@ -65,7 +68,8 @@ void Editor::drawEditingState()
       const Animation* a = animation();
       if (_isRigMode)
       {
-         ImGui::Text(ICON_FA_PERSON_RAYS "  Rig mode    %s", (rigTool == RigTool::Arrange) ? "Arrange parts" : "Draw bones");
+         static constexpr std::array<const char*, 4> toolNames{"Arrange parts", "Draw bones", "Mesh points", "Paint weights"};
+         ImGui::Text(ICON_FA_PERSON_RAYS "  Rig mode    %s", toolNames[static_cast<size_t>(rigTool)]);
       }
       else if (a != nullptr)
       {

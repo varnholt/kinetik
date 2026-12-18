@@ -4,8 +4,11 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <optional>
 #include <string>
+#include <vector>
 
+#include "core/mesh_binding.h"
 #include "core/rasterizer.h"
 #include "core/rig_building.h"
 #include "editor/editor.h"
@@ -78,6 +81,19 @@ bool hasOwnPart(const Rig& rig, int bone)
    return (slot >= 0) && (rig.slots[slot].bone == bone);
 }
 
+// A mesh part's points on the screen, as the pose shown bends and pushes them.
+std::vector<ImVec2> meshOnScreen(Editor& editor, const StageView& stage, const WorldPose& world, int slot, const RegionAttachment& attachment)
+{
+   const Rig& rig = editor.rig();
+   const VertexOffsets offsets = poseDeformOf(rig, editor.pose(), slot, editor.shownSkin(), attachment);
+   std::vector<ImVec2> screen;
+   for (const Vec2& p : meshWorldPoints(*attachment.mesh, world, offsets))
+   {
+      screen.push_back(stage.toScreen(p));
+   }
+   return screen;
+}
+
 void drawHint(ImDrawList* draw, ImVec2 at, const std::string& text, const ImVec4& color)
 {
    const ImVec2 size = ImGui::CalcTextSize(text.c_str());
@@ -116,8 +132,16 @@ void RigStage::draw(Editor& editor, const StageView& stage, ImDrawList* draw)
    {
       drawPartOutline(editor, stage, draw, editor.selectedPart(), theme::color(theme::accent), selectedOutlineWidth);
    }
+   const bool isMeshTool = (editor.rigTool == RigTool::MeshPoints) || (editor.rigTool == RigTool::Weights);
+   if (isMeshTool)
+   {
+      _meshTools.draw(editor, stage, draw);
+   }
    drawBones(editor, stage, draw);
-   drawSelectedHandles(editor, stage, draw);
+   if (!isMeshTool)
+   {
+      drawSelectedHandles(editor, stage, draw);
+   }
    drawDragHint(editor, stage, draw);
 }
 
@@ -146,9 +170,15 @@ void RigStage::drawParts(Editor& editor, const StageView& stage, ImDrawList* dra
       {
          continue;
       }
+      const ImTextureID texture = textureOf(attachment->imageName(), *image)->id();
+      if (attachment->mesh)
+      {
+         drawMeshPicture(draw, texture, *attachment->mesh, meshOnScreen(editor, stage, world, slot, *attachment));
+         continue;
+      }
       const Affine imageToCanvas = attachmentToCanvas(*attachment, *image, world.bones[rig.slots[slot].bone], stage.view);
       const std::array<ImVec2, 4> c = imageCorners(stage, imageToCanvas, *image);
-      draw->AddImageQuad(textureOf(attachment->imageName(), *image)->id(), c[0], c[1], c[2], c[3], {0, 0}, {1, 0}, {1, 1}, {0, 1});
+      draw->AddImageQuad(texture, c[0], c[1], c[2], c[3], {0, 0}, {1, 0}, {1, 1}, {0, 1});
    }
 }
 
@@ -162,6 +192,13 @@ void RigStage::drawPartOutline(Editor& editor, const StageView& stage, ImDrawLis
       return;
    }
    const WorldPose world = solveWorld(rig, editor.pose());
+   if (attachment->mesh)
+   {
+      std::vector<ImVec2> outline = meshOnScreen(editor, stage, world, slot, *attachment);
+      outline.resize(std::min<size_t>(outline.size(), attachment->mesh->hullLength));
+      draw->AddPolyline(outline.data(), static_cast<int>(outline.size()), color, ImDrawFlags_Closed, theme::px(width));
+      return;
+   }
    const Affine imageToCanvas = attachmentToCanvas(*attachment, *image, world.bones[rig.slots[slot].bone], stage.view);
    const std::array<ImVec2, 4> corners = imageCorners(stage, imageToCanvas, *image);
    draw->AddPolyline(corners.data(), static_cast<int>(corners.size()), color, ImDrawFlags_Closed, theme::px(width));
@@ -263,6 +300,19 @@ int RigStage::partAt(Editor& editor, const StageView& stage, ImVec2 screen, int 
       {
          continue;
       }
+      if (attachment->mesh)
+      {
+         const Mesh& mesh = *attachment->mesh;
+         const std::optional<Vec2> spot =
+            meshPictureSpot(mesh, meshWorldPoints(mesh, world, poseDeformOf(rig, pose, slot, editor.shownSkin(), *attachment)), stage.toRig(screen));
+         const int x = spot ? std::clamp(static_cast<int>(spot->x * image->width), 0, image->width - 1) : 0;
+         const int y = spot ? std::clamp(static_cast<int>(spot->y * image->height), 0, image->height - 1) : 0;
+         if (spot && (image->at(x, y).a >= pickAlpha))
+         {
+            return slot;
+         }
+         continue;
+      }
       const Affine imageToCanvas = attachmentToCanvas(*attachment, *image, world.bones[rig.slots[slot].bone], stage.view);
       const Vec2 pixel = imageToCanvas.inverse().apply(canvas);
       const int x = static_cast<int>(std::floor(pixel.x));
@@ -326,6 +376,20 @@ void RigStage::handleMouse(Editor& editor, const StageView& stage, bool isCanvas
       {
          ImGui::SetTooltip("%s", editor.rig().bones[_hoverBone].name.c_str());
       }
+   }
+   const bool isMeshTool = (editor.rigTool == RigTool::MeshPoints) || (editor.rigTool == RigTool::Weights);
+   if (isMeshTool && (_drag.kind == DragKind::None))
+   {
+      if (!_meshTools.handleMouse(editor, stage, isCanvasHovered) && isCanvasHovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+      {
+         // Off the picked mesh, a click picks the part there.
+         const int part = partAt(editor, stage, ImGui::GetMousePos());
+         if (part >= 0)
+         {
+            editor.selectPart(part);
+         }
+      }
+      return;
    }
    if (isCanvasHovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
    {

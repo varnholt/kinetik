@@ -3,6 +3,7 @@
 #include <imgui.h>
 
 #include "core/affine.h"
+#include "editor/deform_overlay.h"
 #include "editor/hitbox_overlay.h"
 #include "editor/panel.h"
 #include "editor/rig_stage.h"
@@ -101,6 +102,7 @@ private:
    Drag _drag;
    int _hoverBone = -1;
    HitboxOverlay _hitboxes;
+   DeformOverlay _deforms;
    ImVec2 _areaCentre{0, 0};
    RigStage _rigStage;
 };
