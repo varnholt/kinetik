@@ -245,12 +245,13 @@ struct LegPose
    Vec2 knee;
    Vec2 ankle;
 
-   // Which side of the line from hip to ankle the knee is on.
-   bool bendsLeft() const
+   // How far the knee lies left of the line from hip to ankle (negative: right of it).
+   double bend() const
    {
       const Vec2 reach = ankle - hip;
       const Vec2 toKnee = knee - hip;
-      return ((reach.x * toKnee.y) - (reach.y * toKnee.x)) > 0;
+      const double reachLength = lengthOf(reach);
+      return (reachLength > 0) ? (((reach.x * toKnee.y) - (reach.y * toKnee.x)) / reachLength) : 0;
    }
 };
 
@@ -271,6 +272,8 @@ double worldAngle(const WorldPose& world, int bone)
 constexpr double stepShare = 0.1;
 // How far the copy's head may lean away from the example's.
 constexpr double headTolerance = 15;
+// Below this share of a leg's length a knee counts as straight: it bends neither way.
+constexpr double straightShare = 0.05;
 // How far above its standing height a planted foot may be, in leg lengths.
 constexpr double groundShare = 0.05;
 
@@ -320,7 +323,9 @@ void testAutoRiggedTarget(const Check& check, const Project& example, double str
             const Leg& targetLeg = targetLegs[sameSide[leg]];
             const LegPose sourcePose = legPose(source, sourceWorld, sourceLegs[leg]);
             const LegPose targetPose = legPose(target, targetWorld, targetLeg);
-            isBendKept = isBendKept && (sourcePose.bendsLeft() == targetPose.bendsLeft());
+            const bool isBent = (std::abs(sourcePose.bend()) > straightShare * legScale) &&
+                                (std::abs(targetPose.bend()) > straightShare * legLength(target));
+            isBendKept = isBendKept && (!isBent || ((sourcePose.bend() > 0) == (targetPose.bend() > 0)));
             const Vec2 sourceStep = sourcePose.ankle - legPose(source, sourceSetup, sourceLegs[leg]).ankle;
             const Vec2 targetStep = targetPose.ankle - legPose(target, targetSetup, targetLeg).ankle;
             if (std::abs(sourceStep.x) > stepShare * legScale)
