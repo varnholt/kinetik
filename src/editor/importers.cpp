@@ -19,7 +19,7 @@ bool hasFileKind(const std::filesystem::path& file, const std::vector<std::strin
 
 bool Importer::reads(const std::filesystem::path& file) const
 {
-   return hasFileKind(file, fileKinds);
+   return (!isAvailable || isAvailable()) && hasFileKind(file, fileKinds);
 }
 
 void ImporterRegistry::add(Importer importer)

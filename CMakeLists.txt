@@ -367,6 +367,8 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/event_popup.h
         src/editor/export_dialog.cpp
         src/editor/export_dialog.h
+        src/editor/export_task.cpp
+        src/editor/export_task.h
         src/editor/file_dialog.cpp
         src/editor/file_dialog.h
         src/editor/frame_cache.cpp
@@ -447,6 +449,8 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/theme.h
         src/editor/timeline_panel.cpp
         src/editor/timeline_panel.h
+        src/editor/user_settings.cpp
+        src/editor/user_settings.h
         src/editor/viewport_panel.cpp
         src/editor/viewport_panel.h
         src/editor/widgets.cpp

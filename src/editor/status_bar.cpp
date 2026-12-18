@@ -5,6 +5,7 @@
 #include <IconsFontAwesome6.h>
 
 #include "editor/editor.h"
+#include "editor/export_task.h"
 #include "editor/live_link_panel.h"
 #include "editor/theme.h"
 
@@ -58,7 +59,15 @@ void Editor::drawStatusBar()
    drawEditingState();
    ImGui::SameLine(0, theme::px(24));
    _liveLinkPanel->drawStatusButton(*this);
-   drawStatusMessage();
+   if (isExporting())
+   {
+      ImGui::SameLine(0, theme::px(24));
+      drawExportProgress();
+   }
+   else
+   {
+      drawStatusMessage();
+   }
    ImGui::End();
 }
 
@@ -98,6 +107,20 @@ void Editor::drawEditingState()
 }
 
 // Right side of the status bar: the last message, fading out.
+void Editor::drawExportProgress()
+{
+   constexpr float barWidth = 220;
+   constexpr float percent = 100;
+   const float progress = _exportTask->progress();
+   const std::string overlay = "Exporting... " + std::to_string(static_cast<int>(progress * percent)) + " %";
+   ImGui::ProgressBar(progress, {theme::px(barWidth), 0}, overlay.c_str());
+   ImGui::SameLine();
+   if (ImGui::SmallButton("Cancel##export"))
+   {
+      cancelExport();
+   }
+}
+
 void Editor::drawStatusMessage()
 {
    const double age = std::chrono::duration<double>(std::chrono::steady_clock::now() - _statusTime).count();

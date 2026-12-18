@@ -44,13 +44,22 @@ void LiveLinkPanel::setOn(Editor& editor, bool isOn)
       editor.showStatus("Live link off");
       return;
    }
-   if (_server.start(_settings))
+   if (_server.start(editor.userSettings().link))
    {
       editor.showStatus("Live link on: games connect to port " + std::to_string(_server.port()));
    }
    else
    {
       editor.showStatus("Live link could not start: " + _server.error());
+   }
+}
+
+void LiveLinkPanel::setSettings(Editor& editor, const LinkSettings& settings)
+{
+   if (editor.userSettings().link != settings)
+   {
+      editor.userSettings().link = settings;
+      editor.saveUserSettings();
    }
 }
 
@@ -150,15 +159,17 @@ void LiveLinkPanel::drawPopup(Editor& editor)
       setOn(editor, isLinkOn);
    }
    ui::hint("Games with a live link client (Godot, Unity, C++) get the character after every edit and follow the animation you show.");
-   int port = _settings.port;
+   LinkSettings settings = editor.userSettings().link;
+   int port = settings.port;
    ImGui::BeginDisabled(isOn());
    if (ImGui::InputInt("Port", &port, 0))
    {
-      _settings.port = static_cast<uint16_t>(std::clamp(port, 1, static_cast<int>(std::numeric_limits<uint16_t>::max())));
+      settings.port = static_cast<uint16_t>(std::clamp(port, 1, static_cast<int>(std::numeric_limits<uint16_t>::max())));
    }
-   ImGui::Checkbox("Allow games on other computers", &_settings.isOpenToNetwork);
+   ImGui::Checkbox("Allow games on other computers", &settings.isOpenToNetwork);
    ImGui::EndDisabled();
-   if (_settings.isOpenToNetwork)
+   setSettings(editor, settings);
+   if (settings.isOpenToNetwork)
    {
       ui::hint("Anyone on your network can then connect and read the character.");
    }

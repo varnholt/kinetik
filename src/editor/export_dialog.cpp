@@ -407,6 +407,11 @@ void ExportDialog::drawButtons(Editor& editor)
       ImGui::CloseCurrentPopup();
    }
    ImGui::SameLine();
+   if (editor.isExporting())
+   {
+      editor.drawExportProgress();
+      return;
+   }
    if (ui::primaryButton(ICON_FA_FILE_EXPORT "  Export", {width, 0}) ||
        (ImGui::IsKeyPressed(ImGuiKey_Enter) && !ImGui::GetIO().WantTextInput))
    {

@@ -565,6 +565,17 @@ void testShrink()
    settings.innerLineShare = 1.0;
    const Image noInner = shrinkToSprite(render, palette, settings);
    check(noInner.at(2, 2) == red, "joint-arc colours never win a pixel");
+
+   // A part faded to 40 % by its colour keys keeps its shape and its fade.
+   Image faded = render;
+   for (Rgba& pixel : faded.pixels)
+   {
+      pixel.a = static_cast<uint8_t>(pixel.a * 2 / 5);
+   }
+   const Image fadedSprite = shrinkToSprite(faded, palette, settings);
+   check((fadedSprite.at(2, 2).a == 102) && (fadedSprite.at(2, 2).r == red.r), "a faded part stays visible, partly transparent");
+   check((fadedSprite.at(1, 1).a == 102) && (fadedSprite.at(1, 1).r == black.r), "its outline fades with it");
+   check(fadedSprite.at(0, 0).a == 0, "around it stays empty");
 }
 
 void testCycleTools()

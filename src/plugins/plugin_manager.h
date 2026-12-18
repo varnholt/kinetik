@@ -2,6 +2,7 @@
 
 #include <filesystem>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -33,6 +34,12 @@ public:
    // Unloads a plugin but keeps it listed, or loads it again.
    void setEnabled(Plugin& plugin, bool isEnabled);
 
+   // Plugins with these names are listed but not loaded when their folders load.
+   void setDisabledNames(std::set<std::string> names)
+   {
+      _disabledNames = std::move(names);
+   }
+
    // The plugin folder of the user: %APPDATA%/kinetik/plugins, ~/Library/Application
    // Support/kinetik/plugins or $XDG_CONFIG_HOME/kinetik/plugins (~/.config/...).
    static std::filesystem::path userFolder();
@@ -43,4 +50,5 @@ private:
    PluginHost* _host;
    std::vector<std::filesystem::path> _folders;
    std::vector<std::unique_ptr<Plugin>> _plugins;
+   std::set<std::string> _disabledNames;
 };

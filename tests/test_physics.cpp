@@ -8,6 +8,7 @@
 #include <string>
 
 #include "check.h"
+#include "core/animation_mixer.h"
 #include "core/physics.h"
 #include "core/sway.h"
 #include "io/spine_json.h"
@@ -284,10 +285,25 @@ void testRemovingSway(const Check& check)
    removeSway(rig, animations, hairBone);
    check(!hasSway(rig, animations[0]), "without constraints nothing sways");
 }
+
+// The mix preview and mix exports show the sway the animation has on its own.
+void testMixPlaysSway(const Check& check)
+{
+   Rig rig = makeHairRig();
+   makeSway(rig, hairBone, swayStyles().front());
+   const std::vector<Animation> animations{makeDash()};
+   constexpr int frame = 5;
+   const double seconds = (frame + 0.5) * thirtyFps / 1000.0;
+   const Pose mixed = mixTracks(rig, animations, {{{{0, 0.2}}, 1.0}}, seconds);
+   const double swaying = framePose(rig, animations[0], frame).bones[hairBone].rotation;
+   check(near(mixed.bones[hairBone].rotation, swaying), "the mix shows the hair swaying");
+   check(!near(swaying, samplePose(rig, animations[0], frame).bones[hairBone].rotation), "the sway differs from the keys");
+}
 }  // namespace
 
 void testPhysics(const Check& check)
 {
+   testMixPlaysSway(check);
    testSwaySettles(check);
    testSwayIsDeterministic(check);
    testLoopPreroll(check);

@@ -1,9 +1,11 @@
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 
 #include "editor/act_out_panel.h"
 #include "editor/editor.h"
 #include "editor/export_dialog.h"
+#include "editor/export_task.h"
 #include "exporters/export_all.h"
 
 // The open project: opening, saving, exporting, the recent files, undo and redo, and the files
@@ -17,9 +19,9 @@ constexpr const char* legacyRecentFilesName = "pixelpuppet_recent.txt";
 constexpr size_t maxRecentFiles = 8;
 constexpr std::chrono::seconds fileWatchInterval{1};
 
-void saveRecentFiles(const std::vector<std::string>& files)
+void saveRecentFiles(const std::vector<std::string>& files, const std::filesystem::path& folder)
 {
-   std::ofstream out(recentFilesName);
+   std::ofstream out(folder / recentFilesName);
    for (const auto& f : files)
    {
       out << f << '\n';
@@ -27,11 +29,13 @@ void saveRecentFiles(const std::vector<std::string>& files)
 }
 }  // namespace
 
-std::vector<std::string> Editor::loadRecentFiles()
+std::vector<std::string> Editor::loadRecentFiles() const
 {
    std::vector<std::string> files;
-   const bool useLegacy = !std::filesystem::exists(recentFilesName) && std::filesystem::exists(legacyRecentFilesName);
-   std::ifstream in(useLegacy ? legacyRecentFilesName : recentFilesName);
+   const auto current = _settingsFolder / recentFilesName;
+   const auto legacy = _settingsFolder / legacyRecentFilesName;
+   const bool useLegacy = !std::filesystem::exists(current) && std::filesystem::exists(legacy);
+   std::ifstream in(useLegacy ? legacy : current);
    for (std::string line; std::getline(in, line);)
    {
       if (!line.empty())
@@ -40,6 +44,11 @@ std::vector<std::string> Editor::loadRecentFiles()
       }
    }
    return files;
+}
+
+void Editor::saveUserSettings() const
+{
+   ::saveUserSettings(_userSettings, _settingsFolder);
 }
 
 void Editor::openProject(const std::filesystem::path& path)
@@ -67,7 +76,7 @@ void Editor::setProject(Project project)
    _selectedPart = -1;
    _isRigMode = false;
    _isUntitled = false;
-   _shownSkinName = defaultSkinName;
+   _shownSkinName = _project->settings.shownSkin.empty() ? std::string(defaultSkinName) : _project->settings.shownSkin;
    _revision = _savedRevision = _revision + 1;
    ++_renderRevision;
    _frameCache.clear();
@@ -84,7 +93,7 @@ void Editor::rememberRecentFile(const std::string& file)
    {
       _recentFiles.resize(maxRecentFiles);
    }
-   saveRecentFiles(_recentFiles);
+   saveRecentFiles(_recentFiles, _settingsFolder);
 }
 
 void Editor::saveProject()
@@ -112,8 +121,15 @@ void Editor::saveProject()
 
 void Editor::exportAll()
 {
-   if (!hasProject())
+   if (!hasProject() || isExporting())
    {
+      return;
+   }
+   const std::vector<const Exporter*> chosen = chosenExporters(_project->settings.exports);
+   if (std::ranges::all_of(chosen, [](const Exporter* exporter) { return exporter->runsOnAnyThread(); }))
+   {
+      _exportTask->start(*_project, skinsToExport(*_project, shownSkin()), chosen);
+      showStatus("Exporting...");
       return;
    }
    std::vector<const Animation*> all;
@@ -121,9 +137,35 @@ void Editor::exportAll()
    {
       all.push_back(&a);
    }
-   const ExportReport report = exportAnimations(*_project, all, skinsToExport(*_project, shownSkin()));
+   finishExport(exportAnimations(*_project, all, skinsToExport(*_project, shownSkin())), false);
+}
+
+bool Editor::isExporting() const
+{
+   return _exportTask->isRunning();
+}
+
+void Editor::cancelExport()
+{
+   _exportTask->cancel();
+}
+
+void Editor::updateExport()
+{
+   if (auto report = _exportTask->takeReport())
+   {
+      finishExport(*report, _exportTask->isCancelled());
+   }
+}
+
+void Editor::finishExport(const ExportReport& report, bool isCancelled)
+{
    _exportDialog->setLastReport(report);
-   if (report.errors.empty())
+   if (isCancelled)
+   {
+      showStatus("Export cancelled after " + std::to_string(report.written.size()) + " files");
+   }
+   else if (report.errors.empty())
    {
       showStatus(
          "Exported " + std::to_string(report.written.size()) + " files to " + _project->resolve(_project->settings.exports.folder).string()

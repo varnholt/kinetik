@@ -126,6 +126,39 @@ void testServerAndClient(const Check& check)
    server.stop();
    check(pumpUntil(server, client, [&] { return !client.isConnected(); }), "the client notices when the editor stops the link");
 }
+// A game that stops reading while the artist keeps editing: the editor keeps only the newest
+// character for it instead of piling up every change.
+void testStalledGameGetsOnlyTheNewest(const Check& check)
+{
+   LiveLinkServer server;
+   if (!server.start({0, false}))
+   {
+      check(false, "the server starts for the stalled game test");
+      return;
+   }
+   constexpr uint64_t publishCount = 200;
+   const std::string bigSkeleton(1024 * 1024, 'x');
+   server.publishSnapshot({1, "hero", bigSkeleton, "", {}});
+
+   live_link::Client client("stalled game");
+   uint64_t receivedCount = 0;
+   uint64_t lastRevision = 0;
+   client.onSnapshot = [&](const live_link::Snapshot& s)
+   {
+      ++receivedCount;
+      lastRevision = s.revision;
+   };
+   check(client.connect("127.0.0.1", server.port()), "the stalled game connects");
+   check(pumpUntil(server, client, [&] { return receivedCount == 1; }), "the stalled game gets the first character");
+
+   for (uint64_t revision = 2; revision <= publishCount; ++revision)
+   {
+      server.publishSnapshot({revision, "hero", bigSkeleton, "", {}});
+      server.poll();  // the game does not read meanwhile
+   }
+   check(pumpUntil(server, client, [&] { return lastRevision == publishCount; }), "the game catches up to the newest character");
+   check(receivedCount < publishCount / 4, "the changes it missed are not all sent: " + std::to_string(receivedCount) + " snapshots");
+}
 }  // namespace
 
 void testLiveLink(const Check& check)
@@ -133,4 +166,5 @@ void testLiveLink(const Check& check)
    testMessagesRoundTrip(check);
    testLineReader(check);
    testServerAndClient(check);
+   testStalledGameGetsOnlyTheNewest(check);
 }

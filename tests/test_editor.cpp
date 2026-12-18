@@ -14,6 +14,8 @@
 #include <live_link_client.h>
 
 #include "check.h"
+#include "core/key_edits.h"
+#include "core/rig_building.h"
 #include "editor/act_out_panel.h"
 #include "editor/auto_rig_dialog.h"
 #include "editor/editor.h"
@@ -99,14 +101,8 @@ void testLiveLinkSendsEdits(const Check& check, Editor& editor)
    constexpr std::chrono::milliseconds pause{5};
    LiveLinkPanel& link = editor.liveLinkPanel();
    check(!link.isOn(), "the live link is off until the artist turns it on");
-   // opening remembers the file in the recent list, which is written to the working folder
-   const auto workingFolder = std::filesystem::current_path();
-   const auto scratch = std::filesystem::temp_directory_path() / "kinetik_tests" / "live_link_editor";
-   std::filesystem::create_directories(scratch);
-   std::filesystem::current_path(scratch);
    editor.openProject(EXAMPLE_PROJECT_FILE);
-   std::filesystem::current_path(workingFolder);
-   link.settings().port = 0;
+   LiveLinkPanel::setSettings(editor, {0, false});
    link.setOn(editor, true);
    check(link.isOn(), "the live link starts");
 
@@ -232,7 +228,7 @@ void testAutoRigCommands(const Check& check)
    }
    savePng(picture, folder / "worm.png");
 
-   Editor editor;
+   Editor editor(emptyTestFolder("auto_rig_settings"));
    AutoRigPlan whole;
    whole.source = folder / "worm.png";
    whole.proposal = withWholePicture(proposeFromShape(picture), "worm", picture);
@@ -273,10 +269,133 @@ void testAutoRigCommands(const Check& check)
    );
 }
 
+namespace
+{
+// Waits for the editor's export to finish, as its frames would.
+bool waitForExport(Editor& editor)
+{
+   const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(120);
+   while (editor.isExporting() && (std::chrono::steady_clock::now() < end))
+   {
+      std::this_thread::sleep_for(std::chrono::milliseconds(10));
+   }
+   editor.updateExport();
+   return !editor.isExporting();
+}
+
+// Exporting runs beside the editor: it returns at once, then reports; it can be cancelled.
+void testExportRunsInTheBackground(const Check& check)
+{
+   Editor editor(emptyTestFolder("export_editor"));
+   editor.openProject(EXAMPLE_PROJECT_FILE);
+   const auto folder = emptyTestFolder("export_editor_files");
+   editor.project().settings.exports.folder = folder.string();
+
+   editor.exportAll();
+   check(editor.isExporting() && (editor.statusMessage() == "Exporting..."), "export returns at once and runs beside the editor");
+   check(waitForExport(editor), "the export finishes");
+   check(editor.statusMessage().starts_with("Exported "), "the status bar reports the finished export: " + editor.statusMessage());
+   check(!std::filesystem::is_empty(folder), "the files are written");
+
+   std::filesystem::remove_all(folder);
+   editor.exportAll();
+   editor.cancelExport();
+   check(waitForExport(editor), "a cancelled export stops");
+   check(editor.statusMessage().starts_with("Export cancelled"), "the status bar says the export was cancelled");
+}
+
+// The skin on screen is saved with the project and shown again when it opens.
+void testShownSkinIsRemembered(const Check& check)
+{
+   const auto folder = emptyTestFolder("shown_skin");
+   const std::filesystem::path example = std::filesystem::path(EXAMPLE_PROJECT_FILE).parent_path().parent_path();
+   std::filesystem::copy(example, folder, std::filesystem::copy_options::recursive);
+   const auto projectFile = folder / "spine" / std::filesystem::path(EXAMPLE_PROJECT_FILE).filename();
+   {
+      Editor editor(folder);
+      editor.openProject(projectFile);
+      editor.project().spine.rig.skins.push_back({"armour", {}});
+      editor.showSkin(0);
+      editor.saveProject();
+   }
+   Editor reopened(folder);
+   reopened.openProject(projectFile);
+   check(reopened.hasProject() && (reopened.shownSkin() == 0), "the skin shown when saving is shown again after opening");
+}
+
+// Renaming a part keeps its colour keys through saving and opening.
+void testRenamedPartKeepsColorKeys(const Check& check)
+{
+   const auto folder = emptyTestFolder("renamed_part");
+   const std::filesystem::path example = std::filesystem::path(EXAMPLE_PROJECT_FILE).parent_path().parent_path();
+   std::filesystem::copy(example, folder, std::filesystem::copy_options::recursive);
+   const auto projectFile = folder / "spine" / std::filesystem::path(EXAMPLE_PROJECT_FILE).filename();
+   {
+      Editor editor(folder);
+      editor.openProject(projectFile);
+      setKey(editor.project().spine.animations[0].colors[0], 1, Color{1, 0, 0, 0.5});
+      editor.editRig("rename", [&] { renamePart(editor.project().spine.rig, 0, "renamed_part"); });
+      editor.saveProject();
+   }
+   Editor reopened(folder);
+   reopened.openProject(projectFile);
+   const Animation& animation = reopened.project().spine.animations[0];
+   const int slot = reopened.rig().findSlot("renamed_part");
+   check((slot >= 0) && animation.colors.contains(slot) && !animation.colors.at(slot).empty(), "a renamed part keeps its colour keys");
+}
+
+// Save as writes the character with its images to a new place, and goes on there.
+void testSaveAs(const Check& check)
+{
+   const auto folder = emptyTestFolder("save_as");
+   Editor editor(folder);
+   editor.openProject(EXAMPLE_PROJECT_FILE);
+   const size_t animations = editor.project().spine.animations.size();
+   editor.saveCharacterAs(folder / "copy" / "hero.json");
+   check(editor.project().projectFile() == folder / "copy" / "hero.kinetik.json", "the editor goes on with the saved copy");
+
+   Editor reopened(folder);
+   reopened.openProject(folder / "copy" / "hero.kinetik.json");
+   check(reopened.hasProject() && (reopened.project().spine.animations.size() == animations), "the copy opens with every animation");
+   const auto pngCount = [](const std::filesystem::path& imageFolder)
+   {
+      std::error_code error;
+      return std::ranges::count_if(
+         std::filesystem::directory_iterator(imageFolder, error), [](const auto& entry) { return entry.path().extension() == ".png"; }
+      );
+   };
+   check(
+      (pngCount(reopened.project().spine.imagesFolder) > 0) &&
+         (pngCount(reopened.project().spine.imagesFolder) == pngCount(Project::open(EXAMPLE_PROJECT_FILE)->spine.imagesFolder)),
+      "the copy has the part images"
+   );
+}
+
+// The live link's port and reach, and the recent files, are there again in the next session.
+void testSettingsAreRemembered(const Check& check)
+{
+   const auto folder = emptyTestFolder("editor_settings");
+   {
+      Editor editor(folder);
+      check(editor.userSettings().link == LinkSettings{}, "a first session starts with the default live link settings");
+      LiveLinkPanel::setSettings(editor, {4321, true});
+      editor.openProject(EXAMPLE_PROJECT_FILE);
+   }
+   Editor next(folder);
+   check(next.userSettings().link == (LinkSettings{4321, true}), "the live link port and reach are remembered");
+   check((next.recentFiles().size() == 1), "the recent files are kept in the settings folder");
+}
+}  // namespace
+
 void testEditor(const Check& check)
 {
    testShortcutClashRules(check);
-   Editor editor;
+   testSettingsAreRemembered(check);
+   testExportRunsInTheBackground(check);
+   testShownSkinIsRemembered(check);
+   testRenamedPartKeepsColorKeys(check);
+   testSaveAs(check);
+   Editor editor(emptyTestFolder("editor"));
    testEditorShortcuts(check, editor);
    testImporters(check, editor);
    testCopyAnimationsCommand(check, editor);

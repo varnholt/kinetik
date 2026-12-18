@@ -74,6 +74,7 @@ struct ProjectSettings
    PixelSettings pixel;
    ExportSettings exports;
    ReferenceSettings reference;
+   std::string shownSkin;  // the skin the editor showed last; empty: the default skin
    std::map<std::string, AnimationTiming> timings;
    LayerSource layerSource;  // empty file: the parts were not imported from a layered drawing
    nlohmann::ordered_json poses = nlohmann::ordered_json::array();

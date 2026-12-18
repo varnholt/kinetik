@@ -201,8 +201,9 @@ void Editor::chooseCharacterLocation()
       _rigPathRequest = RigPathRequest::SaveCharacter;
       return;
    }
-   const std::wstring suggested = std::filesystem::path(std::string(newCharacterName) + skeletonExtension).wstring();
-   if (const auto file = askForFileToSave(FileChoice::Skeleton, suggested))
+   const std::filesystem::path suggested =
+      _isUntitled ? std::filesystem::path(std::string(newCharacterName) + skeletonExtension) : _project->skeletonFile().filename();
+   if (const auto file = askForFileToSave(FileChoice::Skeleton, suggested.wstring()))
    {
       saveCharacterAs(*file);
    }
@@ -233,7 +234,7 @@ void Editor::drawRigPathPopup()
       return;
    }
    const bool isAddingImages = _rigPathRequest == RigPathRequest::AddImages;
-   const char* title = isAddingImages ? "Add images" : "Save the new character";
+   const char* title = isAddingImages ? "Add images" : (_isUntitled ? "Save the new character" : "Save as");
    if (!ImGui::IsPopupOpen(title))
    {
       ImGui::OpenPopup(title);

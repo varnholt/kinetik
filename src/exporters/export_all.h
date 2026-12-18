@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -12,6 +13,26 @@
 // goes into the export folder, every other skin into a folder of its name inside it, with the
 // same file names, so a game can swap a whole skin by its folder.
 ExportReport exportAnimations(const Project& project, const std::vector<const Animation*>& animations, const std::vector<int>& skins);
+
+// How far an export got, and a way to stop it, for an export on a thread of its own.
+struct ExportProgress
+{
+   std::atomic<int> done = 0;  // animations written, counted once per skin
+   std::atomic<int> total = 0;
+   std::atomic<bool> isCancelled = false;  // stops before the next animation
+};
+
+// The formats the settings choose, in the registry's order.
+std::vector<const Exporter*> chosenExporters(const ExportSettings& settings);
+
+// Writes the `chosen` formats; reports to `progress` and stops early when it is cancelled.
+ExportReport exportAnimations(
+   const Project& project,
+   const std::vector<const Animation*>& animations,
+   const std::vector<int>& skins,
+   const std::vector<const Exporter*>& chosen,
+   ExportProgress& progress
+);
 
 // The folder a skin is exported to.
 std::filesystem::path skinExportFolder(const Project& project, int skin);

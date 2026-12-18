@@ -115,6 +115,11 @@ OutputStyle Exporter::style() const
    return OutputStyle::PixelArt;
 }
 
+bool Exporter::runsOnAnyThread() const
+{
+   return true;
+}
+
 void Exporter::exportSkin(ExportJob&) const
 {
 }
