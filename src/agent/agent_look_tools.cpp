@@ -1,6 +1,6 @@
 #include <algorithm>
 #include <cmath>
-#include <format>
+#include <sstream>
 
 #include "agent/agent_arguments.h"
 #include "agent/agent_tools.h"
@@ -164,16 +164,10 @@ Picture enlargedIfSmall(Picture picture)
 std::string mappingNote(const Picture& picture)
 {
    const Affine& v = picture.view;
-   return std::format(
-      "{} x {} pixels. A rig point (x, y) shows at picture pixel ({:g} * x + {:g}, {:g} * y + {:g}); x to the right, y down in "
-      "the picture, y up in rig space.",
-      picture.image.width,
-      picture.image.height,
-      v.a,
-      v.tx,
-      v.d,
-      v.ty
-   );
+   std::ostringstream note;  // six significant digits, like %g
+   note << picture.image.width << " x " << picture.image.height << " pixels. A rig point (x, y) shows at picture pixel (" << v.a
+        << " * x + " << v.tx << ", " << v.d << " * y + " << v.ty << "); x to the right, y down in the picture, y up in rig space.";
+   return note.str();
 }
 }  // namespace
 

@@ -407,7 +407,7 @@ void AgentTools::addAnimationTools()
       {
          Project& project = openProject(_editor);
          const std::string name = arguments.at("name").get<std::string>();
-         if (std::ranges::contains(project.spine.animations, name, &Animation::name))
+         if (project.spine.animations.end() != std::ranges::find(project.spine.animations, name, &Animation::name))
          {
             throw ToolError("there is an animation " + name + " already");
          }

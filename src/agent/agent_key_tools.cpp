@@ -175,7 +175,7 @@ KeyItem readKeyItem(const Rig& rig, const Animation& animation, const Json& entr
       {
          const Json& picture = entry["picture"];
          const std::vector<std::string> pictures = rig.attachmentNames(item.part);
-         if (!picture.is_null() && !std::ranges::contains(pictures, picture.get<std::string>()))
+         if (!picture.is_null() && (std::ranges::find(pictures, picture.get<std::string>()) == pictures.end()))
          {
             throw ToolError(entry["part"].get<std::string>() + " has no picture " + picture.dump());
          }
