@@ -189,6 +189,22 @@ else()
     target_compile_options(kinetik_core PUBLIC -Wall -Wextra)
 endif()
 
+# Live link: sends the character to running games (link/PROTOCOL.md).
+add_library(
+    kinetik_link STATIC
+    src/link/link_protocol.cpp
+    src/link/link_protocol.h
+    src/link/link_snapshot.cpp
+    src/link/link_snapshot.h
+    src/link/live_link_server.cpp
+    src/link/live_link_server.h
+    src/link/tcp_socket.cpp
+    src/link/tcp_socket.h)
+target_link_libraries(kinetik_link PUBLIC kinetik_core)
+if(WIN32)
+    target_link_libraries(kinetik_link PUBLIC ws2_32)
+endif()
+
 # Motion from video: turning a filmed person into keys. Retargeting and key reduction always build;
 # reading videos and tracking poses depend on the system and on KINETIK_POSE_TRACKING.
 if(KINETIK_POSE_TRACKING)
@@ -306,6 +322,8 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/importers.cpp
         src/editor/importers.h
         src/editor/key_commands.cpp
+        src/editor/live_link_panel.cpp
+        src/editor/live_link_panel.h
         src/editor/main_menu.cpp
         src/editor/main_menu.h
         src/editor/main_toolbar.cpp
@@ -350,7 +368,7 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/widgets.cpp
         src/editor/widgets.h)
     target_include_directories(kinetik_editor PUBLIC ${icon_font_headers_SOURCE_DIR})
-    target_link_libraries(kinetik_editor PUBLIC kinetik_core kinetik_motion imgui_lib)
+    target_link_libraries(kinetik_editor PUBLIC kinetik_core kinetik_link kinetik_motion imgui_lib)
 
     add_executable(kinetik WIN32 src/main.cpp)
     target_link_libraries(kinetik PRIVATE kinetik_editor)
@@ -375,10 +393,13 @@ if(KINETIK_BUILD_TESTS)
         tests/layered_fixtures.h
         tests/motion_tests.cpp
         tests/motion_tests.h
+        tests/test_live_link.cpp
         tests/test_main.cpp
         tests/test_slot_keys.cpp
         tests/test_smooth_output.cpp)
-    target_link_libraries(kinetik_tests PRIVATE kinetik_core kinetik_motion)
+    target_link_libraries(kinetik_tests PRIVATE kinetik_core kinetik_link kinetik_motion)
+    # the C++ game client, checked against the editor's server
+    target_include_directories(kinetik_tests PRIVATE link/clients/cpp)
     if(KINETIK_POSE_TRACKING)
         add_pose_tracking_files(kinetik_tests)
     endif()

@@ -6,6 +6,7 @@
 #include "editor/curve_panel.h"
 #include "editor/event_popup.h"
 #include "editor/export_dialog.h"
+#include "editor/live_link_panel.h"
 #include "editor/main_toolbar.h"
 #include "editor/motion_from_video_dialog.h"
 #include "editor/new_cycle_dialog.h"
@@ -47,6 +48,7 @@ void Editor::addBuiltInPanels()
    _motionFromVideoDialog = addBuiltInPanel<MotionFromVideoDialog>();
    _commandPalette = addBuiltInPanel<CommandPalette>();
    _newCycleDialog = addBuiltInPanel<NewCycleDialog>();
+   _liveLinkPanel = addBuiltInPanel<LiveLinkPanel>();
 }
 
 void Editor::addPanel(std::unique_ptr<Panel> panel)

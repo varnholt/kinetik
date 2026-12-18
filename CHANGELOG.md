@@ -27,3 +27,4 @@ The first release, built up feature by feature (see [ROADMAP.md](ROADMAP.md)).
 - Events on frames (footstep, hit) with optional values, and hitboxes on bones; both go to Spine JSON and, per frame, into the sheet JSON exports.
 - Show and hide hitboxes with Shift+H; H alone marks a hand or foot in Rig mode.
 - Smooth output: one-click export presets; Spine JSON with a packed texture atlas any Spine runtime loads; full-size anti-aliased PNG sequences; MP4 or WebM videos through FFmpeg when installed, animated PNG otherwise (`kinetik_cli export --format`).
+- Live link: one click in the status bar sends every edit to the running game at once and lets it follow the animation shown; an open protocol on this computer only (link/PROTOCOL.md) with drop-in clients for Godot, Unity and C++.

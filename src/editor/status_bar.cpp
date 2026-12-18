@@ -4,6 +4,7 @@
 #include <IconsFontAwesome6.h>
 
 #include "editor/editor.h"
+#include "editor/live_link_panel.h"
 #include "editor/theme.h"
 
 // The status bar: what is being edited on the left, the last message on the right.
@@ -52,6 +53,8 @@ void Editor::drawStatusBar()
    ImGui::PopStyleVar(3);
    ImGui::AlignTextToFramePadding();
    drawEditingState();
+   ImGui::SameLine(0, theme::px(24));
+   _liveLinkPanel->drawStatusButton(*this);
    drawStatusMessage();
    ImGui::End();
 }
