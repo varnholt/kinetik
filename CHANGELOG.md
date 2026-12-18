@@ -3,6 +3,9 @@
 ## Unreleased
 
 - Kinetik has an app icon: on the window, the task bar and the Windows executables.
+- Long thin parts (tails, whiskers, ropes) bend smoothly: Make it bend puts points all along them, spaced by the part's thickness instead of its length.
+- Paths: end a chain at any bone (**End the chain at ...** in Properties), so a head on a neck or a hand on an arm keeps its own angle instead of following the path.
+- Paths: a chain runs on past bones on its side (fins, legs), through the bone that starts at the tip.
 - Paths: a body that follows a path moves before the IK of the legs hanging on it, so the feet stay on their targets instead of being left behind.
 
 ## 1.0.1

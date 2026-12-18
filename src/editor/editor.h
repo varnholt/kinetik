@@ -223,6 +223,7 @@ public:
    // only one there is), with Spine's usual settings for chains.
    void followPathWithSelectedChain();
    void stopFollowingPath(int constraint);
+   void endPathChainAtSelectedBone();
 
    // Runs `change` as one undoable step and refreshes everything that depends on the document.
    void edit(const std::string& label, const std::function<void()>& change);
