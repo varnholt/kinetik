@@ -85,9 +85,7 @@ void ActOutPanel::start(Editor& editor, bool withCountIn)
    if (withCountIn)
    {
       _stage = Stage::CountIn;
-      _countInEnd = std::chrono::steady_clock::now() + std::chrono::duration_cast<std::chrono::steady_clock::duration>(
-                                                          std::chrono::duration<double>(countInBeats * secondsPerCountInBeat)
-                                                       );
+      _countInSecondsLeft = countInBeats * secondsPerCountInBeat;
       return;
    }
    startRecording(editor);
@@ -189,7 +187,7 @@ void ActOutPanel::cleanUpLastPass(Editor& editor, const TakeCleanup& cleanup)
 
 double ActOutPanel::countInSecondsLeft() const
 {
-   return std::chrono::duration<double>(_countInEnd - std::chrono::steady_clock::now()).count();
+   return _countInSecondsLeft;
 }
 
 void ActOutPanel::update(Editor& editor)
@@ -198,6 +196,10 @@ void ActOutPanel::update(Editor& editor)
    {
       stop(editor);
       return;
+   }
+   if (_stage == Stage::CountIn)
+   {
+      _countInSecondsLeft -= ImGui::GetIO().DeltaTime;
    }
    if ((_stage == Stage::CountIn) && (countInSecondsLeft() <= 0))
    {

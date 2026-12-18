@@ -1,6 +1,5 @@
 #pragma once
 
-#include <chrono>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -84,7 +83,6 @@ private:
    int _previewed = 0;  // source animation shown in the panes
    double _shownSeconds = 0;
    bool _isPlaying = true;
-   std::chrono::steady_clock::time_point _lastTick;
 
    CharacterView _sourceView;
    CharacterView _targetView;

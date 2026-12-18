@@ -1,6 +1,5 @@
 #pragma once
 
-#include <chrono>
 #include <cstdint>
 #include <optional>
 #include <vector>
@@ -85,7 +84,7 @@ private:
    double countInSecondsLeft() const;
 
    Stage _stage = Stage::Idle;
-   std::chrono::steady_clock::time_point _countInEnd;
+   double _countInSecondsLeft = 0;
    float _speed = 0.5f;  // playback speed while recording, for precision
    float _speedBefore = 1.0f;
    int _previousFrame = 0;

@@ -408,7 +408,6 @@ void MotionFromVideoDialog::drawTimeline(float width)
    if (ui::iconButton(_isPlaying ? ICON_FA_PAUSE : ICON_FA_PLAY, _isPlaying ? "Pause" : "Play the trimmed part"))
    {
       _isPlaying = !_isPlaying;
-      _lastTick = std::chrono::steady_clock::now();
    }
    ImGui::SameLine();
    const double total = std::max(_clip->track.lastSeconds(), 1e-6);
@@ -627,9 +626,7 @@ void MotionFromVideoDialog::advancePlayback()
    {
       return;
    }
-   const auto now = std::chrono::steady_clock::now();
-   _shownSeconds += std::chrono::duration<double>(now - _lastTick).count();
-   _lastTick = now;
+   _shownSeconds += ImGui::GetIO().DeltaTime;
    if ((_shownSeconds > _endSeconds) || (_shownSeconds < _startSeconds))
    {
       _shownSeconds = _startSeconds;

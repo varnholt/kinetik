@@ -440,6 +440,8 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/rig_panel.h
         src/editor/rig_stage.cpp
         src/editor/rig_stage.h
+        src/editor/scripted_mouse.cpp
+        src/editor/scripted_mouse.h
         src/editor/scripted_panel.cpp
         src/editor/scripted_panel.h
         src/editor/skins_panel.cpp

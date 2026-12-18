@@ -21,6 +21,7 @@
 #include "editor/editor.h"
 #include "editor/live_link_panel.h"
 #include "editor/pixel_panel.h"
+#include "editor/scripted_mouse.h"
 #include "exporters/exporter_registry.h"
 #include "layered_fixtures.h"
 
@@ -55,6 +56,36 @@ void testShortcutClashRules(const Check& check)
       clashes({commandOn("b", ImGuiKey_C, CommandContext::Everywhere), commandOn("a", ImGuiKey_C, CommandContext::Animating, "b")}) == 1,
       "going before another command only works when added first"
    );
+}
+
+// Scripted mouse input for pictures and recordings: a drag glides between its points, a click
+// lands exactly on its point and presses and releases once.
+void testScriptedMouse(const Check& check)
+{
+   ScriptedMouse mouse;
+   mouse.add({.x = 100, .y = 50, .button = 0, .isReleasing = false});
+   mouse.add({.x = 160, .y = 80});
+   mouse.add({.x = 160, .y = 80, .button = 0, .isPressing = false});
+   const int step = ScriptedMouse::framesPerStep;
+   check(mouse.frameCount() == 3 * step, "three steps take their frames");
+
+   const MouseFrame press = mouse.frame(1);
+   check((press.x == 100) && (press.y == 50) && (press.pressedButton == 0), "the drag presses at its first point");
+   check(press.releasedButton < 0, "a press step keeps the button down");
+
+   const MouseFrame halfway = mouse.frame(step + (step / 2) - 1);
+   check((halfway.x == 130) && (halfway.y == 65), "the move glides halfway in half its frames");
+   check((mouse.frame(2 * step - 1).x == 160), "the move arrives at its point");
+
+   bool isReleased = false;
+   for (int frame = 0; frame < mouse.frameCount() + step; ++frame)
+   {
+      const MouseFrame now = mouse.frame(frame);
+      check((now.pressedButton < 0) || (frame == 1), "the button goes down once");
+      isReleased = isReleased || (now.releasedButton == 0);
+   }
+   check(isReleased, "the drag releases at its last point");
+   check(mouse.frame(10 * step).x == 160, "after the last step the mouse rests there");
 }
 
 void testEditorShortcuts(const Check& check, const Editor& editor)
@@ -424,6 +455,7 @@ void testEditor(const Check& check)
 {
    testPixelPreviewFollowsPixelArt(check);
    testShortcutClashRules(check);
+   testScriptedMouse(check);
    testSettingsAreRemembered(check);
    testExportRunsInTheBackground(check);
    testShownSkinIsRemembered(check);

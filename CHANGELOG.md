@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Snapshot runs can record: `KINETIK_SNAPSHOT_FRAMES` saves every frame with the mouse cursor, on a steady 60 frames a second clock, and scripted drags glide between their points ([technical notes](docs/technical.md#screenshots-without-a-person-at-the-screen)).
 - Example character: a fire-breathing dragon end boss with 9 animations, a second skin, hit boxes and events. It opens the README.
 - Kinetik has an app icon: on the window, the task bar and the Windows executables.
 - AI agents: `kinetik_mcp` lets Claude Code and other agents build, animate, look at and export characters, and work live in the open editor when you tick "Let AI agents edit" in the live link popup ([AI agents](docs/ai-agents.md)).
