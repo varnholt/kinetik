@@ -108,6 +108,8 @@ add_library(
     src/core/pose.h
     src/core/project.cpp
     src/core/project.h
+    src/core/retarget.cpp
+    src/core/retarget.h
     src/core/rasterizer.cpp
     src/core/rasterizer.h
     src/core/rig.cpp
@@ -376,6 +378,7 @@ if(KINETIK_BUILD_TESTS)
         tests/motion_tests.cpp
         tests/motion_tests.h
         tests/test_main.cpp
+        tests/test_retarget.cpp
         tests/test_slot_keys.cpp
         tests/test_smooth_output.cpp)
     target_link_libraries(kinetik_tests PRIVATE kinetik_core kinetik_motion)

@@ -14,3 +14,6 @@ void testSmoothOutput(const Check& check);
 
 // The editor's shortcuts and importers (test_editor.cpp), when the editor is built.
 void testEditor(const Check& check);
+
+// Copying animations to another character (test_retarget.cpp).
+void testRetarget(const Check& check);
