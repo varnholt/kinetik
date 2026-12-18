@@ -321,8 +321,6 @@ void Editor::toggleSelectedLimbEnd()
 
 void Editor::registerRigCommands()
 {
-   auto add = [this](std::string name, std::string label, ImGuiKeyChord chord, std::function<void()> run, std::function<bool()> enabled)
-   { addCommand(std::move(name), std::move(label), chord, std::move(run), std::move(enabled)); };
    auto hasProjectCheck = [this] { return hasProject(); };
    auto inRigMode = [this] { return _isRigMode; };
    // The root holds everything and stays.
@@ -337,14 +335,41 @@ void Editor::registerRigCommands()
       selectPart(std::clamp(part + step, 0, static_cast<int>(rig().slots.size()) - 1));
    };
 
-   add("Rig mode: build the character from images", "R", ImGuiKey_R, [this] { toggleRigMode(); }, hasProjectCheck);
-   add("New character", "", 0, [this] { newCharacter(); }, [] { return true; });
-   add("Add images as parts...", "", 0, [this] { chooseImagesToAdd(); }, hasProjectCheck);
-   add("Arrange tool (move parts, their joints and bones)", "V", ImGuiKey_V, [this] { rigTool = RigTool::Arrange; }, inRigMode);
-   add("Bone tool (draw bones)", "N", ImGuiKey_N, [this] { rigTool = RigTool::Bones; }, inRigMode);
-   add("Delete the selected part or bone", "Delete", ImGuiKey_Delete, [this] { deleteSelectedRigItem(); }, canDelete);
-   add("Rename the selected part or bone", "F2", ImGuiKey_F2, [this] { _rigPanel->startRename(); }, hasBone);
-   add("Hand or foot: set up IK for the selected part", "H", ImGuiKey_H, [this] { toggleSelectedLimbEnd(); }, hasBone);
-   add("Bring the selected part forward", "Page Up", ImGuiKey_PageUp, [moveInOrder] { moveInOrder(1); }, hasPart);
-   add("Send the selected part backward", "Page Down", ImGuiKey_PageDown, [moveInOrder] { moveInOrder(-1); }, hasPart);
+   addCommand("Rig mode: build the character from images", "R", ImGuiKey_R, [this] { toggleRigMode(); }, hasProjectCheck);
+   addCommand("New character", "", 0, [this] { newCharacter(); }, [] { return true; });
+   addCommand("Add images as parts...", "", 0, [this] { chooseImagesToAdd(); }, hasProjectCheck);
+   addCommand(
+      "Arrange tool (move parts, their joints and bones)",
+      "V",
+      ImGuiKey_V,
+      [this] { rigTool = RigTool::Arrange; },
+      inRigMode,
+      CommandContext::RigMode
+   );
+   addCommand("Bone tool (draw bones)", "N", ImGuiKey_N, [this] { rigTool = RigTool::Bones; }, inRigMode, CommandContext::RigMode);
+   addCommand(
+      "Delete the selected part or bone", "Delete", ImGuiKey_Delete, [this] { deleteSelectedRigItem(); }, canDelete, CommandContext::RigMode
+   );
+   addCommand(
+      "Rename the selected part or bone", "F2", ImGuiKey_F2, [this] { _rigPanel->startRename(); }, hasBone, CommandContext::RigMode
+   );
+   addCommand(
+      "Hand or foot: set up IK for the selected part",
+      "H",
+      ImGuiKey_H,
+      [this] { toggleSelectedLimbEnd(); },
+      hasBone,
+      CommandContext::RigMode
+   );
+   addCommand(
+      "Bring the selected part forward", "Page Up", ImGuiKey_PageUp, [moveInOrder] { moveInOrder(1); }, hasPart, CommandContext::RigMode
+   );
+   addCommand(
+      "Send the selected part backward",
+      "Page Down",
+      ImGuiKey_PageDown,
+      [moveInOrder] { moveInOrder(-1); },
+      hasPart,
+      CommandContext::RigMode
+   );
 }

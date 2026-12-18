@@ -257,13 +257,16 @@ if(KINETIK_BUILD_EDITOR)
     target_include_directories(imgui_lib PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends)
     target_link_libraries(imgui_lib PUBLIC glfw OpenGL::GL)
 
-    add_executable(
-        kinetik WIN32
+    # The editor without its window, so the tests can check its commands and importers.
+    add_library(
+        kinetik_editor STATIC
         ${EMBEDDED_FONT_SOURCES}
         src/editor/animations_panel.cpp
         src/editor/animations_panel.h
         src/editor/command_palette.cpp
         src/editor/command_palette.h
+        src/editor/commands.cpp
+        src/editor/commands.h
         src/editor/curve_panel.cpp
         src/editor/curve_panel.h
         src/editor/dock_layout.cpp
@@ -331,10 +334,12 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/viewport_panel.cpp
         src/editor/viewport_panel.h
         src/editor/widgets.cpp
-        src/editor/widgets.h
-        src/main.cpp)
-    target_include_directories(kinetik PRIVATE ${icon_font_headers_SOURCE_DIR})
-    target_link_libraries(kinetik PRIVATE kinetik_core kinetik_motion imgui_lib)
+        src/editor/widgets.h)
+    target_include_directories(kinetik_editor PUBLIC ${icon_font_headers_SOURCE_DIR})
+    target_link_libraries(kinetik_editor PUBLIC kinetik_core kinetik_motion imgui_lib)
+
+    add_executable(kinetik WIN32 src/main.cpp)
+    target_link_libraries(kinetik PRIVATE kinetik_editor)
     if(KINETIK_POSE_TRACKING)
         add_pose_tracking_files(kinetik)
     endif()
@@ -366,5 +371,10 @@ if(KINETIK_BUILD_TESTS)
         kinetik_tests
         PRIVATE EXAMPLE_PROJECT_FILE="${CMAKE_SOURCE_DIR}/examples/player/spine/player.kinetik.json"
     )
+    if(KINETIK_BUILD_EDITOR)
+        target_sources(kinetik_tests PRIVATE tests/test_editor.cpp)
+        target_link_libraries(kinetik_tests PRIVATE kinetik_editor)
+        target_compile_definitions(kinetik_tests PRIVATE KINETIK_HAS_EDITOR)
+    endif()
     add_test(NAME kinetik_tests COMMAND kinetik_tests)
 endif()

@@ -14,6 +14,7 @@
 
 #include "core/key_edits.h"
 #include "core/project.h"
+#include "editor/commands.h"
 #include "editor/editor_state.h"
 #include "editor/history.h"
 #include "editor/importers.h"
@@ -34,15 +35,6 @@ class NewCycleDialog;
 class EventPopup;
 class MotionFromVideoDialog;
 class RigPanel;
-
-struct Command
-{
-   std::string name;
-   std::string shortcutLabel;
-   ImGuiKeyChord chord = 0;
-   std::function<void()> run;
-   std::function<bool()> isEnabled;
-};
 
 // A rendered frame: the large art and its sprite, as images and textures.
 struct RenderedFrame
@@ -238,6 +230,19 @@ public:
       return _commands;
    }
 
+   // Adds a command to the palette and, with a chord, to the shortcuts. It runs only in `context`
+   // and while `isEnabled` says so. Shortcuts run the first enabled command on a chord, so a command
+   // that `goesBefore` another on the same chord is added before it.
+   void addCommand(
+      std::string name,
+      std::string shortcutLabel,
+      ImGuiKeyChord chord,
+      std::function<void()> run,
+      std::function<bool()> isEnabled,
+      CommandContext context = CommandContext::Everywhere,
+      std::string goesBefore = {}
+   );
+
    // The command with this name from the palette, or null.
    const Command* findCommand(std::string_view name) const;
    void runCommand(std::string_view name);
@@ -319,8 +324,7 @@ private:
       return added;
    }
 
-   void
-   addCommand(std::string name, std::string shortcutLabel, ImGuiKeyChord chord, std::function<void()> run, std::function<bool()> isEnabled);
+   bool isContextActive(CommandContext context) const;
    static std::vector<std::string> loadRecentFiles();
    void addBuiltInPanels();
    void buildMainMenu();  // in editor_commands.cpp

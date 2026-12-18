@@ -315,7 +315,7 @@ void ViewportPanel::drawViewToggles(Editor& editor, ImVec2 areaMin)
       v.showMotionPath = !v.showMotionPath;
    }
    ImGui::SameLine();
-   if (ui::toggleButton(ICON_FA_VECTOR_SQUARE, v.showHitboxes, "Hitboxes: add one to the selected bone in Properties", "H"))
+   if (ui::toggleButton(ICON_FA_VECTOR_SQUARE, v.showHitboxes, "Hitboxes: add one to the selected bone in Properties", "Shift+H"))
    {
       v.showHitboxes = !v.showHitboxes;
    }

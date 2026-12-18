@@ -12,8 +12,6 @@ constexpr double stretchFactor = 2.0;
 // key is selected.
 void Editor::registerKeyCommands()
 {
-   auto add = [this](std::string name, std::string label, ImGuiKeyChord chord, std::function<void()> run, std::function<bool()> enabled)
-   { addCommand(std::move(name), std::move(label), chord, std::move(run), std::move(enabled)); };
    auto hasAnimation = [this] { return animation() != nullptr; };
    auto hasSelectedKeys = [this] { return (animation() != nullptr) && !selectedKeys.empty(); };
    auto moveBy = [this](int frames)
@@ -34,7 +32,7 @@ void Editor::registerKeyCommands()
       edit("scale key timing", [this, first, factor] { selectedKeys = scaleKeyTiming(*animation(), selectedKeys, first, factor); });
    };
 
-   add(
+   addCommand(
       "Select all keys",
       "Ctrl+A",
       ImGuiMod_Ctrl | ImGuiKey_A,
@@ -43,11 +41,19 @@ void Editor::registerKeyCommands()
          const std::vector<KeyRef> keys = allKeys(*animation());
          selectedKeys = KeySelection(keys.begin(), keys.end());
       },
-      hasAnimation
+      hasAnimation,
+      CommandContext::Animating
    );
-   add("Deselect keys", "Ctrl+Shift+A", ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_A, [this] { selectedKeys.clear(); }, hasSelectedKeys);
-   add("Select the keys on this frame", "", 0, [this] { selectedKeys = keysOnFrame(*animation(), _frame); }, hasAnimation);
-   add(
+   addCommand(
+      "Deselect keys",
+      "Ctrl+Shift+A",
+      ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_A,
+      [this] { selectedKeys.clear(); },
+      hasSelectedKeys,
+      CommandContext::Animating
+   );
+   addCommand("Select the keys on this frame", "", 0, [this] { selectedKeys = keysOnFrame(*animation(), _frame); }, hasAnimation);
+   addCommand(
       "Copy keys",
       "Ctrl+C",
       ImGuiMod_Ctrl | ImGuiKey_C,
@@ -57,9 +63,11 @@ void Editor::registerKeyCommands()
          clipboardPose.reset();
          showStatus("Keys copied: Ctrl+V pastes them on the current frame");
       },
-      hasSelectedKeys
+      hasSelectedKeys,
+      CommandContext::Animating,
+      "Copy pose"
    );
-   add(
+   addCommand(
       "Paste keys",
       "Ctrl+V",
       ImGuiMod_Ctrl | ImGuiKey_V,
@@ -68,9 +76,11 @@ void Editor::registerKeyCommands()
          const std::optional<int> bone = (_selectedBone >= 0) ? std::optional<int>(_selectedBone) : std::nullopt;
          edit("paste keys", [this, bone] { selectedKeys = pasteKeys(*animation(), *clipboardKeys, _frame, bone); });
       },
-      [this] { return (animation() != nullptr) && clipboardKeys.has_value(); }
+      [this] { return (animation() != nullptr) && clipboardKeys.has_value(); },
+      CommandContext::Animating,
+      "Paste pose (keys it)"
    );
-   add(
+   addCommand(
       "Delete selected keys",
       "Delete",
       ImGuiKey_Delete,
@@ -79,24 +89,42 @@ void Editor::registerKeyCommands()
          edit("delete keys", [this] { deleteKeys(*animation(), selectedKeys); });
          selectedKeys.clear();
       },
-      hasSelectedKeys
+      hasSelectedKeys,
+      CommandContext::Animating,
+      "Delete keys on this frame"
    );
-   add("Move selected keys a frame earlier", "Alt+,", ImGuiMod_Alt | ImGuiKey_Comma, [moveBy] { moveBy(-1); }, hasSelectedKeys);
-   add("Move selected keys a frame later", "Alt+.", ImGuiMod_Alt | ImGuiKey_Period, [moveBy] { moveBy(1); }, hasSelectedKeys);
-   add(
+   addCommand(
+      "Move selected keys a frame earlier",
+      "Alt+,",
+      ImGuiMod_Alt | ImGuiKey_Comma,
+      [moveBy] { moveBy(-1); },
+      hasSelectedKeys,
+      CommandContext::Animating
+   );
+   addCommand(
+      "Move selected keys a frame later",
+      "Alt+.",
+      ImGuiMod_Alt | ImGuiKey_Period,
+      [moveBy] { moveBy(1); },
+      hasSelectedKeys,
+      CommandContext::Animating
+   );
+   addCommand(
       "Offset cycle of the selected rows a frame earlier",
       "Alt+Shift+,",
       ImGuiMod_Alt | ImGuiMod_Shift | ImGuiKey_Comma,
       [offsetCycleBy] { offsetCycleBy(-1); },
-      canOffsetCycle
+      canOffsetCycle,
+      CommandContext::Animating
    );
-   add(
+   addCommand(
       "Offset cycle of the selected rows a frame later",
       "Alt+Shift+.",
       ImGuiMod_Alt | ImGuiMod_Shift | ImGuiKey_Period,
       [offsetCycleBy] { offsetCycleBy(1); },
-      canOffsetCycle
+      canOffsetCycle,
+      CommandContext::Animating
    );
-   add("Stretch timing of selected keys (slower)", "", 0, [scaleBy] { scaleBy(stretchFactor); }, hasSelectedKeys);
-   add("Squash timing of selected keys (faster)", "", 0, [scaleBy] { scaleBy(1.0 / stretchFactor); }, hasSelectedKeys);
+   addCommand("Stretch timing of selected keys (slower)", "", 0, [scaleBy] { scaleBy(stretchFactor); }, hasSelectedKeys);
+   addCommand("Squash timing of selected keys (faster)", "", 0, [scaleBy] { scaleBy(1.0 / stretchFactor); }, hasSelectedKeys);
 }

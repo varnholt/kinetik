@@ -29,55 +29,76 @@ void Editor::addCommand(
    std::string shortcutLabel,
    ImGuiKeyChord chord,
    std::function<void()> run,
-   std::function<bool()> isEnabled
+   std::function<bool()> isEnabled,
+   CommandContext context,
+   std::string goesBefore
 )
 {
-   _commands.push_back({std::move(name), std::move(shortcutLabel), chord, std::move(run), std::move(isEnabled)});
+   auto isEnabledHere = [this, context, isEnabled = std::move(isEnabled)] { return isContextActive(context) && isEnabled(); };
+   _commands.push_back(
+      {std::move(name), std::move(shortcutLabel), chord, std::move(run), std::move(isEnabledHere), context, std::move(goesBefore)}
+   );
+}
+
+bool Editor::isContextActive(CommandContext context) const
+{
+   switch (context)
+   {
+      case CommandContext::Everywhere:
+         return true;
+      case CommandContext::RigMode:
+         return _isRigMode;
+      case CommandContext::Animating:
+         return !_isRigMode;
+   }
+   return false;
 }
 
 void Editor::registerCommands()
 {
    auto hasProjectCheck = [this] { return hasProject(); };
    auto hasAnimation = [this] { return animation() != nullptr; };
-   auto add = [this](std::string name, std::string label, ImGuiKeyChord chord, std::function<void()> run, std::function<bool()> enabled)
-   { addCommand(std::move(name), std::move(label), chord, std::move(run), std::move(enabled)); };
    auto always = [] { return true; };
 
-   // First, so their shortcuts win while Rig mode is on and while keys are selected.
+   // First: the dopesheet's commands go before the pose commands on the same keys (see goesBefore).
    registerRigCommands();
    registerKeyCommands();
    registerImportCommands();
    registerSlotCommands();
 
-   add("Open project or Spine skeleton...", "Ctrl+O", ImGuiMod_Ctrl | ImGuiKey_O, [this] { choosePathToOpen(); }, always);
-   add("Save", "Ctrl+S", ImGuiMod_Ctrl | ImGuiKey_S, [this] { saveProject(); }, hasProjectCheck);
-   add("Export...", "Ctrl+E", ImGuiMod_Ctrl | ImGuiKey_E, [this] { openExportDialog(); }, hasProjectCheck);
-   add("Export all animations now (last settings)", "", 0, [this] { exportAll(); }, hasProjectCheck);
-   add("Undo", "Ctrl+Z", ImGuiMod_Ctrl | ImGuiKey_Z, [this] { undo(); }, [this] { return _history.canUndo(); });
-   add("Redo", "Ctrl+Y", ImGuiMod_Ctrl | ImGuiKey_Y, [this] { redo(); }, [this] { return _history.canRedo(); });
-   add("Redo ", "Ctrl+Shift+Z", ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z, [this] { redo(); }, [this] { return _history.canRedo(); });
-   add("Play / pause", "Space", ImGuiKey_Space, [this] { togglePlay(); }, hasAnimation);
-   add("Previous frame", ",", ImGuiKey_Comma, [this] { stepFrame(-1); }, hasAnimation);
-   add("Next frame", ".", ImGuiKey_Period, [this] { stepFrame(1); }, hasAnimation);
-   add("First frame", "Home", ImGuiKey_Home, [this] { setFrame(0); }, hasAnimation);
-   add("Last frame", "End", ImGuiKey_End, [this] { setFrame(animation()->frameCount - 1); }, hasAnimation);
-   add(
+   addCommand("Open project or Spine skeleton...", "Ctrl+O", ImGuiMod_Ctrl | ImGuiKey_O, [this] { choosePathToOpen(); }, always);
+   addCommand("Save", "Ctrl+S", ImGuiMod_Ctrl | ImGuiKey_S, [this] { saveProject(); }, hasProjectCheck);
+   addCommand("Export...", "Ctrl+E", ImGuiMod_Ctrl | ImGuiKey_E, [this] { openExportDialog(); }, hasProjectCheck);
+   addCommand("Export all animations now (last settings)", "", 0, [this] { exportAll(); }, hasProjectCheck);
+   addCommand("Undo", "Ctrl+Z", ImGuiMod_Ctrl | ImGuiKey_Z, [this] { undo(); }, [this] { return _history.canUndo(); });
+   addCommand("Redo", "Ctrl+Y", ImGuiMod_Ctrl | ImGuiKey_Y, [this] { redo(); }, [this] { return _history.canRedo(); });
+   addCommand(
+      "Redo ", "Ctrl+Shift+Z", ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z, [this] { redo(); }, [this] { return _history.canRedo(); }
+   );
+   addCommand("Play / pause", "Space", ImGuiKey_Space, [this] { togglePlay(); }, hasAnimation, CommandContext::Animating);
+   addCommand("Previous frame", ",", ImGuiKey_Comma, [this] { stepFrame(-1); }, hasAnimation, CommandContext::Animating);
+   addCommand("Next frame", ".", ImGuiKey_Period, [this] { stepFrame(1); }, hasAnimation, CommandContext::Animating);
+   addCommand("First frame", "Home", ImGuiKey_Home, [this] { setFrame(0); }, hasAnimation, CommandContext::Animating);
+   addCommand(
+      "Last frame", "End", ImGuiKey_End, [this] { setFrame(animation()->frameCount - 1); }, hasAnimation, CommandContext::Animating
+   );
+   addCommand(
       "Flip the bend of the selected arm or leg",
       "Shift+B",
       ImGuiMod_Shift | ImGuiKey_B,
       [this] { flipSelectedBend(); },
       [this] { return canFlipSelectedBend(); }
    );
-   add("Key the full pose on this frame", "K", ImGuiKey_K, [this] { keyCurrentPose(); }, hasAnimation);
-   add("New skin", "", 0, [this] { _skinsPanel->addSkin(*this, false); }, hasProjectCheck);
-   add(
+   addCommand("Key the full pose on this frame", "K", ImGuiKey_K, [this] { keyCurrentPose(); }, hasAnimation, CommandContext::Animating);
+   addCommand("New skin", "", 0, [this] { _skinsPanel->addSkin(*this, false); }, hasProjectCheck);
+   addCommand(
       "Show the next skin",
       "",
       0,
       [this] { showSkin((shownSkin() + 1 < static_cast<int>(rig().skins.size())) ? shownSkin() + 1 : defaultSkin); },
       [this] { return hasProject() && !rig().skins.empty(); }
    );
-   add(
+   addCommand(
       "Toggle auto key",
       "Shift+K",
       ImGuiMod_Shift | ImGuiKey_K,
@@ -88,14 +109,15 @@ void Editor::registerCommands()
       },
       always
    );
-   add(
+   addCommand(
       "Delete keys on this frame",
       "Delete",
       ImGuiKey_Delete,
       [this] { edit("delete keys", [this] { removeKeysAt(*animation(), _frame); }); },
-      hasAnimation
+      hasAnimation,
+      CommandContext::Animating
    );
-   add(
+   addCommand(
       "Copy pose",
       "Ctrl+C",
       ImGuiMod_Ctrl | ImGuiKey_C,
@@ -107,14 +129,15 @@ void Editor::registerCommands()
       },
       hasProjectCheck
    );
-   add(
+   addCommand(
       "Paste pose (keys it)",
       "Ctrl+V",
       ImGuiMod_Ctrl | ImGuiKey_V,
       [this] { edit("paste pose", [this] { keyPose(rig(), *animation(), _frame, *clipboardPose, KeyScope::Everything); }); },
-      [this] { return (animation() != nullptr) && clipboardPose.has_value(); }
+      [this] { return (animation() != nullptr) && clipboardPose.has_value(); },
+      CommandContext::Animating
    );
-   add(
+   addCommand(
       "Mirror pose (swap front and back limbs)",
       "M",
       ImGuiKey_M,
@@ -123,41 +146,53 @@ void Editor::registerCommands()
          const Pose mirrored = mirroredPose(rig(), pose());
          edit("mirror pose", [&] { keyPose(rig(), *animation(), _frame, mirrored, KeyScope::Everything); });
       },
-      hasAnimation
+      hasAnimation,
+      CommandContext::Animating
    );
-   add(
+   addCommand(
       "Build second half from first half (mirrored)",
       "Ctrl+M",
       ImGuiMod_Ctrl | ImGuiKey_M,
       [this] { edit("mirror first half", [this] { mirrorFirstHalf(rig(), *animation()); }); },
-      hasAnimation
+      hasAnimation,
+      CommandContext::Animating
    );
-   add(
+   addCommand(
       "Close the loop (key frame 0 at the end)",
       "L",
       ImGuiKey_L,
       [this] { edit("close loop", [this] { closeLoop(rig(), *animation()); }); },
-      hasAnimation
+      hasAnimation,
+      CommandContext::Animating
    );
-   add(
+   addCommand(
       "Insert a frame here",
       "Insert",
       ImGuiKey_Insert,
       [this] { edit("insert frame", [this] { insertFrames(*animation(), _frame, 1); }); },
-      hasAnimation
+      hasAnimation,
+      CommandContext::Animating
    );
-   add(
+   addCommand(
       "Delete this frame",
       "Ctrl+Delete",
       ImGuiMod_Ctrl | ImGuiKey_Delete,
       [this] { edit("delete frame", [this] { deleteFrames(*animation(), _frame, 1); }); },
-      hasAnimation
+      hasAnimation,
+      CommandContext::Animating
    );
-   add("Reverse animation", "", 0, [this] { edit("reverse", [this] { reverseAnimation(*animation()); }); }, hasAnimation);
-   add("New cycle...", "Ctrl+N", ImGuiMod_Ctrl | ImGuiKey_N, [this] { openNewCyclePopup(); }, hasProjectCheck);
-   add("Motion from video...", "", 0, [this] { openMotionFromVideo(); }, hasProjectCheck);
-   add("Rename animation", "F2", ImGuiKey_F2, [this] { _animationsPanel->startRename(_animationIndex); }, hasAnimation);
-   add(
+   addCommand("Reverse animation", "", 0, [this] { edit("reverse", [this] { reverseAnimation(*animation()); }); }, hasAnimation);
+   addCommand("New cycle...", "Ctrl+N", ImGuiMod_Ctrl | ImGuiKey_N, [this] { openNewCyclePopup(); }, hasProjectCheck);
+   addCommand("Motion from video...", "", 0, [this] { openMotionFromVideo(); }, hasProjectCheck);
+   addCommand(
+      "Rename animation",
+      "F2",
+      ImGuiKey_F2,
+      [this] { _animationsPanel->startRename(_animationIndex); },
+      hasAnimation,
+      CommandContext::Animating
+   );
+   addCommand(
       "Duplicate animation",
       "Ctrl+D",
       ImGuiMod_Ctrl | ImGuiKey_D,
@@ -174,31 +209,32 @@ void Editor::registerCommands()
          );
          selectAnimation(static_cast<int>(_project->spine.animations.size()) - 1);
       },
-      hasAnimation
+      hasAnimation,
+      CommandContext::Animating
    );
-   add("Delete animation", "", 0, [this] { deleteAnimation(_animationIndex); }, hasAnimation);
-   add("Pose tool (rotate, drag hands and feet)", "Q", ImGuiKey_Q, [this] { tool = PoseTool::Pose; }, always);
-   add("Move tool (translate bones)", "W", ImGuiKey_W, [this] { tool = PoseTool::Move; }, always);
-   add("Chain tool (drag a tip, bend the bones above)", "E", ImGuiKey_E, [this] { tool = PoseTool::Chain; }, always);
-   add("Toggle onion skin", "O", ImGuiKey_O, [this] { view.onion.enabled = !view.onion.enabled; }, always);
-   add("Toggle pixel grid", "G", ImGuiKey_G, [this] { view.showPixelGrid = !view.showPixelGrid; }, always);
-   add("Toggle bones", "B", ImGuiKey_B, [this] { view.showBones = !view.showBones; }, always);
-   add(
+   addCommand("Delete animation", "", 0, [this] { deleteAnimation(_animationIndex); }, hasAnimation);
+   addCommand("Pose tool (rotate, drag hands and feet)", "Q", ImGuiKey_Q, [this] { tool = PoseTool::Pose; }, always);
+   addCommand("Move tool (translate bones)", "W", ImGuiKey_W, [this] { tool = PoseTool::Move; }, always);
+   addCommand("Chain tool (drag a tip, bend the bones above)", "E", ImGuiKey_E, [this] { tool = PoseTool::Chain; }, always);
+   addCommand("Toggle onion skin", "O", ImGuiKey_O, [this] { view.onion.enabled = !view.onion.enabled; }, always);
+   addCommand("Toggle pixel grid", "G", ImGuiKey_G, [this] { view.showPixelGrid = !view.showPixelGrid; }, always);
+   addCommand("Toggle bones", "B", ImGuiKey_B, [this] { view.showBones = !view.showBones; }, always);
+   addCommand(
       "Toggle reference ghost (game frame behind the puppet)",
       "F",
       ImGuiKey_F,
       [this] { view.showReferenceGhost = !view.showReferenceGhost; },
       always
    );
-   add("Toggle motion path", "P", ImGuiKey_P, [this] { view.showMotionPath = !view.showMotionPath; }, always);
-   add("Fit the puppet into the stage", "Z", 0, [this] { _viewportPanel->requestFit(); }, hasProjectCheck);
-   add("Switch between keys and curves", "Ctrl+G", ImGuiMod_Ctrl | ImGuiKey_G, [this] { toggleGraph(); }, hasProjectCheck);
-   add("Reset panel layout", "", 0, [this] { _layoutResetRequested = true; }, always);
-   add("Command palette", "Ctrl+K", ImGuiMod_Ctrl | ImGuiKey_K, [this] { openCommandPalette(); }, always);
+   addCommand("Toggle motion path", "P", ImGuiKey_P, [this] { view.showMotionPath = !view.showMotionPath; }, always);
+   addCommand("Fit the puppet into the stage", "Z", 0, [this] { _viewportPanel->requestFit(); }, hasProjectCheck);
+   addCommand("Switch between keys and curves", "Ctrl+G", ImGuiMod_Ctrl | ImGuiKey_G, [this] { toggleGraph(); }, hasProjectCheck);
+   addCommand("Reset panel layout", "", 0, [this] { _layoutResetRequested = true; }, always);
+   addCommand("Command palette", "Ctrl+K", ImGuiMod_Ctrl | ImGuiKey_K, [this] { openCommandPalette(); }, always);
    for (const EasingPreset& preset : easingPresets())
    {
       const Curve curve = preset.curve;
-      add(
+      addCommand(
          std::string("Easing on this frame: ") + preset.label,
          "",
          0,

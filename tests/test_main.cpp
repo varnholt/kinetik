@@ -1641,6 +1641,9 @@ int main(int argc, char** argv)
    testAsepriteLayers();
    testLayerImport();
    testSlotKeys(check);
+#ifdef KINETIK_HAS_EDITOR
+   testEditor(check);
+#endif
    const MotionTestCounts motion = runMotionTests();
    checks += motion.checks;
    failures += motion.failures;
