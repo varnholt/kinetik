@@ -1,8 +1,19 @@
 # Copy animations from another character
 
-![Copying the player's animations onto a character with other bone names](media/copy-animations.png)
+![Player on the left and Relay on the right, previewing the same eight-frame walk](media/clips/copy-animations.gif)
 
 A walk made for one character fits another, even with other proportions and bone names.
+
+To try the walk above, open **File > Open example > Relay**. Click the two-people button
+above the animations list and choose `examples/player/spine/player.kinetik.json`.
+Pick **walk** in the menu below the two previews. Relay takes longer steps in the same time.
+The menu changes the preview only. The ticks under **Animations** decide what gets copied.
+Relay has no separate eyes or hair, so the preview lists skipped keys for `eyes`,
+`cowlick` and `hair_spike`. All 20 of Relay's bones have a match.
+
+## Matching the characters
+
+![Copying the player's animations onto a character with other bone names](media/copy-animations.png)
 
 - Click the two-people button above the animations list and pick the other character.
 - Bones are matched by name, naming style and place in the skeleton. Front and back limbs (side

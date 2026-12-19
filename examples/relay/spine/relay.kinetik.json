@@ -1,0 +1,62 @@
+{
+ "skeleton": "relay.json",
+ "pixel": {
+  "scale": 16,
+  "cell": [
+   48,
+   52
+  ],
+  "origin": [
+   24,
+   48
+  ],
+  "marker_slot": "",
+  "palette": "",
+  "inner_line_share": 0.15,
+  "outline": true,
+  "sole_colors": []
+ },
+ "export": {
+  "folder": "../export",
+  "sheet_name": "relay",
+  "name_prefix": "relay_",
+  "engine_texture": "data/sprites/spriteset.png",
+  "both_directions": true,
+  "merge_identical_frames": true,
+  "every_skin": false,
+  "engine_spriteset": false,
+  "aseprite_sheet": false,
+  "gifs": false,
+  "sprite_frames": false,
+  "large_frames": false,
+  "spine_runtime": true,
+  "png_sequences": true,
+  "videos": false,
+  "gif_scale": 4,
+  "gif_background": "#282834",
+  "smooth_scale": 1.0,
+  "video_format": "mp4",
+  "atlas": {
+   "padding": 2,
+   "max_page_size": 2048,
+   "power_of_two": false,
+   "rotate": false,
+   "trim": true
+  }
+ },
+ "reference": {
+  "sheet": "",
+  "animations": "",
+  "animation": ""
+ },
+ "animations": {
+  "standby": {
+   "frames": 48,
+   "frame_ms": 41.666667,
+   "loop": "loop",
+   "faces": "right"
+  }
+ },
+ "poses": [],
+ "mixes": []
+}
