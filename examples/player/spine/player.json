@@ -217,21 +217,6 @@
    "attachment": "upperarm_back"
   },
   {
-   "name": "shin_back",
-   "bone": "shin_back",
-   "attachment": "shin_back"
-  },
-  {
-   "name": "boot_back",
-   "bone": "boot_back",
-   "attachment": "boot_back"
-  },
-  {
-   "name": "thigh_back",
-   "bone": "thigh_back",
-   "attachment": "thigh_back"
-  },
-  {
    "name": "shin_front",
    "bone": "shin_front",
    "attachment": "shin_front"
@@ -245,6 +230,21 @@
    "name": "thigh_front",
    "bone": "thigh_front",
    "attachment": "thigh_front"
+  },
+  {
+   "name": "shin_back",
+   "bone": "shin_back",
+   "attachment": "shin_back"
+  },
+  {
+   "name": "boot_back",
+   "bone": "boot_back",
+   "attachment": "boot_back"
+  },
+  {
+   "name": "thigh_back",
+   "bone": "thigh_back",
+   "attachment": "thigh_back"
   },
   {
    "name": "pelvis",
