@@ -22,10 +22,11 @@ by its hands and feet, and get smooth frames, game files, videos or pixel-art sp
 <tr><td width="60%"><a href="docs/act-it-out.md"><img src="docs/media/clips/act-it-out.gif" alt="After the count-in, the hand is dragged while the walk plays; the next loop plays the recorded wave"></a></td><td><b><a href="docs/act-it-out.md">Act it out</a></b><br>Drag a hand while the animation plays. Kinetik records the move as keys.</td></tr>
 <tr><td width="60%"><a href="docs/pixel-art.md"><img src="docs/media/clips/pixel-art.gif" alt="The walk on the stage and as a pixel-art sprite in the Pixel preview"></a></td><td><b><a href="docs/pixel-art.md">Pixel art</a></b><br>The pixel preview shows the game sprite of every frame; export sprite sheets and GIFs.</td></tr>
 <tr><td width="60%"><a href="docs/ai-agents.md"><img src="docs/media/clips/ai-agents.gif" alt="An AI agent keys the raised hand and the head through the live link; the open editor shows it at once"></a></td><td><b><a href="docs/ai-agents.md">AI agents</a></b><br>Claude Code and other agents build and animate with you. Their keys show in your open editor at once.</td></tr>
+<tr><td width="60%"><a href="docs/copy-animations.md"><img src="docs/media/clips/copy-animations.gif" alt="Player and Relay walking side by side in the copy preview"></a></td><td><b><a href="docs/copy-animations.md">Copy animations</a></b><br>Give the robot the player's walk. Its longer legs take a longer stride.</td></tr>
 </table>
 
 Also: [your own character and auto-rig](docs/your-character.md), [motion from video](docs/motion-from-video.md),
-[curves](docs/curves.md), [copy animations](docs/copy-animations.md) to another character and the
+[curves](docs/curves.md) and the
 [mix preview](docs/mix-preview.md).
 
 ## Get it
@@ -43,6 +44,7 @@ yours, and the example stays as it is.
   glow use the Add blend mode, a second skin cracks it open with molten light, and hit boxes and
   events mark every attack. More: [the dragon](docs/dragon.md).
 - **Player**: dstar's pixel-art hero with 22 animations.
+- **Relay** is a long-legged robot with a standby animation. Try [copying the player's walk](docs/copy-animations.md) onto it.
 
 ## What you need
 

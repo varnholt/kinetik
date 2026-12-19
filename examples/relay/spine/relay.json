@@ -1,0 +1,469 @@
+{
+ "skeleton": {
+  "spine": "4.1.00",
+  "images": "../parts/",
+  "width": 360,
+  "height": 692,
+  "x": -180,
+  "y": 0
+ },
+ "bones": [
+  {
+   "name": "root"
+  },
+  {
+   "name": "pelvis",
+   "parent": "root",
+   "x": 0,
+   "y": 288.4,
+   "rotation": 90,
+   "length": 30
+  },
+  {
+   "name": "torso",
+   "parent": "pelvis",
+   "x": 30,
+   "y": 0,
+   "length": 174
+  },
+  {
+   "name": "head",
+   "parent": "torso",
+   "x": 174,
+   "y": 0,
+   "length": 166
+  },
+  {
+   "name": "upperarm_front",
+   "parent": "torso",
+   "x": 122,
+   "y": 88,
+   "rotation": -169.6944,
+   "length": 86
+  },
+  {
+   "name": "forearm_front",
+   "parent": "upperarm_front",
+   "x": 86,
+   "y": 0,
+   "rotation": -39.071,
+   "length": 86
+  },
+  {
+   "name": "glove_front",
+   "parent": "forearm_front",
+   "x": 86,
+   "y": 0,
+   "rotation": 28.7654,
+   "length": 52
+  },
+  {
+   "name": "ik_hand_front",
+   "parent": "root",
+   "x": -114,
+   "y": 280.4
+  },
+  {
+   "name": "thigh_front",
+   "parent": "pelvis",
+   "x": -39.6,
+   "y": -76.8,
+   "rotation": -172.875,
+   "length": 106.425
+  },
+  {
+   "name": "shin_front",
+   "parent": "thigh_front",
+   "x": 106.425,
+   "y": 0.0,
+   "rotation": -16.587,
+   "length": 80.289,
+   "transform": "noScale"
+  },
+  {
+   "name": "boot_front",
+   "parent": "shin_front",
+   "x": 80.289,
+   "y": 0.0,
+   "rotation": 9.462,
+   "length": 54,
+   "transform": "noScale"
+  },
+  {
+   "name": "ik_foot_front",
+   "parent": "root",
+   "x": 76.8,
+   "y": 64,
+   "color": "ff3f00ff"
+  },
+  {
+   "name": "upperarm_back",
+   "parent": "torso",
+   "x": 122,
+   "y": -88,
+   "rotation": -190.3056,
+   "length": 86
+  },
+  {
+   "name": "forearm_back",
+   "parent": "upperarm_back",
+   "x": 86,
+   "y": 0,
+   "rotation": 39.071,
+   "length": 86
+  },
+  {
+   "name": "glove_back",
+   "parent": "forearm_back",
+   "x": 86,
+   "y": 0,
+   "rotation": -28.7654,
+   "length": 52
+  },
+  {
+   "name": "ik_hand_back",
+   "parent": "root",
+   "x": 114,
+   "y": 280.4
+  },
+  {
+   "name": "thigh_back",
+   "parent": "pelvis",
+   "x": -39.6,
+   "y": 81.6,
+   "rotation": -194.036,
+   "length": 108.85
+  },
+  {
+   "name": "shin_back",
+   "parent": "thigh_back",
+   "x": 108.85,
+   "y": 0.0,
+   "rotation": -4.399,
+   "length": 83.49,
+   "transform": "noScale"
+  },
+  {
+   "name": "boot_back",
+   "parent": "shin_back",
+   "x": 83.49,
+   "y": 0.0,
+   "rotation": 18.435,
+   "length": 54,
+   "transform": "noScale"
+  },
+  {
+   "name": "ik_foot_back",
+   "parent": "root",
+   "x": -134.4,
+   "y": 64,
+   "color": "ff3f00ff"
+  }
+ ],
+ "slots": [
+  {
+   "name": "glove_back",
+   "bone": "glove_back",
+   "attachment": "glove_back"
+  },
+  {
+   "name": "forearm_back",
+   "bone": "forearm_back",
+   "attachment": "forearm_back"
+  },
+  {
+   "name": "upperarm_back",
+   "bone": "upperarm_back",
+   "attachment": "upperarm_back"
+  },
+  {
+   "name": "shin_front",
+   "bone": "shin_front",
+   "attachment": "shin_front"
+  },
+  {
+   "name": "boot_front",
+   "bone": "boot_front",
+   "attachment": "boot_front"
+  },
+  {
+   "name": "thigh_front",
+   "bone": "thigh_front",
+   "attachment": "thigh_front"
+  },
+  {
+   "name": "shin_back",
+   "bone": "shin_back",
+   "attachment": "shin_back"
+  },
+  {
+   "name": "boot_back",
+   "bone": "boot_back",
+   "attachment": "boot_back"
+  },
+  {
+   "name": "thigh_back",
+   "bone": "thigh_back",
+   "attachment": "thigh_back"
+  },
+  {
+   "name": "pelvis",
+   "bone": "pelvis",
+   "attachment": "pelvis"
+  },
+  {
+   "name": "torso",
+   "bone": "torso",
+   "attachment": "torso"
+  },
+  {
+   "name": "head",
+   "bone": "head",
+   "attachment": "head"
+  },
+  {
+   "name": "glove_front",
+   "bone": "glove_front",
+   "attachment": "glove_front"
+  },
+  {
+   "name": "forearm_front",
+   "bone": "forearm_front",
+   "attachment": "forearm_front"
+  },
+  {
+   "name": "upperarm_front",
+   "bone": "upperarm_front",
+   "attachment": "upperarm_front"
+  }
+ ],
+ "ik": [
+  {
+   "name": "arm_front_ik",
+   "order": 0,
+   "bones": [
+    "upperarm_front",
+    "forearm_front"
+   ],
+   "target": "ik_hand_front",
+   "bendPositive": false
+  },
+  {
+   "name": "arm_back_ik",
+   "order": 1,
+   "bones": [
+    "upperarm_back",
+    "forearm_back"
+   ],
+   "target": "ik_hand_back"
+  },
+  {
+   "name": "leg_front_ik",
+   "order": 2,
+   "bones": [
+    "thigh_front",
+    "shin_front"
+   ],
+   "target": "ik_foot_front",
+   "bendPositive": false
+  },
+  {
+   "name": "leg_back_ik",
+   "order": 3,
+   "bones": [
+    "thigh_back",
+    "shin_back"
+   ],
+   "target": "ik_foot_back",
+   "bendPositive": false
+  }
+ ],
+ "skins": [
+  {
+   "name": "default",
+   "attachments": {
+    "glove_back": {
+     "glove_back": {
+      "x": 26,
+      "y": 0,
+      "rotation": 90,
+      "width": 90,
+      "height": 96
+     }
+    },
+    "forearm_back": {
+     "forearm_back": {
+      "x": 43.0,
+      "y": 0,
+      "rotation": 90,
+      "width": 80,
+      "height": 156
+     }
+    },
+    "upperarm_back": {
+     "upperarm_back": {
+      "x": 43.0,
+      "y": 0,
+      "rotation": 90,
+      "width": 80,
+      "height": 156
+     }
+    },
+    "shin_front": {
+     "shin_front": {
+      "x": 40.1445,
+      "y": 0,
+      "rotation": 90,
+      "width": 80,
+      "height": 176
+     }
+    },
+    "boot_front": {
+     "boot_front": {
+      "x": 23,
+      "y": 23,
+      "rotation": 90,
+      "width": 126,
+      "height": 86
+     },
+     "boot_front_side": {
+      "x": 23,
+      "y": 23,
+      "rotation": 90,
+      "width": 126,
+      "height": 86,
+      "path": "boot_front"
+     }
+    },
+    "thigh_front": {
+     "thigh_front": {
+      "x": 53.2125,
+      "y": 0,
+      "rotation": 90,
+      "width": 80,
+      "height": 176
+     }
+    },
+    "shin_back": {
+     "shin_back": {
+      "x": 41.745,
+      "y": 0,
+      "rotation": 90,
+      "width": 80,
+      "height": 176
+     }
+    },
+    "boot_back": {
+     "boot_back": {
+      "x": 23,
+      "y": 23,
+      "rotation": 90,
+      "width": 126,
+      "height": 86
+     },
+     "boot_back_side": {
+      "x": 23,
+      "y": 23,
+      "rotation": 90,
+      "width": 126,
+      "height": 86,
+      "path": "boot_back"
+     }
+    },
+    "thigh_back": {
+     "thigh_back": {
+      "x": 54.425,
+      "y": 0,
+      "rotation": 90,
+      "width": 80,
+      "height": 176
+     }
+    },
+    "pelvis": {
+     "pelvis": {
+      "x": 0,
+      "y": 0,
+      "rotation": -90,
+      "width": 164,
+      "height": 72
+     }
+    },
+    "torso": {
+     "torso": {
+      "x": 80,
+      "y": 0,
+      "rotation": -90,
+      "width": 196,
+      "height": 198
+     }
+    },
+    "head": {
+     "head": {
+      "x": 74,
+      "y": -8,
+      "rotation": -90,
+      "width": 256,
+      "height": 216
+     }
+    },
+    "glove_front": {
+     "glove_front": {
+      "x": 26,
+      "y": 0,
+      "rotation": 90,
+      "width": 90,
+      "height": 96
+     }
+    },
+    "forearm_front": {
+     "forearm_front": {
+      "x": 43.0,
+      "y": 0,
+      "rotation": 90,
+      "width": 80,
+      "height": 156
+     }
+    },
+    "upperarm_front": {
+     "upperarm_front": {
+      "x": 43.0,
+      "y": 0,
+      "rotation": 90,
+      "width": 80,
+      "height": 156
+     }
+    }
+   }
+  }
+ ],
+ "animations": {
+  "standby": {
+   "bones": {
+    "head": {
+     "rotate": [
+      {
+       "value": 0,
+       "time": 0
+      },
+      {
+       "value": 5,
+       "time": 0.5
+      },
+      {
+       "value": 0,
+       "time": 1
+      },
+      {
+       "value": -4,
+       "time": 1.5
+      },
+      {
+       "value": 0,
+       "time": 2
+      }
+     ]
+    }
+   }
+  }
+ }
+}
