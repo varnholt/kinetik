@@ -120,6 +120,10 @@ void ViewportPanel::draw(Editor& editor)
    );
    _canvasHovered = ImGui::IsItemHovered();
    _areaCentre = {areaMin.x + (available.x * 0.5f), areaMin.y + (available.y * 0.5f)};
+   if (_canvasHovered)
+   {
+      zoomWithWheel();
+   }
    _canvasOrigin = {areaMin.x + (available.x - size.x * _zoom) * 0.5f + _pan.x, areaMin.y + (available.y - size.y * _zoom) * 0.5f + _pan.y};
 
    ImDrawList* draw = ImGui::GetWindowDrawList();
@@ -514,10 +518,6 @@ int ViewportPanel::boneUnderMouse(Editor& editor) const
 
 void ViewportPanel::handleMouse(Editor& editor)
 {
-   if (_canvasHovered)
-   {
-      zoomWithWheel();
-   }
    const bool isOverlayGrab =
       !editor.isRigMode() && (_drag.kind == DragKind::None) &&
       (_motionPath.handleMouse(editor, stageMapping(), _canvasHovered) || _deforms.handleMouse(editor, stageMapping(), _canvasHovered) ||
@@ -565,10 +565,12 @@ void ViewportPanel::zoomWithWheel()
    }
    const float factor = std::pow(wheelZoomStep, io.MouseWheel);
    const ImVec2 mouse = io.MousePos;
-   const ImVec2 before{(mouse.x - _canvasOrigin.x) / _zoom, (mouse.y - _canvasOrigin.y) / _zoom};
-   _zoom = std::clamp(_zoom * factor, minimumZoom, maximumZoom);
-   _pan.x += mouse.x - (_canvasOrigin.x + before.x * _zoom);
-   _pan.y += mouse.y - (_canvasOrigin.y + before.y * _zoom);
+   const float nextZoom = std::clamp(_zoom * factor, minimumZoom, maximumZoom);
+   // Pan offsets the canvas centre, so scale the cursor's distance from that centre.
+   const float correction = 1.0f - nextZoom / _zoom;
+   _pan.x += (mouse.x - _areaCentre.x - _pan.x) * correction;
+   _pan.y += (mouse.y - _areaCentre.y - _pan.y) * correction;
+   _zoom = nextZoom;
    _userZoomed = true;
 }
 

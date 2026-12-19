@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Zooming the stage with the mouse wheel keeps the point under the cursor in place.
+
 - While you drag or play a large character, the quick stand-in picture on the stage is half size instead of a quarter, so it is much less blurry and still quick.
 - Rig mode shows parts with their blend modes (Add, Screen, Multiply), so glow and shadows look as they do when animating.
 - Smooth exports start no more threads than there are processor cores: each frame is drawn in one pass while the frames render side by side. The pictures are the same.
