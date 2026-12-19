@@ -8,6 +8,19 @@ namespace
 {
 constexpr int gifBitDepth = 8;
 constexpr int millisecondsPerGifTick = 10;
+
+// GifWriteFrame without dithering, but with a palette that starts out zeroed: gif.h leaves the
+// entries of a frame with few colours unset, so stack garbage went into the file and the same
+// export gave different bytes each time.
+void writeFrame(GifWriter& writer, const uint8_t* image, uint32_t width, uint32_t height, uint32_t delay)
+{
+   const uint8_t* previous = writer.firstFrame ? nullptr : writer.oldImage;
+   writer.firstFrame = false;
+   GifPalette palette{};
+   GifMakePalette(previous, image, width, height, gifBitDepth, false, &palette);
+   GifThresholdImage(previous, image, writer.oldImage, width, height, &palette);
+   GifWriteLzwImage(writer.f, writer.oldImage, 0, 0, width, height, delay, &palette);
+}
 }  // namespace
 
 bool saveAnimatedGif(
@@ -41,7 +54,7 @@ bool saveAnimatedGif(
       blendOver(frames[i], flat, 0, 0);
       const Image big = scaledNearest(flat, scale);
       const int ticks = std::max(1, static_cast<int>(std::lround(durationsMs[i] / static_cast<double>(millisecondsPerGifTick))));
-      GifWriteFrame(&writer, reinterpret_cast<const uint8_t*>(big.pixels.data()), width, height, ticks, gifBitDepth, false);
+      writeFrame(writer, reinterpret_cast<const uint8_t*>(big.pixels.data()), width, height, ticks);
    }
    return GifEnd(&writer);
 }

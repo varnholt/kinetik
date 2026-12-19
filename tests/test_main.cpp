@@ -914,6 +914,14 @@ void testExporterRegistry()
       gifOnly.errors.empty() && (gifOnly.written.size() == 1) && (gifOnly.written[0].extension() == ".gif"),
       "an export writes only the chosen formats"
    );
+   if (gifOnly.written.size() == 1)
+   {
+      const auto fileBytes = [](const std::filesystem::path& path)
+      { return std::string(std::istreambuf_iterator<char>(std::ifstream(path, std::ios::binary).rdbuf()), {}); };
+      const std::string firstGif = fileBytes(gifOnly.written[0]);
+      exportAnimations(*project, animations, {defaultSkin});
+      check(!firstGif.empty() && (fileBytes(gifOnly.written[0]) == firstGif), "exporting a GIF twice writes the same file");
+   }
 
    addExporter(std::make_unique<FrameCountExporter>());
    project->settings.exports.sheetName = "counted";
