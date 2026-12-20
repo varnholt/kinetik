@@ -118,9 +118,16 @@ void compositeMixed(Rgba& target, const Premultiplied& source, BlendMode blend)
 }
 
 // Spine's slot colour: the colour multiplies the pixel, its alpha fades it.
-Premultiplied tinted(const Premultiplied& p, const Color& color)
+Premultiplied tinted(const Premultiplied& p, const Color& color, const std::optional<Color>& dark)
 {
    const float alpha = static_cast<float>(color.a);
+   if (dark)
+   {
+      // In premultiplied space a white channel is 255 times coverage.
+      const auto channel = [&](float value, double light, double shadow)
+      { return (value * static_cast<float>(light) + (255.0f * p.a - value) * static_cast<float>(shadow)) * alpha; };
+      return {channel(p.r, color.r, dark->r), channel(p.g, color.g, dark->g), channel(p.b, color.b, dark->b), p.a * alpha};
+   }
    const float r = static_cast<float>(color.r) * alpha;
    const float g = static_cast<float>(color.g) * alpha;
    const float b = static_cast<float>(color.b) * alpha;
@@ -132,11 +139,12 @@ struct PartLook
 {
    Color color;
    BlendMode blend = BlendMode::Normal;
+   std::optional<Color> dark;
 };
 
 void layOn(Rgba& target, const Premultiplied& source, const PartLook& look)
 {
-   const Premultiplied p = look.color.isWhite() ? source : tinted(source, look.color);
+   const Premultiplied p = !look.dark && look.color.isWhite() ? source : tinted(source, look.color, look.dark);
    switch (look.blend)
    {
       case BlendMode::Normal:
@@ -434,7 +442,7 @@ void forEachDrawn(
       {
          continue;
       }
-      const PartLook look{(s < pose.colors.size()) ? pose.colors[s] : Color{}, rig.slots[s].blend};
+      const PartLook look{(s < pose.colors.size()) ? pose.colors[s] : Color{}, rig.slots[s].blend, rig.slots[s].dark};
       const Affine imageToCanvas = attachmentToCanvas(*attachment, *image, world.bones[rig.slots[s].bone], options.view);
       if (!attachment->mesh)
       {

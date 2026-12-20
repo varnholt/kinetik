@@ -107,6 +107,8 @@ void testRenderingColorAndOrder(const Check& check)
    check((halfway.r > 100) && (halfway.r < 155) && (halfway.b == 255), "colour keys fade into each other");
 
    Rig tinted = makeTwoSlotRig();
+   tinted.slots[1].dark = Color{1, 0, 0};
+   check(centreOf(tinted, setupPose(tinted)) == (Rgba{255, 0, 255, 255}), "tint black adds red to blue and preserves its blue channel");
    tinted.slots[0].color = {1, 0, 0, 1};
    Pose hidden = setupPose(tinted);
    hidden.attachments[1].reset();
@@ -231,7 +233,7 @@ void testSpineSlotTimelines(const Check& check)
       "skeleton": {"spine": "4.1.00"},
       "bones": [{"name": "root"}, {"name": "arm", "parent": "root", "length": 20}],
       "slots": [
-         {"name": "body", "bone": "root", "attachment": "body", "color": "ff808080"},
+         {"name": "body", "bone": "root", "attachment": "body", "color": "ff808080", "dark": "ff0000"},
          {"name": "arm", "bone": "arm", "attachment": "arm"},
          {"name": "hit", "bone": "arm", "attachment": "hit"}
       ],
@@ -280,9 +282,12 @@ void testSpineSlotTimelines(const Check& check)
    SpineDocument edited = loaded.document;
    edited.rig.slots[2].boundingBoxes[0].vertices.push_back({0, 5});
    edited.rig.slots[0].color = {};
+   check(edited.rig.slots[0].dark == Color{1, 0, 0}, "Spine tint black loads");
+   edited.rig.slots[0].dark = Color{0, 1, 0};
    setKey(edited.animations[0].drawOrder, 6, DrawOrder{2, 1, 0});
    setKey(edited.animations[0].events[1], 6, EventValue{.stringValue = "bat"});
    const OrderedJson saved = toSpineJson(edited);
+   check(saved["slots"][0]["dark"] == "00ff00", "Spine tint black saves as RGB");
    check(!saved["slots"][0].contains("color"), "a white setup colour is left out");
    check(saved["animations"]["swing"]["slots"]["arm"].contains("rgba2"), "two-colour tint keys survive a save");
    check(saved["skins"][0]["attachments"]["hit"].contains("weighted"), "weighted bounding boxes survive a save");

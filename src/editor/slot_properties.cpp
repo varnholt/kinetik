@@ -57,7 +57,7 @@ void SlotProperties::drawColors(Editor& editor)
       }
       ui::endProperties();
    }
-   ui::hint("Tint and transparency, keyed on this frame. Keys fade into each other.");
+   ui::hint("Light tint and transparency can be keyed. Tint black changes shadows across all frames.");
    if (ui::beginProperties("blends", labelWidth))
    {
       for (int slot : slots)
@@ -118,6 +118,37 @@ void SlotProperties::drawColorRow(Editor& editor, int slot, const Color& color)
          editor.applySlotColor(slot, {picked[0], picked[1], picked[2], picked[3]});
       }
       ImGui::EndPopup();
+   }
+   ui::property("Tint black", "Colour applied to black pixels. Disable to restore the original shadows.");
+   auto& dark = editor.project().spine.rig.slots[slot].dark;
+   bool enabled = dark.has_value();
+   if (ImGui::Checkbox("##dark", &enabled))
+   {
+      editor.editRig("toggle tint black", [&] { dark = enabled ? std::optional<Color>{{0, 0, 0}} : std::nullopt; });
+   }
+   if (dark)
+   {
+      ImGui::SameLine();
+      const ImVec4 shadow{static_cast<float>(dark->r), static_cast<float>(dark->g), static_cast<float>(dark->b), 1};
+      if (ImGui::ColorButton("##shadow", shadow, ImGuiColorEditFlags_NoAlpha, {ImGui::GetContentRegionAvail().x, ImGui::GetFrameHeight()}))
+      {
+         ImGui::OpenPopup("dark picker");
+         _hasPickerChange = false;
+      }
+      if (ImGui::BeginPopup("dark picker"))
+      {
+         float rgb[] = {shadow.x, shadow.y, shadow.z};
+         if (ImGui::ColorPicker3("##rgb", rgb))
+         {
+            if (!_hasPickerChange)
+            {
+               editor.beginEdit("change tint black");
+               _hasPickerChange = true;
+            }
+            editor.changeRig([&] { dark = Color{rgb[0], rgb[1], rgb[2]}; });
+         }
+         ImGui::EndPopup();
+      }
    }
    ImGui::PopID();
 }

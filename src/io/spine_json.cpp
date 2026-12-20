@@ -470,6 +470,10 @@ void readSlots(const OrderedJson& root, Rig& rig)
       {
          slot.setupAttachment = s["attachment"].get<std::string>();
       }
+      if (s.contains("dark"))
+      {
+         slot.dark = parseColor(s["dark"], Color{0, 0, 0});
+      }
       if (s.contains("color"))
       {
          slot.color = parseColor(s["color"], slot.color);
@@ -1626,6 +1630,14 @@ void writeSlots(const Rig& rig, OrderedJson& root)
       else
       {
          out.erase("attachment");
+      }
+      if (s.dark)
+      {
+         out["dark"] = colorHex(*s.dark).substr(0, rgbHexDigits);
+      }
+      else
+      {
+         out.erase("dark");
       }
       const Color color = out.contains("color") ? parseColor(out["color"], Color{}) : Color{};
       if (!(color == s.color))

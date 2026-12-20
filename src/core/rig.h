@@ -89,6 +89,7 @@ struct SlotData
    std::vector<PathAttachment> paths;                 // the default skin's
    Color color;                                       // the colour without animation
    BlendMode blend = BlendMode::Normal;
+   std::optional<Color> dark;  // Spine tint black, RGB only
 };
 
 // An event animations can fire (footstep, hit, spawn), with the values its keys start from.
