@@ -21,4 +21,6 @@ records like [act it out](act-it-out.md).
 - Press **K** to key just the pose you hold on the current frame.
 
 Tracking runs on your own computer, nothing is uploaded or saved. Closing the window turns the
-camera off. The live camera works on Windows and Linux; macOS is not supported yet.
+camera off. On macOS, allow camera access when prompted, then reopen **Live camera**.
+If you denied access, open **System Settings > Privacy & Security > Camera** to change it.
+Linux cameras can supply either YUYV or MJPEG frames.

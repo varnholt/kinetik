@@ -44,7 +44,7 @@ std::optional<Image> loadPng(const std::filesystem::path& path)
    return takeStbPixels(data, w, h);
 }
 
-std::optional<Image> decodePng(const unsigned char* bytes, std::size_t size)
+std::optional<Image> decodeImage(const unsigned char* bytes, std::size_t size)
 {
    int w = 0;
    int h = 0;

@@ -13,8 +13,7 @@
 
 #include "motion/camera.h"
 
-// Reads webcams with Video4Linux2, the kernel's camera interface: every Linux has it. Kinetik asks
-// for YUYV pictures, which every USB camera can send.
+// Prefer raw YUYV. Some USB cameras offer only a stream of JPEG frames.
 
 namespace
 {
@@ -146,14 +145,25 @@ public:
    std::string start(int longestSide)
    {
       v4l2_format format{};
-      format.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
-      format.fmt.pix.width = askedWidth;
-      format.fmt.pix.height = askedHeight;
-      format.fmt.pix.pixelformat = V4L2_PIX_FMT_YUYV;
-      format.fmt.pix.field = V4L2_FIELD_NONE;
-      if ((control(_device, VIDIOC_S_FMT, &format) != 0) || (format.fmt.pix.pixelformat != V4L2_PIX_FMT_YUYV))
+      const auto negotiate = [&](uint32_t requested)
       {
-         return "The camera sends no uncompressed (YUYV) pictures, which is what Kinetik reads.";
+         format = {};
+         format.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+         format.fmt.pix.width = askedWidth;
+         format.fmt.pix.height = askedHeight;
+         format.fmt.pix.pixelformat = requested;
+         format.fmt.pix.field = V4L2_FIELD_NONE;
+         if (control(_device, VIDIOC_S_FMT, &format) != 0)
+         {
+            return false;
+         }
+         const auto actual = format.fmt.pix.pixelformat;
+         _jpeg = (actual == V4L2_PIX_FMT_MJPEG) || (actual == V4L2_PIX_FMT_JPEG);
+         return _jpeg || (actual == V4L2_PIX_FMT_YUYV);
+      };
+      if (!negotiate(V4L2_PIX_FMT_YUYV) && !negotiate(V4L2_PIX_FMT_MJPEG) && !negotiate(V4L2_PIX_FMT_JPEG))
+      {
+         return "The camera could not provide YUYV or MJPEG pictures.";
       }
       _width = static_cast<int>(format.fmt.pix.width);
       _height = static_cast<int>(format.fmt.pix.height);
@@ -194,9 +204,24 @@ public:
          return std::nullopt;
       }
       const Mapping& mapping = _buffers[buffer.index];
-      Image image = imageOfYuyv(static_cast<const uint8_t*>(mapping.start), _width, _height, _stride);
-      control(_device, VIDIOC_QBUF, &buffer);
-      return shrunkTo(image, _info.width, _info.height);
+      const auto* bytes = static_cast<const uint8_t*>(mapping.start);
+      std::optional<Image> image;
+      if (!(buffer.flags & V4L2_BUF_FLAG_ERROR) && (buffer.bytesused <= mapping.length))
+      {
+         if (_jpeg && (buffer.bytesused > 0))
+         {
+            image = decodeImage(bytes, buffer.bytesused);
+         }
+         else if (!_jpeg && (_stride >= 2 * _width) && (static_cast<size_t>(_stride) * _height <= buffer.bytesused))
+         {
+            image = imageOfYuyv(bytes, _width, _height, _stride);
+         }
+      }
+      if ((control(_device, VIDIOC_QBUF, &buffer) != 0) || !image || image->width != _width || image->height != _height)
+      {
+         return std::nullopt;
+      }
+      return shrunkTo(*image, _info.width, _info.height);
    }
 
 private:
@@ -256,6 +281,7 @@ private:
    int _width = 0;
    int _height = 0;
    int _stride = 0;
+   bool _jpeg = false;
 };
 }  // namespace
 

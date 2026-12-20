@@ -46,8 +46,12 @@ struct Image
 };
 
 std::optional<Image> loadPng(const std::filesystem::path& path);
-// Decodes PNG file bytes held in memory (for example data embedded into the executable).
-std::optional<Image> decodePng(const unsigned char* bytes, std::size_t size);
+// Decodes an image held in memory, including PNG resources and JPEG camera frames.
+std::optional<Image> decodeImage(const unsigned char* bytes, std::size_t size);
+inline std::optional<Image> decodePng(const unsigned char* bytes, std::size_t size)
+{
+   return decodeImage(bytes, size);
+}
 bool savePng(const Image& image, const std::filesystem::path& path);
 // The bytes of a PNG file of the image, as savePng would write them.
 std::string pngBytes(const Image& image);

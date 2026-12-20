@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0">
+<dict>
+    <key>NSCameraUsageDescription</key>
+    <string>Kinetik uses the camera to animate your character from your movements on this computer.</string>
+</dict>
+</plist>

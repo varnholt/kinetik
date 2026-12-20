@@ -8,7 +8,7 @@
 #include "motion/video_reader.h"
 
 // Webcams, read like a video that never ends: nextFrame() waits for the camera's next picture.
-// Each system has its own module: Media Foundation on Windows, V4L2 on Linux.
+// Media Foundation on Windows, V4L2 on Linux and AVFoundation on macOS.
 
 // The cameras of this computer by name, in the system's order.
 std::vector<std::string> listCameras();
