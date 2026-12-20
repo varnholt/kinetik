@@ -109,6 +109,7 @@ public:
       return _recentFiles;
    }
    void drawFrame();
+   std::function<Image()> captureWindow;
    std::string windowTitle() const;
    // The open project differs from its files.
    bool hasUnsavedChanges() const

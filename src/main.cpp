@@ -261,7 +261,6 @@ public:
       }
    }
 
-private:
    // The window's pixels, top row first.
    static std::vector<unsigned char> readWindow(int framebufferWidth, int framebufferHeight)
    {
@@ -276,6 +275,7 @@ private:
       return topDown;
    }
 
+private:
    static void applyStep(Editor& editor, const std::string& name, const std::string& value)
    {
       if (name == "newcharacter")
@@ -474,6 +474,26 @@ int main(int argc, char** argv)
    ImGui_ImplOpenGL3_Init(opengl::shaderVersion);
 
    Editor editor;
+   editor.captureWindow = [window]
+   {
+      int width, height;
+      glfwGetFramebufferSize(window, &width, &height);
+      if (width <= 0 || height <= 0 || glfwGetWindowAttrib(window, GLFW_ICONIFIED))
+      {
+         return Image{};
+      }
+      Image image(width, height);
+      GLint previous;
+      glGetIntegerv(GL_READ_BUFFER, &previous);
+      glReadBuffer(GL_FRONT);
+      const auto pixels = Snapshot::readWindow(width, height);
+      glReadBuffer(previous);
+      for (size_t i = 0; i < image.pixels.size(); ++i)
+      {
+         image.pixels[i] = {pixels[i * 4], pixels[i * 4 + 1], pixels[i * 4 + 2], 255};
+      }
+      return image;
+   };
    droppedFilesTarget = &editor;
    glfwSetDropCallback(window, onDrop);
    if (argc > 1)

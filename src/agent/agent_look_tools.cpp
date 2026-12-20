@@ -174,6 +174,20 @@ std::string mappingNote(const Picture& picture)
 void AgentTools::addLookTools()
 {
    add(
+      {"editor_screenshot", "PNG of the visible live editor window including panels.", objectSchema(Json::object())},
+      [this](const Json&)
+      {
+         const Image image = _editor.captureWindow ? _editor.captureWindow() : Image{};
+         if (image.isEmpty())
+         {
+            throw ToolError("Connect to a visible desktop editor with use_open_editor first");
+         }
+         Json result = textResult("Editor window");
+         result["content"].push_back({{"type", "image"}, {"data", encodeBase64(pngBytes(image))}, {"mimeType", "image/png"}});
+         return result;
+      }
+   );
+   add(
       {"render",
        "A picture of the character to look at: a frame of an animation, or the setup pose (the rig itself) without one. "
        "Bones show as orange lines from a white pivot dot to their tip, IK targets (what moves hands and feet) as blue rings. "

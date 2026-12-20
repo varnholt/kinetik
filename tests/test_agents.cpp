@@ -103,10 +103,15 @@ void testMcpOverStdio(const Check& check)
        toolCall(6, "set_keys", {{"animation", "swing"}, {"keys", {{{"frame", 4}, {"bone", "arm"}, {"rotate", 0}}}}}),
        toolCall(7, "render", {{"animation", "swing"}, {"frame", 0}, {"bones", false}, {"fit", false}}),
        toolCall(8, "render", {{"animation", "swing"}, {"frame", 4}, {"bones", false}, {"fit", false}}),
+       toolCall(10, "show_skin", {{"skin", "default"}}),
+       toolCall(11, "set_mesh", {{"part", "arm"}, {"bend", true}}),
+       toolCall(12, "add_path", {{"parent", "root"}, {"points", {{0, 0}, {100, 50}}}}),
+       toolCall(14, "follow_path", {{"bone", "arm"}, {"path", "path"}}),
+       toolCall(13, "editor_screenshot", Json::object()),
        toolCall(9, "set_keys", {{"animation", "jump"}, {"keys", {{{"frame", 0}}}}})}
    );
-   check(answers.size() == 9, "kinetik_mcp answers every request and no notification");
-   if (answers.size() != 9)
+   check(answers.size() == 14, "kinetik_mcp answers every request and no notification");
+   if (answers.size() != 14)
    {
       return;
    }
@@ -119,6 +124,9 @@ void testMcpOverStdio(const Check& check)
    check(listsKeysAndRender, "the tools include setting keys");
    check(isOk(answers.at(3)) && std::filesystem::exists(folder / "hero.json"), "a new character is saved where the agent asked");
    check(isOk(answers.at(4)) && isOk(answers.at(5)) && isOk(answers.at(6)), "the agent adds a part, an animation and a key");
+   check(isOk(answers.at(10)) && isOk(answers.at(11)) && isOk(answers.at(12)), "skin, mesh and path tools work without a window");
+   check(isOk(answers.at(14)), "a bone can follow the path the agent just drew");
+   check(!isOk(answers.at(13)), "a windowless editor cannot capture a screenshot");
    const Image upright = renderedPicture(answers.at(7), folder / "frame0.png");
    const Image turned = renderedPicture(answers.at(8), folder / "frame4.png");
    check(!upright.isEmpty() && (upright.width == turned.width), "render returns a picture the agent can look at");
@@ -160,6 +168,7 @@ class RunningEditor
 public:
    explicit RunningEditor(bool acceptsAgents) : _editor(emptyTestFolder("agents_editor"))
    {
+      _editor.captureWindow = [] { return Image(32, 16); };
       LiveLinkPanel::setSettings(_editor, {0, false, acceptsAgents});
       _editor.liveLinkPanel().setOn(_editor, true);
       _pump = std::thread(
@@ -228,6 +237,9 @@ void testAgentEditsReachOpenEditor(const Check& check)
    const auto opened = link.callTool("open_project", {{"path", EXAMPLE_PROJECT_FILE}});
    const auto added = link.callTool("new_animation", {{"name", "agent_wave"}, {"frames", 6}});
    check(opened && added && !opened->value("isError", true) && !added->value("isError", true), "the editor runs the agent's tools");
+   const auto shot = link.callTool("editor_screenshot", Json::object());
+   check(shot && !shot->value("isError", true) && shot->at("content").at(1).value("data", "").starts_with("iVBORw0KGgo"),
+         "the live editor returns a PNG of its window");
    Editor& editor = open.stop();
    check(
       editor.hasProject() && (editor.animation() != nullptr) && (editor.animation()->name == "agent_wave"),

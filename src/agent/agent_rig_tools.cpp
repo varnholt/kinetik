@@ -2,6 +2,7 @@
 
 #include "agent/agent_arguments.h"
 #include "agent/agent_tools.h"
+#include "core/path_edits.h"
 #include "core/rig_building.h"
 #include "editor/editor.h"
 
@@ -62,6 +63,84 @@ Json boneAndPoint(const char* pointName, const std::string& pointDescription)
 
 void AgentTools::addRigTools()
 {
+   add(
+      {"show_skin", "Switches the skin shown in the editor.", objectSchema({{"skin", stringProperty("Skin name")}}, {"skin"})},
+      [this](const Json& args)
+      {
+         const auto name = args.at("skin").get<std::string>();
+         _editor.showSkin(skinNamed(openProject(_editor).spine.rig, name));
+         return textResult("Showing " + name);
+      }
+   );
+   add(
+      {"set_mesh", "Makes a part bend or removes its mesh. Linked pictures edit their shared mesh.",
+       objectSchema({{"part", stringProperty("Part name")}, {"bend", booleanProperty("True for mesh, false for rigid")}}, {"part", "bend"})},
+      [this](const Json& args)
+      {
+         const bool bend = args.at("bend").get<bool>();
+         _editor.selectPart(partNamed(projectInRigMode(_editor).spine.rig, args.at("part").get<std::string>()));
+         const auto* picture = _editor.pickedPicture();
+         if (!picture || (bend && !_editor.canPickedPartBend()))
+         {
+            throw ToolError("The part needs a visible picture with loaded artwork");
+         }
+         if (picture->mesh.has_value() != bend)
+         {
+            if (bend)
+            {
+               _editor.makePickedPartBend();
+            }
+            else
+            {
+               _editor.makePickedPartRigid();
+            }
+         }
+         return textResult(bend ? "Mesh enabled" : "Part is rigid");
+      }
+   );
+   add(
+      {"add_path", "Draws an open path of straight segments in setup rig space. Returns its slot name.",
+       objectSchema({{"parent", stringProperty("Parent bone")},
+                     {"points", {{"type", "array"}, {"items", pointProperty("Rig point")}, {"minItems", 2}}}}, {"parent", "points"})},
+      [this](const Json& args)
+      {
+         Project& project = projectInRigMode(_editor);
+         const int parent = boneNamed(project.spine.rig, args.at("parent").get<std::string>());
+         const auto& input = args.at("points");
+         if (!input.is_array() || input.size() < 2)
+         {
+            throw ToolError("Give at least two points");
+         }
+         std::vector<PathPointPlacement> points;
+         for (const auto& value : input)
+         {
+            const Vec2 p = pointFrom(value);
+            points.push_back({p, p, p});
+         }
+         int slot = -1;
+         _editor.editRig("add path", [&] { slot = addPath(project, parent, points, false); });
+         _editor.selectPath(slot);
+         return textResult(project.spine.rig.slots.at(slot).name);
+      }
+   );
+   add(
+      {"follow_path", "Makes a chain of bones follow a path.",
+       objectSchema({{"bone", stringProperty("First bone")}, {"path", stringProperty("Path slot name")}}, {"bone", "path"})},
+      [this](const Json& args)
+      {
+         const Rig& rig = projectInRigMode(_editor).spine.rig;
+         const int bone = boneNamed(rig, args.at("bone").get<std::string>());
+         const int slot = partNamed(rig, args.at("path").get<std::string>());
+         if (rig.slots[slot].paths.empty() || chainFrom(rig, bone, slot).empty())
+         {
+            throw ToolError("Choose a path and a bone that does not carry it");
+         }
+         _editor.selectBone(bone);
+         _editor.selectPath(slot);
+         _editor.followPathWithSelectedChain();
+         return textResult("Chain follows " + rig.slots[slot].name);
+      }
+   );
    add(
       {"add_parts",
        std::string("Adds PNG images (or the PNGs in folders) as parts, each on a bone of its own, laid out around a point. "
