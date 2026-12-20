@@ -73,8 +73,10 @@ void AgentTools::addRigTools()
       }
    );
    add(
-      {"set_mesh", "Makes a part bend or removes its mesh. Linked pictures edit their shared mesh.",
-       objectSchema({{"part", stringProperty("Part name")}, {"bend", booleanProperty("True for mesh, false for rigid")}}, {"part", "bend"})},
+      {"set_mesh",
+       "Makes a part bend or removes its mesh. Linked pictures edit their shared mesh.",
+       objectSchema({{"part", stringProperty("Part name")}, {"bend", booleanProperty("True for mesh, false for rigid")}}, {"part", "bend"})
+      },
       [this](const Json& args)
       {
          const bool bend = args.at("bend").get<bool>();
@@ -99,9 +101,13 @@ void AgentTools::addRigTools()
       }
    );
    add(
-      {"add_path", "Draws an open path of straight segments in setup rig space. Returns its slot name.",
-       objectSchema({{"parent", stringProperty("Parent bone")},
-                     {"points", {{"type", "array"}, {"items", pointProperty("Rig point")}, {"minItems", 2}}}}, {"parent", "points"})},
+      {"add_path",
+       "Draws an open path of straight segments in setup rig space. Returns its slot name.",
+       objectSchema(
+          {{"parent", stringProperty("Parent bone")},
+           {"points", {{"type", "array"}, {"items", pointProperty("Rig point")}, {"minItems", 2}}}},
+          {"parent", "points"}
+       )},
       [this](const Json& args)
       {
          Project& project = projectInRigMode(_editor);
@@ -124,7 +130,8 @@ void AgentTools::addRigTools()
       }
    );
    add(
-      {"follow_path", "Makes a chain of bones follow a path.",
+      {"follow_path",
+       "Makes a chain of bones follow a path.",
        objectSchema({{"bone", stringProperty("First bone")}, {"path", stringProperty("Path slot name")}}, {"bone", "path"})},
       [this](const Json& args)
       {

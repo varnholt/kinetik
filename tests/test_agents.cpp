@@ -238,8 +238,10 @@ void testAgentEditsReachOpenEditor(const Check& check)
    const auto added = link.callTool("new_animation", {{"name", "agent_wave"}, {"frames", 6}});
    check(opened && added && !opened->value("isError", true) && !added->value("isError", true), "the editor runs the agent's tools");
    const auto shot = link.callTool("editor_screenshot", Json::object());
-   check(shot && !shot->value("isError", true) && shot->at("content").at(1).value("data", "").starts_with("iVBORw0KGgo"),
-         "the live editor returns a PNG of its window");
+   check(
+      shot && !shot->value("isError", true) && shot->at("content").at(1).value("data", "").starts_with("iVBORw0KGgo"),
+      "the live editor returns a PNG of its window"
+   );
    Editor& editor = open.stop();
    check(
       editor.hasProject() && (editor.animation() != nullptr) && (editor.animation()->name == "agent_wave"),
