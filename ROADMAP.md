@@ -66,7 +66,9 @@ batches so that features touching the same code don't collide.
 - [x] Act it out: drag bones while the animation plays and Kinetik records the movement as keys
 - [x] Motion paths: see and drag the arc a hand or foot travels, right in the viewport
 - [x] Plugins: exporters, importers, panels and commands from outside, as compiled add-ons or scripts
-- [x] Live camera: the character copies the person in front of the webcam, and recording turns it into keys (Windows and Linux)
+- [x] Live camera on Windows, Linux and macOS with recording to animation keys
+- [x] MCP tools for skins, meshes, paths and editor screenshots
+- [x] Tint black for recolouring shadows independently of highlights
 
 ### Release 1.0
 
@@ -85,9 +87,7 @@ batches so that features touching the same code don't collide.
 ### Later
 
 - Spine binary format, importing animations from other projects
-- AI agents: typed tools for skins, meshes and paths (today they go through the editor's commands)
 - More example characters
-- Live camera on macOS (AVFoundation)
 
 ## How a release is made
 

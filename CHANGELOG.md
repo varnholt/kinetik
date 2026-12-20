@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- In **Properties > Colour**, enable **Tint black** and pick a shadow colour for a part. It applies across all frames and saves as Spine's `dark` slot colour.
+- Live camera supports AVFoundation on macOS and cameras that deliver MJPEG on Linux.
+- MCP adds `show_skin`, `set_mesh`, `add_path`, `follow_path` and `editor_screenshot`. The screenshot requires a visible editor with live editing enabled.
+
 - Zooming the stage with the mouse wheel keeps the point under the cursor in place.
 
 - While you drag or play a large character, the quick stand-in picture on the stage is half size instead of a quarter, so it is much less blurry and still quick.
