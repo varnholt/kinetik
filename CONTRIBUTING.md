@@ -91,6 +91,8 @@ Check behaviour (what comes out), not internals.
 
 One feature per pull request, built and tested on Windows, Linux and macOS by CI. Update the
 docs and [CHANGELOG.md](CHANGELOG.md) in the same pull request when something visible changes.
+Planned work is tracked in [roadmap issues](https://github.com/varnholt/kinetik/issues?q=is%3Aopen+label%3Aroadmap):
+reference the issue in the pull request, and close it (or tick its checklist) when the work is done.
 
 ## Releases
 

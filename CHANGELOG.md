@@ -41,7 +41,7 @@
 
 ## 1.0.0
 
-The first release, built up feature by feature (see [ROADMAP.md](ROADMAP.md)).
+The first release, built up feature by feature (see the [1.0 roadmap](https://github.com/varnholt/kinetik/blob/v1.0.0/ROADMAP.md)).
 
 - Pose a Spine cutout rig with IK: drag hands and feet, the limbs follow.
 - Live pixel-art preview of every frame, next to an optional reference sprite.
