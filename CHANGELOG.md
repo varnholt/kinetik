@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Export** lists the animations with checkboxes: untick the ones you do not need, to export one changed animation without rewriting the others. All are ticked at first.
 - In **Properties > Colour**, enable **Tint black** and pick a shadow colour for a part. It applies across all frames and saves as Spine's `dark` slot colour.
 - Live camera supports AVFoundation on macOS and cameras that deliver MJPEG on Linux.
 - MCP adds `show_skin`, `set_mesh`, `add_path`, `follow_path` and `editor_screenshot`. The screenshot requires a visible editor with live editing enabled.

@@ -92,6 +92,8 @@ public:
    // Exports every animation with the last settings, on a thread of its own unless a script
    // format is chosen; the status bar shows how far it got.
    void exportAll();
+   // Exports the animations of these names, like exportAll.
+   void exportOnly(const std::set<std::string>& animationNames);
    bool isExporting() const;
    void cancelExport();
    // Takes the report of a finished export; called once per frame.

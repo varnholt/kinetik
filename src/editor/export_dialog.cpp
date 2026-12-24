@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -36,6 +37,8 @@ constexpr float largestPercent = 400.0f;
 constexpr float percent = 100.0f;
 constexpr int largestPadding = 8;
 constexpr std::array<int, 4> pageSizes{512, 1024, 2048, 4096};
+constexpr int animationColumns = 3;
+constexpr float animationListRows = 6.5f;  // rows shown before the list scrolls
 
 // A one-click choice of formats for a common goal.
 struct ExportPreset
@@ -114,12 +117,12 @@ void ExportDialog::draw(Editor& editor)
    {
       return;
    }
-   const int count = static_cast<int>(editor.project().spine.animations.size());
    ImGui::PushStyleColor(ImGuiCol_Text, theme::textDim);
-   ImGui::Text("Writes all %d animations with the settings below. They are saved with the project.", count);
+   ImGui::TextUnformatted("Writes the ticked animations with the settings below. The settings are saved with the project.");
    ImGui::PopStyleColor();
    ImGui::Spacing();
    drawDestination(editor);
+   drawAnimationChoice(editor);
    drawFiles(editor);
    drawResult(editor);
    ImGui::Spacing();
@@ -151,6 +154,69 @@ void ExportDialog::drawDestination(Editor& editor)
    ImGui::PopStyleColor();
    ui::endProperties();
    ImGui::Spacing();
+}
+
+// A checkbox per animation, all ticked at first, so one changed animation can be exported alone.
+void ExportDialog::drawAnimationChoice(Editor& editor)
+{
+   const std::vector<Animation>& animations = editor.project().spine.animations;
+   const size_t chosen = chosenAnimations(editor).size();
+   const std::string title = "Animations (" + std::to_string(chosen) + " of " + std::to_string(animations.size()) + ")###animations";
+   if (!ui::section(title.c_str()))
+   {
+      return;
+   }
+   if (ImGui::SmallButton("All"))
+   {
+      _leftOut.clear();
+   }
+   ui::tooltip("Tick every animation");
+   ImGui::SameLine();
+   if (ImGui::SmallButton("None"))
+   {
+      for (const Animation& animation : animations)
+      {
+         _leftOut.insert(animation.name);
+      }
+   }
+   ui::tooltip("Untick every animation, then tick the ones to export");
+   const float rowHeight = ImGui::GetFrameHeightWithSpacing();
+   const float listHeight =
+      std::min(rowHeight * animationListRows, rowHeight * std::ceil(static_cast<float>(animations.size()) / animationColumns));
+   if (ImGui::BeginTable("animations", animationColumns, ImGuiTableFlags_ScrollY, {0, listHeight}))
+   {
+      for (const Animation& animation : animations)
+      {
+         ImGui::TableNextColumn();
+         bool isChosen = !_leftOut.contains(animation.name);
+         if (ImGui::Checkbox(animation.name.c_str(), &isChosen))
+         {
+            if (isChosen)
+            {
+               _leftOut.erase(animation.name);
+            }
+            else
+            {
+               _leftOut.insert(animation.name);
+            }
+         }
+      }
+      ImGui::EndTable();
+   }
+   ImGui::Spacing();
+}
+
+std::set<std::string> ExportDialog::chosenAnimations(Editor& editor) const
+{
+   std::set<std::string> chosen;
+   for (const Animation& animation : editor.project().spine.animations)
+   {
+      if (!_leftOut.contains(animation.name))
+      {
+         chosen.insert(animation.name);
+      }
+   }
+   return chosen;
 }
 
 void ExportDialog::drawFiles(Editor& editor)
@@ -412,10 +478,13 @@ void ExportDialog::drawButtons(Editor& editor)
       editor.drawExportProgress();
       return;
    }
+   const std::set<std::string> chosen = chosenAnimations(editor);
+   ImGui::BeginDisabled(chosen.empty());
    if (ui::primaryButton(ICON_FA_FILE_EXPORT "  Export", {width, 0}) ||
-       (ImGui::IsKeyPressed(ImGuiKey_Enter) && !ImGui::GetIO().WantTextInput))
+       (!chosen.empty() && ImGui::IsKeyPressed(ImGuiKey_Enter) && !ImGui::GetIO().WantTextInput))
    {
-      editor.exportAll();
+      editor.exportOnly(chosen);
    }
-   ui::tooltip("Export all animations", "Enter");
+   ImGui::EndDisabled();
+   ui::tooltip(chosen.empty() ? "Tick an animation to export" : "Export the ticked animations", "Enter");
 }

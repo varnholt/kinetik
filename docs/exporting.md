@@ -13,6 +13,8 @@ then **Export**. The settings are saved with the project.
 | **Pixel art sheet** | sprite sheets, Aseprite JSON and GIFs: see [Pixel art](pixel-art.md) |
 
 - A new character starts with **PNG frames**.
+- **Animations** lists every animation with a checkbox. Untick the ones you do not need, to export
+  one changed animation without rewriting the others. All are ticked at first.
 - **Both directions** writes each animation facing right and mirrored left (`_r`, `_l`).
 - **Every skin** writes each [skin](skins.md) into a folder of its name.
 - Export runs next to the editor: keep working, or **Cancel** it.

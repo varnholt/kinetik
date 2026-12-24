@@ -447,6 +447,31 @@ void testExportRunsInTheBackground(const Check& check)
    check(editor.statusMessage().starts_with("Export cancelled"), "the status bar says the export was cancelled");
 }
 
+// The Export dialog can write just the animations the artist ticks.
+void testExportOnlyChosenAnimations(const Check& check)
+{
+   Editor editor(emptyTestFolder("export_chosen"));
+   editor.openProject(EXAMPLE_PROJECT_FILE);
+   const auto folder = emptyTestFolder("export_chosen_files");
+   ExportSettings& settings = editor.project().settings.exports;
+   settings.folder = folder.string();
+   for (const auto& exporter : exporters())
+   {
+      exporter->setChosen(settings, exporter->id() == "gif");
+   }
+   editor.exportOnly({"walk", "wave"});
+   check(waitForExport(editor), "the export of chosen animations finishes");
+   std::vector<std::string> names;
+   for (const auto& entry : std::filesystem::recursive_directory_iterator(folder))
+   {
+      names.push_back(entry.path().filename().string());
+   }
+   const auto hasFileFor = [&](const std::string& animation)
+   { return std::ranges::any_of(names, [&](const std::string& name) { return name.contains(animation); }); };
+   check(hasFileFor("walk") && hasFileFor("wave"), "the chosen animations are written");
+   check(!hasFileFor("dance") && !hasFileFor("run"), "the other animations are not written");
+}
+
 // The skin on screen is saved with the project and shown again when it opens.
 void testShownSkinIsRemembered(const Check& check)
 {
@@ -603,6 +628,7 @@ void testEditor(const Check& check)
    testScriptedMouse(check);
    testSettingsAreRemembered(check);
    testExportRunsInTheBackground(check);
+   testExportOnlyChosenAnimations(check);
    testShownSkinIsRemembered(check);
    testRenamedPartKeepsColorKeys(check);
    testSaveAs(check);
