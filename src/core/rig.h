@@ -7,6 +7,7 @@
 #include "core/affine.h"
 #include "core/animation.h"
 #include "core/paths.h"
+#include "core/sequence.h"
 
 // Setup data of a 2D cutout rig, following the Spine skeleton model: bones in a hierarchy,
 // slots in draw order (back to front), region attachments of the default skin and of other
@@ -54,11 +55,25 @@ struct RegionAttachment
    double width = 0;
    double height = 0;
    std::optional<Mesh> mesh;
-   std::optional<MeshLink> link;  // the mesh is shared with another part (then `mesh` is its copy)
+   std::optional<MeshLink> link;      // the mesh is shared with another part (then `mesh` is its copy)
+   std::optional<Sequence> sequence;  // plays a list of images named after `imageBase()`
 
-   const std::string& imageName() const
+   // The image name the file gives, without a sequence's running number.
+   const std::string& imageBase() const
    {
       return path.empty() ? name : path;
+   }
+
+   // The image shown without animation: the setup image of a sequence.
+   std::string imageName() const
+   {
+      return imageNameAt(sequence ? sequence->setupIndex : 0);
+   }
+
+   // The image of picture `index` of a sequence; the one image of a plain picture.
+   std::string imageNameAt(int index) const
+   {
+      return sequence ? sequenceImageName(imageBase(), *sequence, index) : imageBase();
    }
 };
 
