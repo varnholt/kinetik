@@ -36,6 +36,7 @@ struct BoneData
    double length = 0;
    std::string color;
    TransformMode transform = TransformMode::Normal;
+   Vec2 shear;  // degrees: x leans the bone's x axis, y its y axis, as Spine's shearX and shearY
 };
 
 // A picture on a bone. Placed whole (Spine's region attachment), or, with a mesh, cut into

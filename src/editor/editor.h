@@ -274,6 +274,13 @@ public:
    void editMixes(const std::string& label, const std::function<void()>& change);
    // The project differs from the saved file, but nothing visible in the frames changed.
    void markUnsaved();
+   // Runs `change` to the project settings (pixel conversion, export, reference sheet) as one
+   // undoable step, and marks the project unsaved.
+   void editSettings(const std::string& label, const std::function<void()>& change);
+   // Widgets that change the project settings in place sit between these two. Each change becomes
+   // one undoable step once no widget is held, so typing a name or dragging a slider is one step.
+   void beginSettingsWidgets();
+   void endSettingsWidgets(const std::string& label);
    // Counts every change to the project, saved or not; the live link sends it on when it moves.
    uint64_t revision() const
    {
@@ -559,6 +566,10 @@ private:
    void drawExamples(float width);
    void dropStaleFrameCache();
    void restoreSnapshot(DocumentSnapshot snapshot);
+   SettingsSnapshot settingsSnapshot() const;
+   void restoreSettings(SettingsSnapshot settings);
+   // Marks the project unsaved after its settings changed from `before`, and draws again if the sprites change.
+   void settingsChanged(const SettingsSnapshot& before);
    DocumentSnapshot snapshot(const std::string& label) const;
    void invalidateRenders();
    void invalidateCurrentFrame();
@@ -574,7 +585,9 @@ private:
    bool _isShownPoseValid = false;
 
    History _history;
-   bool _isEditingAsOne = false;  // inside editAsOne: its edits record no undo steps of their own
+   bool _isEditingAsOne = false;
+   std::optional<SettingsSnapshot>
+      _settingsBeforeWidgets;  // held while a settings widget is in use  // inside editAsOne: its edits record no undo steps of their own
    uint64_t _revision = 1;
    uint64_t _savedRevision = 1;
    uint64_t _renderRevision = 1;  // what the cached frames were rendered from
