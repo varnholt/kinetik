@@ -403,9 +403,24 @@ void testSeparateAxes()
    check(near(channelValueAt(walk, CurveChannel::TranslateY, 5), 0), "linking again drops y's own shape");
 }
 
+void testShearCurves()
+{
+   BoneTimelines lean;
+   setKey(lean.shear, 0, Vec2{0, 0});
+   setKey(lean.shear, 10, Vec2{20, -10});
+   check(keyedChannels(lean) == std::vector<CurveChannel>{CurveChannel::ShearX, CurveChannel::ShearY}, "the graph lists shear keys");
+   check(near(channelValueAt(lean, CurveChannel::ShearY, 5), -5), "a shear channel reads its own value");
+   setAxesLinked(lean, CurveChannel::ShearY, false);
+   dragHandle(lean, CurveChannel::ShearY, 0, Handle::Out, {5, 0});
+   check(
+      near(sampleKeys(lean.shear, 2.0)->x, 4) && (sampleKeys(lean.shear, 2.0)->y > -1.8),
+      "shaping a shear curve changes how the animation plays it"
+   );
+}
+
 std::filesystem::path writeTemporary(const std::string& name, const std::string& text)
 {
-   const auto path = std::filesystem::temp_directory_path() / "kinetik_tests" / name;
+   const auto path = testTempRoot() / name;
    std::filesystem::create_directories(path.parent_path());
    std::ofstream(path) << text;
    return path;
@@ -799,7 +814,7 @@ void testSkinRoundTrip()
 
 void testSkinExport()
 {
-   const auto folder = std::filesystem::temp_directory_path() / "kinetik_tests" / "skin_export";
+   const auto folder = testTempRoot() / "skin_export";
    std::filesystem::remove_all(folder);
    std::filesystem::create_directories(folder / "parts");
    savePng(filledImage(64, 64, {200, 40, 40, 255}), folder / "parts" / "torso.png");
@@ -887,7 +902,7 @@ void testExporterRegistry()
    }
    check((findExporter("gif") != nullptr) && (findExporter("nothing") == nullptr), "export formats are found by id");
 
-   const auto folder = std::filesystem::temp_directory_path() / "kinetik_tests" / "exporter_registry";
+   const auto folder = testTempRoot() / "exporter_registry";
    std::filesystem::remove_all(folder);
    std::filesystem::create_directories(folder / "parts");
    savePng(filledImage(16, 16, {200, 40, 40, 255}), folder / "parts" / "torso.png");
@@ -1114,6 +1129,15 @@ void testMixer()
 
    const std::vector<MixTrack> idleAndPunch{{{{idle, 0.2}}, 1.0}, {{{punch, 0.2}}, 0.25}};
    check(near(mixTracks(rig, animations, idleAndPunch, 0.5).bones[1].rotation, 30), "track alpha blends the override with the track below");
+
+   Rig constrained = rig;
+   constrained.transformConstraints.push_back({.name = "follow", .bones = {1}, .target = 0});
+   std::vector<Animation> leaning = animations;
+   leaning[run].bones[0].shear = {{0, Vec2{0, 40}, {}}};
+   leaning[run].transforms[0] = {{0, TransformMix{.rotate = 0, .x = 0, .y = 0, .scaleX = 0, .scaleY = 0, .shearY = 0}, {}}};
+   const Pose leaningHalfway = mixTracks(constrained, leaning, idleThenRun, 1.1);
+   check(near(leaningHalfway.bones[0].shear.y, 20), "halfway through a crossfade a bone is halfway to the new shear");
+   check(near(leaningHalfway.transforms[0].rotate, 0.5), "halfway through a crossfade a transform constraint is halfway to its new mix");
 }
 
 // --- Rig mode: building a character from images ----------------------------------------------
@@ -1325,7 +1349,7 @@ void testRigDeleting()
 
 void testRigSaving()
 {
-   const std::filesystem::path folder = std::filesystem::temp_directory_path() / "kinetik_tests" / "rig";
+   const std::filesystem::path folder = testTempRoot() / "rig";
    std::filesystem::remove_all(folder);
    Project project = Project::create(folder / "hero.kinetik.json", "hero.json");
    addArm(project, true);
@@ -1441,7 +1465,7 @@ void testMixSetups()
 std::filesystem::path copyExampleProject()
 {
    const std::filesystem::path example(EXAMPLE_PROJECT_FILE);
-   const std::filesystem::path folder = std::filesystem::temp_directory_path() / "mix_preview_test";
+   const std::filesystem::path folder = testTempRoot() / "mix_preview_test";
    std::filesystem::remove_all(folder);
    std::filesystem::copy(example.parent_path().parent_path(), folder, std::filesystem::copy_options::recursive);
    return folder / example.parent_path().filename() / example.filename();
@@ -1595,7 +1619,7 @@ void testPhotoshopLayers()
       crown,
    };
    const std::vector<FixtureGroup> groups{{"left", 1, 1}, {"right", 2, 2}, {"hat [merge]", 4, 5}};
-   const auto path = std::filesystem::temp_directory_path() / "kinetik_tests" / "layers.psd";
+   const auto path = testTempRoot() / "layers.psd";
    writeFile(path, photoshopFile(100, 80, layers, groups));
 
    const auto drawing = loadLayeredFile(path);
@@ -1627,7 +1651,7 @@ void testAsepriteLayers()
       {.name = "torso", .image = imageWithMargin(14, 14, 1, green), .left = 9, .top = 7, .groupLevel = 1},
       {.name = "sword", .image = filledImage(4, 4, green), .left = 0, .top = 0, .isVisible = false},
    };
-   const auto path = std::filesystem::temp_directory_path() / "kinetik_tests" / "layers.aseprite";
+   const auto path = testTempRoot() / "layers.aseprite";
    writeFile(path, asepriteFile(32, 32, layers));
 
    const auto drawing = loadLayeredFile(path);
@@ -1668,7 +1692,7 @@ DrawnLayer drawnLayer(const std::string& name, int left, int top, int width, int
 
 void testLayerImport()
 {
-   const auto folder = std::filesystem::temp_directory_path() / "kinetik_tests" / "import";
+   const auto folder = testTempRoot() / "import";
    std::filesystem::remove_all(folder);
    std::filesystem::create_directories(folder);
    Project project = Project::create(folder / "hero.kinetik.json", "hero.json");
@@ -1779,6 +1803,7 @@ int main(int argc, char** argv)
    testCurveGraph();
    testCurveBumps();
    testSeparateAxes();
+   testShearCurves();
    testMixer();
    testMixSetups();
    testMixProject();
@@ -1834,5 +1859,7 @@ int main(int argc, char** argv)
       }
    }
    std::printf("%d checks, %d failed\n", checks, failures);
+   std::error_code ignored;  // a file a test left open must not fail the run
+   std::filesystem::remove_all(testTempRoot(), ignored);
    return (failures == 0) ? 0 : 1;
 }

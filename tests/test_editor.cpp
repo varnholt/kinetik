@@ -115,7 +115,7 @@ void testImporters(const Check& check, Editor& editor)
    check(importers.forFile("walk.mp4", true) != nullptr, "a video opens Motion from video in a project");
    check(importers.forFile("arm.png", true) == nullptr, "images come in together when dropped, not one by one");
 
-   const auto folder = std::filesystem::temp_directory_path() / "kinetik_tests" / "importers";
+   const auto folder = testTempRoot() / "importers";
    std::filesystem::remove_all(folder);
    std::filesystem::create_directories(folder / "parts");
    for (const char* name : {"parts/b.png", "parts/a.PNG", "parts/notes.txt", "head.png"})
@@ -362,7 +362,7 @@ void testLiveCameraRecording(const Check& check, Editor& editor)
 // parts on the suggested bones, as one step that undo takes back.
 void testAutoRigCommands(const Check& check)
 {
-   const auto folder = std::filesystem::temp_directory_path() / "kinetik_tests" / "auto_rig_editor";
+   const auto folder = testTempRoot() / "auto_rig_editor";
    std::filesystem::remove_all(folder);
    std::filesystem::create_directories(folder);
    Image picture(40, 120);

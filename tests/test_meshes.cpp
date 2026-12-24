@@ -34,7 +34,7 @@ bool near(Vec2 a, Vec2 b, double within = tolerance)
 
 std::filesystem::path temporaryFolder()
 {
-   const auto folder = std::filesystem::temp_directory_path() / "kinetik_tests" / "meshes";
+   const auto folder = testTempRoot() / "meshes";
    std::filesystem::create_directories(folder);
    return folder;
 }

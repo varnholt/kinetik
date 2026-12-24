@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 
 #include "core/physics.h"
 #include "core/slot_values.h"
@@ -16,13 +17,16 @@ constexpr double switchThreshold = 0.5;
 struct TrackPose
 {
    Pose pose;
-   std::vector<double> rotateWeights;      // by bone
-   std::vector<double> translateWeights;   // by bone
-   std::vector<double> scaleWeights;       // by bone
-   std::vector<double> attachmentWeights;  // by slot
-   std::vector<double> ikWeights;          // by IK constraint
-   std::vector<double> pathWeights;        // by path constraint
-   std::vector<double> colorWeights;       // by slot
+   std::vector<double> rotateWeights;               // by bone
+   std::vector<double> translateWeights;            // by bone
+   std::vector<double> scaleWeights;                // by bone
+   std::vector<double> shearWeights;                // by bone
+   std::vector<double> attachmentWeights;           // by slot
+   std::vector<double> ikWeights;                   // by IK constraint
+   std::vector<double> pathWeights;                 // by path constraint
+   std::vector<double> transformWeights;            // by transform constraint
+   std::vector<double> colorWeights;                // by slot
+   std::map<DeformTarget, double> sequenceWeights;  // sequence pictures the track shows an image of
    double drawOrderWeight = 0;
 };
 
@@ -34,6 +38,12 @@ bool isPlayable(const std::vector<Animation>& animations, const MixStep& step)
 double keyedWeight(bool isKeyed)
 {
    return isKeyed ? 1.0 : 0.0;
+}
+
+double weightOf(const std::map<DeformTarget, double>& weights, const DeformTarget& target)
+{
+   const auto it = weights.find(target);
+   return (it != weights.end()) ? it->second : 0.0;
 }
 
 double interpolateDegrees(double a, double b, double t)
@@ -61,13 +71,15 @@ int frameAt(const Animation& animation, double seconds)
 TrackPose sampleAnimation(const Rig& rig, const Animation& animation, double seconds)
 {
    // With the sway of the physics constraints, as the animation plays on its own.
-   TrackPose sampled{framePose(rig, animation, frameAt(animation, seconds)), {}, {}, {}, {}, {}, {}, {}, 0};
+   TrackPose sampled{.pose = framePose(rig, animation, frameAt(animation, seconds))};
    sampled.rotateWeights.assign(rig.bones.size(), 0.0);
    sampled.translateWeights.assign(rig.bones.size(), 0.0);
    sampled.scaleWeights.assign(rig.bones.size(), 0.0);
+   sampled.shearWeights.assign(rig.bones.size(), 0.0);
    sampled.attachmentWeights.assign(rig.slots.size(), 0.0);
    sampled.ikWeights.assign(rig.ikConstraints.size(), 0.0);
    sampled.pathWeights.assign(rig.pathConstraints.size(), 0.0);
+   sampled.transformWeights.assign(rig.transformConstraints.size(), 0.0);
    sampled.colorWeights.assign(rig.slots.size(), 0.0);
    sampled.drawOrderWeight = keyedWeight(!animation.drawOrder.empty());
    for (const auto& [bone, timelines] : animation.bones)
@@ -77,11 +89,12 @@ TrackPose sampleAnimation(const Rig& rig, const Animation& animation, double sec
          sampled.rotateWeights[bone] = keyedWeight(!timelines.rotate.empty());
          sampled.translateWeights[bone] = keyedWeight(!timelines.translate.empty());
          sampled.scaleWeights[bone] = keyedWeight(!timelines.scale.empty());
+         sampled.shearWeights[bone] = keyedWeight(!timelines.shear.empty());
       }
    }
    for (const int bone : swayingBones(rig, animation))
    {
-      sampled.rotateWeights[bone] = sampled.translateWeights[bone] = sampled.scaleWeights[bone] = 1.0;
+      sampled.rotateWeights[bone] = sampled.translateWeights[bone] = sampled.scaleWeights[bone] = sampled.shearWeights[bone] = 1.0;
    }
    for (const auto& [slot, keys] : animation.attachments)
    {
@@ -111,6 +124,18 @@ TrackPose sampleAnimation(const Rig& rig, const Animation& animation, double sec
          sampled.pathWeights[constraint] = keyedWeight(!timelines.isEmpty());
       }
    }
+   for (const auto& [constraint, keys] : animation.transforms)
+   {
+      if (constraint < static_cast<int>(rig.transformConstraints.size()))
+      {
+         sampled.transformWeights[constraint] = keyedWeight(!keys.empty());
+      }
+   }
+   // Only sequence pictures past their first key have an image in the sampled pose.
+   for (const auto& [target, index] : sampled.pose.sequenceIndices)
+   {
+      sampled.sequenceWeights[target] = 1.0;
+   }
    return sampled;
 }
 
@@ -137,6 +162,8 @@ TrackPose crossfade(const TrackPose& from, const TrackPose& to, double progress)
       bone.position = interpolate(fromBone.position, bone.position, share);
       mixWeights(from.scaleWeights[i], to.scaleWeights[i], mixed.scaleWeights[i], share);
       bone.scale = interpolate(fromBone.scale, bone.scale, share);
+      mixWeights(from.shearWeights[i], to.shearWeights[i], mixed.shearWeights[i], share);
+      bone.shear = interpolate(fromBone.shear, bone.shear, share);
    }
    for (size_t i = 0; i < mixed.pose.attachments.size(); ++i)
    {
@@ -159,6 +186,24 @@ TrackPose crossfade(const TrackPose& from, const TrackPose& to, double progress)
    {
       mixWeights(from.pathWeights[i], to.pathWeights[i], mixed.pathWeights[i], share);
       mixed.pose.paths[i] = interpolate(from.pose.paths[i], mixed.pose.paths[i], share);
+   }
+   for (size_t i = 0; i < mixed.pose.transforms.size(); ++i)
+   {
+      mixWeights(from.transformWeights[i], to.transformWeights[i], mixed.transformWeights[i], share);
+      mixed.pose.transforms[i] = interpolate(from.pose.transforms[i], mixed.pose.transforms[i], share);
+   }
+   // A sequence shows one image at a time: it switches like an attachment.
+   for (const auto& [target, fromWeight] : from.sequenceWeights)
+   {
+      mixed.sequenceWeights.try_emplace(target, 0.0);
+   }
+   for (auto& [target, weight] : mixed.sequenceWeights)
+   {
+      mixWeights(weightOf(from.sequenceWeights, target), weightOf(to.sequenceWeights, target), weight, share);
+      if (share < switchThreshold)
+      {
+         mixed.pose.sequenceIndices[target] = from.pose.sequenceIndices.at(target);
+      }
    }
    for (size_t i = 0; i < mixed.pose.colors.size(); ++i)
    {
@@ -215,6 +260,7 @@ void layer(Pose& lower, const TrackPose& upper, double alpha)
       bone.rotation = interpolateDegrees(bone.rotation, over.rotation, alpha * upper.rotateWeights[i]);
       bone.position = interpolate(bone.position, over.position, alpha * upper.translateWeights[i]);
       bone.scale = interpolate(bone.scale, over.scale, alpha * upper.scaleWeights[i]);
+      bone.shear = interpolate(bone.shear, over.shear, alpha * upper.shearWeights[i]);
    }
    for (size_t i = 0; i < lower.attachments.size(); ++i)
    {
@@ -235,6 +281,17 @@ void layer(Pose& lower, const TrackPose& upper, double alpha)
    for (size_t i = 0; i < lower.paths.size(); ++i)
    {
       lower.paths[i] = interpolate(lower.paths[i], upper.pose.paths[i], alpha * upper.pathWeights[i]);
+   }
+   for (size_t i = 0; i < lower.transforms.size(); ++i)
+   {
+      lower.transforms[i] = interpolate(lower.transforms[i], upper.pose.transforms[i], alpha * upper.transformWeights[i]);
+   }
+   for (const auto& [target, weight] : upper.sequenceWeights)
+   {
+      if (alpha * weight >= switchThreshold)
+      {
+         lower.sequenceIndices[target] = upper.pose.sequenceIndices.at(target);
+      }
    }
    for (size_t i = 0; i < lower.colors.size(); ++i)
    {

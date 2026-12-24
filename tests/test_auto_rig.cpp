@@ -80,7 +80,7 @@ void testLayerNames(const Check& check)
    check(near(upperArm->start, {70, 92.5}), "the upper arm turns at the shoulder end of its layer");
    check(near(forearm->start, upperArm->end), "the forearm turns where the upper arm ends");
 
-   const auto folder = std::filesystem::temp_directory_path() / "kinetik_tests" / "auto_rig";
+   const auto folder = testTempRoot() / "auto_rig";
    std::filesystem::remove_all(folder);
    std::filesystem::create_directories(folder);
    Project project = Project::create(folder / "hero.kinetik.json", "hero.json");
