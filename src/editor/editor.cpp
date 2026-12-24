@@ -152,6 +152,7 @@ void Editor::applyPose(const Pose& newPose, const std::vector<int>& changedBones
          b.position = newPose.bones[bone].position;
          b.rotation = newPose.bones[bone].rotation;
          b.scale = newPose.bones[bone].scale;
+         b.shear = newPose.bones[bone].shear;
       }
       documentChanged();
       return;
@@ -229,6 +230,11 @@ void Editor::setIkValue(int constraint, const IkValue& value)
 void Editor::setIkUniform(int constraint, bool isUniform)
 {
    edit("change IK", [&] { _project->spine.rig.ikConstraints[constraint].uniform = isUniform; });
+}
+
+void Editor::setBoneTransformMode(int bone, TransformMode mode)
+{
+   edit("change what " + _project->spine.rig.bones[bone].name + " inherits", [&] { _project->spine.rig.bones[bone].transform = mode; });
 }
 
 int Editor::selectedIkConstraint() const

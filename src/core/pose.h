@@ -5,16 +5,8 @@
 
 #include "core/affine.h"
 #include "core/animation.h"
+#include "core/bone_transform.h"
 #include "core/rig.h"
-
-struct BoneLocal
-{
-   friend bool operator==(const BoneLocal&, const BoneLocal&) = default;
-
-   Vec2 position;
-   double rotation = 0;
-   Vec2 scale{1, 1};
-};
 
 // Local bone transforms, visible attachments, slot colours, draw order, constraint settings and
 // pushed mesh points at one moment.
