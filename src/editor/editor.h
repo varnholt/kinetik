@@ -361,6 +361,8 @@ public:
    void openExportDialog();
    // Shows the Graph (curves) in the timeline's place, or the Timeline (keys) again.
    void toggleGraph();
+   // Brings a panel's tab to the front of its dock, e.g. the tab the status bar talks about.
+   void bringToFront(const char* windowName);
    PreviewPanel& previewPanel()
    {
       return *_previewPanel;
@@ -518,8 +520,10 @@ private:
    void fillFrameCache();
    void renderInto(RenderedFrame& rendered, const Pose& shownPose);
    void drawDockspace();
-   void applyGraphToggle();
+   void focusTabBeforeDrawing(const Panel& panel);
+   void forgetTabOnceShown(const Panel& panel);
    void buildDefaultLayout(ImGuiID dockspace);
+   float tabNamesWidth(DockPlace place) const;
    void drawOpenPopup();
    void drawStatusBar();
    void drawWelcome();
@@ -588,7 +592,8 @@ private:
    UserSettings _userSettings;
    std::vector<std::string> _recentFiles;
    bool _layoutResetRequested = false;
-   const char* _panelToFocus = nullptr;  // the Timeline or the Graph, after a switch
+   static constexpr int framesToBringTabToFront = 60;
+   std::map<std::string, int> _tabsToBringToFront;  // window name -> frames left to try
 
    bool _isRigMode = false;
    bool _isUntitled = false;  // a new character that has no place on disk yet

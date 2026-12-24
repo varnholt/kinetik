@@ -28,12 +28,6 @@ public:
 
    void draw(Editor& editor) override;
 
-   // Brings the panel to the front, e.g. when Rig mode starts.
-   void requestFocus()
-   {
-      _isFocusRequested = true;
-   }
-
    // Puts the cursor in the picked part's name field.
    void startRename()
    {
@@ -57,10 +51,10 @@ private:
    void drawMeshBones(Editor& editor, const Mesh& mesh);
    void drawTypedWeight(Editor& editor, const Mesh& mesh, const std::vector<int>& points, int bone, float rightSpace);
    void drawAddMeshBone(Editor& editor, const std::vector<int>& bound);
+   void drawMeshTools(Editor& editor);
    void drawWeightBrush(Editor& editor);
    void attach(Editor& editor, int bone, int parent);
 
-   bool _isFocusRequested = false;
    bool _isRenameRequested = false;
    bool _isDetailHeld = false;     // the Detail slider is being dragged
    bool _isCutAgainAsked = false;  // the Detail slider let go on a hand-made mesh

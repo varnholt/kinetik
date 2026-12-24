@@ -65,7 +65,6 @@ private:
    std::array<char, 128> _nameText{};
    double _seconds = 0;
    bool _isPlaying = false;
-   bool _isFocusRequested = false;
    Texture _sprite{Texture::Filter::Pixelated};
    Texture _smoothArt;
 

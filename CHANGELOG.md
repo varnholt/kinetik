@@ -4,6 +4,16 @@
 
 - Meshes: **Rig > Bend > Bones** lists the bones a mesh follows, with buttons to add and remove one. Select points with the mesh tool (click, Shift+click) to see and type each bone's exact weight. The weight brush lists only the mesh's bones and can pick one on the stage (crosshair button or Alt+click). AI agents get `set_mesh_bones` and `set_mesh_weight`.
 - **Rig > Bend > Detail** shows the detail the picked mesh was cut at, and it is saved with the project. A mesh with points placed by hand or read from a Spine file shows "hand-placed points", and letting go of the slider asks before cutting it again. It used to show one value for every mesh and replace hand-placed points without a word.
+- **Properties > Attachments** offers every part of the selected bone, also a part with a single image, so a muzzle flash or a trail can be keyed shown on some frames and hidden on others.
+- The Colour and Attachments rows show a diamond: bright when the current frame holds a key, faint when the value comes from the keys around it.
+
+- The Bend section of the Rig panel has **Edit points** and **Paint weights** buttons for a bending part. They used to be reachable only through M and Shift+W or the unlabeled toolbar icons.
+
+- Actions bring forward the tab they talk about: **New character** shows the Rig tab with **Add images**, **New skin** shows the Skins tab with the new skin's name ready to type, and Properties is the first tab in the lower right instead of Plugins.
+- The left panel is wide enough for its tab names, so "Animations" and "Pose library" are no longer cut off. In **Motion from video**, Cancel sits at the right edge when there is nothing to apply yet.
+- **Properties > Colour** has a **Blend mode** heading above the blend dropdowns.
+- A bone on no path no longer shows the path sliders. In Rig mode it gets a plain **Follow a path** button.
+
 - **Export**: **Both directions** and **Merge repeated frames** moved under **Pixel art** and are greyed out without a pixel art format, because only pixel art exports use them. They used to sit under the general options, which looked as if Spine, PNG and video exports were mirrored too.
 - A new character starts with neutral export settings: no animation name prefix, no palette or grid marker, and the engine file points at the character's own sprite sheet. It used to start with the player example's `player_` prefix, `data/sprites/spriteset.png`, `palette.json` and `grid_marker`.
 - In **Properties > Colour**, enable **Tint black** and pick a shadow colour for a part. It applies across all frames and saves as Spine's `dark` slot colour.
