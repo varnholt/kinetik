@@ -18,9 +18,44 @@ Affine withoutTranslation(const Affine& m)
    return r;
 }
 
+// A bone's own axes: the x axis turned by the rotation plus shear x, the y axis by the rotation
+// plus shear y, each with its scale.
+Affine ownAxes(double rotationDegrees, Vec2 scale, Vec2 shear)
+{
+   const double x = degreesToRadians(rotationDegrees + shear.x);
+   const double y = degreesToRadians(rotationDegrees + 90 + shear.y);
+   Affine m;
+   m.a = std::cos(x) * scale.x;
+   m.b = std::cos(y) * scale.y;
+   m.c = std::sin(x) * scale.x;
+   m.d = std::sin(y) * scale.y;
+   return m;
+}
+
 Affine rotationAndScale(double rotationDegrees, Vec2 scale)
 {
    return Affine::fromTransform({0, 0}, rotationDegrees, scale);
+}
+
+// Rotation, scale and shear y (shear x is 0, as in Spine's applied transform) of `m`'s axes.
+BoneLocal axesOf(const Affine& m)
+{
+   BoneLocal local;
+   const double scaleX = std::hypot(m.a, m.c);
+   const double side = (m.determinant() < 0.0) ? -1.0 : 1.0;  // a mirrored bone has a negative y scale
+   local.scale = {scaleX, side * std::hypot(m.b, m.d)};
+   const double yDegrees = directionDegrees({m.b * side, m.d * side});
+   if (scaleX > collapsedLength)
+   {
+      local.rotation = directionDegrees({m.a, m.c});
+      local.shear.y = wrapDegrees(yDegrees - local.rotation - 90);
+   }
+   else
+   {
+      local.scale.x = 0;
+      local.rotation = yDegrees - 90;
+   }
+   return local;
 }
 
 // noRotationOrReflection: the frame the bone's own transform is applied in. It stretches like the
@@ -94,17 +129,17 @@ Affine boneWorld(TransformMode mode, const Affine& parent, const BoneLocal& loca
    switch (mode)
    {
       case TransformMode::Normal:
-         world = withoutTranslation(parent) * rotationAndScale(local.rotation, local.scale);
+         world = withoutTranslation(parent) * ownAxes(local.rotation, local.scale, local.shear);
          break;
       case TransformMode::OnlyTranslation:
-         world = rotationAndScale(local.rotation, local.scale);
+         world = ownAxes(local.rotation, local.scale, local.shear);
          break;
       case TransformMode::NoRotationOrReflection:
-         world = scaleOnlyFrame(parent) * rotationAndScale(local.rotation, local.scale);
+         world = scaleOnlyFrame(parent) * ownAxes(local.rotation, local.scale, local.shear);
          break;
       case TransformMode::NoScale:
       case TransformMode::NoScaleOrReflection:
-         world = unscaledFrame(mode, parent, local.rotation) * rotationAndScale(0, local.scale);
+         world = unscaledFrame(mode, parent, local.rotation) * ownAxes(0, local.scale, local.shear);
          break;
    }
    const Vec2 origin = parent.apply(local.position);
@@ -132,11 +167,10 @@ BoneLocal boneLocalFromWorld(TransformMode mode, const Affine& parent, const Aff
    {
       frame = scaleOnlyFrame(parent);
    }
-   const Affine own = frame.inverse() * withoutTranslation(world);
-   const double scaleX = std::hypot(own.a, own.c);
-   const double scaleY = (scaleX > 0.0) ? (own.determinant() / scaleX) : std::hypot(own.b, own.d);
-   const double rotation = radiansToDegrees(std::atan2(own.c, own.a)) + frameDegrees;
-   return {parent.inverse().apply({world.tx, world.ty}), rotation, {scaleX, scaleY}};
+   BoneLocal local = axesOf(frame.inverse() * withoutTranslation(world));
+   local.rotation += frameDegrees;
+   local.position = parent.inverse().apply({world.tx, world.ty});
+   return local;
 }
 
 bool inheritsReflection(TransformMode mode)
