@@ -8,15 +8,32 @@ set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 
+# A WebAssembly build (emcmake cmake) has the core, the plugins and the tests for now; the editor
+# follows with a WebGL 2 page (issue #99). Tracking people in videos needs ONNX Runtime, which has
+# no browser build here.
+if(EMSCRIPTEN)
+    set(KINETIK_IS_DESKTOP OFF)
+else()
+    set(KINETIK_IS_DESKTOP ON)
+endif()
+
 option(KINETIK_BUILD_TESTS "Build the unit tests" ON)
-option(KINETIK_BUILD_EDITOR "Build the editor (needs OpenGL)" ON)
+option(KINETIK_BUILD_EDITOR "Build the editor (needs OpenGL)" ${KINETIK_IS_DESKTOP})
 option(KINETIK_POSE_TRACKING
-       "Motion from video: track people in videos (downloads ONNX Runtime and a pose model)" ON)
+       "Motion from video: track people in videos (downloads ONNX Runtime and a pose model)"
+       ${KINETIK_IS_DESKTOP})
 option(KINETIK_SPINE_RUNTIME_CHECK
        "Check the Spine exports of the examples in the official Spine runtimes (tests only)" OFF)
 
 include(FetchContent)
 set(FETCHCONTENT_QUIET ON)
+
+if(EMSCRIPTEN)
+    # Rendering and smoothing run on threads (Web Workers); Lua script errors and broken project
+    # files unwind as exceptions. Long frame renders need more than the default heap and stack.
+    add_compile_options(-pthread -fwasm-exceptions)
+    add_link_options(-pthread -fwasm-exceptions -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=8MB)
+endif()
 
 FetchContent_Declare(
     tinyik
@@ -617,18 +634,6 @@ if(KINETIK_BUILD_TESTS)
         tests/test_transform_constraints.cpp)
     target_link_libraries(kinetik_tests PRIVATE kinetik_core kinetik_link kinetik_motion
                                                 kinetik_plugins)
-    # Compiled add-ons for the plugin tests: one that exports, one that imports with a command and a
-    # panel, one made for another interface.
-    add_library(example_sprite_count MODULE plugins/examples/sprite_count/sprite_count.c)
-    target_include_directories(example_sprite_count PRIVATE src/plugins)
-    add_library(example_rotation_csv MODULE plugins/examples/rotation_csv/rotation_csv.c)
-    target_include_directories(example_rotation_csv PRIVATE src/plugins)
-    add_library(test_wrong_version MODULE tests/plugins/wrong_version.c)
-    target_include_directories(test_wrong_version PRIVATE src/plugins)
-    foreach(addon example_sprite_count example_rotation_csv test_wrong_version)
-        set_target_properties(${addon} PROPERTIES PREFIX "" C_VISIBILITY_PRESET hidden)
-        add_dependencies(kinetik_tests ${addon})
-    endforeach()
     # the C++ game client, checked against the editor's server
     target_include_directories(kinetik_tests PRIVATE link/clients/cpp)
     if(KINETIK_POSE_TRACKING)
@@ -638,10 +643,32 @@ if(KINETIK_BUILD_TESTS)
         kinetik_tests
         PRIVATE EXAMPLE_PROJECT_FILE="${CMAKE_SOURCE_DIR}/examples/player/spine/player.kinetik.json"
                 EXAMPLE_PLUGINS_FOLDER="${CMAKE_SOURCE_DIR}/plugins/examples"
-                TEST_PLUGINS_FOLDER="${CMAKE_SOURCE_DIR}/tests/plugins"
-                SPRITE_COUNT_ADDON="$<TARGET_FILE:example_sprite_count>"
-                ROTATION_CSV_ADDON="$<TARGET_FILE:example_rotation_csv>"
-                WRONG_VERSION_ADDON="$<TARGET_FILE:test_wrong_version>")
+                TEST_PLUGINS_FOLDER="${CMAKE_SOURCE_DIR}/tests/plugins")
+    if(EMSCRIPTEN)
+        # The tests run in Node.js and read the examples from the real disk. A browser page has no
+        # compiled add-ons and no network sockets, so their tests are left out there. main runs on a
+        # worker, so Node can start the render threads while main waits for them.
+        target_link_options(kinetik_tests PRIVATE -sNODERAWFS=1 -sEXIT_RUNTIME=1
+                            -sPROXY_TO_PTHREAD=1)
+    else()
+        # Compiled add-ons for the plugin tests: one that exports, one that imports with a command
+        # and a panel, one made for another interface.
+        add_library(example_sprite_count MODULE plugins/examples/sprite_count/sprite_count.c)
+        target_include_directories(example_sprite_count PRIVATE src/plugins)
+        add_library(example_rotation_csv MODULE plugins/examples/rotation_csv/rotation_csv.c)
+        target_include_directories(example_rotation_csv PRIVATE src/plugins)
+        add_library(test_wrong_version MODULE tests/plugins/wrong_version.c)
+        target_include_directories(test_wrong_version PRIVATE src/plugins)
+        foreach(addon example_sprite_count example_rotation_csv test_wrong_version)
+            set_target_properties(${addon} PROPERTIES PREFIX "" C_VISIBILITY_PRESET hidden)
+            add_dependencies(kinetik_tests ${addon})
+        endforeach()
+        target_compile_definitions(
+            kinetik_tests
+            PRIVATE SPRITE_COUNT_ADDON="$<TARGET_FILE:example_sprite_count>"
+                    ROTATION_CSV_ADDON="$<TARGET_FILE:example_rotation_csv>"
+                    WRONG_VERSION_ADDON="$<TARGET_FILE:test_wrong_version>")
+    endif()
     if(KINETIK_BUILD_EDITOR)
         target_sources(kinetik_tests PRIVATE tests/test_agents.cpp tests/test_editor.cpp
                                              src/agent/editor_link.cpp)
