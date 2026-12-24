@@ -6,6 +6,7 @@
 #include <array>
 
 #include "core/path_constraint.h"
+#include "core/transform_constraint.h"
 
 namespace
 {
@@ -232,6 +233,37 @@ void applyPathConstraint(const Rig& rig, Pose& pose, WorldPose& world, int const
    updateBelow(rig, pose, world, data.bones);
 }
 
+// The mixes of transform constraint `constraint` in this pose: its keys, else its setup.
+const TransformMix& transformMix(const Rig& rig, const Pose& pose, int constraint)
+{
+   return (constraint < static_cast<int>(pose.transforms.size())) ? pose.transforms[constraint]
+                                                                  : rig.transformConstraints[constraint].setup;
+}
+
+void applyTransformConstraint(const Rig& rig, Pose& pose, WorldPose& world, int constraint)
+{
+   const TransformConstraintData& data = rig.transformConstraints[constraint];
+   const TransformMix& mix = transformMix(rig, pose, constraint);
+   if (isOff(mix))
+   {
+      return;
+   }
+   for (int bone : data.bones)
+   {
+      if (data.isLocal)
+      {
+         pose.bones[bone] = constrainedLocal(data, mix, pose.bones[data.target], pose.bones[bone]);
+         world.bones[bone] = boneWorld(rig.bones[bone].transform, parentWorld(rig, world, bone), pose.bones[bone]);
+      }
+      else
+      {
+         world.bones[bone] = constrainedWorld(data, mix, world.bones[data.target], world.bones[bone]);
+         pose.bones[bone] = localFromWorld(rig, world, bone);
+      }
+   }
+   updateBelow(rig, pose, world, data.bones);
+}
+
 // Runs FK and all constraints; `pose` receives the constrained local transforms.
 WorldPose solveInPlace(const Rig& rig, Pose& pose)
 {
@@ -240,13 +272,17 @@ WorldPose solveInPlace(const Rig& rig, Pose& pose)
    updateWorld(rig, pose, world, -1);
    for (const ConstraintStep& step : rig.constraintSolveOrder())
    {
-      if (step.kind == ConstraintStep::Kind::Ik)
+      switch (step.kind)
       {
-         applyIkConstraint(rig, pose, world, step.index);
-      }
-      else
-      {
-         applyPathConstraint(rig, pose, world, step.index);
+         case ConstraintStep::Kind::Ik:
+            applyIkConstraint(rig, pose, world, step.index);
+            break;
+         case ConstraintStep::Kind::Transform:
+            applyTransformConstraint(rig, pose, world, step.index);
+            break;
+         case ConstraintStep::Kind::Path:
+            applyPathConstraint(rig, pose, world, step.index);
+            break;
       }
    }
    return world;
@@ -273,6 +309,10 @@ Pose setupPose(const Rig& rig)
    for (const PathConstraintData& path : rig.pathConstraints)
    {
       pose.paths.push_back(path.setup);
+   }
+   for (const TransformConstraintData& transform : rig.transformConstraints)
+   {
+      pose.transforms.push_back(transform.setup);
    }
    return pose;
 }
@@ -343,6 +383,13 @@ Pose samplePose(const Rig& rig, const Animation& animation, double frame)
       if (constraint < static_cast<int>(pose.paths.size()))
       {
          samplePathTimelines(timelines, frame, pose.paths[constraint]);
+      }
+   }
+   for (const auto& [constraint, keys] : animation.transforms)
+   {
+      if (const auto mix = sampleKeys(keys, frame); mix && (constraint < static_cast<int>(pose.transforms.size())))
+      {
+         pose.transforms[constraint] = *mix;
       }
    }
    for (const auto& [slot, keys] : animation.colors)
@@ -472,6 +519,10 @@ Pose blendPoses(const Pose& a, const Pose& b, double t)
    for (size_t i = 0; (i < result.paths.size()) && (i < b.paths.size()); ++i)
    {
       result.paths[i] = interpolate(a.paths[i], b.paths[i], t);
+   }
+   for (size_t i = 0; (i < result.transforms.size()) && (i < b.transforms.size()); ++i)
+   {
+      result.transforms[i] = interpolate(a.transforms[i], b.transforms[i], t);
    }
    for (size_t i = 0; (i < result.colors.size()) && (i < b.colors.size()); ++i)
    {

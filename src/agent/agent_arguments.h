@@ -24,6 +24,9 @@ int skinNamed(const Rig& rig, const std::string& name);
 // A point given as [x, y].
 Vec2 pointFrom(const Json& value);
 
+// `mix` with the shares `values` gives (rotate, x, y, scale_x, scale_y, shear; 0 to 1 each).
+TransformMix transformMixFrom(TransformMix mix, const Json& values);
+
 // Numbers as agents read them: to a hundredth, so 21.999999999999996 reads 22.
 double readable(double value);
 Json readablePoint(Vec2 point);
