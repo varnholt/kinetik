@@ -31,10 +31,9 @@ void EngineSpritesetExporter::setChosen(ExportSettings& settings, bool isChosen)
 void EngineSpritesetExporter::exportSkin(ExportJob& job) const
 {
    job.writeSheetImageOnce();
-   job.writeJson(
-      job.folder() / (job.settings().sheetName + "_animations.json"),
-      engineAnimationsJson(job.sheetRows(), job.sheet(), job.settings().engineTexture)
-   );
+   const ExportSettings& settings = job.settings();
+   const std::string texture = settings.engineTexture.empty() ? job.sheetImageFile() : settings.engineTexture;
+   job.writeJson(job.folder() / (settings.sheetName + "_animations.json"), engineAnimationsJson(job.sheetRows(), job.sheet(), texture));
 }
 
 std::string_view AsepriteSheetExporter::id() const
