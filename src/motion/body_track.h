@@ -72,6 +72,9 @@ struct BodyTrack
    int videoWidth = 0;
    int videoHeight = 0;
    std::vector<BodyFrame> frames;
+   // How far the background has moved since the first frame, per frame, in video pixels: a
+   // camera that pans after the person. Empty or zeros: a still camera.
+   std::vector<Vec2> backgroundShift;
 
    // When the last frame shows, counted from the first.
    double lastSeconds() const
@@ -90,6 +93,13 @@ inline bool isSeen(const JointSample& sample)
 
 // The body at a moment between two video frames, joints blended linearly.
 BodyFrame bodyAt(const BodyTrack& track, double seconds);
+
+// The track as the scene saw it: each frame's joints moved back by how far the background had
+// moved, so a person a panning camera kept in the middle walks across the first frame's picture.
+BodyTrack inScene(const BodyTrack& track);
+
+// True if the camera moved while filming.
+bool hasCameraMoved(const BodyTrack& track);
 
 // Lines between joints that draw a stick figure, e.g. over the video.
 struct Bone2d
