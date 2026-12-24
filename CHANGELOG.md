@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- macOS and Linux use the system's open and save dialogs, with the same file kinds as on Windows. Linux needs zenity or kdialog; without them Kinetik still asks for the path itself.
+- **Show folder** after an export opens the folder on macOS and Linux too. Where the system cannot open folders, the link is hidden.
 - In **Properties > Colour**, enable **Tint black** and pick a shadow colour for a part. It applies across all frames and saves as Spine's `dark` slot colour.
 - Live camera supports AVFoundation on macOS and cameras that deliver MJPEG on Linux.
 - MCP adds `show_skin`, `set_mesh`, `add_path`, `follow_path` and `editor_screenshot`. The screenshot requires a visible editor with live editing enabled.
