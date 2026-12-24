@@ -119,7 +119,7 @@ void Editor::addParts(const std::vector<std::filesystem::path>& files, Vec2 cent
    }
    if (added.empty())
    {
-      showStatus("No PNG image could be read there");
+      showError("No PNG image could be read there");
       return;
    }
    if (!hasProject())

@@ -348,7 +348,14 @@ void PreviewPanel::drawTransport(Editor& editor, const MixSetup& mix)
 void PreviewPanel::saveGif(Editor& editor, const MixSetup& mix)
 {
    const ExportReport report = exportMixGifs(editor.project(), {&mix}, editor.shownSkin());
-   editor.showStatus(report.errors.empty() ? "Saved " + report.written.front().string() : report.errors.front());
+   if (report.errors.empty())
+   {
+      editor.showStatus("Saved " + report.written.front().string());
+   }
+   else
+   {
+      editor.showError(report.errors.front());
+   }
 }
 
 // Pixel art projects show the sprite at a whole zoom; the others the smooth art at the panel's size.

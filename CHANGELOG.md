@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Errors in the status bar (a file that will not open, a failed save or export) stay in red until you dismiss them or a new message comes. The clock button next to the message lists the recent messages.
 - In **Properties > Colour**, enable **Tint black** and pick a shadow colour for a part. It applies across all frames and saves as Spine's `dark` slot colour.
 - Live camera supports AVFoundation on macOS and cameras that deliver MJPEG on Linux.
 - MCP adds `show_skin`, `set_mesh`, `add_path`, `follow_path` and `editor_screenshot`. The screenshot requires a visible editor with live editing enabled.
