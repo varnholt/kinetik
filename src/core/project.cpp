@@ -1,7 +1,9 @@
 #include "core/project.h"
 
+#include <algorithm>
 #include <cmath>
 
+#include "core/smooth_frames.h"
 #include "io/json_member.h"
 #include "io/mix_setup_json.h"
 #include "io/spine_skeleton_file.h"
@@ -29,6 +31,36 @@ std::string projectNameOf(const std::filesystem::path& projectFile)
    const std::string file = projectFile.filename().string();
    const std::string suffix = projectSuffix;
    return hasSuffix(projectFile, suffix) ? file.substr(0, file.size() - suffix.size()) : projectFile.stem().string();
+}
+
+// A Spine file from elsewhere carries no sprite cell. The default one is sized for small pixel
+// characters and would crop a bigger skeleton, so the cell is fitted around every frame of every
+// animation instead, with a pixel scale that keeps it about as large as the default cell.
+void fitCellToAnimations(Project& project)
+{
+   std::vector<const Animation*> animations;
+   for (const Animation& animation : project.spine.animations)
+   {
+      animations.push_back(&animation);
+   }
+   const SmoothFraming framing = frameAnimations(project, animations, defaultSkin, 1.0);
+   if ((framing.width <= 1) && (framing.height <= 1))
+   {
+      return;
+   }
+   PixelSettings& pixel = project.settings.pixel;
+   const CellLayout usual;
+   const double fit = std::max(static_cast<double>(framing.width) / usual.width, static_cast<double>(framing.height) / usual.height);
+   pixel.scale = std::max(1, static_cast<int>(std::ceil(fit)));
+   pixel.shrink.scale = pixel.scale;
+   const double scale = pixel.scale;
+   // The root sits on a whole sprite pixel, at or right of and below where the framing put it;
+   // the cell grows by that shift so the art still fits.
+   pixel.cell.origin = {std::ceil(framing.view.tx / scale), std::ceil(framing.view.ty / scale)};
+   const double shiftX = (pixel.cell.origin.x * scale) - framing.view.tx;
+   const double shiftY = (pixel.cell.origin.y * scale) - framing.view.ty;
+   pixel.cell.width = static_cast<int>(std::ceil((framing.width + shiftX) / scale));
+   pixel.cell.height = static_cast<int>(std::ceil((framing.height + shiftY) / scale));
 }
 
 std::filesystem::file_time_type modificationTime(const std::filesystem::path& path)
@@ -170,6 +202,10 @@ std::expected<Project, std::string> Project::open(const std::filesystem::path& p
    project.loadPalette();
    project.readPoses();
    project.mixSetups = mixSetupsFromJson(project.settings.mixes, project.spine.animations);
+   if (!hasProjectSuffix(path))
+   {
+      fitCellToAnimations(project);
+   }
    return project;
 }
 
