@@ -7,6 +7,7 @@
 #include "editor/curve_panel.h"
 #include "editor/editor.h"
 #include "editor/main_toolbar.h"
+#include "editor/properties_panel.h"
 #include "editor/theme.h"
 #include "editor/timeline_panel.h"
 
@@ -57,7 +58,9 @@ void Editor::buildDefaultLayout(ImGuiID dockspace)
    constexpr float timelineHeight[] = {220.0f, 420.0f};
    const ImGuiViewport* viewport = ImGui::GetMainViewport();
    const ImVec2 size = viewport->WorkSize;
-   const float left = std::clamp(size.x * leftShare, theme::px(leftWidth[0]), theme::px(leftWidth[1])) / size.x;
+   // The left column is at least as wide as its tab names, so none of them is cut off.
+   const float leftMin = std::max(theme::px(leftWidth[0]), tabNamesWidth(DockPlace::Left));
+   const float left = std::clamp(size.x * leftShare, leftMin, std::max(leftMin, theme::px(leftWidth[1]))) / size.x;
    const float right = std::clamp(size.x * rightShare, theme::px(rightWidth[0]), theme::px(rightWidth[1])) / size.x;
    const float timeline = std::clamp(size.y * timelineShare, theme::px(timelineHeight[0]), theme::px(timelineHeight[1])) / size.y;
 
@@ -84,29 +87,59 @@ void Editor::buildDefaultLayout(ImGuiID dockspace)
       }
    }
    ImGui::DockBuilderFinish(dockspace);
-   // The Animations and Timeline tabs are the ones shown first in their columns.
-   ImGui::SetWindowFocus(TimelinePanel::windowName);
-   ImGui::SetWindowFocus(AnimationsPanel::windowName);
+   // The tabs shown first in their columns: what almost everyone starts with.
+   bringToFront(AnimationsPanel::windowName);
+   bringToFront(TimelinePanel::windowName);
+   bringToFront(PropertiesPanel::windowName);
+}
+
+float Editor::tabNamesWidth(DockPlace place) const
+{
+   const ImGuiStyle& style = ImGui::GetStyle();
+   float width = style.WindowPadding.x * 2;
+   for (const auto& panel : _panels)
+   {
+      if (panel->dockPlace() == place)
+      {
+         width += ImGui::CalcTextSize(panel->title()).x + (style.FramePadding.x * 2) + style.ItemInnerSpacing.x;
+      }
+   }
+   return width;
 }
 
 void Editor::toggleGraph()
 {
-   _panelToFocus = _curvePanel->isShown() ? TimelinePanel::windowName : CurvePanel::windowName;
+   bringToFront(_curvePanel->isShown() ? TimelinePanel::windowName : CurvePanel::windowName);
 }
 
-// Runs before the panels each frame until the asked-for tab is on screen: before the first
-// frames the dock layout is still being built and can pick its own tab.
-void Editor::applyGraphToggle()
+void Editor::bringToFront(const char* windowName)
 {
-   if (_panelToFocus == nullptr)
+   _tabsToBringToFront[windowName] = framesToBringTabToFront;
+}
+
+// Focusing a docked window selects its tab on the next frame. Several tabs asked for at once
+// come forward one after another, and before the first frames the dock layout is still being
+// built and can pick its own tab: so each one is focused until it is on screen.
+void Editor::focusTabBeforeDrawing(const Panel& panel)
+{
+   if (_tabsToBringToFront.contains(panel.title()))
+   {
+      ImGui::SetWindowFocus(panel.title());
+   }
+}
+
+void Editor::forgetTabOnceShown(const Panel& panel)
+{
+   const auto request = _tabsToBringToFront.find(panel.title());
+   if (request == _tabsToBringToFront.end())
    {
       return;
    }
-   const bool wantsGraph = _panelToFocus == CurvePanel::windowName;
-   if (_curvePanel->isShown() == wantsGraph)
+   const ImGuiWindow* window = ImGui::FindWindowByName(panel.title());
+   const bool isShown = (window != nullptr) && window->Active && (!window->DockIsActive || window->DockTabIsVisible);
+   // A closed panel never shows: give up after a while rather than keep stealing the focus.
+   if (isShown || (--request->second <= 0))
    {
-      _panelToFocus = nullptr;
-      return;
+      _tabsToBringToFront.erase(request);
    }
-   ImGui::SetWindowFocus(_panelToFocus);
 }
