@@ -54,6 +54,7 @@ void setBoneFromWorld(BoneData& bone, const Affine& parent, const Affine& world)
    bone.position = local.position;
    bone.rotation = local.rotation;
    bone.scale = local.scale;
+   bone.shear = local.shear;
 }
 
 Affine attachmentLocal(const RegionAttachment& attachment)
@@ -317,7 +318,7 @@ void appendBone(Project& project, const BoneData& bone)
    project.spine.rig.bones.push_back(bone);
    for (SavedPose& saved : project.poses)
    {
-      saved.pose.bones.push_back({bone.position, bone.rotation, bone.scale});
+      saved.pose.bones.push_back(setupLocal(bone));
    }
 }
 

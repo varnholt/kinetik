@@ -35,6 +35,9 @@ struct Mesh
    int hullLength = 0;
    // Spine's editor-only edges (pairs of point indices times two), kept so a file round-trips.
    std::vector<int> edges;
+   // The detail (0 to 1) the picture was cut at; empty when points were placed by hand or the mesh
+   // came from a file, so cutting it again would lose them.
+   std::optional<double> detail;
 
    int pointCount() const
    {

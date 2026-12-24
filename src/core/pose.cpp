@@ -258,7 +258,7 @@ Pose setupPose(const Rig& rig)
    Pose pose;
    for (const BoneData& bone : rig.bones)
    {
-      pose.bones.push_back({bone.position, bone.rotation, bone.scale});
+      pose.bones.push_back(setupLocal(bone));
    }
    for (const SlotData& slot : rig.slots)
    {
@@ -318,6 +318,10 @@ Pose samplePose(const Rig& rig, const Animation& animation, double frame)
       if (const auto s = sampleKeys(timelines.scale, frame))
       {
          local.scale = {setup.scale.x * s->x, setup.scale.y * s->y};
+      }
+      if (const auto s = sampleKeys(timelines.shear, frame))
+      {
+         local.shear = setup.shear + *s;
       }
    }
    for (const auto& [slot, keys] : animation.attachments)
@@ -459,6 +463,7 @@ Pose blendPoses(const Pose& a, const Pose& b, double t)
       result.bones[i].position = interpolate(a.bones[i].position, b.bones[i].position, t);
       result.bones[i].rotation = a.bones[i].rotation + wrapDegrees(b.bones[i].rotation - a.bones[i].rotation) * t;
       result.bones[i].scale = interpolate(a.bones[i].scale, b.bones[i].scale, t);
+      result.bones[i].shear = interpolate(a.bones[i].shear, b.bones[i].shear, t);
    }
    for (size_t i = 0; (i < result.ik.size()) && (i < b.ik.size()); ++i)
    {

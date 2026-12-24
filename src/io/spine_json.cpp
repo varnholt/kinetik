@@ -423,6 +423,7 @@ void readBones(const OrderedJson& root, Rig& rig)
       bone.rotation = numberOr(b, "rotation", 0);
       bone.scale = {numberOr(b, "scaleX", 1), numberOr(b, "scaleY", 1)};
       bone.length = numberOr(b, "length", 0);
+      bone.shear = {numberOr(b, "shearX", 0), numberOr(b, "shearY", 0)};
       bone.color = b.value("color", "");
       bone.transform = transformModeNamed(b.value(inheritKey, b.value(transformKey, "normal")));
       rig.bones.push_back(bone);
@@ -727,6 +728,7 @@ void readBoneTimelines(const OrderedJson& a, const Rig& rig, double frameMs, Ani
       t.rotate = readKeys<double>(timelines.value("rotate", OrderedJson::array()), frameMs, 1, readRotate);
       t.translate = readKeys<Vec2>(timelines.value("translate", OrderedJson::array()), frameMs, 2, readVec(0));
       t.scale = readKeys<Vec2>(timelines.value("scale", OrderedJson::array()), frameMs, 2, readVec(1));
+      t.shear = readKeys<Vec2>(timelines.value("shear", OrderedJson::array()), frameMs, 2, readVec(0));
       if (!t.isEmpty())
       {
          animation.bones[bone] = std::move(t);
@@ -1175,6 +1177,7 @@ void writeBoneTimelines(const Animation& animation, const Rig& rig, OrderedJson&
          timelines.erase("rotate");
          timelines.erase("translate");
          timelines.erase("scale");
+         timelines.erase("shear");
       }
       if (!t.rotate.empty())
       {
@@ -1201,6 +1204,10 @@ void writeBoneTimelines(const Animation& animation, const Rig& rig, OrderedJson&
       if (!t.scale.empty())
       {
          timelines["scale"] = writeKeys(t.scale, frameMs, writeVec);
+      }
+      if (!t.shear.empty())
+      {
+         timelines["shear"] = writeKeys(t.shear, frameMs, writeVec);
       }
       if (!timelines.empty())
       {
@@ -1635,6 +1642,8 @@ void writeBones(const Rig& rig, OrderedJson& root)
       writeNumber(out, "rotation", b.rotation, 0);
       writeNumber(out, "scaleX", b.scale.x, 1);
       writeNumber(out, "scaleY", b.scale.y, 1);
+      writeNumber(out, "shearX", b.shear.x, 0);
+      writeNumber(out, "shearY", b.shear.y, 0);
       out.erase(isInheritNamed ? transformKey : inheritKey);
       writeIfChanged(out, modeKey, std::string(transformModeName(b.transform)), std::string(transformModeName(TransformMode::Normal)));
       if (!b.color.empty())
