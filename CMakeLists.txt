@@ -12,6 +12,8 @@ option(KINETIK_BUILD_TESTS "Build the unit tests" ON)
 option(KINETIK_BUILD_EDITOR "Build the editor (needs OpenGL)" ON)
 option(KINETIK_POSE_TRACKING
        "Motion from video: track people in videos (downloads ONNX Runtime and a pose model)" ON)
+option(KINETIK_SPINE_RUNTIME_CHECK
+       "Check the Spine exports of the examples in the official Spine runtimes (tests only)" OFF)
 
 include(FetchContent)
 set(FETCHCONTENT_QUIET ON)
@@ -648,4 +650,7 @@ if(KINETIK_BUILD_TESTS)
             kinetik_tests PRIVATE KINETIK_HAS_EDITOR KINETIK_MCP_FILE="$<TARGET_FILE:kinetik_mcp>")
     endif()
     add_test(NAME kinetik_tests COMMAND kinetik_tests)
+    if(KINETIK_SPINE_RUNTIME_CHECK)
+        include(cmake/spine_runtime_check.cmake)
+    endif()
 endif()
