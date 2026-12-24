@@ -5,6 +5,7 @@
 
 #include "core/mesh_binding.h"
 #include "core/mesh_edits.h"
+#include "core/mesh_weights.h"
 #include "editor/editor.h"
 #include "editor/rig_stage.h"
 #include "editor/theme.h"
@@ -52,11 +53,9 @@ ImU32 heatColor(double weight)
    return ImGui::ColorConvertFloat4ToU32({r, g, b, weightOpacity});
 }
 
-int brushBone(Editor& editor)
+bool isSelected(const std::vector<int>& points, int point)
 {
-   const int bone = editor.meshSettings.brushBone;
-   const bool isValid = (bone >= 0) && (bone < static_cast<int>(editor.rig().bones.size()));
-   return isValid ? bone : editor.rig().slots[editor.selectedPart()].bone;
+   return std::ranges::find(points, point) != points.end();
 }
 
 // Rig units per screen pixel on the stage.
@@ -133,6 +132,7 @@ void MeshTools::draw(Editor& editor, const StageView& stage, ImDrawList* draw) c
       return;
    }
    const std::vector<ImVec2> points = screenPoints(stage, meshWorldPoints(*mesh, setupWorld(editor.rig())));
+   const std::vector<int> selected = editor.selectedMeshPoints();
    drawWire(draw, *mesh, points);
    for (int i = 0; i < static_cast<int>(points.size()); ++i)
    {
@@ -141,6 +141,10 @@ void MeshTools::draw(Editor& editor, const StageView& stage, ImDrawList* draw) c
       const float radius = theme::px(isHovered ? pointRadius + 1.5f : pointRadius);
       draw->AddCircleFilled(points[i], radius + 1, pointOutline);
       draw->AddCircleFilled(points[i], radius, (i < mesh->hullLength) ? hullPointColor : pointColor);
+      if (isSelected(selected, i))
+      {
+         draw->AddCircle(points[i], radius + theme::px(3), theme::color(theme::accent), 0, theme::px(2));
+      }
    }
 }
 
@@ -148,7 +152,7 @@ void MeshTools::drawWeights(Editor& editor, const StageView& stage, ImDrawList* 
 {
    const Mesh& mesh = *pickedMesh(editor);
    const std::vector<ImVec2> points = screenPoints(stage, meshWorldPoints(mesh, setupWorld(editor.rig())));
-   const std::vector<double> weights = weightsOf(mesh, brushBone(editor));
+   const std::vector<double> weights = weightsOf(mesh, editor.brushBone());
    const ImVec2 white = ImGui::GetFontTexUvWhitePixel();
    draw->PrimReserve(static_cast<int>(mesh.triangles.size()), static_cast<int>(points.size()));
    const auto first = static_cast<ImDrawIdx>(draw->_VtxCurrentIdx);
@@ -202,6 +206,10 @@ bool MeshTools::handlePoints(Editor& editor, const StageView& stage)
    {
       if (!ImGui::IsMouseDown(ImGuiMouseButton_Left))
       {
+         if (!_hasMoved)
+         {
+            select(editor, _dragPoint);
+         }
          _dragPoint = -1;
          _before.reset();
          return true;
@@ -244,6 +252,7 @@ bool MeshTools::handlePoints(Editor& editor, const StageView& stage)
       }
       editor.beginEdit("remove mesh point");
       editor.changePickedMesh([&](Mesh& mesh) { removePoint(editor.rig(), mesh, point); });
+      editor.selectMeshPoints({});
       return true;
    }
    if ((point >= 0) && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
@@ -291,6 +300,11 @@ bool MeshTools::handleBrush(Editor& editor, const StageView& stage)
    {
       return false;
    }
+   if (editor.meshSettings.isPickingBone || ImGui::GetIO().KeyAlt)
+   {
+      pickBone(editor, stage);
+      return true;
+   }
    const Mesh& mesh = *pickedMesh(editor);
    const std::vector<Vec2> points = meshWorldPoints(mesh, setupWorld(editor.rig()));
    const Vec2 mouse = stage.toRig(ImGui::GetMousePos());
@@ -306,6 +320,37 @@ bool MeshTools::handleBrush(Editor& editor, const StageView& stage)
    return true;
 }
 
+// A click selects the point; with Shift it is added to the selection, or taken out of it.
+void MeshTools::select(Editor& editor, int point) const
+{
+   std::vector<int> selected = editor.selectedMeshPoints();
+   if (!ImGui::GetIO().KeyShift)
+   {
+      selected.clear();
+   }
+   if (isSelected(selected, point))
+   {
+      std::erase(selected, point);
+   }
+   else
+   {
+      selected.push_back(point);
+   }
+   editor.selectMeshPoints(std::move(selected));
+}
+
+// The bound bone nearest the click becomes the brush's bone.
+void MeshTools::pickBone(Editor& editor, const StageView& stage) const
+{
+   editor.meshSettings.isPickingBone = false;
+   const int bone = nearestBoneTo(editor.rig(), stage.toRig(ImGui::GetMousePos()), boundBones(*pickedMesh(editor)));
+   if (bone >= 0)
+   {
+      editor.meshSettings.brushBone = bone;
+      editor.showStatus("The weight brush paints " + editor.rig().bones[bone].name);
+   }
+}
+
 void MeshTools::paint(Editor& editor, const StageView& stage)
 {
    const MeshSettings& settings = editor.meshSettings;
@@ -315,7 +360,7 @@ void MeshTools::paint(Editor& editor, const StageView& stage)
       brush = (brush == WeightBrush::More) ? WeightBrush::Less : WeightBrush::More;
    }
    const WeightDab dab{
-      brush, brushBone(editor), stage.toRig(ImGui::GetMousePos()), settings.brushRadius * rigPerPixel(stage), settings.brushStrength
+      brush, editor.brushBone(), stage.toRig(ImGui::GetMousePos()), settings.brushRadius * rigPerPixel(stage), settings.brushStrength
    };
    const int slot = editor.selectedPart();
    editor.changePickedMesh([&](Mesh& mesh) { paintWeights(editor.rig(), slot, mesh, dab); });

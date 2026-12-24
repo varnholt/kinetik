@@ -64,6 +64,65 @@ double positiveModulo(double value, double modulus)
    const double r = std::fmod(value, modulus);
    return (r < 0) ? r + modulus : r;
 }
+// Calls `visit(key, mesh)` for every mesh of the rig, keyed "<skin>/<slot>/<attachment>".
+template <typename RigType, typename Visit>
+void forEachKeyedMesh(RigType& rig, Visit&& visit)
+{
+   const auto keyOf = [&](const std::string& skin, int slot, const std::string& attachment)
+   { return skin + "/" + rig.slots[slot].name + "/" + attachment; };
+   for (int slot = 0; slot < static_cast<int>(rig.slots.size()); ++slot)
+   {
+      for (auto& attachment : rig.slots[slot].attachments)
+      {
+         if (attachment.mesh)
+         {
+            visit(keyOf(defaultSkinName, slot, attachment.name), *attachment.mesh);
+         }
+      }
+   }
+   for (auto& skin : rig.skins)
+   {
+      for (auto& entry : skin.attachments)
+      {
+         if (entry.attachment.mesh)
+         {
+            visit(keyOf(skin.name, entry.slot, entry.attachment.name), *entry.attachment.mesh);
+         }
+      }
+   }
+}
+
+// The detail of each mesh that was cut from its picture, for the project file.
+std::map<std::string, double> meshDetailsOf(const Rig& rig)
+{
+   std::map<std::string, double> details;
+   forEachKeyedMesh(
+      rig,
+      [&](const std::string& key, const Mesh& mesh)
+      {
+         if (mesh.detail)
+         {
+            details[key] = *mesh.detail;
+         }
+      }
+   );
+   return details;
+}
+
+// The Spine file has no detail; the project file has it for the meshes cut from their pictures.
+void restoreMeshDetails(Rig& rig, const std::map<std::string, double>& details)
+{
+   forEachKeyedMesh(
+      rig,
+      [&](const std::string& key, Mesh& mesh)
+      {
+         if (const auto it = details.find(key); it != details.end())
+         {
+            mesh.detail = it->second;
+         }
+      }
+   );
+}
 }  // namespace
 
 std::expected<Project, std::string> Project::open(const std::filesystem::path& path)
@@ -105,6 +164,7 @@ std::expected<Project, std::string> Project::open(const std::filesystem::path& p
       return std::unexpected(loaded.error);
    }
    project.spine = std::move(loaded.document);
+   restoreMeshDetails(project.spine.rig, project.settings.meshDetails);
    project.loadMissingImages();
    project.loadPalette();
    project.readPoses();
@@ -188,6 +248,7 @@ bool Project::save()
 {
    storeTimings();
    ProjectSettings written = settings;
+   written.meshDetails = meshDetailsOf(spine.rig);
    written.poses = writePoses();
    written.mixes = mixSetupsToJson(mixSetups, spine.animations);
    if (!saveChangedImages() || !saveSpineJson(spine, skeletonFile()) || !saveProjectSettings(written, _projectFile))
