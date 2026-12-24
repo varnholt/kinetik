@@ -186,7 +186,7 @@ Animation bakeMotion(const Rig& rig, const RetargetPlan& plan, const BodyTrack& 
    animation.frameCount = settings.isLoop ? lastFrame : lastFrame + 1;
    animation.loopMode = settings.isLoop ? LoopMode::Loop : LoopMode::Once;
 
-   Samples samples = sampleClip(rig, plan, track, settings.framesPerSecond, lastFrame);
+   Samples samples = sampleClip(rig, plan, inScene(track), settings.framesPerSecond, lastFrame);
    if (settings.isLoop)
    {
       closeLoop(samples);

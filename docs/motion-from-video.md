@@ -5,7 +5,8 @@
 Film the move with a phone or webcam; Kinetik turns it into keys on your character.
 
 - Click the camera button above the animations list and choose the video.
-- Film one person, whole body in the picture. Walks and runs from the side.
+- Film one person, whole body in the picture. Walks and runs from the side. The camera may pan
+  to follow them: Kinetik measures the way they walk against the background.
 - Tracking runs on your own computer. Nothing is uploaded.
 - Left: the video with the joints found. Right: your character doing the same.
 - Drag the blue edges of the bar under the video to use only part of it. **Find the cycle** trims

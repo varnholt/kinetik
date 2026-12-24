@@ -3,6 +3,7 @@
 #include <cmath>
 #include <exception>
 
+#include "motion/camera_pan.h"
 #include "motion/motion_smoothing.h"
 #include "motion/pose_detector.h"
 #include "motion/video_reader.h"
@@ -81,6 +82,7 @@ trackVideo(const std::filesystem::path& path, TrackingProgress& progress, const 
    clip.track.videoWidth = shown.width;
    clip.track.videoHeight = shown.height;
    scaleTrack(clip.track, static_cast<double>(shown.width) / info.width);
+   clip.track.backgroundShift = measureBackgroundShift(clip.frames, clip.track);
    steadyTrack(clip.track);
    return clip;
 }

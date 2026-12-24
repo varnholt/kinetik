@@ -24,6 +24,8 @@
 - Live camera supports AVFoundation on macOS and cameras that deliver MJPEG on Linux.
 - MCP adds `show_skin`, `set_mesh`, `add_path`, `follow_path` and `editor_screenshot`. The screenshot requires a visible editor with live editing enabled.
 
+- **Motion from video** handles a camera that pans to follow the person: the background is measured frame by frame, so with **Travel** set to moving the character walks as far as the person did. It used to stay on the spot, because the person stayed in the middle of the picture.
+
 - Zooming the stage with the mouse wheel keeps the point under the cursor in place.
 - **Ctrl+N** starts a new character, as on the start screen and in the File menu. **New cycle** moved to **Ctrl+Shift+N**.
 - **Z** fits the character into the stage wherever the mouse is, not only over the stage.
