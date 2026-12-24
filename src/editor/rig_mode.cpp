@@ -61,7 +61,7 @@ void Editor::toggleRigMode()
    selectAnimation(-1);
    _isRigMode = true;
    _isPlaying = false;
-   _rigPanel->requestFocus();
+   bringToFront(RigPanel::windowName);
    showStatus("Rig mode: drop images in, drag a part's dot to place its joint, drop a loose part onto the part it hangs from");
 }
 
