@@ -40,11 +40,6 @@ const char* boneIcon(const Rig& rig, int bone)
 
 void RigPanel::draw(Editor& editor)
 {
-   if (_isFocusRequested)
-   {
-      ImGui::SetWindowFocus(windowName);
-      _isFocusRequested = false;
-   }
    ImGui::Begin(windowName);
    if (!editor.isRigMode())
    {
