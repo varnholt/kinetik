@@ -112,6 +112,58 @@ Vec2 softenedTarget(Vec2 root, Vec2 target, double reach, double softness)
    return target - (target - root) * pullBack;
 }
 
+// The space a two-bone IK is solved in. The Spine runtimes solve it in the local space of the
+// upper bone's parent, where the upper bone's turn is its own local rotation. That matters when
+// the parent squashes or shears (a hip that squashes the leg): seen from the world, the bones'
+// lengths and angles change with their direction. Below a parent without such a distortion, the
+// world is the same space and is used, as it handles mirrored parents and every transform mode.
+struct ChainSpace
+{
+   Affine toChain;    // from the world
+   Affine fromChain;  // into the world
+   bool isParentSpace = false;
+};
+
+bool isUndistorted(const Affine& m)
+{
+   const double x = lengthOf(m.applyToDirection({1, 0}));
+   const double y = lengthOf(m.applyToDirection({0, 1}));
+   const double lean = (m.a * m.b) + (m.c * m.d);
+   return (std::abs(x - y) <= evenScaleTolerance * std::max(x, y)) && (std::abs(lean) <= evenScaleTolerance * x * y);
+}
+
+ChainSpace chainSpace(const Rig& rig, const WorldPose& world, int parentBone)
+{
+   const Affine& parent = parentWorld(rig, world, parentBone);
+   if ((rig.bones[parentBone].transform != TransformMode::Normal) || isUndistorted(parent))
+   {
+      return {};
+   }
+   return {parent.inverse(), parent, true};
+}
+
+// Turns the upper bone so that `from` (seen from its root, in the chain space) points along `to`.
+void turnUpperBone(const Rig& rig, Pose& pose, WorldPose& world, const ChainSpace& space, int bone, Vec2 from, Vec2 to, double mix)
+{
+   const double turn =
+      space.isParentSpace ? wrapDegrees(directionDegrees(to) - directionDegrees(from)) : localRotationDelta(world, rig, bone, from, to);
+   pose.bones[bone].rotation += mix * turn;
+   updateWorld(rig, pose, world, bone);
+}
+
+// Turns the lower bone so its x axis points along the world direction `wanted`. The turn is
+// measured in the upper bone's own frame, where it is the lower bone's local rotation also when
+// the upper bone is scaled unevenly.
+void turnLowerBone(const Rig& rig, Pose& pose, WorldPose& world, int parentBone, int childBone, Vec2 wanted, double mix)
+{
+   const Affine toParent = world.bones[parentBone].inverse();
+   const Vec2 current = world.bones[childBone].applyToDirection({1, 0});
+   const double turn =
+      wrapDegrees(directionDegrees(toParent.applyToDirection(wanted)) - directionDegrees(toParent.applyToDirection(current)));
+   pose.bones[childBone].rotation += mix * turn;
+   updateWorld(rig, pose, world, childBone);
+}
+
 // How the Spine runtimes picture the lower bone of a two-bone IK: it takes the upper bone's
 // scale, whatever it really inherits. Its tip then lies on an ellipse around the joint, with
 // these half axes along and across the upper bone (circle when the upper bone scales evenly).
@@ -121,11 +173,10 @@ struct AssumedChild
    double across = 0;
 };
 
-AssumedChild assumedChild(const Rig& rig, const Pose& pose, const WorldPose& world, int parentBone, int childBone)
+AssumedChild assumedChild(const Rig& rig, const Pose& pose, const Affine& upperBone, int childBone)
 {
    const double ownLength = std::max(rig.bones[childBone].length, minimumBoneLength) * std::abs(pose.bones[childBone].scale.x);
-   const Affine& parent = world.bones[parentBone];
-   return {ownLength * lengthOf(parent.applyToDirection({1, 0})), ownLength * lengthOf(parent.applyToDirection({0, 1}))};
+   return {ownLength * lengthOf(upperBone.applyToDirection({1, 0})), ownLength * lengthOf(upperBone.applyToDirection({0, 1}))};
 }
 
 bool isEvenlyScaled(const BoneLocal& bone)
@@ -191,36 +242,31 @@ void applyUnevenTwoBoneIk(const Rig& rig, Pose& pose, WorldPose& world, const Ik
 {
    const int parentBone = ik.bones[0];
    const int childBone = ik.bones[1];
-   const Vec2 root = world.origin(parentBone);
-   const Vec2 axis = world.bones[parentBone].applyToDirection({1, 0});
+   const ChainSpace space = chainSpace(rig, world, parentBone);
+   const Affine upper = space.toChain * world.bones[parentBone];
+   const Vec2 root = space.toChain.apply(world.origin(parentBone));
+   const Vec2 axis = upper.applyToDirection({1, 0});
    const double axisLength = lengthOf(axis);
    // The runtimes put the joint on the upper bone's axis here, ignoring an offset across it.
    const double first = std::abs(pose.bones[childBone].position.x) * axisLength;
-   const AssumedChild child = assumedChild(rig, pose, world, parentBone, childBone);
+   const AssumedChild child = assumedChild(rig, pose, upper, childBone);
    if ((first < minimumBoneLength) || (child.along < minimumBoneLength) || (child.across < minimumBoneLength))
    {
       return;
    }
-   target = softenedTarget(root, target, first + child.along, value.softness);
+   const Vec2 goal = softenedTarget(root, space.toChain.apply(target), first + child.along, value.softness);
 
-   const EllipsePoint solved = pointOnEllipse(first, child.along, child.across, lengthOf(target - root));
+   const EllipsePoint solved = pointOnEllipse(first, child.along, child.across, lengthOf(goal - root));
    const double bend = value.bendPositive ? 1.0 : -1.0;
    const Vec2 along = axis * (1.0 / axisLength);
-   const Vec2 across = leftNormal(along);
-   const Vec2 tip = along * solved.point.x + across * (solved.point.y * bend);
-   pose.bones[parentBone].rotation += value.mix * localRotationDelta(world, rig, parentBone, tip, target - root);
-   updateWorld(rig, pose, world, parentBone);
+   const Vec2 tip = along * solved.point.x + leftNormal(along) * (solved.point.y * bend);
+   turnUpperBone(rig, pose, world, space, parentBone, tip, goal - root, value.mix);
 
-   // The lower bone turns by the ellipse's angle within the upper bone's own (unscaled) frame.
-   const Affine toParent = world.bones[parentBone].inverse();
-   const Vec2 turnedAlong = world.bones[parentBone].applyToDirection({1, 0}) * (1.0 / axisLength);
+   // The lower bone turns by the ellipse's angle within the upper bone's frame.
+   const Vec2 turnedAlong = (space.toChain * world.bones[parentBone]).applyToDirection({1, 0}) * (1.0 / axisLength);
    const Vec2 wanted =
       turnedAlong * (child.along * std::cos(solved.angle)) + leftNormal(turnedAlong) * (child.across * std::sin(solved.angle) * bend);
-   const Vec2 current = world.bones[childBone].applyToDirection({1, 0});
-   const double turn =
-      wrapDegrees(directionDegrees(toParent.applyToDirection(wanted)) - directionDegrees(toParent.applyToDirection(current)));
-   pose.bones[childBone].rotation += value.mix * turn;
-   updateWorld(rig, pose, world, childBone);
+   turnLowerBone(rig, pose, world, parentBone, childBone, space.fromChain.applyToDirection(wanted), value.mix);
 }
 
 void applyTwoBoneIk(const Rig& rig, Pose& pose, WorldPose& world, const IkConstraintData& ik, Vec2 target, const IkValue& value)
@@ -232,43 +278,50 @@ void applyTwoBoneIk(const Rig& rig, Pose& pose, WorldPose& world, const IkConstr
       applyUnevenTwoBoneIk(rig, pose, world, ik, target, value);
       return;
    }
+   const ChainSpace space = chainSpace(rig, world, parentBone);
    const double childLength = std::max(rig.bones[childBone].length, minimumBoneLength);
-   const Vec2 root = world.origin(parentBone);
-   const Vec2 joint = world.origin(childBone);
+   const Vec2 root = space.toChain.apply(world.origin(parentBone));
+   const Vec2 joint = space.toChain.apply(world.origin(childBone));
    const double first = lengthOf(joint - root);
    // As in the runtimes, the lower bone counts as scaled like the upper one, also when it does
    // not inherit scale.
-   const double second = assumedChild(rig, pose, world, parentBone, childBone).along;
+   const double second = assumedChild(rig, pose, space.toChain * world.bones[parentBone], childBone).along;
    if ((first < minimumBoneLength) || (second < minimumBoneLength))
    {
       return;
    }
-   target = softenedTarget(root, target, first + second, value.softness);
+   const Vec2 goal = softenedTarget(root, space.toChain.apply(target), first + second, value.softness);
 
    // A positive bend turns the child counter-clockwise from the parent, which puts the
    // joint on the right-hand side of the root-to-target line.
-   const Vec2 reach = target - root;
+   const Vec2 reach = goal - root;
    const Vec2 side = leftNormal(reach) * (value.bendPositive ? -1.0 : 1.0);
    const Vec2 pole = root + reach * 0.5 + side;
-   const auto solved = tinyik::two_bone(toIk(root), toIk(target), toIk(pole), first, second);
+   const auto solved = tinyik::two_bone(toIk(root), toIk(goal), toIk(pole), first, second);
    if (!solved)
    {
       return;
    }
    const Vec2 solvedJoint = fromIk(solved->joints[1]);
    const Vec2 solvedTip = fromIk(solved->joints[2]);
-
-   pose.bones[parentBone].rotation += value.mix * localRotationDelta(world, rig, parentBone, joint - root, solvedJoint - root);
-   updateWorld(rig, pose, world, parentBone);
+   turnUpperBone(rig, pose, world, space, parentBone, joint - root, solvedJoint - root, value.mix);
 
    const Vec2 newJoint = world.origin(childBone);
-   const Vec2 newTip = world.tip(childBone, childLength);
-   pose.bones[childBone].rotation += value.mix * localRotationDelta(world, rig, childBone, newTip - newJoint, solvedTip - newJoint);
-   updateWorld(rig, pose, world, childBone);
+   const Vec2 wanted = space.fromChain.apply(solvedTip) - newJoint;
+   if (space.isParentSpace)
+   {
+      turnLowerBone(rig, pose, world, parentBone, childBone, wanted, value.mix);
+   }
+   else
+   {
+      const Vec2 newTip = world.tip(childBone, childLength);
+      pose.bones[childBone].rotation += value.mix * localRotationDelta(world, rig, childBone, newTip - newJoint, wanted);
+      updateWorld(rig, pose, world, childBone);
+   }
 
    // As in Spine, stretching scales the upper bone once the limb is straight; the lower one
    // lies along it then and grows with it.
-   const double distance = lengthOf(target - root);
+   const double distance = lengthOf(goal - root);
    if (value.stretch && (distance > first + second))
    {
       scaleAlongBone(pose, parentBone, first + second, distance, value.mix, ik.uniform);
