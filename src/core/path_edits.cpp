@@ -4,6 +4,7 @@
 #include <map>
 #include <optional>
 
+#include "core/path_attachments.h"
 #include "core/rig_building.h"
 #include "core/slot_edits.h"
 
@@ -69,8 +70,18 @@ void makeRoomAtOrder(Rig& rig, int order)
    }
 }
 
-PathAttachment* findPath(Rig& rig, int slot, const std::string& name)
+// The path `name` of `slot` as `skin` shows it (the skin's own, else the default one), to change.
+PathAttachment* findPath(Rig& rig, int slot, const std::string& name, int skin)
 {
+   if ((skin >= 0) && (skin < static_cast<int>(rig.skins.size())))
+   {
+      std::vector<SkinPath>& own = rig.skins[skin].paths;
+      const auto it = std::ranges::find_if(own, [&](const SkinPath& entry) { return (entry.slot == slot) && (entry.path.name == name); });
+      if (it != own.end())
+      {
+         return &it->path;
+      }
+   }
    if ((slot < 0) || (slot >= static_cast<int>(rig.slots.size())))
    {
       return nullptr;
@@ -105,16 +116,16 @@ int pointBone(const Rig& rig, const PathAttachment& path, int point)
    }
    const int bone = own[0].bone;
    int uses = 0;
-   for (const SlotData& slot : rig.slots)
-   {
-      for (const PathAttachment& other : slot.paths)
+   forEachPath(
+      rig,
+      [&](int, const PathAttachment& other)
       {
          for (const PathVertex& v : other.vertices)
          {
             uses += static_cast<int>(std::ranges::count(v.bindings, bone, &VertexBinding::bone));
          }
       }
-   }
+   );
    const bool carriesOnlyThisPoint = uses == verticesPerPathPoint;
    const bool carriesWholePoint = std::ranges::all_of(
       path.vertices.begin() + (point - pointVertexOffset),
@@ -216,29 +227,40 @@ int addPath(Project& project, int parent, const std::vector<PathPointPlacement>&
    slot.setupAttachment = name;
    slot.paths.push_back(path);
    const int added = addSlot(project, slot);
-   measurePath(rig, added, name);
+   measurePath(rig, added, name, defaultSkin);
    return added;
 }
 
 std::vector<int> pathSlots(const Rig& rig)
 {
    std::vector<int> slots;
-   for (size_t s = 0; s < rig.slots.size(); ++s)
-   {
-      if (!rig.slots[s].paths.empty())
+   forEachPath(
+      rig,
+      [&slots](int slot, const PathAttachment&)
       {
-         slots.push_back(static_cast<int>(s));
+         if (std::ranges::find(slots, slot) == slots.end())
+         {
+            slots.push_back(slot);
+         }
       }
-   }
+   );
+   std::ranges::sort(slots);
    return slots;
+}
+
+bool isPathSlot(const Rig& rig, int slot)
+{
+   bool isFound = false;
+   forEachPath(rig, [&](int pathSlot, const PathAttachment&) { isFound = isFound || (pathSlot == slot); });
+   return isFound;
 }
 
 std::vector<int> pathPointBones(const Rig& rig)
 {
    std::vector<int> bones;
-   for (const SlotData& slot : rig.slots)
-   {
-      for (const PathAttachment& path : slot.paths)
+   forEachPath(
+      rig,
+      [&bones](int, const PathAttachment& path)
       {
          for (const PathVertex& vertex : path.vertices)
          {
@@ -251,7 +273,7 @@ std::vector<int> pathPointBones(const Rig& rig)
             }
          }
       }
-   }
+   );
    return bones;
 }
 
@@ -348,9 +370,9 @@ void detachPathsFromBone(Project& project, int bone, int replacement)
    }
    removePathConstraints(project, [](const PathConstraintData& c) { return c.bones.empty(); });
    const WorldPose setup = setupWorldWithoutIk(rig);
-   for (SlotData& slot : rig.slots)
-   {
-      for (PathAttachment& path : slot.paths)
+   forEachPath(
+      rig,
+      [&](int, PathAttachment& path)
       {
          for (PathVertex& vertex : path.vertices)
          {
@@ -364,7 +386,7 @@ void detachPathsFromBone(Project& project, int bone, int replacement)
             }
          }
       }
-   }
+   );
 }
 
 void renumberPathBones(Rig& rig, const std::vector<int>& newIndex)
@@ -377,9 +399,9 @@ void renumberPathBones(Rig& rig, const std::vector<int>& newIndex)
       }
       std::erase(constraint.bones, -1);
    }
-   for (SlotData& slot : rig.slots)
-   {
-      for (PathAttachment& path : slot.paths)
+   forEachPath(
+      rig,
+      [&](int, PathAttachment& path)
       {
          for (PathVertex& vertex : path.vertices)
          {
@@ -390,7 +412,7 @@ void renumberPathBones(Rig& rig, const std::vector<int>& newIndex)
             std::erase_if(vertex.bindings, [](const VertexBinding& b) { return b.bone < 0; });
          }
       }
-   }
+   );
 }
 
 void renumberPathSlots(Project& project, const std::vector<int>& newIndex)
@@ -402,9 +424,9 @@ void renumberPathSlots(Project& project, const std::vector<int>& newIndex)
    }
 }
 
-void movePathVertex(Rig& rig, int slot, const std::string& name, int vertex, Vec2 target, bool isCorner)
+void movePathVertex(Rig& rig, int slot, const std::string& name, int skin, int vertex, Vec2 target, bool isCorner)
 {
-   PathAttachment* path = findPath(rig, slot, name);
+   PathAttachment* path = findPath(rig, slot, name, skin);
    if ((path == nullptr) || (vertex < 0) || (vertex >= static_cast<int>(path->vertices.size())))
    {
       return;
@@ -443,12 +465,12 @@ void movePathVertex(Rig& rig, int slot, const std::string& name, int vertex, Vec
          }
       }
    }
-   measurePath(rig, slot, name);
+   measurePath(rig, slot, name, skin);
 }
 
-void measurePath(Rig& rig, int slot, const std::string& name)
+void measurePath(Rig& rig, int slot, const std::string& name, int skin)
 {
-   PathAttachment* path = findPath(rig, slot, name);
+   PathAttachment* path = findPath(rig, slot, name, skin);
    if (path == nullptr)
    {
       return;

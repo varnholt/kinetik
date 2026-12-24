@@ -223,7 +223,7 @@ void AgentTools::addRigTools()
          const Rig& rig = projectInRigMode(_editor).spine.rig;
          const int bone = boneNamed(rig, args.at("bone").get<std::string>());
          const int slot = partNamed(rig, args.at("path").get<std::string>());
-         if (rig.slots[slot].paths.empty() || chainFrom(rig, bone, slot).empty())
+         if (!isPathSlot(rig, slot) || chainFrom(rig, bone, slot).empty())
          {
             throw ToolError("Choose a path and a bone that does not carry it");
          }

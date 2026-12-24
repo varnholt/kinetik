@@ -5,6 +5,7 @@
 
 #include "core/affine.h"
 #include "core/animation.h"
+#include "core/mesh.h"
 
 // Paths, as in Spine: a curve drawn through points, each with a handle on either side, that a
 // chain of bones (a tail, a rope) can follow. Path lines show only in the editor, never in the
@@ -48,6 +49,10 @@ struct PathAttachment
    {
       return static_cast<int>(vertices.size()) / verticesPerPathPoint;
    }
+
+   // How many offsets a deform key of the path holds: one per plain vertex, one per binding of
+   // a bound vertex (as Spine stores them).
+   int influenceCount() const;
 
    friend bool operator==(const PathAttachment&, const PathAttachment&) = default;
 };
@@ -114,7 +119,25 @@ struct PathCurve
 };
 
 // Each vertex of `path` in rig space: bound vertices follow their bones, the others `slotBone`.
-std::vector<Vec2> pathWorldVertices(const PathAttachment& path, const std::vector<Affine>& bones, int slotBone);
+// `offsets` (a deform key, Spine's "deform" of a path) push each vertex or binding first in its
+// bone's space; offsets that do not fit the path are left out.
+std::vector<Vec2>
+pathWorldVertices(const PathAttachment& path, const std::vector<Affine>& bones, int slotBone, const VertexOffsets& offsets = {});
+
+// The offsets that move vertex `vertex` of `path` from `from`, where it is on `bones`, to
+// `target`, added to `offsets` (made full length first). A bound vertex keeps its bones' shares.
+void pushPathVertexTo(
+   const PathAttachment& path,
+   const std::vector<Affine>& bones,
+   int slotBone,
+   int vertex,
+   Vec2 from,
+   Vec2 target,
+   VertexOffsets& offsets
+);
+
+// True when `offsets` push vertex `vertex` of `path` anywhere.
+bool isPathVertexPushed(const PathAttachment& path, const VertexOffsets& offsets, int vertex);
 
 // The curves through the points of a path, from its world vertices; a closed path ends with the
 // curve from its last point back to its first.

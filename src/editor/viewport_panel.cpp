@@ -449,7 +449,7 @@ void ViewportPanel::drawOverlays(Editor& editor, ImDrawList* draw)
 void ViewportPanel::drawBones(Editor& editor, ImDrawList* draw)
 {
    const Rig& rig = editor.rig();
-   const WorldPose world = solveWorld(rig, editor.shownPose());
+   const WorldPose world = solveWorld(rig, editor.shownPose(), editor.shownSkin());
    const int selected = editor.selectedBone();
    for (size_t i = 0; i < rig.bones.size(); ++i)
    {
@@ -482,13 +482,13 @@ void ViewportPanel::drawBendButton(Editor& editor)
    }
    const Rig& rig = editor.rig();
    const int target = rig.ikConstraints[editor.selectedIkConstraint()].target;
-   drawIkBendButton(editor, toScreen(solveWorld(rig, editor.pose()).origin(target)));
+   drawIkBendButton(editor, toScreen(solveWorld(rig, editor.pose(), editor.shownSkin()).origin(target)));
 }
 
 int ViewportPanel::boneUnderMouse(Editor& editor) const
 {
    const Rig& rig = editor.rig();
-   const WorldPose world = solveWorld(rig, editor.shownPose());
+   const WorldPose world = solveWorld(rig, editor.shownPose(), editor.shownSkin());
    const ImVec2 mouse = ImGui::GetMousePos();
    int best = -1;
    float bestDistance = boneHitDistance;
@@ -610,7 +610,7 @@ void ViewportPanel::startDrag(Editor& editor)
 {
    const ImGuiIO& io = ImGui::GetIO();
    const Rig& rig = editor.rig();
-   const WorldPose world = solveWorld(rig, editor.pose());
+   const WorldPose world = solveWorld(rig, editor.pose(), editor.shownSkin());
    _drag = {};
    _drag.bone = _hoverBone;
    _drag.startMouse = toRig(io.MousePos);
@@ -764,7 +764,7 @@ void ViewportPanel::handleNudges(Editor& editor)
    }
    else
    {
-      const WorldPose world = solveWorld(rig, pose);
+      const WorldPose world = solveWorld(rig, pose, editor.shownSkin());
       moveBoneTo(rig, pose, bone, world.origin(bone) + move);
    }
    editor.applyPose(pose, {bone});
