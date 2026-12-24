@@ -196,6 +196,20 @@ void planLimbs(const Rig& rig, const BodyMapping& mapping, const WorldPose& worl
    }
 }
 
+// Hands and fingers turn like the bones of an arm without IK; bones an IK constraint places are left to it.
+void planHands(const Rig& rig, const BodyMapping& mapping, RetargetPlan& plan)
+{
+   for (int i = static_cast<int>(BodyPart::LeftHand); i < bodyPartCount; ++i)
+   {
+      const int bone = mapping.bones[i];
+      if ((bone != unmapped) && !rig.isIkTarget(bone) && (rig.ikConstraintContaining(bone) < 0))
+      {
+         plan.turnedBones.push_back(bone);
+         plan.turnedHandParts.push_back(static_cast<BodyPart>(i));
+      }
+   }
+}
+
 // A video direction (y down) as a rig direction (y up), mirrored when the plan says so.
 Vec2 toRigDirection(const RetargetPlan& plan, Vec2 video)
 {
@@ -329,6 +343,10 @@ RetargetPlan planRetarget(const Rig& rig, const BodyMapping& mapping, const Body
          plan.turnedBones.push_back(mapping[foot]);
       }
    }
+   if (hasFingers(track))
+   {
+      planHands(rig, mapping, plan);
+   }
    return plan;
 }
 
@@ -368,6 +386,11 @@ Pose retargetOnto(const Rig& rig, const RetargetPlan& plan, const BodyFrame& bod
    for (const BodyPart foot : feet)
    {
       turnPart(rig, plan, body, foot, pose);
+   }
+   // hands before fingers, and each finger from the palm out: a part turns after its parent
+   for (const BodyPart part : plan.turnedHandParts)
+   {
+      turnPart(rig, plan, body, part, pose);
    }
    return pose;
 }

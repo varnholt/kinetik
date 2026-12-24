@@ -8,7 +8,12 @@ std::optional<std::string> missingPoseTracking()
           "option KINETIK_POSE_TRACKING=ON.";
 }
 
-std::expected<std::unique_ptr<PoseDetector>, std::string> createPoseDetector()
+std::optional<std::string> missingFingerTracking()
+{
+   return missingPoseTracking();
+}
+
+std::expected<std::unique_ptr<PoseDetector>, std::string> createPoseDetector(FingerTracking)
 {
    return std::unexpected(*missingPoseTracking());
 }

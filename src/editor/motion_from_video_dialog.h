@@ -69,6 +69,7 @@ private:
    void drawResultSettings(Editor& editor);
    void drawMotionSettings();
    void drawBodyParts(Editor& editor);
+   void drawPartRows(const char* id, const std::string& choices, int first, int end);
    void drawButtons(Editor& editor);
 
    void advancePlayback();
