@@ -161,9 +161,9 @@ void Editor::chooseLayeredFileToImport()
    {
       choosePathToOpen();
    }
-   else if (const auto file = askForFileToOpen(FileChoice::LayeredDrawing))
+   else
    {
-      importLayeredFile(*file);
+      askForFileToOpen(FileChoice::LayeredDrawing, [this](const std::filesystem::path& file) { importLayeredFile(file); });
    }
 }
 

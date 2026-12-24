@@ -121,9 +121,9 @@ void Editor::registerAutoRigCommands()
          {
             _autoRigDialog->askForPicture();
          }
-         else if (const auto file = askForFileToOpen(FileChoice::CharacterPicture))
+         else
          {
-            openAutoRig(*file);
+            askForFileToOpen(FileChoice::CharacterPicture, [this](const std::filesystem::path& file) { openAutoRig(file); });
          }
       },
       [] { return true; }

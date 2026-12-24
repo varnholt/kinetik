@@ -201,12 +201,15 @@ void MotionFromVideoDialog::drawSource(Editor& editor)
    {
       if (ImGui::Button(ICON_FA_FOLDER_OPEN "  Choose a video..."))
       {
-         if (const auto file = askForFileToOpen(FileChoice::Video))
-         {
-            const std::string text = file->string();
-            std::snprintf(_path, sizeof(_path), "%s", text.c_str());
-            startTracking(editor);
-         }
+         askForFileToOpen(
+            FileChoice::Video,
+            [this, &editor](const std::filesystem::path& file)
+            {
+               const std::string text = file.string();
+               std::snprintf(_path, sizeof(_path), "%s", text.c_str());
+               startTracking(editor);
+            }
+         );
       }
       ImGui::SameLine();
       ImGui::AlignTextToFramePadding();

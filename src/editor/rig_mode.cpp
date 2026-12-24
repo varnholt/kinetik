@@ -186,11 +186,9 @@ void Editor::chooseImagesToAdd()
       _rigPathRequest = RigPathRequest::AddImages;
       return;
    }
-   const std::vector<std::filesystem::path> files = askForFilesToOpen(FileChoice::PartImages);
-   if (!files.empty())
-   {
-      addParts(files, _viewportPanel->partDropPoint());
-   }
+   askForFilesToOpen(
+      FileChoice::PartImages, [this](const std::vector<std::filesystem::path>& files) { addParts(files, _viewportPanel->partDropPoint()); }
+   );
 }
 
 Vec2 Editor::stageMiddle()

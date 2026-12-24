@@ -251,6 +251,8 @@ add_library(
     src/io/spine_skeleton_file.h
     src/io/spine_transform_constraints.cpp
     src/io/spine_transform_constraints.h
+    src/io/zip_archive.cpp
+    src/io/zip_archive.h
     src/pixel/frame_renderer.cpp
     src/pixel/frame_renderer.h
     src/pixel/palette.cpp
@@ -606,8 +608,11 @@ if(KINETIK_BUILD_EDITOR)
     if(EMSCRIPTEN)
         # A page with a full-window canvas and the examples in its files. Threads run on workers
         # made while the page loads, so background renders start at once (see
-        # src/core/thread_count.cpp for why the page's own thread draws alone).
+        # src/core/thread_count.cpp for why the page's own thread draws alone). Files come and go
+        # through the browser (src/editor/browser_files.cpp). The service worker makes the page
+        # cross-origin isolated, which threads need, on hosts that cannot send the headers.
         set_target_properties(kinetik PROPERTIES SUFFIX ".html")
+        target_sources(kinetik PRIVATE src/editor/browser_files.cpp src/editor/browser_files.h)
         target_link_options(
             kinetik
             PRIVATE
@@ -615,11 +620,17 @@ if(KINETIK_BUILD_EDITOR)
             ${CMAKE_SOURCE_DIR}/web/shell.html
             --preload-file
             ${CMAKE_SOURCE_DIR}/examples@/examples
-            -sPTHREAD_POOL_SIZE=navigator.hardwareConcurrency+4)
+            -sPTHREAD_POOL_SIZE=navigator.hardwareConcurrency+4
+            -sEXPORTED_RUNTIME_METHODS=FS)
         set_property(
             TARGET kinetik
             APPEND
             PROPERTY LINK_DEPENDS ${CMAKE_SOURCE_DIR}/web/shell.html)
+        add_custom_command(
+            TARGET kinetik
+            POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    ${CMAKE_SOURCE_DIR}/web/coi-serviceworker.js $<TARGET_FILE_DIR:kinetik>)
     endif()
 endif()
 
