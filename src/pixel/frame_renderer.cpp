@@ -53,6 +53,25 @@ Image renderSprite(const Project& project, const Pose& pose, const CellLayout& c
    return shrinkLargeToSprite(project, renderLarge(project, pose, cell, skin));
 }
 
+CellArea figureInCell(const Project& project, const SmoothFraming& framing, const CellLayout& cell)
+{
+   // The framing's canvas corners, through rig space, onto the cell's large canvas.
+   const Affine toLarge = project.canvasView(cell) * framing.view.inverse();
+   const Vec2 first = toLarge.apply({0, 0});
+   const Vec2 second = toLarge.apply({static_cast<double>(framing.width), static_cast<double>(framing.height)});
+   const double scale = project.settings.pixel.scale;
+   constexpr int outline = 1;
+   const int left = std::max(0, static_cast<int>(std::floor(std::min(first.x, second.x) / scale)) - outline);
+   const int top = std::max(0, static_cast<int>(std::floor(std::min(first.y, second.y) / scale)) - outline);
+   const int right = std::min(cell.width, static_cast<int>(std::ceil(std::max(first.x, second.x) / scale)) + outline);
+   const int bottom = std::min(cell.height, static_cast<int>(std::ceil(std::max(first.y, second.y) / scale)) + outline);
+   if ((right <= left) || (bottom <= top))
+   {
+      return {0, 0, cell.width, cell.height};
+   }
+   return {left, top, right - left, bottom - top};
+}
+
 SpriteFrames renderAnimationSprites(const Project& project, const Animation& animation, int skin, bool mergeIdentical)
 {
    const CellLayout cell = project.cellOf(&animation);
