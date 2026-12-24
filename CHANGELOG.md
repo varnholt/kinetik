@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Shear keys get their curves in the Graph panel (Shear X and Y, with Y following X's easing until unlinked), as move and scale have. The mix preview crossfades and layers shear, the mixes of copied transforms and the image a sequence shows, as a game does; they used to jump at the start of a crossfade, and a higher track's were ignored. Deleting a part or changing the setup draw order keeps mesh and sequence keys on their parts; they used to stay on the old slot numbers and land on other parts or get lost.
 - Tint black can be keyed per part and frame, as in Spine: pick the colour the part's shadows take in **Properties > Colour** while animating. The keys show in the dopesheet, fade into each other, play in previews, the mix preview and exports, and are read from and saved to Spine files as two-colour keys (`rgba2`, `rgb2`); before, those keys were kept but not played. Agents key it with `set_keys` (`tint_black`).
 - Sway controls show only on a bone that sways. A bone above swaying strands (a head with braids) lists them instead, each a button that selects it, so a strand's settings are no longer changed from a bone that does not sway. Stopping the sway (bin button) stops only the selected strand.
 

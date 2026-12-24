@@ -38,6 +38,23 @@ DrawOrder remapped(const DrawOrder& order, const SlotRemap& newIndex)
    return result;
 }
 
+// Deform and sequence keys follow their mesh, path or picture to its new slot; those of a removed slot go.
+template <typename Value>
+std::map<DeformTarget, Value> remapped(const std::map<DeformTarget, Value>& byTarget, const SlotRemap& newIndex)
+{
+   std::map<DeformTarget, Value> result;
+   for (const auto& [target, value] : byTarget)
+   {
+      if ((target.slot < static_cast<int>(newIndex.size())) && (newIndex[target.slot] != removedSlot))
+      {
+         DeformTarget moved = target;
+         moved.slot = newIndex[target.slot];
+         result[moved] = value;
+      }
+   }
+   return result;
+}
+
 template <typename Value>
 std::vector<Value> remapped(const std::vector<Value>& bySlot, const SlotRemap& newIndex, size_t slotCount)
 {
@@ -77,6 +94,8 @@ void applySlotRemap(Project& project, const SlotRemap& newIndex)
    {
       animation.attachments = remapped(animation.attachments, newIndex);
       animation.colors = remapped(animation.colors, newIndex);
+      animation.deforms = remapped(animation.deforms, newIndex);
+      animation.sequences = remapped(animation.sequences, newIndex);
       animation.darkColors = remapped(animation.darkColors, newIndex);
       for (auto& key : animation.drawOrder)
       {
@@ -87,6 +106,8 @@ void applySlotRemap(Project& project, const SlotRemap& newIndex)
    {
       saved.pose.attachments = remapped(saved.pose.attachments, newIndex, slotCount);
       saved.pose.colors = remapped(saved.pose.colors, newIndex, slotCount);
+      saved.pose.deforms = remapped(saved.pose.deforms, newIndex);
+      saved.pose.sequenceIndices = remapped(saved.pose.sequenceIndices, newIndex);
       saved.pose.darkColors.clear();  // drawn with the slots' own tint black
       saved.pose.drawOrder = completeDrawOrder(remapped(saved.pose.drawOrder, newIndex), static_cast<int>(slotCount));
    }
