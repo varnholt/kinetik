@@ -1,5 +1,7 @@
 #include "editor/history.h"
 
+#include <algorithm>
+
 void History::push(DocumentSnapshot before)
 {
    _undo.push_back(std::move(before));
@@ -40,6 +42,12 @@ void History::clear()
 {
    _undo.clear();
    _redo.clear();
+}
+
+void History::changeEverySnapshot(const std::function<void(DocumentSnapshot&)>& change)
+{
+   std::ranges::for_each(_undo, change);
+   std::ranges::for_each(_redo, change);
 }
 
 const std::string& History::nextUndoLabel() const
