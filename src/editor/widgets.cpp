@@ -22,6 +22,11 @@ ImVec2 iconButtonSize()
 }
 }  // namespace
 
+void scrollIntoView()
+{
+   ImGui::ScrollToItem(ImGuiScrollFlags_KeepVisibleEdgeY);
+}
+
 void keycap(const char* shortcut)
 {
    const ImVec2 textSize = ImGui::CalcTextSize(shortcut);

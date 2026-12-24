@@ -38,6 +38,9 @@ float segmentedWidth(std::span<const Segment> segments);
 // A thin vertical line between groups of items on one row.
 void verticalSeparator();
 
+// Scrolls the list being drawn just far enough to show the item drawn last.
+void scrollIntoView();
+
 // A collapsible section header in the panel's bold font. Returns true while it is open.
 bool section(const char* label, bool defaultOpen = true);
 

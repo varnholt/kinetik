@@ -198,6 +198,9 @@ void SlotProperties::drawOrderList(Editor& editor, const DrawOrder& order)
    const float height =
       ImGui::GetTextLineHeightWithSpacing() * std::min(orderListRows, static_cast<float>(order.size())) + ImGui::GetStyle().WindowPadding.y;
    ImGui::BeginChild("draw order", {0, height}, ImGuiChildFlags_Borders);
+   // A newly selected bone's frontmost part scrolls into view once.
+   bool isScrollWanted = editor.selectedBone() != _orderScrolledTo;
+   _orderScrolledTo = editor.selectedBone();
    for (int position = static_cast<int>(order.size()) - 1; position >= 0; --position)
    {
       const int slot = order[position];
@@ -208,6 +211,11 @@ void SlotProperties::drawOrderList(Editor& editor, const DrawOrder& order)
       if (ImGui::Selectable(label.c_str(), isSelected))
       {
          editor.selectBone(data.bone);
+      }
+      if (isSelected && isScrollWanted)
+      {
+         ui::scrollIntoView();
+         isScrollWanted = false;
       }
       if (ImGui::BeginDragDropSource())
       {
