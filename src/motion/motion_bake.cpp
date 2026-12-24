@@ -108,10 +108,7 @@ bool staysAtSetup(const std::vector<Vec2>& offsets, double tolerance)
 template <typename Value>
 void keyReduced(Keys<Value>& keys, const std::vector<Value>& values, double tolerance)
 {
-   for (const int frame : framesToKeep(std::span<const Value>(values), tolerance))
-   {
-      setKey(keys, frame, values[static_cast<size_t>(frame)]);
-   }
+   keys = easedKeys(std::span<const Value>(values), tolerance);
 }
 
 // Elbows and knees switch sides at once, so their keys hold until the next one.
