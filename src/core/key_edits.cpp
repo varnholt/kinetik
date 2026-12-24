@@ -338,6 +338,30 @@ void setEasing(Animation& animation, const KeySelection& selection, const Curve&
    );
 }
 
+std::optional<Curve> sharedEasing(const Animation& animation, const KeySelection& selection)
+{
+   std::optional<Curve> shared;
+   bool isShared = true;
+   forEachChannel(
+      animation,
+      [&](Channel channel, int target, const auto& keys)
+      {
+         for (const auto& k : keys)
+         {
+            if (!selection.contains({channel, target, k.frame}))
+            {
+               continue;
+            }
+            // A key whose y eases its own way has no single easing.
+            const bool isSame = !k.curveY.has_value() || (*k.curveY == k.curve);
+            isShared = isShared && isSame && (!shared.has_value() || (*shared == k.curve));
+            shared = k.curve;
+         }
+      }
+   );
+   return isShared ? shared : std::nullopt;
+}
+
 namespace
 {
 // Puts `key` into the list of `channel`, replacing a key on its frame. A function of its own,
