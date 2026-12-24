@@ -116,6 +116,7 @@ void Editor::setProject(Project project)
 {
    _project = std::move(project);
    _history.clear();
+   _settingsBeforeWidgets.reset();
    _pendingPose.reset();
    _isPlaying = false;
    _selectedBone = -1;
@@ -332,8 +333,35 @@ DocumentSnapshot Editor::snapshot(const std::string& label) const
       _project->mixSetups,
       _project->images(),
       _project->settings.layerSource,
+      settingsSnapshot(),
       label
    };
+}
+
+SettingsSnapshot Editor::settingsSnapshot() const
+{
+   const ProjectSettings& settings = _project->settings;
+   return {settings.pixel, settings.exports, settings.reference};
+}
+
+// Puts the settings back, and loads again what depends on a changed file name.
+void Editor::restoreSettings(SettingsSnapshot settings)
+{
+   ProjectSettings& current = _project->settings;
+   const bool isNewPalette = (settings.pixel.palette != current.pixel.palette);
+   const bool isNewReference =
+      (settings.reference.sheet != current.reference.sheet) || (settings.reference.animations != current.reference.animations);
+   current.pixel = std::move(settings.pixel);
+   current.exports = std::move(settings.exports);
+   current.reference = std::move(settings.reference);
+   if (isNewPalette)
+   {
+      _project->loadPalette();
+   }
+   if (isNewReference)
+   {
+      reloadReference();
+   }
 }
 
 void Editor::restoreSnapshot(DocumentSnapshot s)
@@ -344,6 +372,7 @@ void Editor::restoreSnapshot(DocumentSnapshot s)
    _project->mixSetups = std::move(s.mixSetups);
    _project->restoreImages(std::move(s.images));
    _project->settings.layerSource = std::move(s.layerSource);
+   restoreSettings(std::move(s.settings));
    _frameCache.clear();
    if (_animationIndex >= static_cast<int>(_project->spine.animations.size()))
    {
@@ -408,6 +437,58 @@ void Editor::editMixes(const std::string& label, const std::function<void()>& ch
 void Editor::markUnsaved()
 {
    ++_revision;
+}
+
+void Editor::editSettings(const std::string& label, const std::function<void()>& change)
+{
+   if (!hasProject())
+   {
+      return;
+   }
+   const SettingsSnapshot before = settingsSnapshot();
+   beginEdit(label);
+   change();
+   settingsChanged(before);
+}
+
+void Editor::settingsChanged(const SettingsSnapshot& before)
+{
+   if (settingsSnapshot().pixel != before.pixel)
+   {
+      documentChanged();  // the sprites look different
+      return;
+   }
+   markUnsaved();
+}
+
+void Editor::beginSettingsWidgets()
+{
+   if (hasProject() && !_settingsBeforeWidgets)
+   {
+      _settingsBeforeWidgets = settingsSnapshot();
+   }
+}
+
+void Editor::endSettingsWidgets(const std::string& label)
+{
+   if (!hasProject() || !_settingsBeforeWidgets || ImGui::IsAnyItemActive())
+   {
+      return;
+   }
+   const SettingsSnapshot before = std::move(*_settingsBeforeWidgets);
+   _settingsBeforeWidgets.reset();
+   const SettingsSnapshot after = settingsSnapshot();
+   if (after == before)
+   {
+      return;
+   }
+   if (!_isEditingAsOne)
+   {
+      DocumentSnapshot step = snapshot(label);
+      step.settings = before;
+      _history.push(std::move(step));
+   }
+   settingsChanged(before);
 }
 
 void Editor::documentChanged()

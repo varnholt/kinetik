@@ -227,6 +227,67 @@ void testKeyReduction()
    check(std::ranges::find(kept, 12) != kept.end() && std::ranges::find(kept, 36) != kept.end(), "the peaks of a swing are kept");
 }
 
+// How far keys stray from the samples they were made from, at worst.
+template <typename Value, typename Distance>
+double worstStray(const Keys<Value>& keys, const std::vector<Value>& samples, Distance distance)
+{
+   double worst = 0;
+   for (size_t i = 0; i < samples.size(); ++i)
+   {
+      worst = std::max(worst, distance(*sampleKeys(keys, static_cast<double>(i)), samples[i]));
+   }
+   return worst;
+}
+
+void testEasedKeys()
+{
+   const auto difference = [](double a, double b) { return std::abs(a - b); };
+   std::vector<double> ramp;
+   for (int i = 0; i <= 20; ++i)
+   {
+      ramp.push_back(i * 3.0);
+   }
+   const Keys<double> rampKeys = easedKeys(ramp, 0.01);
+   check(
+      (rampKeys.size() == 2) && (rampKeys.front().curve.type == CurveType::Linear),
+      "a steady turn gets a straight key at its start and end only"
+   );
+
+   std::vector<double> wave;
+   for (int i = 0; i <= 48; ++i)
+   {
+      wave.push_back(30 * std::sin(i * 2 * std::numbers::pi / 48));
+   }
+   const double tolerance = 0.5;
+   const Keys<double> waveKeys = easedKeys(wave, tolerance);
+   check(worstStray(waveKeys, wave, difference) <= tolerance + 1e-6, "eased keys stay within the tolerance of every frame");
+   check(waveKeys.size() < framesToKeep(wave, tolerance).size() / 2, "eased keys need far fewer keys than straight ones");
+   check(
+      std::ranges::any_of(waveKeys, [](const Key<double>& key) { return key.curve.type == CurveType::Bezier; }),
+      "a swing eases between its keys"
+   );
+
+   std::vector<double> bump;
+   for (int i = 0; i <= 24; ++i)
+   {
+      bump.push_back(20 * std::pow(std::sin(i * std::numbers::pi / 24), 2));
+   }
+   check(worstStray(easedKeys(bump, 0.2), bump, difference) <= 0.2 + 1e-6, "a move that returns to where it started is followed too");
+
+   std::vector<Vec2> arc;
+   for (int i = 0; i <= 30; ++i)
+   {
+      const double angle = i * std::numbers::pi / 30;
+      arc.push_back({40 * std::cos(angle), 25 * std::sin(angle)});
+   }
+   const Keys<Vec2> arcKeys = easedKeys(arc, 0.3);
+   check(
+      worstStray(arcKeys, arc, [](Vec2 a, Vec2 b) { return lengthOf(a - b); }) <= 0.3 + 1e-6,
+      "a move along an arc keeps within the tolerance, x and y each eased"
+   );
+   check(arcKeys.size() < arc.size() / 3, "an arc needs few move keys");
+}
+
 // Adds tracker-like jitter (up to 3 video pixels) to every joint.
 void shake(BodyTrack& track)
 {
@@ -738,6 +799,7 @@ void testPoseDetector()
 MotionTestCounts runMotionTests()
 {
    testKeyReduction();
+   testEasedKeys();
    testSmoothing();
    testMapping();
    testWalkRetarget();

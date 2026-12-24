@@ -11,7 +11,8 @@ Film the move with a phone or webcam; Kinetik turns it into keys on your charact
 - Left: the video with the joints found. Right: your character doing the same.
 - Drag the blue edges of the bar under the video to use only part of it. **Find the cycle** trims
   it to one step of a walk or one beat of a dance.
-- **Detail**: few keys for the big moves, or many for every nuance.
+- **Detail**: few keys for the big moves, or many for every nuance. Keys sit at the turns of a
+  move and ease into each other, as you would key it by hand.
 - **Facing**, **Travel** (in place or moving), **New animation** or **Replace frames**, then **Apply**.
 - A bone got the wrong body part? Click the body part on the video, then the bone.
 

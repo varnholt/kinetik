@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Meshes: **Rig > Bend > Bones** lists the bones a mesh follows, with buttons to add and remove one. Select points with the mesh tool (click, Shift+click) to see and type each bone's exact weight. The weight brush lists only the mesh's bones and can pick one on the stage (crosshair button or Alt+click). AI agents get `set_mesh_bones` and `set_mesh_weight`.
+- Changes in the **Export** dialog and in the pixel preview settings (pixel conversion, reference sheet) can be undone, mark the project unsaved, and are written by **Save**. They used to be lost when the window closed without saving, and Undo skipped them.
+- **Rig > Bend > Detail** shows the detail the picked mesh was cut at, and it is saved with the project. A mesh with points placed by hand or read from a Spine file shows "hand-placed points", and letting go of the slider asks before cutting it again. It used to show one value for every mesh and replace hand-placed points without a word.
 - Bones can be sheared, as in Spine: **Shear** in Properties leans a bone's length and width by degrees. Shear in the setup pose and shear keys in animations are drawn, keyed, shown in the timeline and saved to Spine files. Agents can key it with `set_keys` (`shear`). Before, shear in Spine files was ignored when drawing.
 - Bones support all of Spine's transform modes: everything, position only, no rotation, no scale, and no scale or mirroring. Pick one under **Inherits** in Properties, or with the agent tool `set_bone_inherit`. Spine files keep them on save, under `inherit` for Spine 4.2 and `transform` for older files. Before, only "no scale" worked: "no scale or mirroring" was drawn as "no scale", and the other modes as normal bones. "No scale" bones now follow Spine's math exactly, which can turn them slightly differently under a parent with uneven scale.
 - **Export** lists the animations with checkboxes: untick the ones you do not need, to export one changed animation without rewriting the others. All are ticked at first.
@@ -27,6 +30,7 @@
 - MCP adds `show_skin`, `set_mesh`, `add_path`, `follow_path` and `editor_screenshot`. The screenshot requires a visible editor with live editing enabled.
 
 - **Motion from video** handles a camera that pans to follow the person: the background is measured frame by frame, so with **Travel** set to moving the character walks as far as the person did. It used to stay on the spot, because the person stayed in the middle of the picture.
+- **Motion from video** keys ease: keys sit at the turns of a move, and a bezier curve between them follows the video. A swing needs less than half as many keys as before, and they are easier to edit by hand.
 
 - Zooming the stage with the mouse wheel keeps the point under the cursor in place.
 - **Ctrl+N** starts a new character, as on the start screen and in the File menu. **New cycle** moved to **Ctrl+Shift+N**.
