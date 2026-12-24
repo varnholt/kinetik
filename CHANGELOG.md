@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Properties > Attachments** offers every part of the selected bone, also a part with a single image, so a muzzle flash or a trail can be keyed shown on some frames and hidden on others.
+- The Colour and Attachments rows show a diamond: bright when the current frame holds a key, faint when the value comes from the keys around it.
+
 - The Bend section of the Rig panel has **Edit points** and **Paint weights** buttons for a bending part. They used to be reachable only through M and Shift+W or the unlabeled toolbar icons.
 
 - Actions bring forward the tab they talk about: **New character** shows the Rig tab with **Add images**, **New skin** shows the Skins tab with the new skin's name ready to type, and Properties is the first tab in the lower right instead of Plugins.

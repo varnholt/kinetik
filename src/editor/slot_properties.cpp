@@ -89,6 +89,10 @@ void SlotProperties::drawColorRow(Editor& editor, int slot, const Color& color)
 {
    ImGui::PushID(slot);
    ui::property(editor.rig().slots[slot].name.c_str(), "Tint (white: as drawn) and transparency of this part");
+   if (const Animation* a = editor.animation())
+   {
+      ui::keyMarker(hasKeyOn(a->colors, slot, editor.frame()));
+   }
    for (const ColorPreset& preset : colorPresets)
    {
       if (ui::iconButton(preset.icon, preset.tip, nullptr, !(color == preset.color)))
