@@ -4,6 +4,7 @@
 #include "agent/agent_tools.h"
 #include "core/path_edits.h"
 #include "core/rig_building.h"
+#include "core/transform_constraint_edits.h"
 #include "editor/editor.h"
 
 // Building the character as Rig mode does: parts from images, pivots, bones and what hangs on
@@ -291,6 +292,62 @@ void AgentTools::addRigTools()
          }
          _editor.setBoneTransformMode(bone, mode);
          return textResult(rig.bones[bone].name + " inherits " + name);
+      }
+   );
+   add(
+      {"copy_transform",
+       "Makes a bone copy another bone's rotation, position, scale and shear, e.g. a sword that follows a hand, as Spine's "
+       "transform constraint. Nothing moves in the setup pose; from there the bone follows the other one's changes. Key how much "
+       "it copies with set_keys (copy, copy_mix).",
+       objectSchema(
+          {{"bone", stringProperty("The bone that copies")},
+           {"from", stringProperty("The bone it copies; not one below it")},
+           {"in_parent", booleanProperty("Optional: copy the values relative to the parents instead of the placement on the stage")},
+           {"add", booleanProperty("Optional: add the other bone's transform to the bone's own instead of replacing it")},
+           {"mix",
+            {{"type", "object"},
+             {"description", "Optional: how much it copies without animation, 0 to 1 each: rotate, x, y, scale_x, scale_y, shear"}}}},
+          {"bone", "from"}
+       )},
+      [this](const Json& arguments)
+      {
+         const Rig& rig = projectInRigMode(_editor).spine.rig;
+         const int bone = boneNamed(rig, arguments.at("bone").get<std::string>());
+         const int target = boneNamed(rig, arguments.at("from").get<std::string>());
+         _editor.selectBone(bone);
+         if (!_editor.canSelectedBoneCopy(target))
+         {
+            throw ToolError("choose another bone that is not below " + rig.bones[bone].name + ", for a bone that copies nothing yet");
+         }
+         _editor.copyTransformToSelectedBone(target);
+         const int constraint = rig.transformConstraintContaining(bone);
+         TransformConstraintData data = rig.transformConstraints[constraint];
+         data.isLocal = arguments.value("in_parent", false);
+         data.isRelative = arguments.value("add", false);
+         data.setup = transformMixFrom(data.setup, arguments.value("mix", Json::object()));
+         keepInPlace(data, rig);
+         if (data != rig.transformConstraints[constraint])
+         {
+            _editor.setTransformConstraint(constraint, data);
+         }
+         return textResult(rig.bones[bone].name + " copies " + rig.bones[target].name + " (constraint " + data.name + ")");
+      }
+   );
+   add(
+      {"stop_copying_transform",
+       "Makes a bone that copies another (copy_transform) move on its own again.",
+       objectSchema({{"bone", stringProperty("The bone that copies")}}, {"bone"})},
+      [this](const Json& arguments)
+      {
+         const Rig& rig = projectInRigMode(_editor).spine.rig;
+         const int bone = boneNamed(rig, arguments.at("bone").get<std::string>());
+         const int constraint = rig.transformConstraintContaining(bone);
+         if (constraint < 0)
+         {
+            throw ToolError(rig.bones[bone].name + " copies no other bone");
+         }
+         _editor.stopCopyingTransform(constraint);
+         return textResult(rig.bones[bone].name + " moves on its own");
       }
    );
    add(

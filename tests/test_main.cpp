@@ -1762,6 +1762,7 @@ int main(int argc, char** argv)
    testBoneTransforms(check);
    testMeshes(check);
    testPaths(check);
+   testTransformConstraints(check);
    testPhysics(check);
    testMotionPath(check);
    testSmoothOutput(check);

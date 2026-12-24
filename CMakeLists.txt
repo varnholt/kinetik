@@ -150,6 +150,10 @@ add_library(
     src/core/stale_frames.h
     src/core/sway.cpp
     src/core/sway.h
+    src/core/transform_constraint.cpp
+    src/core/transform_constraint.h
+    src/core/transform_constraint_edits.cpp
+    src/core/transform_constraint_edits.h
     src/exporters/animated_png.cpp
     src/exporters/animated_png.h
     src/exporters/animation_exporters.cpp
@@ -208,6 +212,8 @@ add_library(
     src/io/spine_mesh_json.h
     src/io/spine_paths.cpp
     src/io/spine_paths.h
+    src/io/spine_transform_constraints.cpp
+    src/io/spine_transform_constraints.h
     src/pixel/frame_renderer.cpp
     src/pixel/frame_renderer.h
     src/pixel/palette.cpp
@@ -499,6 +505,9 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/theme.h
         src/editor/timeline_panel.cpp
         src/editor/timeline_panel.h
+        src/editor/transform_commands.cpp
+        src/editor/transform_properties.cpp
+        src/editor/transform_properties.h
         src/editor/user_settings.cpp
         src/editor/user_settings.h
         src/editor/viewport_panel.cpp
@@ -574,7 +583,8 @@ if(KINETIK_BUILD_TESTS)
         tests/test_plugins.cpp
         tests/test_retarget.cpp
         tests/test_slot_keys.cpp
-        tests/test_smooth_output.cpp)
+        tests/test_smooth_output.cpp
+        tests/test_transform_constraints.cpp)
     target_link_libraries(kinetik_tests PRIVATE kinetik_core kinetik_link kinetik_motion
                                                 kinetik_plugins)
     # Compiled add-ons for the plugin tests: one that exports, one made for another interface.

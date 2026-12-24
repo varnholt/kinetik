@@ -22,6 +22,7 @@ enum class Channel
    PathPosition,
    PathSpacing,
    PathMix,
+   TransformMix,  // the mixes of a transform constraint
    Color,
    DrawOrder,  // one list for the whole rig: its target is always 0
    Event,
