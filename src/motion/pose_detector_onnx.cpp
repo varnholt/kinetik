@@ -4,21 +4,24 @@
 #include <array>
 #include <cmath>
 #include <optional>
+#include <span>
 #include <thread>
 #include <vector>
 
 #include "io/executable_folder.h"
+#include "motion/hand_crop.h"
 #include "motion/pose_detector.h"
 
-// RTMPose (OpenMMLab, Apache-2.0), body7 training, Halpe 26 joints, run by ONNX Runtime (MIT) on
-// the CPU. The model looks at a 192 x 256 crop around the person and answers, for each joint,
-// how likely each column and each row is (SimCC); the most likely column and row are the joint.
+// RTMPose (OpenMMLab, Apache-2.0), run by ONNX Runtime (MIT) on the CPU: the body model (body7
+// training, Halpe 26 joints) looks at a 192 x 256 crop around the person, the hand model (hand5
+// training, 21 joints) at a 256 x 256 crop around each hand. Both answer, for each joint, how
+// likely each column and each row is (SimCC); the most likely column and row are the joint.
 
 namespace
 {
-constexpr int inputWidth = 192;
-constexpr int inputHeight = 256;
-constexpr double inputAspect = static_cast<double>(inputWidth) / inputHeight;
+constexpr int bodyInputWidth = 192;
+constexpr int bodyInputHeight = 256;
+constexpr int handInputSide = 256;
 constexpr double cropPadding = 1.25;   // the margin RTMPose was trained with
 constexpr double followMargin = 0.15;  // extra room around the last pose, for the move to the next frame
 constexpr double locationsPerPixel = 2.0;
@@ -26,7 +29,13 @@ constexpr double lostQuality = 0.3;  // average confidence of the main joints be
 constexpr std::array<float, 3> channelMeans{123.675f, 116.28f, 103.53f};
 constexpr std::array<float, 3> channelDeviations{58.395f, 57.12f, 57.375f};
 constexpr int halpeJointCount = 26;
-static_assert(halpeJointCount == jointCount, "Joint follows the Halpe 26 order");
+static_assert(halpeJointCount == bodyJointCount, "Joint follows the Halpe 26 order");
+// The hand model's joints: the wrist, then each finger from the palm to the tip, as Joint has them.
+constexpr int handJointCount = 21;
+// The hand model's wrist must lie this close to the body model's, in crop sides: on a picture
+// without a hand the model is about as confident, but puts the wrist anywhere.
+constexpr double wristAgreement = 0.35;
+static_assert(handJointCount == 1 + fingerJointsPerHand, "the fingers follow the hand model's order");
 
 struct Box
 {
@@ -47,14 +56,32 @@ std::filesystem::path modelFile()
    return executableFolder() / "models" / POSE_MODEL_FILE_NAME;
 }
 
-double quality(const BodyFrame& body)
+std::filesystem::path handModelFile()
+{
+   return executableFolder() / "models" / HAND_MODEL_FILE_NAME;
+}
+
+Ort::Session loadSession(const std::filesystem::path& model)
+{
+   Ort::SessionOptions options;
+   options.SetIntraOpNumThreads(static_cast<int>(std::max(1u, std::thread::hardware_concurrency() / 2)));
+   options.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
+   return Ort::Session(runtime(), model.c_str(), options);
+}
+
+double averageConfidence(std::span<const JointSample> joints)
 {
    double sum = 0;
-   for (int i = 0; i < mainJointCount; ++i)
+   for (const JointSample& joint : joints)
    {
-      sum += body.joints[i].confidence;
+      sum += joint.confidence;
    }
-   return sum / mainJointCount;
+   return joints.empty() ? 0.0 : sum / static_cast<double>(joints.size());
+}
+
+double quality(const BodyFrame& body)
+{
+   return averageConfidence(std::span(body.joints).first(mainJointCount));
 }
 
 // The box around the seen joints, with room for the next frame's move.
@@ -134,14 +161,109 @@ int argmax(const float* values, int count, float& best)
    return static_cast<int>(top - values);
 }
 
+// One RTMPose model: it finds its joints in a crop of the picture of its own size.
+class SimccModel
+{
+public:
+   SimccModel(Ort::Session session, int inputWidth, int inputHeight)
+       : _session(std::move(session)), _inputWidth(inputWidth), _inputHeight(inputHeight)
+   {
+   }
+
+   std::vector<JointSample> estimate(const Image& frame, const Box& box)
+   {
+      const double centreX = (box.left + box.right) * 0.5;
+      const double centreY = (box.top + box.bottom) * 0.5;
+      const double aspect = static_cast<double>(_inputWidth) / _inputHeight;
+      double width = (box.right - box.left) * cropPadding;
+      double height = (box.bottom - box.top) * cropPadding;
+      if (width > height * aspect)
+      {
+         height = width / aspect;
+      }
+      else
+      {
+         width = height * aspect;
+      }
+      const double pixel = width / _inputWidth;
+      fillInput(frame, centreX - width * 0.5, centreY - height * 0.5, pixel);
+      return run(centreX - width * 0.5, centreY - height * 0.5, pixel);
+   }
+
+private:
+   // The crop as the model wants it: colour planes, each pixel centred and scaled.
+   void fillInput(const Image& frame, double left, double top, double pixel)
+   {
+      const size_t planeSize = static_cast<size_t>(_inputWidth) * _inputHeight;
+      _input.resize(3 * planeSize);
+      for (int channel = 0; channel < 3; ++channel)
+      {
+         float* plane = _input.data() + static_cast<size_t>(channel) * planeSize;
+         for (int v = 0; v < _inputHeight; ++v)
+         {
+            for (int u = 0; u < _inputWidth; ++u)
+            {
+               const float value = sampleChannel(frame, left + u * pixel, top + v * pixel, channel);
+               plane[v * _inputWidth + u] = (value - channelMeans[channel]) / channelDeviations[channel];
+            }
+         }
+      }
+   }
+
+   std::vector<JointSample> run(double left, double top, double pixel)
+   {
+      const std::array<int64_t, 4> shape{1, 3, _inputHeight, _inputWidth};
+      const Ort::MemoryInfo memory = Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
+      Ort::Value input = Ort::Value::CreateTensor<float>(memory, _input.data(), _input.size(), shape.data(), shape.size());
+      const char* inputNames[] = {"input"};
+      const char* outputNames[] = {"simcc_x", "simcc_y"};
+      std::vector<Ort::Value> outputs = _session.Run(Ort::RunOptions{nullptr}, inputNames, &input, 1, outputNames, 2);
+      const std::vector<int64_t> xShape = outputs[0].GetTensorTypeAndShapeInfo().GetShape();
+      const std::vector<int64_t> yShape = outputs[1].GetTensorTypeAndShapeInfo().GetShape();
+      const int joints = static_cast<int>(xShape[1]);
+      const int columns = static_cast<int>(xShape[2]);
+      const int rows = static_cast<int>(yShape[2]);
+      const float* xs = outputs[0].GetTensorData<float>();
+      const float* ys = outputs[1].GetTensorData<float>();
+      std::vector<JointSample> found(static_cast<size_t>(joints));
+      for (int j = 0; j < joints; ++j)
+      {
+         float bestX = 0;
+         float bestY = 0;
+         const int column = argmax(xs + static_cast<size_t>(j) * columns, columns, bestX);
+         const int row = argmax(ys + static_cast<size_t>(j) * rows, rows, bestY);
+         found[j].position = {left + column / locationsPerPixel * pixel, top + row / locationsPerPixel * pixel};
+         found[j].confidence = std::max(0.0, (bestX + bestY) * 0.5);
+      }
+      return found;
+   }
+
+   Ort::Session _session;
+   int _inputWidth = 0;
+   int _inputHeight = 0;
+   std::vector<float> _input;
+};
+
 class RtmPoseDetector : public PoseDetector
 {
 public:
-   explicit RtmPoseDetector(Ort::Session session) : _session(std::move(session))
+   RtmPoseDetector(SimccModel body, std::optional<SimccModel> hands) : _body(std::move(body)), _hands(std::move(hands))
    {
    }
 
    BodyFrame detect(const Image& frame) override
+   {
+      BodyFrame body = detectBody(frame);
+      if (_hands)
+      {
+         addFingers(frame, body, Hand::Left);
+         addFingers(frame, body, Hand::Right);
+      }
+      return body;
+   }
+
+private:
+   BodyFrame detectBody(const Image& frame)
    {
       if (_followed)
       {
@@ -157,7 +279,6 @@ public:
       return body;
    }
 
-private:
    BodyFrame search(const Image& frame)
    {
       BodyFrame best;
@@ -183,71 +304,39 @@ private:
 
    BodyFrame estimate(const Image& frame, const Box& box)
    {
-      const double centreX = (box.left + box.right) * 0.5;
-      const double centreY = (box.top + box.bottom) * 0.5;
-      double width = (box.right - box.left) * cropPadding;
-      double height = (box.bottom - box.top) * cropPadding;
-      if (width > height * inputAspect)
-      {
-         height = width / inputAspect;
-      }
-      else
-      {
-         width = height * inputAspect;
-      }
-      const double pixel = width / inputWidth;
-      fillInput(frame, centreX - width * 0.5, centreY - height * 0.5, pixel);
-      return run(centreX - width * 0.5, centreY - height * 0.5, pixel);
-   }
-
-   // The crop as the model wants it: colour planes, each pixel centred and scaled.
-   void fillInput(const Image& frame, double left, double top, double pixel)
-   {
-      _input.resize(static_cast<size_t>(3 * inputWidth * inputHeight));
-      for (int channel = 0; channel < 3; ++channel)
-      {
-         float* plane = _input.data() + static_cast<size_t>(channel) * inputWidth * inputHeight;
-         for (int v = 0; v < inputHeight; ++v)
-         {
-            for (int u = 0; u < inputWidth; ++u)
-            {
-               const float value = sampleChannel(frame, left + u * pixel, top + v * pixel, channel);
-               plane[v * inputWidth + u] = (value - channelMeans[channel]) / channelDeviations[channel];
-            }
-         }
-      }
-   }
-
-   BodyFrame run(double left, double top, double pixel)
-   {
-      const std::array<int64_t, 4> shape{1, 3, inputHeight, inputWidth};
-      const Ort::MemoryInfo memory = Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
-      Ort::Value input = Ort::Value::CreateTensor<float>(memory, _input.data(), _input.size(), shape.data(), shape.size());
-      const char* inputNames[] = {"input"};
-      const char* outputNames[] = {"simcc_x", "simcc_y"};
-      std::vector<Ort::Value> outputs = _session.Run(Ort::RunOptions{nullptr}, inputNames, &input, 1, outputNames, 2);
-      const std::vector<int64_t> xShape = outputs[0].GetTensorTypeAndShapeInfo().GetShape();
-      const std::vector<int64_t> yShape = outputs[1].GetTensorTypeAndShapeInfo().GetShape();
-      const int joints = static_cast<int>(std::min<int64_t>(xShape[1], jointCount));
-      const int columns = static_cast<int>(xShape[2]);
-      const int rows = static_cast<int>(yShape[2]);
-      const float* xs = outputs[0].GetTensorData<float>();
-      const float* ys = outputs[1].GetTensorData<float>();
+      const std::vector<JointSample> found = _body.estimate(frame, box);
       BodyFrame body;
-      for (int j = 0; j < joints; ++j)
-      {
-         float bestX = 0;
-         float bestY = 0;
-         const int column = argmax(xs + static_cast<size_t>(j) * columns, columns, bestX);
-         const int row = argmax(ys + static_cast<size_t>(j) * rows, rows, bestY);
-         body.joints[j].position = {left + column / locationsPerPixel * pixel, top + row / locationsPerPixel * pixel};
-         body.joints[j].confidence = std::max(0.0, (bestX + bestY) * 0.5);
-      }
+      std::copy_n(found.begin(), std::min<size_t>(found.size(), bodyJointCount), body.joints.begin());
       return body;
    }
 
-   Ort::Session _session;
-   std::vector<float> _input;
+   // The fingers of one hand, looked for beyond its wrist. A hand the model is unsure of as a
+   // whole, or whose wrist it finds elsewhere than the body model did, is left out, so a blurred or
+   // hidden hand does not turn into fingers pointing anywhere.
+   void addFingers(const Image& frame, BodyFrame& body, Hand hand)
+   {
+      const auto crop = handCrop(body, hand);
+      if (!crop)
+      {
+         return;
+      }
+      const double half = crop->side * 0.5;
+      const Box box{crop->centre.x - half, crop->centre.y - half, crop->centre.x + half, crop->centre.y + half};
+      const std::vector<JointSample> found = _hands->estimate(frame, box);
+      if ((found.size() < handJointCount) || (averageConfidence(found) < lostQuality))
+      {
+         return;
+      }
+      if (lengthOf(found.front().position - body[wristOf(hand)].position) > crop->side * wristAgreement)
+      {
+         return;
+      }
+      const auto fingers = std::span(found).subspan(1, fingerJointsPerHand);
+      std::ranges::copy(fingers, body.joints.begin() + static_cast<int>(fingerJoint(hand, Finger::Thumb, 0)));
+   }
+
+   SimccModel _body;
+   std::optional<SimccModel> _hands;
    std::optional<Box> _followed;
 };
 }  // namespace
@@ -262,20 +351,35 @@ std::optional<std::string> missingPoseTracking()
    return std::nullopt;
 }
 
-std::expected<std::unique_ptr<PoseDetector>, std::string> createPoseDetector()
+std::optional<std::string> missingFingerTracking()
+{
+   if (const auto missing = missingPoseTracking())
+   {
+      return missing;
+   }
+   const std::filesystem::path model = handModelFile();
+   if (!std::filesystem::is_regular_file(model))
+   {
+      return "The hand model is missing: " + model.string() + ". It comes with Kinetik: unpack Kinetik again to get it back.";
+   }
+   return std::nullopt;
+}
+
+std::expected<std::unique_ptr<PoseDetector>, std::string> createPoseDetector(FingerTracking fingers)
 {
    if (const auto missing = missingPoseTracking())
    {
       return std::unexpected(*missing);
    }
-   const std::filesystem::path model = modelFile();
    try
    {
-      Ort::SessionOptions options;
-      options.SetIntraOpNumThreads(static_cast<int>(std::max(1u, std::thread::hardware_concurrency() / 2)));
-      options.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
-      Ort::Session session(runtime(), model.c_str(), options);
-      return std::make_unique<RtmPoseDetector>(std::move(session));
+      SimccModel body(loadSession(modelFile()), bodyInputWidth, bodyInputHeight);
+      std::optional<SimccModel> hands;
+      if ((fingers == FingerTracking::On) && !missingFingerTracking())
+      {
+         hands.emplace(loadSession(handModelFile()), handInputSide, handInputSide);
+      }
+      return std::make_unique<RtmPoseDetector>(std::move(body), std::move(hands));
    }
    catch (const Ort::Exception& error)
    {

@@ -15,6 +15,11 @@ Film the move with a phone or webcam; Kinetik turns it into keys on your charact
   move and ease into each other, as you would key it by hand.
 - **Facing**, **Travel** (in place or moving), **New animation** or **Replace frames**, then **Apply**.
 - A bone got the wrong body part? Click the body part on the video, then the bone.
+- **Fingers**: when your character has bones named hand, thumb, index, middle, ring or little
+  (or pinky), Kinetik tracks the fingers too and turns those bones with them. A finger's child
+  bones follow its further segments. Tracking then takes about three times as long. Hands need
+  to be clearly visible; film closer for finger work. Characters without such bones are tracked
+  as before. Set the bones by hand under **Hands and fingers**.
 
 The result is a normal animation: clean it up like any other. One undo takes it back.
 
@@ -23,6 +28,6 @@ webcam and records it straight away.
 
 On macOS and Linux, Kinetik reads videos with [FFmpeg](https://ffmpeg.org): install it first.
 
-The pose model (RTMPose, Apache 2.0) was trained partly on datasets that allow only
+The pose models (RTMPose body and hand, Apache 2.0) were trained partly on datasets that allow only
 non-commercial use. Kinetik is free and non-commercial; check those terms before using tracked
 motion in a commercial project.
