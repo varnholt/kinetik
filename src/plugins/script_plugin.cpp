@@ -3,6 +3,7 @@
 #include <exception>
 #include <fstream>
 #include <iterator>
+#include <optional>
 #include <sstream>
 
 #include <nlohmann/json.hpp>
@@ -14,6 +15,7 @@
 
 #include "core/project.h"
 #include "plugins/plugin_api.h"
+#include "plugins/plugin_edits.h"
 #include "plugins/plugin_exporter.h"
 
 namespace
@@ -137,19 +139,6 @@ nlohmann::ordered_json toJson(lua_State* lua, int index, int depth)
    return object;
 }
 
-void pushVec2Keys(lua_State* lua, const Keys<Vec2>& keys)
-{
-   lua_createtable(lua, static_cast<int>(keys.size()), 0);
-   for (size_t i = 0; i < keys.size(); ++i)
-   {
-      lua_createtable(lua, 0, 3);
-      setInteger(lua, "frame", keys[i].frame);
-      setNumber(lua, "x", keys[i].value.x);
-      setNumber(lua, "y", keys[i].value.y);
-      lua_rawseti(lua, -2, static_cast<lua_Integer>(i + 1));
-   }
-}
-
 void pushAnimationSummary(lua_State* lua, const Animation& animation)
 {
    lua_createtable(lua, 0, 4);
@@ -159,85 +148,61 @@ void pushAnimationSummary(lua_State* lua, const Animation& animation)
    setString(lua, "loop", loopModeName(animation.loopMode));
 }
 
-// An animation with the keys of its bones, by bone name: rotate, move and scale.
-void pushAnimation(lua_State* lua, const Rig& rig, const Animation& animation)
+// Pushes `value` as a Lua value: objects and arrays become tables (arrays counted from 1), null
+// becomes nil.
+void pushJson(lua_State* lua, const nlohmann::ordered_json& value)
 {
-   pushAnimationSummary(lua, animation);
-   lua_createtable(lua, 0, static_cast<int>(animation.bones.size()));
-   for (const auto& [bone, timelines] : animation.bones)
+   switch (value.type())
    {
-      if ((bone < 0) || (bone >= static_cast<int>(rig.bones.size())))
-      {
-         continue;
-      }
-      lua_createtable(lua, 0, 3);
-      lua_createtable(lua, static_cast<int>(timelines.rotate.size()), 0);
-      for (size_t i = 0; i < timelines.rotate.size(); ++i)
-      {
-         lua_createtable(lua, 0, 2);
-         setInteger(lua, "frame", timelines.rotate[i].frame);
-         setNumber(lua, "value", timelines.rotate[i].value);
-         lua_rawseti(lua, -2, static_cast<lua_Integer>(i + 1));
-      }
-      lua_setfield(lua, -2, "rotate");
-      pushVec2Keys(lua, timelines.translate);
-      lua_setfield(lua, -2, "move");
-      pushVec2Keys(lua, timelines.scale);
-      lua_setfield(lua, -2, "scale");
-      lua_setfield(lua, -2, rig.bones[static_cast<size_t>(bone)].name.c_str());
+      case nlohmann::ordered_json::value_t::boolean:
+         lua_pushboolean(lua, value.get<bool>() ? 1 : 0);
+         return;
+      case nlohmann::ordered_json::value_t::number_integer:
+      case nlohmann::ordered_json::value_t::number_unsigned:
+         lua_pushinteger(lua, value.get<lua_Integer>());
+         return;
+      case nlohmann::ordered_json::value_t::number_float:
+         lua_pushnumber(lua, value.get<double>());
+         return;
+      case nlohmann::ordered_json::value_t::string:
+         lua_pushstring(lua, value.get_ref<const std::string&>().c_str());
+         return;
+      case nlohmann::ordered_json::value_t::array:
+         lua_createtable(lua, static_cast<int>(value.size()), 0);
+         for (size_t i = 0; i < value.size(); ++i)
+         {
+            pushJson(lua, value[i]);
+            lua_rawseti(lua, -2, static_cast<lua_Integer>(i + 1));
+         }
+         return;
+      case nlohmann::ordered_json::value_t::object:
+         lua_createtable(lua, 0, static_cast<int>(value.size()));
+         for (const auto& [key, item] : value.items())
+         {
+            pushJson(lua, item);
+            lua_setfield(lua, -2, key.c_str());
+         }
+         return;
+      default:
+         lua_pushnil(lua);
+         return;
    }
-   lua_setfield(lua, -2, "bones");
 }
 
-// A copy of the project for reading: changing it changes nothing in the program.
-void pushProject(lua_State* lua, const Project& project)
+// The values of an event key from the table at `index`: int, float and string.
+EventValue eventValueField(lua_State* lua, int index)
 {
-   const Rig& rig = project.spine.rig;
-   lua_createtable(lua, 0, 5);
-   setString(lua, "file", project.projectFile().string());
-   lua_createtable(lua, static_cast<int>(rig.bones.size()), 0);
-   for (size_t i = 0; i < rig.bones.size(); ++i)
-   {
-      const BoneData& bone = rig.bones[i];
-      lua_createtable(lua, 0, 8);
-      setString(lua, "name", bone.name);
-      if (bone.parent >= 0)
-      {
-         setString(lua, "parent", rig.bones[static_cast<size_t>(bone.parent)].name);
-      }
-      setNumber(lua, "x", bone.position.x);
-      setNumber(lua, "y", bone.position.y);
-      setNumber(lua, "rotation", bone.rotation);
-      setNumber(lua, "scale_x", bone.scale.x);
-      setNumber(lua, "scale_y", bone.scale.y);
-      setNumber(lua, "length", bone.length);
-      lua_rawseti(lua, -2, static_cast<lua_Integer>(i + 1));
-   }
-   lua_setfield(lua, -2, "bones");
-   lua_createtable(lua, static_cast<int>(rig.slots.size()), 0);
-   for (size_t i = 0; i < rig.slots.size(); ++i)
-   {
-      lua_createtable(lua, 0, 2);
-      setString(lua, "name", rig.slots[i].name);
-      setString(lua, "bone", rig.bones[static_cast<size_t>(rig.slots[i].bone)].name);
-      lua_rawseti(lua, -2, static_cast<lua_Integer>(i + 1));
-   }
-   lua_setfield(lua, -2, "parts");
-   lua_createtable(lua, static_cast<int>(rig.skins.size()), 0);
-   for (size_t i = 0; i < rig.skins.size(); ++i)
-   {
-      lua_pushstring(lua, rig.skins[i].name.c_str());
-      lua_rawseti(lua, -2, static_cast<lua_Integer>(i + 1));
-   }
-   lua_setfield(lua, -2, "skins");
-   lua_createtable(lua, static_cast<int>(project.spine.animations.size()), 0);
-   for (size_t i = 0; i < project.spine.animations.size(); ++i)
-   {
-      pushAnimation(lua, rig, project.spine.animations[i]);
-      lua_rawseti(lua, -2, static_cast<lua_Integer>(i + 1));
-   }
-   lua_setfield(lua, -2, "animations");
+   EventValue value;
+   lua_getfield(lua, index, "int");
+   value.intValue = static_cast<int>(luaL_optinteger(lua, -1, 0));
+   lua_getfield(lua, index, "float");
+   value.floatValue = luaL_optnumber(lua, -1, 0.0);
+   lua_getfield(lua, index, "string");
+   value.stringValue = luaL_optstring(lua, -1, "");
+   lua_pop(lua, 3);
+   return value;
 }
+
 }  // namespace
 
 // The functions of the `app` table and of the tables handed to callbacks. Each one turns C++
@@ -285,34 +250,25 @@ struct ScriptApi
       return *project;
    }
 
-   // The project's animation and bone named by the first two arguments, for an edit.
-   static std::pair<Animation*, int> editTarget(lua_State* lua)
+   // The project, for a change: only inside app.edit, so every change can be undone.
+   static Project& editedProject(lua_State* lua)
    {
       if (plugin(lua)._editDepth == 0)
       {
          luaL_error(lua, "changes go inside app.edit(label, function() ... end), so they can be undone");
       }
-      Project& document = project(lua);
-      const std::string animationName = luaL_checkstring(lua, 1);
-      const std::string boneName = luaL_checkstring(lua, 2);
-      Animation* animation = nullptr;
-      for (Animation& candidate : document.spine.animations)
-      {
-         if (candidate.name == animationName)
-         {
-            animation = &candidate;
-         }
-      }
-      if (animation == nullptr)
-      {
-         luaL_error(lua, "no animation %s", animationName.c_str());
-      }
-      const int bone = document.spine.rig.findBone(boneName);
-      if (bone < 0)
-      {
-         luaL_error(lua, "no bone %s", boneName.c_str());
-      }
-      return {animation, bone};
+      return project(lua);
+   }
+
+   static int frameArgument(lua_State* lua, int index)
+   {
+      return static_cast<int>(luaL_checkinteger(lua, index));
+   }
+
+   // An optional name: nil gives nothing.
+   static std::optional<std::string> optionalName(lua_State* lua, int index)
+   {
+      return lua_isnoneornil(lua, index) ? std::nullopt : std::optional<std::string>(luaL_checkstring(lua, index));
    }
 
    static int log(lua_State* lua)
@@ -362,7 +318,7 @@ struct ScriptApi
          lua_pushnil(lua);
          return 1;
       }
-      pushProject(lua, *document);
+      pushJson(lua, pluginEdits::projectView(*document));
       return 1;
    }
 
@@ -413,53 +369,107 @@ struct ScriptApi
 
    static int setRotate(lua_State* lua)
    {
-      const auto [animation, bone] = editTarget(lua);
-      setKey(animation->bones[bone].rotate, static_cast<int>(luaL_checkinteger(lua, 3)), luaL_checknumber(lua, 4));
+      Project& document = editedProject(lua);
+      pluginEdits::keyRotate(document, luaL_checkstring(lua, 1), luaL_checkstring(lua, 2), frameArgument(lua, 3), luaL_checknumber(lua, 4));
       return 0;
    }
 
    static int setMove(lua_State* lua)
    {
-      const auto [animation, bone] = editTarget(lua);
-      setKey(
-         animation->bones[bone].translate,
-         static_cast<int>(luaL_checkinteger(lua, 3)),
-         Vec2{luaL_checknumber(lua, 4), luaL_checknumber(lua, 5)}
+      Project& document = editedProject(lua);
+      pluginEdits::keyMove(
+         document,
+         luaL_checkstring(lua, 1),
+         luaL_checkstring(lua, 2),
+         frameArgument(lua, 3),
+         luaL_checknumber(lua, 4),
+         luaL_checknumber(lua, 5)
       );
       return 0;
    }
 
    static int setScale(lua_State* lua)
    {
-      const auto [animation, bone] = editTarget(lua);
-      setKey(
-         animation->bones[bone].scale, static_cast<int>(luaL_checkinteger(lua, 3)), Vec2{luaL_checknumber(lua, 4), luaL_checknumber(lua, 5)}
+      Project& document = editedProject(lua);
+      pluginEdits::keyScale(
+         document,
+         luaL_checkstring(lua, 1),
+         luaL_checkstring(lua, 2),
+         frameArgument(lua, 3),
+         luaL_checknumber(lua, 4),
+         luaL_checknumber(lua, 5)
       );
+      return 0;
+   }
+
+   static int setImage(lua_State* lua)
+   {
+      Project& document = editedProject(lua);
+      pluginEdits::keyImage(document, luaL_checkstring(lua, 1), luaL_checkstring(lua, 2), frameArgument(lua, 3), optionalName(lua, 4));
+      return 0;
+   }
+
+   static int setColor(lua_State* lua)
+   {
+      Project& document = editedProject(lua);
+      const Color color{luaL_checknumber(lua, 4), luaL_checknumber(lua, 5), luaL_checknumber(lua, 6), luaL_optnumber(lua, 7, 1.0)};
+      pluginEdits::keyColor(document, luaL_checkstring(lua, 1), luaL_checkstring(lua, 2), frameArgument(lua, 3), color);
+      return 0;
+   }
+
+   static int setEvent(lua_State* lua)
+   {
+      Project& document = editedProject(lua);
+      std::optional<EventValue> value;
+      if (!lua_isnoneornil(lua, 4))
+      {
+         luaL_checktype(lua, 4, LUA_TTABLE);
+         value = eventValueField(lua, 4);
+      }
+      pluginEdits::keyEvent(document, luaL_checkstring(lua, 1), luaL_checkstring(lua, 2), frameArgument(lua, 3), value);
       return 0;
    }
 
    static int addAnimation(lua_State* lua)
    {
-      if (plugin(lua)._editDepth == 0)
+      Project& document = editedProject(lua);
+      pluginEdits::addAnimation(document, luaL_checkstring(lua, 1), static_cast<int>(luaL_optinteger(lua, 2, Animation{}.frameCount)));
+      return 0;
+   }
+
+   static int addSkin(lua_State* lua)
+   {
+      Project& document = editedProject(lua);
+      pluginEdits::addSkin(document, luaL_checkstring(lua, 1));
+      return 0;
+   }
+
+   static int removeSkin(lua_State* lua)
+   {
+      Project& document = editedProject(lua);
+      pluginEdits::removeSkin(document, luaL_checkstring(lua, 1));
+      return 0;
+   }
+
+   static int setSkinImage(lua_State* lua)
+   {
+      Project& document = editedProject(lua);
+      pluginEdits::setSkinImage(
+         document, luaL_checkstring(lua, 1), luaL_checkstring(lua, 2), optionalName(lua, 3), luaL_optstring(lua, 4, "")
+      );
+      return 0;
+   }
+
+   static int addEvent(lua_State* lua)
+   {
+      Project& document = editedProject(lua);
+      EventValue defaults;
+      if (!lua_isnoneornil(lua, 2))
       {
-         return luaL_error(lua, "changes go inside app.edit(label, function() ... end), so they can be undone");
+         luaL_checktype(lua, 2, LUA_TTABLE);
+         defaults = eventValueField(lua, 2);
       }
-      Project& document = project(lua);
-      Animation animation;
-      animation.name = luaL_checkstring(lua, 1);
-      animation.frameCount = static_cast<int>(luaL_optinteger(lua, 2, animation.frameCount));
-      if (animation.frameCount < 1)
-      {
-         return luaL_error(lua, "an animation needs at least one frame");
-      }
-      for (const Animation& existing : document.spine.animations)
-      {
-         if (existing.name == animation.name)
-         {
-            return luaL_error(lua, "there is already an animation %s", animation.name.c_str());
-         }
-      }
-      document.spine.animations.push_back(std::move(animation));
+      pluginEdits::addEvent(document, luaL_checkstring(lua, 1), defaults);
       return 0;
    }
 
@@ -742,7 +752,14 @@ struct ScriptApi
          {"set_rotate", guarded<setRotate>},
          {"set_move", guarded<setMove>},
          {"set_scale", guarded<setScale>},
+         {"set_image", guarded<setImage>},
+         {"set_color", guarded<setColor>},
+         {"set_event", guarded<setEvent>},
          {"add_animation", guarded<addAnimation>},
+         {"add_skin", guarded<addSkin>},
+         {"remove_skin", guarded<removeSkin>},
+         {"set_skin_image", guarded<setSkinImage>},
+         {"add_event", guarded<addEvent>},
          {"add_parts", guarded<addParts>},
          {"add_command", guarded<addCommand>},
          {"add_importer", guarded<addImporter>},
