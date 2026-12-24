@@ -22,6 +22,7 @@
 #include "editor/main_menu.h"
 #include "editor/panel.h"
 #include "editor/reference_sheet.h"
+#include "editor/status_log.h"
 #include "editor/texture.h"
 #include "editor/user_settings.h"
 #include "io/examples.h"
@@ -111,6 +112,10 @@ public:
    const std::string& statusMessage() const
    {
       return _status;
+   }
+   const StatusLog& statusLog() const
+   {
+      return _statusLog;
    }
    const std::vector<std::string>& recentFiles() const
    {
@@ -360,7 +365,10 @@ public:
    const Command* findCommand(std::string_view name) const;
    void runCommand(std::string_view name);
 
+   // A message in the status bar that fades after a few seconds; an empty one clears it.
    void showStatus(const std::string& message);
+   // An error in the status bar: it stays until dismissed or replaced.
+   void showError(const std::string& message);
    void openNewCyclePopup();
    // Opens Motion from video; with a video, starts tracking it.
    void openMotionFromVideo(const std::filesystem::path& video = {});
@@ -534,6 +542,7 @@ private:
    void drawRecentFileRow(const std::string& file, float width);
    void drawEditingState();
    void drawStatusMessage();
+   void drawRecentMessages();
    void finishExport(const ExportReport& report, bool isCancelled);
    void rememberRecentFile(const std::string& file);
    // Copies the open example into a new folder named like `chosen` and goes on with the copy.
@@ -589,7 +598,7 @@ private:
    MainMenu _mainMenu;
    ImporterRegistry _importers;
    std::string _status;
-   std::chrono::steady_clock::time_point _statusTime;
+   StatusLog _statusLog;
    bool _openRequested = false;
    std::function<void()> _afterUnsavedChanges;  // waits for the answer about unsaved changes
    bool _isUnsavedChangesPopupRequested = false;

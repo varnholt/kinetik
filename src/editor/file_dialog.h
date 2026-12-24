@@ -28,3 +28,9 @@ std::vector<std::filesystem::path> askForFilesToOpen(FileChoice choice);
 
 // Asks where to save a file, suggesting `suggestedName`; empty when cancelled.
 std::optional<std::filesystem::path> askForFileToSave(FileChoice choice, const std::wstring& suggestedName);
+
+// False where the system has no way to show a folder in its file manager.
+bool canShowFolder();
+
+// Opens the folder in the system's file manager.
+void showFolder(const std::filesystem::path& folder);
