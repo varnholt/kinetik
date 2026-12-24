@@ -115,6 +115,11 @@ jobs:
             cp -r build/models kinetik/
             cp build/*onnxruntime* kinetik/
           fi
+          # FFmpeg (LGPL), so videos are read and written without a separate install (issue #95);
+          # a pinned build, checked against its SHA-256. No pinned LGPL build exists for macOS.
+          if [ "${{ matrix.name }}" != macos ]; then
+            python3 tools/fetch_ffmpeg.py ${{ matrix.name }} kinetik/ffmpeg
+          fi
           if [ "${{ matrix.name }}" = windows ]; then
             7z a -tzip kinetik-${{ matrix.name }}.zip kinetik > /dev/null
           else

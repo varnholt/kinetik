@@ -31,7 +31,7 @@ then **Export**. The settings are saved with the project.
 - **Every skin** writes each [skin](skins.md) into a folder of its name.
 - Export runs next to the editor: keep working, or **Cancel** it.
 
-Videos need [FFmpeg](https://ffmpeg.org). Without it they come out as animated PNGs.
+Videos need [FFmpeg](https://ffmpeg.org). The Windows and Linux downloads include it; on macOS, install it. Without it videos come out as animated PNGs.
 
 Each video plays its animation once. To get a longer clip, such as 10 seconds of a walk cycle, set
 **Video length** below the formats: the animation loops until the video is that long, rounded up
