@@ -190,6 +190,20 @@ void Editor::saveProject()
 
 void Editor::exportAll()
 {
+   if (!hasProject())
+   {
+      return;
+   }
+   std::set<std::string> all;
+   for (const Animation& animation : _project->spine.animations)
+   {
+      all.insert(animation.name);
+   }
+   exportOnly(all);
+}
+
+void Editor::exportOnly(const std::set<std::string>& animationNames)
+{
    if (!hasProject() || isExporting())
    {
       return;
@@ -204,16 +218,19 @@ void Editor::exportAll()
    const std::vector<const Exporter*> chosen = chosenExporters(_project->settings.exports);
    if (std::ranges::all_of(chosen, [](const Exporter* exporter) { return exporter->runsOnAnyThread(); }))
    {
-      _exportTask->start(*_project, skinsToExport(*_project, shownSkin()), chosen);
+      _exportTask->start(*_project, animationNames, skinsToExport(*_project, shownSkin()), chosen);
       showStatus("Exporting...");
       return;
    }
-   std::vector<const Animation*> all;
-   for (const Animation& a : _project->spine.animations)
+   std::vector<const Animation*> animations;
+   for (const Animation& animation : _project->spine.animations)
    {
-      all.push_back(&a);
+      if (animationNames.contains(animation.name))
+      {
+         animations.push_back(&animation);
+      }
    }
-   finishExport(exportAnimations(*_project, all, skinsToExport(*_project, shownSkin())), false);
+   finishExport(exportAnimations(*_project, animations, skinsToExport(*_project, shownSkin())), false);
 }
 
 bool Editor::isExporting() const

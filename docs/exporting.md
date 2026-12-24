@@ -13,6 +13,8 @@ then **Export**. The settings are saved with the project.
 | **Pixel art sheet** | sprite sheets, Aseprite JSON and GIFs: see [Pixel art](pixel-art.md) |
 
 - A new character starts with **PNG frames**.
+- **Animations** lists every animation with a checkbox. Untick the ones you do not need, to export
+  one changed animation without rewriting the others. All are ticked at first.
 - **Both directions in sprite sheets** writes each animation facing right and mirrored left (`_r`, `_l`)
   into the pixel art sprite sheets. **Merge repeated pixel art frames** writes frames that look the
   same once, with a longer duration. Both sit under **Pixel art**: smooth formats (Spine, PNG frames,
