@@ -62,12 +62,14 @@ bool modeCombo(const char* id, Mode& mode, const std::array<const char*, count>&
 void PathProperties::draw(Editor& editor)
 {
    const Rig& rig = editor.rig();
-   if (pathSlots(rig).empty() || !ui::section("Paths"))
+   // A bone on no path gets no path settings: at most the action that puts it on one, in Rig mode.
+   const bool isOnNoPath = (editor.selectedBone() >= 0) && (editor.selectedPathConstraint() < 0);
+   if (pathSlots(rig).empty() || (isOnNoPath && !editor.isRigMode()) || !ui::section("Paths"))
    {
       return;
    }
    drawFollowButton(editor);
-   if (rig.pathConstraints.empty())
+   if (rig.pathConstraints.empty() || isOnNoPath)
    {
       return;
    }
@@ -140,12 +142,12 @@ void PathProperties::drawFollowButton(Editor& editor)
    {
       return;
    }
-   const std::string label = std::string(ICON_FA_BEZIER_CURVE "  Follow the path from ") + editor.rig().bones[bone].name;
-   if (ui::primaryButton(label.c_str()))
+   if (ImGui::Button(ICON_FA_BEZIER_CURVE "  Follow a path"))
    {
       editor.followPathWithSelectedChain();
    }
-   ui::tooltip("This bone and the ones hanging below it follow the picked path", "Shift+F");
+   const std::string tip = editor.rig().bones[bone].name + " and the bones hanging below it follow the picked path";
+   ui::tooltip(tip.c_str(), "Shift+F");
 }
 
 // Where the chain starts on its path: the one value most animations key, so every chain shows it.
