@@ -32,9 +32,62 @@ void Editor::applySlotColor(int slot, const Color& color)
    }
    else
    {
-      setKeyHoldingBefore(a->colors[slot], _frame, color, rig().slots[slot].color);
+      const SlotData& setup = rig().slots[slot];
+      const auto darkKeys = a->darkColors.find(slot);
+      if ((darkKeys != a->darkColors.end()) && setup.dark)
+      {
+         // Spine keys the light and the dark colour together.
+         setKeyHoldingBefore(darkKeys->second, _frame, pose().darkColors[slot].value_or(*setup.dark), *setup.dark);
+      }
+      setKeyHoldingBefore(a->colors[slot], _frame, color, setup.color);
    }
    documentChanged();
+}
+
+void Editor::applySlotDarkColor(int slot, const Color& color)
+{
+   const Color dark{color.r, color.g, color.b, 1};
+   Animation* a = animation();
+   if ((a != nullptr) && !isAutoKeyOn)
+   {
+      Pose changed = pose();
+      changed.darkColors[slot] = dark;
+      _pendingPose = std::move(changed);
+      invalidateCurrentFrame();
+      return;
+   }
+   SlotData& setup = _project->spine.rig.slots[slot];
+   if (a == nullptr)
+   {
+      setup.dark = dark;
+   }
+   else
+   {
+      const Color light = pose().colors[slot];
+      const Color setupDark = setup.dark.value_or(Color{0, 0, 0, 1});
+      setup.dark = setupDark;  // a keyed tint black needs it on in the setup, as in Spine
+      setKeyHoldingBefore(a->darkColors[slot], _frame, dark, setupDark);
+      setKeyHoldingBefore(a->colors[slot], _frame, light, setup.color);
+   }
+   documentChanged();
+}
+
+void Editor::setSlotTintBlack(int slot, bool isOn)
+{
+   editRig(
+      isOn ? "turn tint black on" : "turn tint black off",
+      [this, slot, isOn]
+      {
+         _project->spine.rig.slots[slot].dark = isOn ? std::optional<Color>{Color{0, 0, 0, 1}} : std::nullopt;
+         if (!isOn)
+         {
+            for (Animation& animation : _project->spine.animations)
+            {
+               animation.darkColors.erase(slot);
+            }
+         }
+      }
+   );
 }
 
 void Editor::setSlotBlend(int slot, BlendMode blend)

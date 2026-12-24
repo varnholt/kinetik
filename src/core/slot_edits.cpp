@@ -77,6 +77,7 @@ void applySlotRemap(Project& project, const SlotRemap& newIndex)
    {
       animation.attachments = remapped(animation.attachments, newIndex);
       animation.colors = remapped(animation.colors, newIndex);
+      animation.darkColors = remapped(animation.darkColors, newIndex);
       for (auto& key : animation.drawOrder)
       {
          key.value = remapped(key.value, newIndex);
@@ -86,6 +87,7 @@ void applySlotRemap(Project& project, const SlotRemap& newIndex)
    {
       saved.pose.attachments = remapped(saved.pose.attachments, newIndex, slotCount);
       saved.pose.colors = remapped(saved.pose.colors, newIndex, slotCount);
+      saved.pose.darkColors.clear();  // drawn with the slots' own tint black
       saved.pose.drawOrder = completeDrawOrder(remapped(saved.pose.drawOrder, newIndex), static_cast<int>(slotCount));
    }
 }

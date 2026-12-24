@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Tint black can be keyed per part and frame, as in Spine: pick the colour the part's shadows take in **Properties > Colour** while animating. The keys show in the dopesheet, fade into each other, play in previews, the mix preview and exports, and are read from and saved to Spine files as two-colour keys (`rgba2`, `rgb2`); before, those keys were kept but not played. Agents key it with `set_keys` (`tint_black`).
+- Sway controls show only on a bone that sways. A bone above swaying strands (a head with braids) lists them instead, each a button that selects it, so a strand's settings are no longer changed from a bone that does not sway. Stopping the sway (bin button) stops only the selected strand.
+
 - Sway (physics) keys show in the timeline, one row per swaying bone, and are selected, moved, copied, pasted, deleted and undone like other keys. AI agents list and delete them with `list_keys` and `delete_keys` (`sway`, `sway_wind` and so on).
 - Sway works as in Spine's runtime: each physics constraint runs in its place among the IK and path constraints, in steps of 1/fps of the constraint. A sway made in Kinetik runs after all IK, and IK no longer pulls swayed bones back when a frame is drawn. Spine files keep the order of their physics constraints; they used to be moved after all others on save.
 - The mix preview and mix GIFs work the sway out on the mixed movement, as a game does: hair swings through a crossfade and carries on when the mix starts over. Hitboxes on the stage follow the sway of the frame shown.

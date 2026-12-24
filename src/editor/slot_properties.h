@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 #include <imgui.h>
 
 #include "core/slot_values.h"
@@ -17,6 +19,8 @@ public:
 
 private:
    void drawColorRow(Editor& editor, int slot, const Color& color);
+   // Tint black: on or off for the part, and its colour on this frame (keyed while animating).
+   void drawTintBlackRow(Editor& editor, int slot, const std::optional<Color>& dark);
    void drawBlendRow(Editor& editor, int slot);
    void drawOrderButtons(Editor& editor);
    void drawOrderList(Editor& editor, const DrawOrder& order);
