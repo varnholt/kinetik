@@ -7,8 +7,9 @@ elbow.
 
 - In Rig mode, pick the part and click **Make it bend**. Kinetik lays points over it and lets each
   follow the bones nearby. **Detail** sets how many points.
-- **M**: drag the points; double-click adds one, right-click removes one.
-- **Shift+W**: paint how strongly the points follow a bone (**More**, **Less**, **Smooth**).
+- **Edit points** (or **M**): drag the points; double-click adds one, right-click removes one.
+- **Paint weights** (or **Shift+W**): paint how strongly the points follow a bone (**More**,
+  **Less**, **Smooth**).
   **Auto weights** starts over, **Plain picture** undoes the mesh.
 - While animating, **D** pushes points on this frame only, e.g. a cheek squashed by a punch.
 
