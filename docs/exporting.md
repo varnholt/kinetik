@@ -13,7 +13,10 @@ then **Export**. The settings are saved with the project.
 | **Pixel art sheet** | sprite sheets, Aseprite JSON and GIFs: see [Pixel art](pixel-art.md) |
 
 - A new character starts with **PNG frames**.
-- **Both directions** writes each animation facing right and mirrored left (`_r`, `_l`).
+- **Both directions in sprite sheets** writes each animation facing right and mirrored left (`_r`, `_l`)
+  into the pixel art sprite sheets. **Merge repeated pixel art frames** writes frames that look the
+  same once, with a longer duration. Both sit under **Pixel art**: smooth formats (Spine, PNG frames,
+  video) face one way and keep every frame.
 - **Every skin** writes each [skin](skins.md) into a folder of its name.
 - Export runs next to the editor: keep working, or **Cancel** it.
 
