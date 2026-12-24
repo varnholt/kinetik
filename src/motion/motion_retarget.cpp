@@ -287,9 +287,10 @@ NearSide nearSideOf(const BodyMeasures& measures)
 
 RetargetPlan planRetarget(const Rig& rig, const BodyMapping& mapping, const BodyTrack& track, const RetargetSettings& settings)
 {
+   const BodyTrack scene = inScene(track);
    RetargetPlan plan;
    plan.mapping = mapping;
-   plan.measures = measureBody(track);
+   plan.measures = measureBody(scene);
    plan.isMirrored = decideMirror(settings.facing, plan.measures, settings.rigFacesRight);
    plan.keepsTravel = settings.keepsTravel;
    plan.rigFacesRight = settings.rigFacesRight;
@@ -299,7 +300,7 @@ RetargetPlan planRetarget(const Rig& rig, const BodyMapping& mapping, const Body
    double rigLeg = 0;
    measureRig(rig, mapping, world, plan, rigLeg);
    chooseScale(rig, mapping, world, rigLeg, plan);
-   measureTravel(track, settings, plan);
+   measureTravel(scene, settings, plan);
    for (int i = 0; i < bodyPartCount; ++i)
    {
       const int bone = mapping.bones[i];

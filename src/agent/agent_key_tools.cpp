@@ -24,6 +24,7 @@ constexpr ChannelInfo channelNames[]{
    {Channel::Shear, "shear"},
    {Channel::Attachment, "picture"},
    {Channel::Ik, "ik"},
+   {Channel::TransformMix, "copy"},
    {Channel::PathPosition, "path_position"},
    {Channel::PathSpacing, "path_spacing"},
    {Channel::PathMix, "path_mix"},
@@ -31,6 +32,7 @@ constexpr ChannelInfo channelNames[]{
    {Channel::DrawOrder, "draw_order"},
    {Channel::Event, "event"},
    {Channel::Deform, "mesh"},
+   {Channel::Sequence, "images"},
 };
 
 const char* channelName(Channel channel)
@@ -43,14 +45,14 @@ Channel channelNamed(const std::string& name)
    const auto found = std::ranges::find_if(channelNames, [&name](const ChannelInfo& info) { return name == info.name; });
    if (found == std::end(channelNames))
    {
-      throw ToolError("no channel " + name + "; channels are rotate, move, scale, picture, ik, color, draw_order, event, mesh");
+      throw ToolError("no channel " + name + "; channels are rotate, move, scale, picture, ik, color, draw_order, event, mesh, images");
    }
    return found->channel;
 }
 
 bool isPartChannel(Channel channel)
 {
-   return (channel == Channel::Attachment) || (channel == Channel::Color) || (channel == Channel::Deform);
+   return (channel == Channel::Attachment) || (channel == Channel::Color) || (channel == Channel::Deform) || (channel == Channel::Sequence);
 }
 
 bool isPathChannel(Channel channel)
@@ -76,6 +78,8 @@ std::string targetName(const Rig& rig, const KeyRef& key)
    {
       case Channel::Ik:
          return rig.ikConstraints[key.target].name;
+      case Channel::TransformMix:
+         return rig.transformConstraints[key.target].name;
       case Channel::Event:
          return rig.events[key.target].name;
       default:
@@ -134,8 +138,11 @@ struct KeyItem
    int part = -1;
    std::optional<Color> color;
    std::optional<AttachmentName> picture;
+   Json images;  // a sequence picture's image: index, plays, frames_each
    int ik = -1;
    Json ikValues;
+   int copy = -1;  // a transform constraint
+   Json copyMix;
    std::optional<DrawOrder> drawOrder;
    std::string event;
    Json eventValues;
@@ -174,6 +181,7 @@ KeyItem readKeyItem(const Rig& rig, const Animation& animation, const Json& entr
    {
       item.part = partNamed(rig, entry["part"].get<std::string>());
       item.color = entry.contains("color") ? std::optional(colorFrom(entry["color"])) : std::nullopt;
+      item.images = entry.value("images", Json());
       if (entry.contains("picture"))
       {
          const Json& picture = entry["picture"];
@@ -189,6 +197,16 @@ KeyItem readKeyItem(const Rig& rig, const Animation& animation, const Json& entr
    {
       item.ik = ikNamed(rig, entry["ik"].get<std::string>());
       item.ikValues = entry;
+   }
+   if (entry.contains("copy"))
+   {
+      const std::string name = entry["copy"].get<std::string>();
+      item.copy = rig.findTransformConstraint(name);
+      if (item.copy < 0)
+      {
+         throw ToolError("there is no transform constraint " + name);
+      }
+      item.copyMix = entry.value("copy_mix", Json::object());
    }
    if (entry.contains("draw_order"))
    {
@@ -256,10 +274,28 @@ KeySelection applyKeyItem(Editor& editor, const KeyItem& item)
    {
       editor.setAttachment(item.part, *item.picture);
    }
+   if ((item.part >= 0) && item.images.is_object())
+   {
+      if (editor.shownSequence(item.part) == nullptr)
+      {
+         throw ToolError(editor.rig().slots[item.part].name + " shows no sequence picture on that frame");
+      }
+      SequenceKey key = editor.currentSequenceKey(item.part);
+      key.index = item.images.value("index", key.index + 1) - 1;
+      key.mode = sequenceModeNamed(item.images.value("plays", std::string(sequenceModeName(key.mode))));
+      key.delay = item.images.value("frames_each", key.delay);
+      editor.setSequenceKey(item.part, key);
+      keyedOn(Channel::Sequence, item.part);
+   }
    if (item.ik >= 0)
    {
       editor.setIkValue(item.ik, changedIk(editor.pose().ik[item.ik], item.ikValues));
       keyedOn(Channel::Ik, item.ik);
+   }
+   if (item.copy >= 0)
+   {
+      editor.setTransformMix(item.copy, transformMixFrom(editor.pose().transforms[item.copy], item.copyMix));
+      keyedOn(Channel::TransformMix, item.copy);
    }
    if (item.drawOrder)
    {
@@ -341,6 +377,13 @@ Json describeKeyValue(const Rig& rig, const Animation& animation, const KeyRef& 
             {"compress", ik.compress}
          };
       }
+      case Channel::TransformMix:
+      {
+         const TransformMix& mix = pose.transforms[key.target];
+         return {
+            {"rotate", mix.rotate}, {"x", mix.x}, {"y", mix.y}, {"scale_x", mix.scaleX}, {"scale_y", mix.scaleY}, {"shear", mix.shearY}
+         };
+      }
       case Channel::DrawOrder:
       {
          Json names = Json::array();
@@ -410,7 +453,7 @@ Json keyFilterProperties()
       {"part", stringProperty("Optional: only this part's keys (colour, picture, mesh)")},
       {"ik", stringProperty("Optional: only this IK constraint's keys")},
       {"event", stringProperty("Optional: only this event's keys")},
-      {"channel", stringProperty("Optional: only rotate, move, scale, shear, picture, ik, color, draw_order, event or mesh keys")}
+      {"channel", stringProperty("Optional: only rotate, move, scale, shear, picture, ik, copy, color, draw_order, event or mesh keys")}
    };
 }
 
@@ -428,12 +471,21 @@ Json keyEntrySchema()
        {"color", {{"type", "array"}, {"items", {{"type", "number"}}}, {"description", "The part's tint [r, g, b] or [r, g, b, a], 0 to 1"}}
        },
        {"picture", {{"type", {"string", "null"}}, {"description", "The picture the part shows, or null to hide it"}}},
+       {"images",
+        {{"type", "object"},
+         {"description",
+          "A sequence picture the part shows (one that plays numbered images): index (from 1), plays (hold, once, loop, "
+          "pingpong, onceReverse, loopReverse, pingpongReverse) and frames_each (animation frames per image)"}}},
        {"ik", stringProperty("An IK constraint (hand or foot) to key")},
        {"mix", numberProperty("IK: how strongly it pulls, 0 to 1")},
        {"softness", numberProperty("IK: how far before full reach the limb eases out")},
        {"bend_positive", booleanProperty("IK: which way the elbow or knee bends")},
        {"stretch", booleanProperty("IK: the limb grows to reach")},
        {"compress", booleanProperty("IK: the bone shrinks when the target is closer")},
+       {"copy", stringProperty("A transform constraint (a bone copying another, see copy_transform) to key")},
+       {"copy_mix",
+        {{"type", "object"},
+         {"description", "Copy: how much of the other bone it takes, 0 to 1 each: rotate, x, y, scale_x, scale_y, shear"}}},
        {"draw_order", stringListProperty("Every part from back to front; parts left out go to the front")},
        {"event", stringProperty("An event to fire on the frame; a new name adds the event")},
        {"int", integerProperty("Event: its whole number")},

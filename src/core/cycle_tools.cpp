@@ -43,6 +43,12 @@ bool differs(const PathMix& a, const PathMix& b)
    return differs(a.rotate, b.rotate) || differs(a.x, b.x) || differs(a.y, b.y);
 }
 
+bool differs(const TransformMix& a, const TransformMix& b)
+{
+   return differs(a.rotate, b.rotate) || differs(a.x, b.x) || differs(a.y, b.y) || differs(a.scaleX, b.scaleX) ||
+          differs(a.scaleY, b.scaleY) || differs(a.shearY, b.shearY);
+}
+
 bool differs(const IkValue& a, const IkValue& b)
 {
    return differs(a.mix, b.mix) || differs(a.softness, b.softness) || (a.bendPositive != b.bendPositive) || (a.compress != b.compress) ||
@@ -132,6 +138,14 @@ void dropKeysEqualToSetup(const Rig& rig, Animation& animation)
       dropPathKeysEqualToSetup(timelines, rig.pathConstraints[constraint].setup);
    }
    std::erase_if(
+      animation.transforms,
+      [&rig](const auto& entry)
+      {
+         const TransformMix& setup = rig.transformConstraints[entry.first].setup;
+         return std::ranges::all_of(entry.second, [&](const auto& k) { return !differs(k.value, setup); });
+      }
+   );
+   std::erase_if(
       animation.colors,
       [&rig](const auto& entry)
       {
@@ -173,6 +187,7 @@ void dropEmptyTimelines(Animation& animation)
    std::erase_if(animation.attachments, [](const auto& entry) { return entry.second.empty(); });
    std::erase_if(animation.ik, [](const auto& entry) { return entry.second.empty(); });
    std::erase_if(animation.paths, [](const auto& entry) { return entry.second.isEmpty(); });
+   std::erase_if(animation.transforms, [](const auto& entry) { return entry.second.empty(); });
    std::erase_if(animation.colors, [](const auto& entry) { return entry.second.empty(); });
    std::erase_if(animation.events, [](const auto& entry) { return entry.second.empty(); });
    std::erase_if(animation.physics, [](const auto& entry) { return entry.second.isEmpty(); });
@@ -198,6 +213,12 @@ void keyPose(const Rig& rig, Animation& animation, int frame, const Pose& pose, 
    for (size_t i = 0; (i < rig.pathConstraints.size()) && (i < pose.paths.size()); ++i)
    {
       keyPathChannels(animation.paths[static_cast<int>(i)], frame, pose.paths[i], current.paths[i], scope);
+   }
+   for (size_t i = 0; (i < rig.transformConstraints.size()) && (i < pose.transforms.size()); ++i)
+   {
+      keyChannel(
+         animation.transforms[static_cast<int>(i)], frame, pose.transforms[i], differs(pose.transforms[i], current.transforms[i]), scope
+      );
    }
    for (size_t i = 0; i < rig.slots.size(); ++i)
    {

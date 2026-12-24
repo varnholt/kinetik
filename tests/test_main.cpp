@@ -1808,6 +1808,9 @@ int main(int argc, char** argv)
    testBoneTransforms(check);
    testMeshes(check);
    testPaths(check);
+   testSequences(check);
+   testTransformConstraints(check);
+   testClipping(check);
    testPhysics(check);
    testSpineBinary(check);
    testMotionPath(check);

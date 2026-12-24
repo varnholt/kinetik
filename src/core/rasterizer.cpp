@@ -8,6 +8,7 @@
 #include <thread>
 #include <vector>
 
+#include "core/clipping.h"
 #include "core/mesh_binding.h"
 
 namespace
@@ -142,6 +143,30 @@ struct PartLook
    std::optional<Color> dark;
 };
 
+// The share of a pixel's samples inside the mask outline (canvas space); 1 without a mask.
+float clipShare(const std::vector<Vec2>& clip, int x, int y, int samplesPerAxis)
+{
+   if (clip.empty())
+   {
+      return 1.0f;
+   }
+   const double step = 1.0 / samplesPerAxis;
+   int inside = 0;
+   for (int sy = 0; sy < samplesPerAxis; ++sy)
+   {
+      for (int sx = 0; sx < samplesPerAxis; ++sx)
+      {
+         inside += isInsideOutline(clip, {x + ((sx + 0.5) * step), y + ((sy + 0.5) * step)}) ? 1 : 0;
+      }
+   }
+   return static_cast<float>(inside) / static_cast<float>(samplesPerAxis * samplesPerAxis);
+}
+
+Premultiplied scaled(const Premultiplied& p, float share)
+{
+   return {p.r * share, p.g * share, p.b * share, p.a * share};
+}
+
 void layOn(Rgba& target, const Premultiplied& source, const PartLook& look)
 {
    const Premultiplied p = !look.dark && look.color.isWhite() ? source : tinted(source, look.color, look.dark);
@@ -204,7 +229,15 @@ struct Rows
    int end = 0;
 };
 
-void drawImage(const Image& image, const Affine& imageToCanvas, const PartLook& look, int samplesPerAxis, Rows rows, Image& canvas)
+void drawImage(
+   const Image& image,
+   const Affine& imageToCanvas,
+   const PartLook& look,
+   const std::vector<Vec2>& clip,
+   int samplesPerAxis,
+   Rows rows,
+   Image& canvas
+)
 {
    const CanvasBounds bounds = boundsOf(image, imageToCanvas);
    const int x0 = std::max(0, static_cast<int>(std::floor(bounds.minX)) - 1);
@@ -228,9 +261,14 @@ void drawImage(const Image& image, const Affine& imageToCanvas, const PartLook& 
          {
             continue;
          }
+         const float share = clipShare(clip, x, y, samplesPerAxis);
+         if (share <= 0.0f)
+         {
+            continue;
+         }
          const Premultiplied sample =
             isSpread ? sampleSpread(image, canvasToImage, x, y, samplesPerAxis) : sampleBilinear(image, uv.x, uv.y);
-         layOn(canvas.at(x, y), sample, look);
+         layOn(canvas.at(x, y), scaled(sample, share), look);
       }
    }
 }
@@ -348,7 +386,7 @@ public:
    }
 
    // Lays the summed pixels over the canvas; where folded triangles overlap, at most fully.
-   void composite(const PartLook& look, Image& canvas) const
+   void composite(const PartLook& look, const std::vector<Vec2>& clip, int samplesPerAxis, Image& canvas) const
    {
       for (int y = _y0; y < _y1; ++y)
       {
@@ -359,7 +397,11 @@ public:
             {
                sum = {sum.r / sum.a, sum.g / sum.a, sum.b / sum.a, 1.0f};
             }
-            layOn(canvas.at(x, y), sum, look);
+            if (sum.a <= 0.0f)
+            {
+               continue;
+            }
+            layOn(canvas.at(x, y), scaled(sum, clipShare(clip, x, y, samplesPerAxis)), look);
          }
       }
    }
@@ -373,7 +415,15 @@ private:
 };
 
 // Draws a mesh: its picture over its triangles, wherever their points are on this pose.
-void drawMesh(const Image& image, const MeshOnCanvas& placed, const PartLook& look, int samplesPerAxis, Rows rows, Image& canvas)
+void drawMesh(
+   const Image& image,
+   const MeshOnCanvas& placed,
+   const PartLook& look,
+   const std::vector<Vec2>& clip,
+   int samplesPerAxis,
+   Rows rows,
+   Image& canvas
+)
 {
    const Mesh& mesh = placed.mesh;
    if (placed.points.empty())
@@ -393,7 +443,7 @@ void drawMesh(const Image& image, const MeshOnCanvas& placed, const PartLook& lo
       }
       coverage.add(image, corners, texels, samplesPerAxis);
    }
-   coverage.composite(look, canvas);
+   coverage.composite(look, clip, samplesPerAxis, canvas);
 }
 }  // namespace
 
@@ -411,8 +461,8 @@ Affine attachmentToCanvas(const RegionAttachment& attachment, const Image& image
 
 namespace
 {
-// Calls `draw(image, imageToCanvas, look, mesh)` for each visible attachment, in draw order;
-// `mesh` is null for a plain picture.
+// Calls `draw(image, imageToCanvas, look, mesh, clip)` for each visible attachment, in draw order;
+// `mesh` is null for a plain picture, `clip` the canvas outline of the mask on it (empty for none).
 template <typename Draw>
 void forEachDrawn(
    const Rig& rig,
@@ -425,8 +475,18 @@ void forEachDrawn(
 {
    const int slotCount = static_cast<int>(rig.slots.size());
    const DrawOrder order = completeDrawOrder(pose.drawOrder, slotCount);
-   for (int slot : order)
+   std::vector<std::vector<Vec2>> clips = clipOutlines(rig, pose, world, order);
+   for (std::vector<Vec2>& clip : clips)
    {
+      for (Vec2& p : clip)
+      {
+         p = options.view.apply(p);
+      }
+   }
+   for (size_t i = 0; i < order.size(); ++i)
+   {
+      const int slot = order[i];
+      const std::vector<Vec2>& clip = clips[i];
       const size_t s = static_cast<size_t>(slot);
       if ((slot == options.hiddenSlot) || (s >= pose.attachments.size()) || !pose.attachments[s])
       {
@@ -437,7 +497,7 @@ void forEachDrawn(
       {
          continue;
       }
-      const Image* image = images(attachment->imageName());
+      const Image* image = images(poseImageOf(rig, pose, slot, options.skin, *attachment));
       if ((image == nullptr) || image->isEmpty())
       {
          continue;
@@ -446,7 +506,7 @@ void forEachDrawn(
       const Affine imageToCanvas = attachmentToCanvas(*attachment, *image, world.bones[rig.slots[s].bone], options.view);
       if (!attachment->mesh)
       {
-         draw(*image, imageToCanvas, look, nullptr);
+         draw(*image, imageToCanvas, look, nullptr, clip);
          continue;
       }
       MeshOnCanvas placed{
@@ -456,7 +516,7 @@ void forEachDrawn(
       {
          p = options.view.apply(p);
       }
-      draw(*image, imageToCanvas, look, &placed);
+      draw(*image, imageToCanvas, look, &placed, clip);
    }
 }
 
@@ -467,6 +527,7 @@ struct DrawnPart
    Affine imageToCanvas;
    PartLook look;
    std::optional<MeshOnCanvas> mesh;
+   std::vector<Vec2> clip;  // the mask outline on the canvas; empty for none
 };
 
 // Below this many rows per band, starting a thread costs more than it saves.
@@ -490,8 +551,9 @@ void renderPose(
       world,
       images,
       options,
-      [&parts](const Image& image, const Affine& imageToCanvas, const PartLook& look, const MeshOnCanvas* mesh)
-      { parts.push_back({&image, imageToCanvas, look, (mesh != nullptr) ? std::optional<MeshOnCanvas>(*mesh) : std::nullopt}); }
+      [&parts](
+         const Image& image, const Affine& imageToCanvas, const PartLook& look, const MeshOnCanvas* mesh, const std::vector<Vec2>& clip
+      ) { parts.push_back({&image, imageToCanvas, look, (mesh != nullptr) ? std::optional<MeshOnCanvas>(*mesh) : std::nullopt, clip}); }
    );
    // Every pixel sees the same parts in the same order in whichever band it lies, so the bands
    // give exactly the picture one pass over the whole canvas gives.
@@ -501,10 +563,10 @@ void renderPose(
       {
          if (part.mesh)
          {
-            drawMesh(*part.image, *part.mesh, part.look, samplesPerAxis, rows, canvas);
+            drawMesh(*part.image, *part.mesh, part.look, part.clip, samplesPerAxis, rows, canvas);
             continue;
          }
-         drawImage(*part.image, part.imageToCanvas, part.look, samplesPerAxis, rows, canvas);
+         drawImage(*part.image, part.imageToCanvas, part.look, part.clip, samplesPerAxis, rows, canvas);
       }
    };
    const int bandCount =
@@ -539,13 +601,23 @@ drawnBounds(const Rig& rig, const Pose& pose, const WorldPose& world, const Imag
       world,
       images,
       options,
-      [&bounds](const Image& image, const Affine& imageToCanvas, const PartLook&, const MeshOnCanvas* mesh)
+      [&bounds](const Image& image, const Affine& imageToCanvas, const PartLook&, const MeshOnCanvas* mesh, const std::vector<Vec2>& clip)
       {
          if ((mesh != nullptr) && mesh->points.empty())
          {
             return;
          }
-         const CanvasBounds b = (mesh != nullptr) ? boundsOf(mesh->points) : boundsOf(image, imageToCanvas);
+         CanvasBounds b = (mesh != nullptr) ? boundsOf(mesh->points) : boundsOf(image, imageToCanvas);
+         if (!clip.empty())
+         {
+            // A masked part shows only inside the mask.
+            const CanvasBounds mask = boundsOf(clip);
+            b = {std::max(b.minX, mask.minX), std::max(b.minY, mask.minY), std::min(b.maxX, mask.maxX), std::min(b.maxY, mask.maxY)};
+            if ((b.minX > b.maxX) || (b.minY > b.maxY))
+            {
+               return;
+            }
+         }
          bounds = bounds ? united(*bounds, b) : b;
       }
    );

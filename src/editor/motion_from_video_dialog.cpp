@@ -175,6 +175,10 @@ void MotionFromVideoDialog::collectTracking(Editor& editor)
    _loopMessage.clear();
    _message = "Tracked " + std::to_string(_clip->track.frames.size()) + " frames. " + std::to_string(_mapping.mappedCount()) + " of " +
               std::to_string(bodyPartCount) + " body parts found a bone.";
+   if (hasCameraMoved(_clip->track))
+   {
+      _message += " The camera follows the person: Travel measures the way against the background.";
+   }
 }
 
 void MotionFromVideoDialog::close()

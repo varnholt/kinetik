@@ -226,6 +226,15 @@ public:
    // Drops unkeyed changes: the stage shows the keys again.
    void dropUnkeyedPose();
    void setAttachment(int slot, const AttachmentName& name);
+
+   // The sequence picture `slot` shows (as the shown skin has it), or null.
+   const RegionAttachment* shownSequence(int slot);
+   // The sequence key in effect at the current frame for `slot`'s shown sequence picture: the
+   // key at or before it, else holding the image shown.
+   SequenceKey currentSequenceKey(int slot);
+   // Animating: keys `key` on the current frame. In Rig mode: makes `key.index` the image shown
+   // without animation.
+   void setSequenceKey(int slot, const SequenceKey& key);
    // Keys an IK change like a pose change: on this frame (auto key), unkeyed (press K), or the setup.
    void setIkValue(int constraint, const IkValue& value);
 
@@ -262,6 +271,21 @@ public:
    void removeHitbox(int slot, const std::string& name);
    // Changes a hitbox's corners while it is dragged; the drag records its undo step (beginEdit).
    void setHitboxCorners(int slot, const std::string& name, const std::vector<Vec2>& corners);
+
+   // --- transform constraints (transform_commands.cpp) -------------------------------------------
+   // Keys a transform constraint's mixes like a pose change: on this frame (auto key), unkeyed
+   // (press K), or the setup.
+   void setTransformMix(int constraint, const TransformMix& mix);
+   // Changes what a transform constraint copies and how (mode, offsets): a rig change, never keyed.
+   void setTransformConstraint(int constraint, const TransformConstraintData& data);
+   // Makes the selected bone copy `target`'s rotation, position, scale and shear. It stays where it
+   // is and follows the target's changes from there.
+   void copyTransformToSelectedBone(int target);
+   void stopCopyingTransform(int constraint);
+   // The transform constraint that moves the selected bone, or -1.
+   int selectedTransformConstraint() const;
+   // True if the selected bone can copy `target`: another bone that is not below it.
+   bool canSelectedBoneCopy(int target) const;
 
    // --- paths (path_commands.cpp) ---------------------------------------------------------------
    // Keys a path constraint's position, spacing or mixes like a pose change: on this frame (auto

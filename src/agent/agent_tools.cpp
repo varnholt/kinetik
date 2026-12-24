@@ -52,6 +52,13 @@ std::string editorReport(Editor& editor)
    return report.empty() ? std::string("Done.") : report;
 }
 
+// The bone `bone` copies with a transform constraint, or null.
+Json copiedBone(const Rig& rig, int bone)
+{
+   const int constraint = rig.transformConstraintContaining(bone);
+   return (constraint >= 0) ? Json(rig.bones[rig.transformConstraints[constraint].target].name) : Json();
+}
+
 Json describeBones(const Rig& rig)
 {
    const WorldPose world = setupWorldWithoutIk(rig);
@@ -73,7 +80,8 @@ Json describeBones(const Rig& rig)
           {"pivot_in_rig", readablePoint(origin)},
           {"tip_in_rig", readablePoint(tip)},
           {"hand_or_foot", limbEndConstraint(rig, index) >= 0},
-          {"ik_target", rig.isIkTarget(index)}}
+          {"ik_target", rig.isIkTarget(index)},
+          {"copies", copiedBone(rig, index)}}
       );
    }
    return bones;
@@ -85,12 +93,25 @@ Json describeParts(const Rig& rig)
    for (size_t i = 0; i < rig.slots.size(); ++i)
    {
       const SlotData& slot = rig.slots[i];
-      parts.push_back(
-         {{"name", slot.name},
-          {"bone", rig.bones[slot.bone].name},
-          {"shows", slot.setupAttachment ? Json(*slot.setupAttachment) : Json()},
-          {"pictures", rig.attachmentNames(static_cast<int>(i))}}
-      );
+      Json sequences = Json::object();
+      for (const RegionAttachment& attachment : slot.attachments)
+      {
+         if (attachment.sequence)
+         {
+            sequences[attachment.name] = attachment.sequence->count;  // images it plays
+         }
+      }
+      Json part{
+         {"name", slot.name},
+         {"bone", rig.bones[slot.bone].name},
+         {"shows", slot.setupAttachment ? Json(*slot.setupAttachment) : Json()},
+         {"pictures", rig.attachmentNames(static_cast<int>(i))}
+      };
+      if (!sequences.empty())
+      {
+         part["image_counts"] = sequences;
+      }
+      parts.push_back(part);
    }
    return parts;
 }

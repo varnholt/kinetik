@@ -25,10 +25,12 @@ enum class RowKind
    Slot,
    Ik,
    Path,
+   Transform,  // the mixes of a transform constraint
    Color,
    DrawOrder,
    Event,
-   Deform  // pushed mesh points of a slot
+   Deform,   // pushed mesh points of a slot
+   Sequence  // the images a slot's sequence pictures show
 };
 
 // One row of the key sheet: its name and its keys.

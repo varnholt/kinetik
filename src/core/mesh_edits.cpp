@@ -443,6 +443,17 @@ void renameSkinOfMeshes(Project& project, const std::string& from, const std::st
          renamed[changed] = std::move(keys);
       }
       animation.deforms = std::move(renamed);
+      std::map<DeformTarget, Keys<SequenceKey>> renamedSequences;
+      for (auto& [target, keys] : animation.sequences)
+      {
+         DeformTarget changed = target;
+         if (changed.skin == from)
+         {
+            changed.skin = to;
+         }
+         renamedSequences[changed] = std::move(keys);
+      }
+      animation.sequences = std::move(renamedSequences);
    }
    Rig& rig = project.spine.rig;
    auto rename = [&](RegionAttachment& attachment)
