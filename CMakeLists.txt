@@ -146,6 +146,8 @@ add_library(
     src/core/rig.h
     src/core/rig_building.cpp
     src/core/rig_building.h
+    src/core/sequence.cpp
+    src/core/sequence.h
     src/core/skins.cpp
     src/core/skins.h
     src/core/slot_edits.cpp
@@ -504,6 +506,7 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/scripted_mouse.h
         src/editor/scripted_panel.cpp
         src/editor/scripted_panel.h
+        src/editor/sequence_commands.cpp
         src/editor/skins_panel.cpp
         src/editor/skins_panel.h
         src/editor/slot_commands.cpp
@@ -602,6 +605,7 @@ if(KINETIK_BUILD_TESTS)
         tests/test_physics.cpp
         tests/test_plugins.cpp
         tests/test_retarget.cpp
+        tests/test_sequences.cpp
         tests/test_slot_keys.cpp
         tests/test_smooth_output.cpp
         tests/test_transform_constraints.cpp)

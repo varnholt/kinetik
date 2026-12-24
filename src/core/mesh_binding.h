@@ -29,6 +29,10 @@ DeformTarget deformTargetOf(const Rig& rig, int slot, const std::string& name, i
 // The offsets `pose` pushes `slot`'s mesh `attachment` with, as `skin` shows it; empty if none.
 VertexOffsets poseDeformOf(const Rig& rig, const Pose& pose, int slot, int skin, const RegionAttachment& attachment);
 
+// The image `pose` shows for `slot`'s `attachment`, as `skin` shows it: for a sequence the image
+// its keys reached, else its setup image.
+std::string poseImageOf(const Rig& rig, const Pose& pose, int slot, int skin, const RegionAttachment& attachment);
+
 // Calls `visit(slot, attachment)` for every attachment with a mesh, in every skin.
 template <typename Visit>
 void forEachMesh(Rig& rig, Visit&& visit)
