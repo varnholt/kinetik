@@ -581,6 +581,8 @@ void testSettingsAreRemembered(const Check& check)
    Editor next(folder);
    check(next.userSettings().link == (LinkSettings{4321, true}), "the live link port and reach are remembered");
    check((next.recentFiles().size() == 1), "the recent files are kept in the settings folder");
+   next.clearRecentFiles();
+   check(Editor(folder).recentFiles().empty(), "a cleared list of recent files stays cleared");
 }
 
 // Information fades from the status bar; an error stays until it is dismissed or replaced.

@@ -48,6 +48,9 @@ public:
    // The status bar's live link button and its popup.
    void drawStatusButton(Editor& editor);
 
+   // The port, the reach and whether AI agents may edit; shared by the popup and Preferences.
+   void drawSettings(Editor& editor) const;
+
 private:
    void publishSnapshotWhenSettled(Editor& editor);
    void publishPlayback(Editor& editor);

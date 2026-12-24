@@ -36,6 +36,7 @@
 - **Show folder** after an export opens the folder on macOS and Linux too. Where the system cannot open folders, the link is hidden.
 - Exported GIFs loop forever, also the GIFs of the mix preview. They used to play once and stop.
 - GIF exports are repeatable: exporting the same animation twice gives the same file. Frames with few colours used to carry random bytes in their colour table.
+- **Edit > Preferences** (Ctrl+,) gathers the settings that apply to every project: the live link's port and who may connect, which plugins are on, and the recent files, which you can clear there.
 
 ## 1.1.1
 
