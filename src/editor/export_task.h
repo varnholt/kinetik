@@ -3,6 +3,8 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -19,8 +21,8 @@ public:
    ExportTask(const ExportTask&) = delete;
    ExportTask& operator=(const ExportTask&) = delete;
 
-   // Exports every animation of `project` in `skins` with the `chosen` formats.
-   void start(Project project, std::vector<int> skins, std::vector<const Exporter*> chosen);
+   // Exports the animations of `project` named in `animationNames`, in `skins`, with the `chosen` formats.
+   void start(Project project, std::set<std::string> animationNames, std::vector<int> skins, std::vector<const Exporter*> chosen);
    void cancel();
 
    bool isRunning() const;
