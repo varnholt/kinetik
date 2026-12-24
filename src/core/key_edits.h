@@ -16,6 +16,7 @@ enum class Channel
    Rotate,
    Translate,
    Scale,
+   Shear,
    Attachment,
    Ik,
    PathPosition,

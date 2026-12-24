@@ -86,7 +86,7 @@ void addBone(Project& project, BoneData bone)
 {
    for (SavedPose& saved : project.poses)
    {
-      saved.pose.bones.push_back({bone.position, bone.rotation, bone.scale});
+      saved.pose.bones.push_back(setupLocal(bone));
    }
    project.spine.rig.bones.push_back(std::move(bone));
 }

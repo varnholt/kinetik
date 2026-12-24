@@ -5,6 +5,7 @@
 #include <string>
 
 #include "check.h"
+#include "core/cycle_tools.h"
 #include "core/pose.h"
 #include "io/spine_json.h"
 
@@ -138,6 +139,103 @@ void testSpineFiles(const Check& check)
       check(keepsModes, "transform modes survive a save in Spine " + version);
    }
 }
+
+bool sameWorld(const Affine& a, const Affine& b)
+{
+   return near(a.a, b.a, 1e-9) && near(a.b, b.b, 1e-9) && near(a.c, b.c, 1e-9) && near(a.d, b.d, 1e-9) && near(a.tx, b.tx, 1e-9) &&
+          near(a.ty, b.ty, 1e-9);
+}
+
+// Shear x leans the bone's length, shear y its width; children follow the leaning axes.
+void testShearedWorld(const Check& check)
+{
+   Rig rig;
+   rig.bones.push_back({"lean", -1, {0, 0}, 0, {1, 1}, 10, ""});
+   rig.bones.push_back({"child", 0, {10, 0}, 0, {1, 1}, childLength, ""});
+   rig.bones[0].shear = {30, 20};
+   const WorldPose world = solveWorld(rig, setupPose(rig));
+   const double half = 0.5;
+   const Vec2 at30{std::sqrt(3.0) * half, half};
+   check(near(world.tip(0, 10), at30 * 10), "shear x turns the bone's length 30 degrees");
+   check(
+      near(world.bones[0].applyToDirection({0, 1}), {-std::sin(std::numbers::pi / 9), std::cos(std::numbers::pi / 9)}),
+      "shear y turns the bone's width 20 degrees"
+   );
+   check(near(world.origin(1), at30 * 10), "a child sits on its sheared parent's leaning x axis");
+
+   const Affine parent = Affine::fromTransform({3, 4}, 20, {2, 0.5});
+   for (TransformMode mode : allTransformModes)
+   {
+      const BoneLocal leaning{{7, -2}, 40, {1.5, 0.8}, {0, 25}};
+      const BoneLocal back = boneLocalFromWorld(mode, parent, boneWorld(mode, parent, leaning));
+      check(
+         near(back.rotation, leaning.rotation, 1e-9) && near(back.scale, leaning.scale, 1e-9) && near(back.shear, leaning.shear, 1e-9),
+         std::string("local from world gives shear y back under ") + transformModeName(mode)
+      );
+      const BoneLocal both{{7, -2}, 40, {1.5, 0.8}, {15, 25}};
+      const Affine bothWorld = boneWorld(mode, parent, both);
+      check(
+         sameWorld(boneWorld(mode, parent, boneLocalFromWorld(mode, parent, bothWorld)), bothWorld),
+         std::string("shear x turns into an equal shear y under ") + transformModeName(mode)
+      );
+   }
+}
+
+void testShearKeys(const Check& check)
+{
+   Rig rig;
+   rig.bones.push_back({"root", -1, {0, 0}, 0, {1, 1}, 10, ""});
+   rig.bones.push_back({"cape", 0, {0, 0}, 0, {1, 1}, 10, ""});
+   rig.bones[1].shear = {5, 0};
+
+   Animation flap;
+   Pose leaned = setupPose(rig);
+   leaned.bones[1].shear = {15, 20};
+   keyPose(rig, flap, 4, leaned, KeyScope::ChangedOnly);
+   check(flap.bones.contains(1) && (flap.bones[1].shear.size() == 1), "posing a shear keys it");
+   check(near(samplePose(rig, flap, 4).bones[1].shear, {15, 20}), "shear keys add to the setup shear");
+   check(near(samplePose(rig, flap, 0).bones[1].shear, {15, 20}), "before its first key the shear holds the first key");
+
+   Animation full;
+   keyPose(rig, full, 0, leaned, KeyScope::Everything);
+   check(
+      full.bones[0].shear.empty() && (full.bones[1].shear.size() == 1), "keying the full pose leaves unsheared bones without shear keys"
+   );
+
+   const std::string json = R"({"skeleton": {"spine": "4.1.00"}, "bones": [
+      {"name": "root"},
+      {"name": "cape", "parent": "root", "shearX": 5, "shearY": -10}
+   ], "animations": {"flap": {"bones": {"cape": {"shear": [
+      {"x": 10, "curve": [0.1, 10, 0.2, 12, 0.1, 0, 0.2, 2]}, {"time": 0.5, "x": 20, "y": 30}
+   ]}}}}})";
+   const SpineLoadResult loaded = loadSpineJson(writeTemporary("shear.json", json), {});
+   const bool loads = loaded.ok && (loaded.document.rig.bones.size() == 2) && !loaded.document.animations.empty() &&
+                      loaded.document.animations[0].bones.contains(1);
+   check(loads && near(loaded.document.rig.bones[1].shear, {5, -10}), "setup shear loads from Spine files");
+   if (!loads)
+   {
+      return;
+   }
+   const Keys<Vec2>& keys = loaded.document.animations[0].bones.at(1).shear;
+   check(
+      (keys.size() == 2) && near(keys[1].value, {20, 30}) && (keys[0].curve.type == CurveType::Bezier), "shear keys load with their easing"
+   );
+   const OrderedJson saved = toSpineJson(loaded.document);
+   check(
+      near(saved["bones"][1]["shearX"].get<double>(), 5) && saved["animations"]["flap"]["bones"]["cape"].contains("shear"),
+      "shear is written back to Spine files"
+   );
+   const SpineLoadResult again = loadSpineJson(writeTemporary("shear_saved.json", saved.dump()), {});
+   check(
+      again.ok && (again.document.rig.bones[1].shear == loaded.document.rig.bones[1].shear) &&
+         (again.document.animations[0].bones.at(1).shear.size() == 2) &&
+         near(
+            samplePose(again.document.rig, again.document.animations[0], 7).bones[1].shear,
+            samplePose(loaded.document.rig, loaded.document.animations[0], 7).bones[1].shear
+         ),
+      "shear keys survive a save"
+   );
+}
 }  // namespace
 
 void testBoneTransforms(const Check& check)
@@ -145,4 +243,6 @@ void testBoneTransforms(const Check& check)
    testWorldTransforms(check);
    testLocalFromWorld(check);
    testSpineFiles(check);
+   testShearedWorld(check);
+   testShearKeys(check);
 }
