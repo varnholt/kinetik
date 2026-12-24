@@ -114,6 +114,7 @@ void readExports(const Json& j, ExportSettings& e)
    e.spriteFrames = j.value("sprite_frames", e.spriteFrames);
    e.largeFrames = j.value("large_frames", e.largeFrames);
    e.spineRuntime = j.value("spine_runtime", e.spineRuntime);
+   e.spineVersion = j.value("spine_version", e.spineVersion);
    e.pngSequences = j.value("png_sequences", e.pngSequences);
    e.videos = j.value("videos", e.videos);
    e.gifScale = j.value("gif_scale", e.gifScale);
@@ -143,6 +144,7 @@ Json writeExports(const ExportSettings& e)
       {"sprite_frames", e.spriteFrames},
       {"large_frames", e.largeFrames},
       {"spine_runtime", e.spineRuntime},
+      {"spine_version", e.spineVersion},
       {"png_sequences", e.pngSequences},
       {"videos", e.videos},
       {"gif_scale", e.gifScale},

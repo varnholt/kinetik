@@ -53,10 +53,11 @@ struct ExportSettings
    bool gifs = true;
    bool spriteFrames = false;
    bool largeFrames = false;
-   bool spineRuntime = false;  // Spine JSON with a texture atlas of the parts
-   bool pngSequences = false;  // smooth PNG frames
-   bool videos = false;        // smooth video
-   bool everySkin = false;     // every skin, each but the default one in a folder of its own
+   bool spineRuntime = false;         // Spine JSON with a texture atlas of the parts
+   std::string spineVersion = "4.2";  // the Spine runtime the game loads them with: "4.2" or "4.1"
+   bool pngSequences = false;         // smooth PNG frames
+   bool videos = false;               // smooth video
+   bool everySkin = false;            // every skin, each but the default one in a folder of its own
    int gifScale = 4;
    Rgba gifBackground{40, 40, 52, 255};
    double smoothScale = 1.0;  // size of the smooth output; 1: the art's own size
