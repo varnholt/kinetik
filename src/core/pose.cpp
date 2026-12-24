@@ -12,53 +12,20 @@ namespace
 constexpr double minimumBoneLength = 1e-3;
 constexpr int chainIterations = 32;
 
-Affine localTransform(const BoneLocal& local)
-{
-   return Affine::fromTransform(local.position, local.rotation, local.scale);
-}
+// The world transform of a root bone's parent: the rig's own space.
+const Affine rigSpace{};
 
-// The parent's frame with its scale taken out: same origin, rotation and mirroring, unit axes.
-Affine withoutScale(const Affine& m)
+const Affine& parentWorld(const Rig& rig, const WorldPose& world, int bone)
 {
-   const double sx = std::hypot(m.a, m.c);
-   if (sx <= 0.0)
-   {
-      return m;
-   }
-   Affine r = m;
-   r.a = m.a / sx;
-   r.c = m.c / sx;
-   const double mirror = m.isMirrored() ? -1.0 : 1.0;
-   r.b = -r.c * mirror;
-   r.d = r.a * mirror;
-   return r;
+   const int parent = rig.bones[bone].parent;
+   return (parent < 0) ? rigSpace : world.bones[parent];
 }
 
 // The world transform of bone `i` from its local one and its parent's world transform.
 void updateBone(const Rig& rig, const Pose& pose, WorldPose& world, size_t i)
 {
-   const int parent = rig.bones[i].parent;
-   const Affine local = localTransform(pose.bones[i]);
-   if (parent < 0)
-   {
-      world.bones[i] = local;
-   }
-   else if (rig.bones[i].transform == TransformMode::NoScale)
-   {
-      // The position still follows the scaled parent; only the frame drops the scale.
-      const Affine& p = world.bones[parent];
-      Affine frame = withoutScale(p);
-      const Vec2 origin = p.apply(pose.bones[i].position);
-      frame.tx = 0;
-      frame.ty = 0;
-      world.bones[i] = frame * Affine::fromTransform({0, 0}, pose.bones[i].rotation, pose.bones[i].scale);
-      world.bones[i].tx = origin.x;
-      world.bones[i].ty = origin.y;
-   }
-   else
-   {
-      world.bones[i] = world.bones[parent] * local;
-   }
+   const int bone = static_cast<int>(i);
+   world.bones[i] = boneWorld(rig.bones[i].transform, parentWorld(rig, world, bone), pose.bones[i]);
 }
 
 void updateWorld(const Rig& rig, const Pose& pose, WorldPose& world, int fromBone)
@@ -77,16 +44,9 @@ void updateWorld(const Rig& rig, const Pose& pose, WorldPose& world, int fromBon
 // Mirrored parents flip the sense of rotation.
 double localRotationDelta(const WorldPose& world, const Rig& rig, int bone, Vec2 from, Vec2 to)
 {
-   double delta = wrapDegrees(directionDegrees(to) - directionDegrees(from));
-   const int parent = rig.bones[bone].parent;
-   if (parent >= 0)
-   {
-      if (world.bones[parent].isMirrored())
-      {
-         delta = -delta;
-      }
-   }
-   return delta;
+   const double delta = wrapDegrees(directionDegrees(to) - directionDegrees(from));
+   const bool isTurnedBack = inheritsReflection(rig.bones[bone].transform) && parentWorld(rig, world, bone).isMirrored();
+   return isTurnedBack ? -delta : delta;
 }
 
 tinyik::Vec3 toIk(Vec2 v)
@@ -214,24 +174,9 @@ void applyIkConstraint(const Rig& rig, Pose& pose, WorldPose& world, int constra
 }
 
 // The local transform that gives `bone` the world transform it has now, below its parent's.
-// Spine keeps shear here too; without it the result is exact for bones that are not sheared.
 BoneLocal localFromWorld(const Rig& rig, const WorldPose& world, int bone)
 {
-   const Affine& own = world.bones[bone];
-   const int parent = rig.bones[bone].parent;
-   Affine local = own;
-   if (parent >= 0)
-   {
-      const Affine& p = world.bones[parent];
-      const Affine frame = (rig.bones[bone].transform == TransformMode::NoScale) ? withoutScale(p) : p;
-      local = frame.inverse() * own;
-      const Vec2 position = p.inverse().apply({own.tx, own.ty});
-      local.tx = position.x;
-      local.ty = position.y;
-   }
-   const double scaleX = std::hypot(local.a, local.c);
-   const double scaleY = (scaleX > 0.0) ? (local.determinant() / scaleX) : std::hypot(local.b, local.d);
-   return {{local.tx, local.ty}, radiansToDegrees(std::atan2(local.c, local.a)), {scaleX, scaleY}};
+   return boneLocalFromWorld(rig.bones[bone].transform, parentWorld(rig, world, bone), world.bones[bone]);
 }
 
 // Recomputes the world transforms of the bones below `fixed`; those keep the ones they have.
