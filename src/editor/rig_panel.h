@@ -26,12 +26,6 @@ public:
 
    void draw(Editor& editor) override;
 
-   // Brings the panel to the front, e.g. when Rig mode starts.
-   void requestFocus()
-   {
-      _isFocusRequested = true;
-   }
-
    // Puts the cursor in the picked part's name field.
    void startRename()
    {
@@ -54,7 +48,6 @@ private:
    void drawWeightBrush(Editor& editor);
    void attach(Editor& editor, int bone, int parent);
 
-   bool _isFocusRequested = false;
    bool _isRenameRequested = false;
    std::string _name;
    std::string _nameOf;  // the bone `_name` was filled from, so a new pick refills it
