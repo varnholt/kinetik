@@ -1785,6 +1785,7 @@ int main(int argc, char** argv)
    testSlotKeys(check);
    testMeshes(check);
    testPaths(check);
+   testClipping(check);
    testPhysics(check);
    testMotionPath(check);
    testSmoothOutput(check);

@@ -7,7 +7,8 @@ For people building rigs, scripting exports or working on Kinetik itself.
 Spine 4.x JSON, read and written:
 
 - bones, slots, skins, events
-- region attachments, meshes with weights, linked meshes, paths, bounding boxes (hitboxes)
+- region attachments, meshes with weights, linked meshes, paths, bounding boxes (hitboxes),
+  clipping masks (drawn, and saved as they were)
 - IK (bend, mix, softness, stretch, compress, uniform), path constraints, physics constraints
   (Spine 4.2)
 - timelines: rotate, translate and scale (x and y with their own curves), attachment, colour

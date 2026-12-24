@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "core/clipping.h"
 #include "core/mesh_binding.h"
 #include "core/rasterizer.h"
 #include "core/rig_building.h"
@@ -94,6 +95,65 @@ meshOnScreen(Editor& editor, const StageView& stage, const WorldPose& world, int
       screen.push_back(stage.toScreen(p));
    }
    return screen;
+}
+
+// Screen triangles of a part (y down on screen), with the image spots they show.
+std::vector<TexturedTriangle>
+pictureTriangles(const std::vector<ImVec2>& points, const std::vector<Vec2>& uvs, const std::vector<int>& triangles)
+{
+   std::vector<TexturedTriangle> result;
+   for (size_t t = 0; (t + 2) < triangles.size(); t += 3)
+   {
+      TexturedTriangle triangle;
+      for (size_t corner = 0; corner < 3; ++corner)
+      {
+         const int point = triangles[t + corner];
+         triangle[corner] = {{points[point].x, points[point].y}, uvs[point]};
+      }
+      result.push_back(triangle);
+   }
+   return result;
+}
+
+void drawTriangles(ImDrawList* draw, ImTextureID texture, const std::vector<TexturedTriangle>& triangles)
+{
+   if (triangles.empty())
+   {
+      return;
+   }
+   const int count = static_cast<int>(triangles.size()) * 3;
+   draw->PushTextureID(texture);
+   draw->PrimReserve(count, count);
+   for (const TexturedTriangle& triangle : triangles)
+   {
+      for (const TexturedPoint& point : triangle)
+      {
+         draw->PrimWriteIdx(static_cast<ImDrawIdx>(draw->_VtxCurrentIdx));
+         draw->PrimWriteVtx(
+            {static_cast<float>(point.position.x), static_cast<float>(point.position.y)},
+            {static_cast<float>(point.uv.x), static_cast<float>(point.uv.y)},
+            IM_COL32_WHITE
+         );
+      }
+   }
+   draw->PopTextureID();
+}
+
+// Per slot: the screen outline of the mask that clips its part on this pose, or none.
+std::vector<std::vector<Vec2>> screenClips(const Rig& rig, const Pose& pose, const WorldPose& world, const StageView& stage)
+{
+   const DrawOrder order = completeDrawOrder(pose.drawOrder, static_cast<int>(rig.slots.size()));
+   const std::vector<std::vector<Vec2>> outlines = clipOutlines(rig, pose, world, order);
+   std::vector<std::vector<Vec2>> bySlot(rig.slots.size());
+   for (size_t i = 0; i < order.size(); ++i)
+   {
+      for (const Vec2& p : outlines[i])
+      {
+         const ImVec2 screen = stage.toScreen(p);
+         bySlot[order[i]].push_back({screen.x, screen.y});
+      }
+   }
+   return bySlot;
 }
 
 void drawHint(ImDrawList* draw, ImVec2 at, const std::string& text, const ImVec4& color)
@@ -185,6 +245,7 @@ void RigStage::drawParts(Editor& editor, const StageView& stage, ImDrawList* dra
    const Pose& pose = editor.pose();
    const WorldPose world = solveWorld(rig, pose);
    const int hiddenSlot = editor.project().markerSlot();
+   const std::vector<std::vector<Vec2>> clips = screenClips(rig, pose, world, stage);
    for (int slot = 0; slot < static_cast<int>(rig.slots.size()); ++slot)
    {
       const RegionAttachment* attachment = shownAttachment(rig, pose, slot, editor.shownSkin());
@@ -199,7 +260,27 @@ void RigStage::drawParts(Editor& editor, const StageView& stage, ImDrawList* dra
       {
          draw->AddCallback(blendPicturesAs, reinterpret_cast<void*>(static_cast<intptr_t>(blend)));
       }
-      if (attachment->mesh)
+      const std::vector<Vec2>& clip = clips[slot];
+      if (!clip.empty())
+      {
+         // A masked part: only the pieces of its triangles inside the mask.
+         if (attachment->mesh)
+         {
+            const Mesh& mesh = *attachment->mesh;
+            const std::vector<TexturedTriangle> triangles =
+               pictureTriangles(meshOnScreen(editor, stage, world, slot, *attachment), mesh.uvs, mesh.triangles);
+            drawTriangles(draw, texture, clippedTriangles(clip, triangles));
+         }
+         else
+         {
+            const Affine imageToCanvas = attachmentToCanvas(*attachment, *image, world.bones[rig.slots[slot].bone], stage.view);
+            const std::array<ImVec2, 4> c = imageCorners(stage, imageToCanvas, *image);
+            const std::vector<TexturedTriangle> triangles =
+               pictureTriangles({c.begin(), c.end()}, {{0, 0}, {1, 0}, {1, 1}, {0, 1}}, {0, 1, 2, 0, 2, 3});
+            drawTriangles(draw, texture, clippedTriangles(clip, triangles));
+         }
+      }
+      else if (attachment->mesh)
       {
          drawMeshPicture(draw, texture, *attachment->mesh, meshOnScreen(editor, stage, world, slot, *attachment));
       }

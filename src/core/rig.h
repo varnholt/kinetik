@@ -67,6 +67,17 @@ struct BoundingBoxAttachment
    friend bool operator==(const BoundingBoxAttachment&, const BoundingBoxAttachment&) = default;
 };
 
+// A mask (Spine's clipping attachment): while its slot shows it, the parts drawn after it, up to
+// and including the end slot, show only inside its outline. It draws nothing itself.
+struct ClippingAttachment
+{
+   std::string name;
+   std::vector<std::vector<BoneInfluence>> points;  // the outline's corners in order, each with the bones it follows
+   int endSlot = -1;                                // the last slot it clips; -1 clips every part drawn after it
+
+   friend bool operator==(const ClippingAttachment&, const ClippingAttachment&) = default;
+};
+
 // How a part's pixels are laid over what is drawn behind it, as Spine's slot "blend" says.
 // Additive and screen brighten (fire, glow, light); multiply darkens (shadows, soot).
 enum class BlendMode
@@ -87,6 +98,7 @@ struct SlotData
    std::vector<RegionAttachment> attachments;         // the default skin's
    std::vector<BoundingBoxAttachment> boundingBoxes;  // the default skin's
    std::vector<PathAttachment> paths;                 // the default skin's
+   std::vector<ClippingAttachment> clippings;         // the default skin's
    Color color;                                       // the colour without animation
    BlendMode blend = BlendMode::Normal;
    std::optional<Color> dark;  // Spine tint black, RGB only
@@ -218,6 +230,7 @@ struct Rig
    const RegionAttachment* findAttachment(int slot, const std::string& name) const;
    // The default skin's bounding box `name` of `slot` (hitboxes are the same in every skin).
    const BoundingBoxAttachment* findBoundingBox(int slot, const std::string& name) const;
+   const ClippingAttachment* findClipping(int slot, const std::string& name) const;
 
    // The attachment `name` of `slot` as `skin` shows it: the skin's own, else the default one.
    const RegionAttachment* resolveAttachment(int slot, const std::string& name, int skin) const;

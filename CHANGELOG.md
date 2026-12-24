@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Masks from Spine files (clipping attachments) now cut the parts drawn after them, up to their end slot, as in the game: on the stage, in previews and in exports. A mask follows its bones and can be shown or hidden in **Properties > Attachments** and with keys. Masks are saved as they were.
 - The mix preview keeps every track control in view: each track's name, strength, **Then** and remove button share one row, and the stage takes the room that is left. A pixel art character is shown cropped to the area its animations cover, so it is drawn several times larger.
 - Lists scroll to what is selected: the animation list to the open animation, the dopesheet to the selected bone's row (also when posing gives it its first key), and the draw order list to the selected bone's parts.
 - The dopesheet scrolls correctly: the frame numbers and the row names stay in place, and the rows move with the scroll bar. They used to move twice as far.
