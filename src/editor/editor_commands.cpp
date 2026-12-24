@@ -96,10 +96,8 @@ void Editor::registerCommands()
    addCommand("Export all animations now (last settings)", "", 0, [this] { exportAll(); }, hasProjectCheck);
    addCommand("Live link: send edits to running games", "", 0, [this] { _liveLinkPanel->setOn(*this, !_liveLinkPanel->isOn()); }, always);
    addCommand("Undo", "Ctrl+Z", ImGuiMod_Ctrl | ImGuiKey_Z, [this] { undo(); }, [this] { return _history.canUndo(); });
-   addCommand("Redo", "Ctrl+Y", ImGuiMod_Ctrl | ImGuiKey_Y, [this] { redo(); }, [this] { return _history.canRedo(); });
-   addCommand(
-      "Redo ", "Ctrl+Shift+Z", ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z, [this] { redo(); }, [this] { return _history.canRedo(); }
-   );
+   addCommand("Redo", "Ctrl+Y / Ctrl+Shift+Z", ImGuiMod_Ctrl | ImGuiKey_Y, [this] { redo(); }, [this] { return _history.canRedo(); });
+   _commands.back().secondChord = ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z;
    addCommand("Play / pause", "Space", ImGuiKey_Space, [this] { togglePlay(); }, hasAnimation, CommandContext::Animating);
    addCommand("Previous frame", ",", ImGuiKey_Comma, [this] { stepFrame(-1); }, hasAnimation, CommandContext::Animating);
    addCommand("Next frame", ".", ImGuiKey_Period, [this] { stepFrame(1); }, hasAnimation, CommandContext::Animating);
@@ -207,7 +205,9 @@ void Editor::registerCommands()
       CommandContext::Animating
    );
    addCommand("Reverse animation", "", 0, [this] { edit("reverse", [this] { reverseAnimation(*animation()); }); }, hasAnimation);
-   addCommand("New cycle...", "Ctrl+N", ImGuiMod_Ctrl | ImGuiKey_N, [this] { openNewCyclePopup(); }, hasProjectCheck);
+   addCommand(
+      "New cycle...", "Ctrl+Shift+N", ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_N, [this] { openNewCyclePopup(); }, hasProjectCheck
+   );
    addCommand("Motion from video...", "", 0, [this] { openMotionFromVideo(); }, hasProjectCheck);
    addCommand("Live camera...", "", 0, [this] { openLiveCamera(); }, hasProjectCheck);
    addCommand("Copy animations from another character...", "", 0, [this] { openCopyAnimations(); }, hasProjectCheck);
@@ -255,14 +255,14 @@ void Editor::registerCommands()
    addCommand("Toggle pixel grid", "G", ImGuiKey_G, [this] { view.showPixelGrid = !view.showPixelGrid; }, always);
    addCommand("Toggle bones", "B", ImGuiKey_B, [this] { view.showBones = !view.showBones; }, always);
    addCommand(
-      "Toggle reference ghost (game frame behind the puppet)",
+      "Toggle reference ghost (game frame behind the character)",
       "F",
       ImGuiKey_F,
       [this] { view.showReferenceGhost = !view.showReferenceGhost; },
       always
    );
    addCommand("Toggle motion path", "P", ImGuiKey_P, [this] { view.showMotionPath = !view.showMotionPath; }, always);
-   addCommand("Fit the puppet into the stage", "Z", 0, [this] { _viewportPanel->requestFit(); }, hasProjectCheck);
+   addCommand("Fit the character into the stage", "Z", ImGuiKey_Z, [this] { _viewportPanel->requestFit(); }, hasProjectCheck);
    addCommand("Switch between keys and curves", "Ctrl+G", ImGuiMod_Ctrl | ImGuiKey_G, [this] { toggleGraph(); }, hasProjectCheck);
    addCommand("Reset panel layout", "", 0, [this] { _layoutResetRequested = true; }, always);
    addCommand("Show or hide the pixel preview", "", 0, [this] { _pixelPanel->setOpen(!_pixelPanel->isOpen()); }, hasProjectCheck);
@@ -290,7 +290,9 @@ void Editor::handleShortcuts()
    }
    for (const Command& c : _commands)
    {
-      if ((c.chord != 0) && ImGui::IsKeyChordPressed(c.chord) && c.isEnabled())
+      const bool isPressed =
+         ((c.chord != 0) && ImGui::IsKeyChordPressed(c.chord)) || ((c.secondChord != 0) && ImGui::IsKeyChordPressed(c.secondChord));
+      if (isPressed && c.isEnabled())
       {
          c.run();
          return;
@@ -436,7 +438,7 @@ void Editor::buildMainMenu()
          }
       }
    );
-   m.addItem("View", "Fit the puppet into the stage");
+   m.addItem("View", "Fit the character into the stage");
    m.addItem("View", "Switch between keys and curves");
    m.addItem("View", "Reset panel layout");
 

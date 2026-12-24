@@ -58,6 +58,12 @@ void testShortcutClashRules(const Check& check)
       clashes({commandOn("b", ImGuiKey_C, CommandContext::Everywhere), commandOn("a", ImGuiKey_C, CommandContext::Animating, "b")}) == 1,
       "going before another command only works when added first"
    );
+   Command redo = commandOn("redo", ImGuiMod_Ctrl | ImGuiKey_Y, CommandContext::Everywhere);
+   redo.secondChord = ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z;
+   check(
+      clashes({redo, commandOn("b", ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z, CommandContext::Everywhere)}) == 1,
+      "a command's second shortcut clashes too"
+   );
 }
 
 // Scripted mouse input for pictures and recordings: a drag glides between its points, a click

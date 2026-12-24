@@ -24,6 +24,10 @@
 - MCP adds `show_skin`, `set_mesh`, `add_path`, `follow_path` and `editor_screenshot`. The screenshot requires a visible editor with live editing enabled.
 
 - Zooming the stage with the mouse wheel keeps the point under the cursor in place.
+- **Ctrl+N** starts a new character, as on the start screen and in the File menu. **New cycle** moved to **Ctrl+Shift+N**.
+- **Z** fits the character into the stage wherever the mouse is, not only over the stage.
+- The command palette shows one **Redo** with both of its shortcuts (Ctrl+Y and Ctrl+Shift+Z) instead of two almost identical entries.
+- The last places that said "puppet" say "character" now.
 
 - While you drag or play a large character, the quick stand-in picture on the stage is half size instead of a quarter, so it is much less blurry and still quick.
 - Rig mode shows parts with their blend modes (Add, Screen, Multiply), so glow and shadows look as they do when animating.

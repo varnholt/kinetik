@@ -39,7 +39,7 @@ void PoseLibraryPanel::drawPoses(Editor& editor)
    auto& poses = editor.project().poses;
    if (poses.empty())
    {
-      ui::emptyState(ICON_FA_BOOKMARK, "No saved poses", "Pose the puppet, name the pose and save it to reuse it in any animation.");
+      ui::emptyState(ICON_FA_BOOKMARK, "No saved poses", "Pose the character, name the pose and save it to reuse it in any animation.");
       return;
    }
    const bool canKey = editor.animation() != nullptr;
