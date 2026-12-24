@@ -576,6 +576,23 @@ void testExampleStaysUnchanged(const Check& check)
    check(reopened.project().palette.colors().size() == editor.project().palette.colors().size(), "the copy keeps the example's palette");
 }
 
+// A new character starts with its own, neutral export settings, not those of an example character.
+void testNewCharacterHasNeutralSettings(const Check& check)
+{
+   const auto folder = emptyTestFolder("new_character_settings");
+   Editor editor(folder);
+   editor.newCharacter();
+   editor.saveCharacterAs(folder / "hero.json");
+   std::ifstream in(folder / "hero.kinetik.json");
+   const nlohmann::json saved = nlohmann::json::parse(in, nullptr, false);
+   check(saved.is_object(), "the new character's project file is written");
+   const std::string text = saved.dump();
+   for (const char* example : {"player_", "spriteset.png", "grid_marker", "palette.json"})
+   {
+      check(!text.contains(example), std::string("a new character's settings do not name ") + example);
+   }
+}
+
 // The live link's port and reach, and the recent files, are there again in the next session.
 void testSettingsAreRemembered(const Check& check)
 {
@@ -632,6 +649,7 @@ void testEditor(const Check& check)
    testShownSkinIsRemembered(check);
    testRenamedPartKeepsColorKeys(check);
    testSaveAs(check);
+   testNewCharacterHasNeutralSettings(check);
    testExampleStaysUnchanged(check);
    Editor editor(emptyTestFolder("editor"));
    testEditorShortcuts(check, editor);
