@@ -114,6 +114,12 @@ std::vector<KeyRow> buildRows(const Rig& rig, const Animation& a, const std::set
       appendKeys(row, Channel::PathMix, constraint, t.mix);
       rows.push_back(row);
    }
+   for (const auto& [constraint, keys] : a.transforms)
+   {
+      KeyRow row{rig.transformConstraints[constraint].name, {}, RowKind::Transform, constraint};
+      appendKeys(row, Channel::TransformMix, constraint, keys);
+      rows.push_back(row);
+   }
    for (const auto& [slot, keys] : a.colors)
    {
       KeyRow row{rig.slots[slot].name + " colour", {}, RowKind::Color, slot};
@@ -157,6 +163,8 @@ const char* rowIcon(RowKind kind)
          return ICON_FA_LINK;
       case RowKind::Path:
          return ICON_FA_BEZIER_CURVE;
+      case RowKind::Transform:
+         return ICON_FA_CLONE;
       case RowKind::Color:
          return ICON_FA_PALETTE;
       case RowKind::DrawOrder:

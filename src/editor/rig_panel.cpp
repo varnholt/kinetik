@@ -38,6 +38,10 @@ const char* boneIcon(const Rig& rig, int bone)
    {
       return ICON_FA_HAND;
    }
+   if (rig.transformConstraintContaining(bone) >= 0)
+   {
+      return ICON_FA_CLONE;  // copies another bone's movement
+   }
    return isOwnBone(rig, bone) ? ICON_FA_IMAGE : ICON_FA_BONE;
 }
 }  // namespace

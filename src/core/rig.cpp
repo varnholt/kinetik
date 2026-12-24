@@ -63,6 +63,12 @@ int Rig::findPathConstraint(const std::string& name) const
    return (it == pathConstraints.end()) ? -1 : static_cast<int>(it - pathConstraints.begin());
 }
 
+int Rig::findTransformConstraint(const std::string& name) const
+{
+   const auto it = std::ranges::find(transformConstraints, name, &TransformConstraintData::name);
+   return (it == transformConstraints.end()) ? -1 : static_cast<int>(it - transformConstraints.begin());
+}
+
 int Rig::findEvent(const std::string& name) const
 {
    const auto it = std::ranges::find(events, name, &EventData::name);
@@ -79,6 +85,17 @@ int Rig::physicsConstraintOn(int bone) const
 {
    const auto it = std::ranges::find(physicsConstraints, bone, &PhysicsConstraintData::bone);
    return (it == physicsConstraints.end()) ? -1 : static_cast<int>(it - physicsConstraints.begin());
+}
+
+const ClippingAttachment* Rig::findClipping(int slot, const std::string& name) const
+{
+   if ((slot < 0) || (slot >= static_cast<int>(slots.size())))
+   {
+      return nullptr;
+   }
+   const auto& clippings = slots[slot].clippings;
+   const auto it = std::ranges::find(clippings, name, &ClippingAttachment::name);
+   return (it == clippings.end()) ? nullptr : &*it;
 }
 
 const BoundingBoxAttachment* Rig::findBoundingBox(int slot, const std::string& name) const
@@ -172,6 +189,10 @@ std::vector<std::string> Rig::attachmentNames(int slot) const
    {
       add(attachment.name);
    }
+   for (const ClippingAttachment& clipping : slots[slot].clippings)
+   {
+      add(clipping.name);
+   }
    for (const Skin& skin : skins)
    {
       for (const SkinAttachment& entry : skin.attachments)
@@ -260,6 +281,14 @@ int Rig::pathConstraintContaining(int bone) const
    return -1;
 }
 
+int Rig::transformConstraintContaining(int bone) const
+{
+   const auto it = std::ranges::find_if(
+      transformConstraints, [bone](const TransformConstraintData& c) { return std::ranges::find(c.bones, bone) != c.bones.end(); }
+   );
+   return (it == transformConstraints.end()) ? -1 : static_cast<int>(it - transformConstraints.begin());
+}
+
 std::vector<ConstraintStep> Rig::constraintSolveOrder() const
 {
    struct Ordered
@@ -271,6 +300,10 @@ std::vector<ConstraintStep> Rig::constraintSolveOrder() const
    for (size_t i = 0; i < ikConstraints.size(); ++i)
    {
       all.push_back({ikConstraints[i].order, {ConstraintStep::Kind::Ik, static_cast<int>(i)}});
+   }
+   for (size_t i = 0; i < transformConstraints.size(); ++i)
+   {
+      all.push_back({transformConstraints[i].order, {ConstraintStep::Kind::Transform, static_cast<int>(i)}});
    }
    for (size_t i = 0; i < pathConstraints.size(); ++i)
    {
@@ -295,6 +328,10 @@ int Rig::nextConstraintOrder() const
    for (const PathConstraintData& path : pathConstraints)
    {
       next = std::max(next, path.order + 1);
+   }
+   for (const TransformConstraintData& transform : transformConstraints)
+   {
+      next = std::max(next, transform.order + 1);
    }
    return next;
 }

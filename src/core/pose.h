@@ -18,6 +18,7 @@ struct Pose
    std::vector<AttachmentName> attachments;        // by slot
    std::vector<IkValue> ik;                        // by IK constraint
    std::vector<PathValue> paths;                   // by path constraint
+   std::vector<TransformMix> transforms;           // by transform constraint
    std::vector<Color> colors;                      // by slot
    DrawOrder drawOrder;                            // every slot, back to front
    std::map<DeformTarget, VertexOffsets> deforms;  // meshes and paths without an entry are not pushed
@@ -42,8 +43,8 @@ struct WorldPose
 Pose setupPose(const Rig& rig);
 Pose samplePose(const Rig& rig, const Animation& animation, double frame);
 
-// Forward kinematics, then the IK and path constraints in their order. The pose's local
-// transforms of constrained bones are not changed; use `bakeIk` to read them back. Path
+// Forward kinematics, then the IK, transform and path constraints in their order. The pose's
+// local transforms of constrained bones are not changed; use `bakeIk` to read them back. Path
 // constraints follow the paths `skin` shows (a skin can hold paths of its own).
 WorldPose solveWorld(const Rig& rig, const Pose& pose, int skin = defaultSkin);
 

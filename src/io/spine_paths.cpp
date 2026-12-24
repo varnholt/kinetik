@@ -318,6 +318,10 @@ void writeConstraintOrder(const Rig& rig, Json& root)
          {
             order = rig.pathConstraints[i].order;
          }
+         else if ((name == std::string("transform")) && (i < rig.transformConstraints.size()))
+         {
+            order = rig.transformConstraints[i].order;
+         }
          else if (name == std::string("physics"))
          {
             // The editor sways bones after all IK and paths, so runtimes must too.
