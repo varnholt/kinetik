@@ -39,6 +39,7 @@ private:
    void drawVideoFormat(ExportSettings& e);
    void drawAtlasOptions(ExportSettings& e);
    void drawSmoothSize(ExportSettings& e);
+   void drawPixelArtOptions(ExportSettings& e);
    void drawSkinChoice(Editor& editor);
    void drawResult(Editor& editor);
    void drawButtons(Editor& editor);
