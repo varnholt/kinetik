@@ -9,6 +9,7 @@
 #include "editor/example_gallery.h"
 #include "exporters/export_all.h"
 #include "exporters/exporter_registry.h"
+#include "exporters/spine_runtime_exporter.h"
 #include "io/project_settings.h"
 
 // The tool list, and the tools for the project, its animations and the editor's commands. Keys,
@@ -412,7 +413,8 @@ void AgentTools::addProjectTools()
           {{"formats", stringListProperty("Optional: the format ids to write")},
            {"animations", stringListProperty("Optional: only these animations")},
            {"skin", stringProperty("Optional: only this skin")},
-           {"folder", stringProperty("Optional: the folder to write into, else the project's export folder")}}
+           {"folder", stringProperty("Optional: the folder to write into, else the project's export folder")},
+           {"spine_version", stringProperty("Optional: the Spine runtime version the game uses for the spine format, 4.2 or 4.1")}}
        )},
       [this, formats](const Json& arguments)
       {
@@ -427,6 +429,15 @@ void AgentTools::addProjectTools()
          if (arguments.contains("folder"))
          {
             project.settings.exports.folder = arguments["folder"].get<std::string>();
+         }
+         if (arguments.contains("spine_version"))
+         {
+            const std::string version = arguments["spine_version"].get<std::string>();
+            if (std::ranges::find(runtimeSpineVersions(), version) == runtimeSpineVersions().end())
+            {
+               throw ToolError("no Spine version " + version + "; there are 4.2 and 4.1");
+            }
+            project.settings.exports.spineVersion = version;
          }
          std::vector<const Animation*> animations;
          for (const Json& name : arguments.value("animations", Json::array()))

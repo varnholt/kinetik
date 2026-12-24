@@ -14,6 +14,7 @@
 #include "editor/widgets.h"
 #include "exporters/export_all.h"
 #include "exporters/exporter_registry.h"
+#include "exporters/spine_runtime_exporter.h"
 #include "exporters/video_export.h"
 
 namespace
@@ -357,7 +358,7 @@ void ExportDialog::drawVideoFormat(ExportSettings& e)
    }
 }
 
-// Below the atlas checkbox, folded away: how the parts are packed.
+// Below the atlas checkbox: the game's Spine version, and folded away, how the parts are packed.
 void ExportDialog::drawAtlasOptions(ExportSettings& e)
 {
    if (!e.spineRuntime)
@@ -365,6 +366,22 @@ void ExportDialog::drawAtlasOptions(ExportSettings& e)
       return;
    }
    ImGui::Indent();
+   if (ui::beginProperties("spineversion", labelWidth))
+   {
+      ui::property("Spine version", "The version of the Spine runtime in your game; it loads no other. Physics needs 4.2");
+      if (ImGui::BeginCombo("##spineversion", e.spineVersion.c_str()))
+      {
+         for (const std::string& version : runtimeSpineVersions())
+         {
+            if (ImGui::Selectable(version.c_str(), version == e.spineVersion))
+            {
+               e.spineVersion = version;
+            }
+         }
+         ImGui::EndCombo();
+      }
+      ui::endProperties();
+   }
    if (ImGui::TreeNodeEx("Atlas options", ImGuiTreeNodeFlags_SpanAvailWidth))
    {
       AtlasSettings& atlas = e.atlas;
