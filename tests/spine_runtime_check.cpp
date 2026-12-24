@@ -64,7 +64,6 @@ struct KnownDifference
 };
 
 constexpr std::array knownDifferences{
-   KnownDifference{"4.1", "player", "idle", "#157: two-bone IK under an unevenly scaled upper bone"},
    KnownDifference{"4.2", "player", "", "#160: Spine 4.2 skips IK on bones that inherit no scale"},
    KnownDifference{"4.2", "relay", "", "#160: Spine 4.2 skips IK on bones that inherit no scale"},
 };
