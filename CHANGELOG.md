@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 - 2026-12-24
 
 - The Windows and Linux downloads include FFmpeg 9.1 (LGPL) in the `ffmpeg` folder, so Motion from video and MP4 and WebM export work without installing FFmpeg. Kinetik uses this copy first and an installed FFmpeg otherwise. MP4s from the included FFmpeg are written with OpenH264.
 - The browser page can be published on GitHub Pages: a new `pages` CI job publishes the page of `main` once the repository variable `PUBLISH_BROWSER_PAGE` is `true` (off until then). The README says how to try the page locally.
