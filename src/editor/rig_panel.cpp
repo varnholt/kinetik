@@ -439,15 +439,37 @@ void RigPanel::drawBend(Editor& editor)
       editor.makePickedPartRigid();
    }
    ui::tooltip("Stops it bending; its pushed points in animations go too");
-   if (editor.rigTool == RigTool::Weights)
-   {
-      drawWeightBrush(editor);
-   }
-   else
-   {
-      ui::hint("Press M to move its points (double-click adds one, right-click removes one), Shift+W to paint its weights.");
-   }
+   drawMeshTools(editor);
    ImGui::Spacing();
+}
+
+// The stage tools for a bending part, picked here as well as in the toolbar.
+void RigPanel::drawMeshTools(Editor& editor)
+{
+   static constexpr std::array<ui::Segment, 2> tools{{
+      {"Edit points", "Drag a point on the stage to move it, double-click to add one, right-click to remove one", "M"},
+      {"Paint weights", "Paint how strongly the points follow a bone", "Shift+W"},
+   }};
+   static constexpr std::array<RigTool, 2> toolOf{RigTool::MeshPoints, RigTool::Weights};
+   ImGui::Spacing();
+   const auto shown = std::ranges::find(toolOf, editor.rigTool);
+   int selected = (shown == toolOf.end()) ? -1 : static_cast<int>(std::distance(toolOf.begin(), shown));
+   if (ui::segmented("mesh tools", &selected, tools))
+   {
+      editor.rigTool = toolOf[selected];
+   }
+   switch (editor.rigTool)
+   {
+      case RigTool::MeshPoints:
+         ui::hint("Drag a point to move it, double-click to add one, right-click to remove one.");
+         break;
+      case RigTool::Weights:
+         drawWeightBrush(editor);
+         break;
+      default:
+         ui::hint("Edit the points it bends at, or paint how they follow its bones.");
+         break;
+   }
 }
 
 void RigPanel::drawWeightBrush(Editor& editor)
