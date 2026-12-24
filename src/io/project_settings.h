@@ -21,8 +21,8 @@ struct PixelSettings
    int scale = 16;                 // large-art pixels per sprite pixel
    CellLayout cell;                // default sprite cell of all animations
    std::optional<Vec2> gridPhase;  // large-art pixels; empty: found from the marker slot
-   std::string markerSlot = "grid_marker";
-   std::string palette = "palette.json";
+   std::string markerSlot;         // the slot that marks the pixel grid; empty: none
+   std::string palette;            // empty: the colours come from the art
    ShrinkSettings shrink;
 };
 
@@ -44,8 +44,8 @@ struct ExportSettings
 
    std::string folder = "export";
    std::string sheetName = "spriteset";
-   std::string namePrefix = "player_";
-   std::string engineTexture = "data/sprites/spriteset.png";  // path written into the engine JSON
+   std::string namePrefix;
+   std::string engineTexture;  // path written into the engine JSON; empty: the sheet image's own name
    bool bothDirections = true;
    bool mergeIdenticalFrames = true;
    bool engineSpriteset = true;
