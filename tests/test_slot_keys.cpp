@@ -426,10 +426,27 @@ void testHitboxes(const Check& check)
       "deleting a part in rig mode takes its colour keys along and keeps the others on their parts"
    );
 }
+// Properties offers every part of the selected bone to show or hide, and every image swap.
+void testAttachmentKeys(const Check& check)
+{
+   Rig rig = makeTwoSlotRig();
+   check(slotsToKeyAttachments(rig, -1).empty(), "with no bone selected, single-image parts are not offered");
+   check(slotsToKeyAttachments(rig, 0) == std::vector<int>{0, 1}, "a selected bone's single-image parts can be keyed shown or hidden");
+   RegionAttachment open = rig.slots[0].attachments.front();
+   open.name = "back_open";
+   rig.slots[0].attachments.push_back(open);
+   check(slotsToKeyAttachments(rig, -1) == std::vector<int>{0}, "a part that swaps images is always offered");
+
+   Animation animation;
+   animation.colors[1] = {{4, Color{1, 0, 0, 1}, {}}};
+   check(hasKeyOn(animation.colors, 1, 4), "a frame with a colour key shows it");
+   check(!hasKeyOn(animation.colors, 1, 3) && !hasKeyOn(animation.colors, 0, 4), "frames and parts without a key show none");
+}
 }  // namespace
 
 void testSlotKeys(const Check& check)
 {
+   testAttachmentKeys(check);
    testRenderingColorAndOrder(check);
    testBlendModes(check);
    testHitboxesFollowSway(check);
