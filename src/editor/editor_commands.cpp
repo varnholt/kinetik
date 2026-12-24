@@ -266,6 +266,7 @@ void Editor::registerCommands()
    addCommand("Switch between keys and curves", "Ctrl+G", ImGuiMod_Ctrl | ImGuiKey_G, [this] { toggleGraph(); }, hasProjectCheck);
    addCommand("Reset panel layout", "", 0, [this] { _layoutResetRequested = true; }, always);
    addCommand("Show or hide the pixel preview", "", 0, [this] { _pixelPanel->setOpen(!_pixelPanel->isOpen()); }, hasProjectCheck);
+   addCommand("Preferences...", "Ctrl+,", ImGuiMod_Ctrl | ImGuiKey_Comma, [this] { openPreferences(); }, always);
    addCommand("Command palette", "Ctrl+K", ImGuiMod_Ctrl | ImGuiKey_K, [this] { openCommandPalette(); }, always);
    for (const EasingPreset& preset : easingPresets())
    {
@@ -375,6 +376,8 @@ void Editor::buildMainMenu()
    m.addItem("Edit", "Key the full pose on this frame");
    m.addItem("Edit", "Delete keys on this frame");
    m.addItem("Edit", "Toggle auto key");
+   m.addSeparator("Edit");
+   m.addItem("Edit", "Preferences...");
 
    for (const char* command :
         {"New cycle...",

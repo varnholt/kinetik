@@ -159,6 +159,12 @@ void Editor::rememberRecentFile(const std::string& file)
    saveRecentFiles(_recentFiles, _settingsFolder);
 }
 
+void Editor::clearRecentFiles()
+{
+   _recentFiles.clear();
+   saveRecentFiles(_recentFiles, _settingsFolder);
+}
+
 void Editor::saveProject()
 {
    if (!hasProject())

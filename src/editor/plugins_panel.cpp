@@ -58,6 +58,13 @@ void PluginsPanel::draw(Editor& editor)
    }
    ui::tooltip("Loads every plugin again, e.g. after changing a script");
    ImGui::Spacing();
+   drawPluginList(editor);
+   ImGui::End();
+}
+
+void PluginsPanel::drawPluginList(Editor& editor)
+{
+   EditorPlugins& plugins = editor.plugins();
    if (plugins.manager().plugins().empty())
    {
       ui::emptyState(
@@ -73,5 +80,4 @@ void PluginsPanel::draw(Editor& editor)
    {
       ui::hint(("Folder: " + folder.string()).c_str());
    }
-   ImGui::End();
 }
