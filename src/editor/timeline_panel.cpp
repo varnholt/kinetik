@@ -80,12 +80,17 @@ std::vector<KeyRow> buildRows(const Rig& rig, const Animation& a, const std::set
       appendKeys(row, Channel::Rotate, bone, t.rotate);
       appendKeys(row, Channel::Translate, bone, t.translate);
       appendKeys(row, Channel::Scale, bone, t.scale);
+      appendKeys(row, Channel::Shear, bone, t.shear);
       rows.push_back(row);
       if (row.isExpanded)
       {
          appendChannelRow(rows, "rotate", Channel::Rotate, bone, t.rotate);
          appendChannelRow(rows, "translate", Channel::Translate, bone, t.translate);
          appendChannelRow(rows, "scale", Channel::Scale, bone, t.scale);
+         if (!t.shear.empty())
+         {
+            appendChannelRow(rows, "shear", Channel::Shear, bone, t.shear);
+         }
       }
    }
    for (const auto& [slot, keys] : a.attachments)

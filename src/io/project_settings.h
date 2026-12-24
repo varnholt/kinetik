@@ -87,6 +87,7 @@ struct ProjectSettings
    LayerSource layerSource;  // empty file: the parts were not imported from a layered drawing
    nlohmann::ordered_json poses = nlohmann::ordered_json::array();
    nlohmann::ordered_json mixes = nlohmann::ordered_json::array();  // the mix preview's setups
+   std::map<std::string, double> meshDetails;                       // the detail each cut mesh was cut at, by "<skin>/<slot>/<attachment>"
 };
 
 std::optional<ProjectSettings> loadProjectSettings(const std::filesystem::path& path);

@@ -173,10 +173,11 @@ struct BoneTimelines
    Keys<double> rotate;
    Keys<Vec2> translate;
    Keys<Vec2> scale;
+   Keys<Vec2> shear;  // degrees added to the setup shear, as Spine's shear timeline
 
    bool isEmpty() const
    {
-      return rotate.empty() && translate.empty() && scale.empty();
+      return rotate.empty() && translate.empty() && scale.empty() && shear.empty();
    }
 };
 
@@ -246,7 +247,7 @@ struct Animation
    std::vector<int> playbackFrames() const;
 };
 
-// Calls `visit(keys)` on every key list of `animation`: the rotate, translate and scale keys of
+// Calls `visit(keys)` on every key list of `animation`: the rotate, translate, scale and shear keys of
 // each bone, then the attachment, IK, path, colour, draw order, event, physics and deform keys.
 // Takes const and mutable animations.
 template <typename AnimationType, typename Visit>
@@ -257,6 +258,7 @@ void forEachKeyList(AnimationType& animation, Visit&& visit)
       visit(timelines.rotate);
       visit(timelines.translate);
       visit(timelines.scale);
+      visit(timelines.shear);
    }
    for (auto& [slot, keys] : animation.attachments)
    {
