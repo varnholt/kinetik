@@ -10,7 +10,14 @@ elbow.
   removed points by hand (or the mesh came from a Spine file), **Detail** asks before it cuts the
   mesh again.
 - **M**: drag the points; double-click adds one, right-click removes one.
-- **Shift+W**: paint how strongly the points follow a bone (**More**, **Less**, **Smooth**).
+- **Bones** lists the bones the mesh follows. **Add a bone to follow** binds another one (its
+  weight starts at 0); the cross next to a bone stops following it, and its share goes to the
+  other bones.
+- Type exact weights: with the mesh tool (**M**) click a point, Shift+click more, then drag or
+  double-click the number next to a bone in **Bones**. The other bones share the rest.
+- **Shift+W**: paint how strongly the points follow a bone (**More**, **Less**, **Smooth**). The
+  brush's **Bone** lists the mesh's bones; the crosshair button (or Alt+click) picks one on the
+  stage.
   **Auto weights** starts over, **Plain picture** undoes the mesh.
 - While animating, **D** pushes points on this frame only, e.g. a cheek squashed by a punch.
 

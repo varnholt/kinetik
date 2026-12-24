@@ -108,10 +108,12 @@ void testMcpOverStdio(const Check& check)
        toolCall(12, "add_path", {{"parent", "root"}, {"points", {{0, 0}, {100, 50}}}}),
        toolCall(14, "follow_path", {{"bone", "arm"}, {"path", "path"}}),
        toolCall(13, "editor_screenshot", Json::object()),
-       toolCall(9, "set_keys", {{"animation", "jump"}, {"keys", {{{"frame", 0}}}}})}
+       toolCall(9, "set_keys", {{"animation", "jump"}, {"keys", {{{"frame", 0}}}}}),
+       toolCall(15, "set_mesh_bones", {{"part", "arm"}, {"add", {"root"}}}),
+       toolCall(16, "set_mesh_weight", {{"part", "arm"}, {"bone", "root"}, {"weight", 0.5}, {"points", {0, 1}}})}
    );
-   check(answers.size() == 14, "kinetik_mcp answers every request and no notification");
-   if (answers.size() != 14)
+   check(answers.size() == 16, "kinetik_mcp answers every request and no notification");
+   if (answers.size() != 16)
    {
       return;
    }
@@ -126,6 +128,7 @@ void testMcpOverStdio(const Check& check)
    check(isOk(answers.at(4)) && isOk(answers.at(5)) && isOk(answers.at(6)), "the agent adds a part, an animation and a key");
    check(isOk(answers.at(10)) && isOk(answers.at(11)) && isOk(answers.at(12)), "skin, mesh and path tools work without a window");
    check(isOk(answers.at(14)), "a bone can follow the path the agent just drew");
+   check(isOk(answers.at(15)) && isOk(answers.at(16)), "the agent chooses a mesh's bones and types a weight");
    check(!isOk(answers.at(13)), "a windowless editor cannot capture a screenshot");
    const Image upright = renderedPicture(answers.at(7), folder / "frame0.png");
    const Image turned = renderedPicture(answers.at(8), folder / "frame4.png");

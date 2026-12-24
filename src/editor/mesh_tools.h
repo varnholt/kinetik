@@ -40,6 +40,8 @@ private:
    bool handlePoints(Editor& editor, const StageView& stage);
    bool handleBrush(Editor& editor, const StageView& stage);
    void paint(Editor& editor, const StageView& stage);
+   void select(Editor& editor, int point) const;
+   void pickBone(Editor& editor, const StageView& stage) const;
 
    int _dragPoint = -1;
    bool _hasMoved = false;

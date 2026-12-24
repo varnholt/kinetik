@@ -2,6 +2,7 @@
 
 #include "agent/agent_arguments.h"
 #include "agent/agent_tools.h"
+#include "core/mesh_weights.h"
 #include "core/path_edits.h"
 #include "core/rig_building.h"
 #include "editor/editor.h"
@@ -59,6 +60,17 @@ Json boneAndPoint(const char* pointName, const std::string& pointDescription)
       {"bone", pointName}
    );
 }
+// Picks the part in Rig mode and gives its mesh; a part that does not bend is an error.
+const Mesh& pickedMeshOf(Editor& editor, const std::string& part)
+{
+   editor.selectPart(partNamed(projectInRigMode(editor).spine.rig, part));
+   const RegionAttachment* picture = editor.pickedPicture();
+   if ((picture == nullptr) || !picture->mesh)
+   {
+      throw ToolError("The part does not bend; make it bend with set_mesh first");
+   }
+   return *picture->mesh;
+}
 }  // namespace
 
 void AgentTools::addRigTools()
@@ -98,6 +110,68 @@ void AgentTools::addRigTools()
             }
          }
          return textResult(bend ? "Mesh enabled" : "Part is rigid");
+      }
+   );
+   add(
+      {"set_mesh_bones",
+       "Chooses the bones a bending part's mesh follows. An added bone starts with weight 0; a removed bone's share "
+       "goes to the mesh's other bones. Returns the bones it follows.",
+       objectSchema(
+          {{"part", stringProperty("Part name")},
+           {"add", stringListProperty("Optional: bones to follow too")},
+           {"remove", stringListProperty("Optional: bones to stop following")}},
+          {"part"}
+       )},
+      [this](const Json& args)
+      {
+         pickedMeshOf(_editor, args.at("part").get<std::string>());
+         for (const Json& name : args.value("add", Json::array()))
+         {
+            _editor.bindBoneToPickedMesh(boneNamed(_editor.rig(), name.get<std::string>()));
+         }
+         for (const Json& name : args.value("remove", Json::array()))
+         {
+            _editor.unbindBoneFromPickedMesh(boneNamed(_editor.rig(), name.get<std::string>()));
+         }
+         Json names = Json::array();
+         for (int bone : boundBones(*_editor.pickedPicture()->mesh))
+         {
+            names.push_back(_editor.rig().bones[bone].name);
+         }
+         return textResult("Follows: " + names.dump());
+      }
+   );
+   add(
+      {"set_mesh_weight",
+       "Sets how strongly mesh points of a bending part follow one of its bones (0 to 1); its other bones share the rest. "
+       "The points keep their place.",
+       objectSchema(
+          {{"part", stringProperty("Part name")},
+           {"bone", stringProperty("One of the bones the mesh follows")},
+           {"weight", numberProperty("0 to 1")},
+           {"points",
+            {{"type", "array"}, {"items", {{"type", "integer"}}}, {"description", "Optional: point indices; all points if left out"}}}},
+          {"part", "bone", "weight"}
+       )},
+      [this](const Json& args)
+      {
+         const Mesh& mesh = pickedMeshOf(_editor, args.at("part").get<std::string>());
+         const int bone = boneNamed(_editor.rig(), args.at("bone").get<std::string>());
+         const std::vector<int> bound = boundBones(mesh);
+         if (std::ranges::find(bound, bone) == bound.end())
+         {
+            throw ToolError("The mesh does not follow that bone; add it with set_mesh_bones first");
+         }
+         std::vector<int> points = args.value("points", std::vector<int>{});
+         if (points.empty())
+         {
+            for (int point = 0; point < mesh.pointCount(); ++point)
+            {
+               points.push_back(point);
+            }
+         }
+         _editor.setWeightOnPickedMesh(points, bone, args.at("weight").get<double>());
+         return textResult("Weight set on " + std::to_string(points.size()) + " points");
       }
    );
    add(

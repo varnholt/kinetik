@@ -8,6 +8,7 @@
 
 #include <IconsFontAwesome6.h>
 
+#include "core/mesh_weights.h"
 #include "core/rig_building.h"
 #include "editor/editor.h"
 #include "editor/theme.h"
@@ -18,6 +19,8 @@ namespace
 constexpr const char* partPayload = "RIG_PART";
 constexpr const char* bonePayload = "RIG_BONE";
 constexpr float labelWidth = 84.0f;
+constexpr float weightColumn = 0.5f;  // where the typed weights start on a bone's row
+constexpr float weightDragSpeed = 0.005f;
 constexpr float listShare = 0.4f;  // of the panel's free height, for the parts list
 constexpr int minimumListRows = 4;
 
@@ -416,6 +419,7 @@ void RigPanel::drawBend(Editor& editor)
       return;
    }
    drawDetail(editor, *picture->mesh);
+   drawMeshBones(editor, *picture->mesh);
    const float half = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) / 2;
    if (ImGui::Button(ICON_FA_ROTATE "  Auto weights", {half, 0}))
    {
@@ -503,6 +507,91 @@ void RigPanel::drawCutAgainQuestion(Editor& editor)
    ImGui::EndPopup();
 }
 
+// The bones the mesh follows, each with its share of the selected points, which can be typed.
+void RigPanel::drawMeshBones(Editor& editor, const Mesh& mesh)
+{
+   const Rig& rig = editor.rig();
+   const std::vector<int> bound = boundBones(mesh);
+   const std::vector<int> points = editor.selectedMeshPoints();
+   const std::string heading =
+      points.empty() ? std::string("Bones") : ("Bones: weights of " + std::to_string(points.size()) + " selected points");
+   ui::heading(heading.c_str());
+   const float removeWidth = ImGui::GetFrameHeight();
+   for (int bone : bound)
+   {
+      ImGui::PushID(bone);
+      const std::string label = std::string(boneIcon(rig, bone)) + "  " + rig.bones[bone].name;
+      ImGui::AlignTextToFramePadding();
+      ImGui::TextUnformatted(label.c_str());
+      if (!points.empty())
+      {
+         drawTypedWeight(editor, mesh, points, bone, removeWidth);
+      }
+      ImGui::SameLine(ImGui::GetContentRegionMax().x - removeWidth);
+      if (ui::iconButton(ICON_FA_XMARK, "Stop following this bone: its share goes to the mesh's other bones", nullptr, bound.size() > 1))
+      {
+         editor.unbindBoneFromPickedMesh(bone);
+      }
+      ImGui::PopID();
+   }
+   drawAddMeshBone(editor, bound);
+   if (points.empty())
+   {
+      ui::hint("To type weights, pick points with the mesh tool (M): click one, Shift+click more.");
+   }
+   ImGui::Spacing();
+}
+
+// The average weight of `bone` on the selected points; dragging or typing sets it on all of them.
+void RigPanel::drawTypedWeight(Editor& editor, const Mesh& mesh, const std::vector<int>& points, int bone, float rightSpace)
+{
+   ImGui::SameLine(ImGui::GetContentRegionMax().x * weightColumn);
+   ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - rightSpace - ImGui::GetStyle().ItemSpacing.x);
+   const std::vector<double> weights = weightsOf(mesh, bone);
+   double total = 0;
+   for (int point : points)
+   {
+      total += weights[point];
+   }
+   float weight = static_cast<float>(total / static_cast<double>(points.size()));
+   const bool isChanged = ImGui::DragFloat("##weight", &weight, weightDragSpeed, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+   if (ImGui::IsItemActivated())
+   {
+      editor.beginEdit("set weight");
+   }
+   if (isChanged)
+   {
+      editor.changePickedMesh([&](Mesh& changed) { setWeight(editor.rig(), changed, points, bone, weight); });
+   }
+   ui::tooltip("How strongly the selected points follow this bone (their average). Drag, or double-click to type it.");
+}
+
+void RigPanel::drawAddMeshBone(Editor& editor, const std::vector<int>& bound)
+{
+   const Rig& rig = editor.rig();
+   ImGui::SetNextItemWidth(-1);
+   const bool isOpen = ImGui::BeginCombo("##add bone", ICON_FA_PLUS "  Add a bone to follow", ImGuiComboFlags_HeightLarge);
+   ui::tooltip("The mesh can follow this bone too; its weight starts at 0, then paint or type it");
+   if (!isOpen)
+   {
+      return;
+   }
+   for (int bone = 0; bone < static_cast<int>(rig.bones.size()); ++bone)
+   {
+      const bool isBound = std::ranges::find(bound, bone) != bound.end();
+      if (isBound || rig.isIkTarget(bone) || (rig.bones[bone].parent < 0))
+      {
+         continue;
+      }
+      const std::string label = std::string(boneIcon(rig, bone)) + "  " + rig.bones[bone].name;
+      if (ImGui::Selectable(label.c_str()))
+      {
+         editor.bindBoneToPickedMesh(bone);
+      }
+   }
+   ImGui::EndCombo();
+}
+
 void RigPanel::drawWeightBrush(Editor& editor)
 {
    MeshSettings& settings = editor.meshSettings;
@@ -522,18 +611,14 @@ void RigPanel::drawWeightBrush(Editor& editor)
    {
       return;
    }
-   const bool isBoneValid = (settings.brushBone >= 0) && (settings.brushBone < static_cast<int>(rig.bones.size()));
-   const int bone = isBoneValid ? settings.brushBone : rig.slots[editor.selectedPart()].bone;
-   ui::property("Bone", "The bone the brush paints; red points follow it fully, blue not at all");
-   ImGui::SetNextItemWidth(-1);
+   const int bone = editor.brushBone();
+   const RegionAttachment* picture = editor.pickedPicture();
+   ui::property("Bone", "The bone the brush paints, one of the mesh's bones; red points follow it fully, blue not at all");
+   ImGui::SetNextItemWidth(-(ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.x));
    if (ImGui::BeginCombo("##brush bone", rig.bones[bone].name.c_str()))
    {
-      for (int candidate = 0; candidate < static_cast<int>(rig.bones.size()); ++candidate)
+      for (int candidate : boundBones(*picture->mesh))
       {
-         if (rig.isIkTarget(candidate))
-         {
-            continue;
-         }
          const std::string label = std::string(boneIcon(rig, candidate)) + "  " + rig.bones[candidate].name;
          if (ImGui::Selectable(label.c_str(), candidate == bone))
          {
@@ -541,6 +626,11 @@ void RigPanel::drawWeightBrush(Editor& editor)
          }
       }
       ImGui::EndCombo();
+   }
+   ImGui::SameLine();
+   if (ui::toggleButton(ICON_FA_CROSSHAIRS, settings.isPickingBone, "Pick the bone on the stage: click near it", "Alt+click"))
+   {
+      settings.isPickingBone = !settings.isPickingBone;
    }
    ui::property("Size");
    ImGui::SetNextItemWidth(-1);

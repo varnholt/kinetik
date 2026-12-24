@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Meshes: **Rig > Bend > Bones** lists the bones a mesh follows, with buttons to add and remove one. Select points with the mesh tool (click, Shift+click) to see and type each bone's exact weight. The weight brush lists only the mesh's bones and can pick one on the stage (crosshair button or Alt+click). AI agents get `set_mesh_bones` and `set_mesh_weight`.
 - **Rig > Bend > Detail** shows the detail the picked mesh was cut at, and it is saved with the project. A mesh with points placed by hand or read from a Spine file shows "hand-placed points", and letting go of the slider asks before cutting it again. It used to show one value for every mesh and replace hand-placed points without a word.
 - **Export**: **Both directions** and **Merge repeated frames** moved under **Pixel art** and are greyed out without a pixel art format, because only pixel art exports use them. They used to sit under the general options, which looked as if Spine, PNG and video exports were mirrored too.
 - A new character starts with neutral export settings: no animation name prefix, no palette or grid marker, and the engine file points at the character's own sprite sheet. It used to start with the player example's `player_` prefix, `data/sprites/spriteset.png`, `palette.json` and `grid_marker`.

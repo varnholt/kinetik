@@ -1,3 +1,5 @@
+#include <algorithm>
+
 #include "core/mesh_binding.h"
 #include "core/mesh_edits.h"
 #include "core/mesh_weights.h"
@@ -64,6 +66,63 @@ void Editor::autoWeightPickedPart()
 {
    const int slot = _selectedPart;
    editRig("auto weights", [&] { changePickedMesh([&](Mesh& mesh) { autoWeights(rig(), slot, mesh); }); });
+}
+
+void Editor::bindBoneToPickedMesh(int bone)
+{
+   editRig("add mesh bone", [&] { changePickedMesh([&](Mesh& mesh) { bindBone(rig(), mesh, bone); }); });
+   meshSettings.brushBone = bone;  // a bone is added to be weighted next
+}
+
+void Editor::unbindBoneFromPickedMesh(int bone)
+{
+   const RegionAttachment* picture = pickedPicture();
+   if ((picture == nullptr) || !picture->mesh || (boundBones(*picture->mesh).size() <= 1))
+   {
+      showStatus("A bending part follows at least one bone");
+      return;
+   }
+   editRig("remove mesh bone", [&] { changePickedMesh([&](Mesh& mesh) { unbindBone(rig(), mesh, bone); }); });
+}
+
+void Editor::setWeightOnPickedMesh(const std::vector<int>& points, int bone, double weight)
+{
+   editRig("set weight", [&] { changePickedMesh([&](Mesh& mesh) { setWeight(rig(), mesh, points, bone, weight); }); });
+}
+
+int Editor::brushBone()
+{
+   const RegionAttachment* picture = pickedPicture();
+   if ((picture == nullptr) || !picture->mesh)
+   {
+      return -1;
+   }
+   const std::vector<int> bound = boundBones(*picture->mesh);
+   const auto isBound = [&](int bone) { return std::ranges::find(bound, bone) != bound.end(); };
+   if (isBound(meshSettings.brushBone))
+   {
+      return meshSettings.brushBone;
+   }
+   const int own = rig().slots[_selectedPart].bone;
+   return (isBound(own) || bound.empty()) ? own : bound.front();
+}
+
+std::vector<int> Editor::selectedMeshPoints()
+{
+   const RegionAttachment* picture = pickedPicture();
+   if ((picture == nullptr) || !picture->mesh || (meshSettings.selectedPointsPart != _selectedPart))
+   {
+      return {};
+   }
+   std::vector<int> points = meshSettings.selectedPoints;
+   std::erase_if(points, [&](int point) { return point >= picture->mesh->pointCount(); });
+   return points;
+}
+
+void Editor::selectMeshPoints(std::vector<int> points)
+{
+   meshSettings.selectedPoints = std::move(points);
+   meshSettings.selectedPointsPart = _selectedPart;
 }
 
 void Editor::changePickedMesh(const std::function<void(Mesh&)>& change)
