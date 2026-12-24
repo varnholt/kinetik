@@ -5,10 +5,12 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <numbers>
 #include <string>
 
 #include "check.h"
 #include "core/animation_mixer.h"
+#include "core/key_edits.h"
 #include "core/physics.h"
 #include "core/sway.h"
 #include "io/spine_json.h"
@@ -242,7 +244,10 @@ void testSpineRoundTrip(const Check& check)
    check(near(rig.referenceScale, 50), "the reference scale is read");
    const Animation& run = loaded.document.animations.front();
    check(run.frameCount == 12, "physics keys count towards the animation's length");
-   check((run.physics.at(0).wind.size() == 2) && (run.physics.at(0).resets == std::vector<int>{6}), "physics keys and resets are read");
+   check(
+      (run.physics.at(0).wind.size() == 2) && (run.physics.at(0).resets.size() == 1) && (run.physics.at(0).resets[0].frame == 6),
+      "physics keys and resets are read"
+   );
    check(run.physics.contains(allPhysicsConstraints), "keys for every constraint are read");
    check(hasSway(rig, run), "an existing Spine file with physics sways");
    check(largest(swayOf(rig, run, 2)) > 0.5, "the tail swings when the body moves");
@@ -258,9 +263,13 @@ void testSpineRoundTrip(const Check& check)
    const Animation& runAgain = again.document.animations.front();
    check(again.document.rig.physicsConstraints.front().setup == tail.setup, "physics settings survive a save");
    check(
-      runAgain.physics.at(0).wind[1].value == 0.0 && (runAgain.physics.at(0).resets == std::vector<int>{6}), "physics keys survive a save"
+      runAgain.physics.at(0).wind[1].value == 0.0 && (runAgain.physics.at(0).resets.size() == 1) &&
+         (runAgain.physics.at(0).resets[0].frame == 6),
+      "physics keys survive a save"
    );
    check(samePoses(framePoses(again.document.rig, runAgain), framePoses(rig, run), 1e-9), "the sway is the same after a save");
+   const PhysicsConstraintData& tailAgain = again.document.rig.physicsConstraints.front();
+   check((tailAgain.order == tail.order) && (tailAgain.fps == tail.fps), "the constraint's order and fps survive a save");
 
    SpineDocument made;
    made.rig = makeHairRig();
@@ -293,17 +302,149 @@ void testMixPlaysSway(const Check& check)
    makeSway(rig, hairBone, swayStyles().front());
    const std::vector<Animation> animations{makeDash()};
    constexpr int frame = 5;
-   const double seconds = (frame + 0.5) * thirtyFps / 1000.0;
+   const double seconds = frame * thirtyFps / 1000.0;
    const Pose mixed = mixTracks(rig, animations, {{{{0, 0.2}}, 1.0}}, seconds);
    const double swaying = framePose(rig, animations[0], frame).bones[hairBone].rotation;
    check(near(mixed.bones[hairBone].rotation, swaying), "the mix shows the hair swaying");
    check(!near(swaying, samplePose(rig, animations[0], frame).bones[hairBone].rotation), "the sway differs from the keys");
+}
+
+// An animation that holds the head at `x` all the time.
+Animation makeHold(const std::string& name, double x)
+{
+   Animation hold;
+   hold.name = name;
+   hold.frameCount = 12;
+   hold.frameMilliseconds = thirtyFps;
+   setKey(hold.bones[1].translate, 0, Vec2{x, 0});
+   return hold;
+}
+
+// As in a game, the sway follows the mixed movement: a crossfade between two still poses moves the
+// head, and the hair swings behind it, carried on into the next animation.
+void testMixSwaysOnTheMixedMovement(const Check& check)
+{
+   Rig rig = makeHairRig();
+   makeSway(rig, hairBone, swayStyles().front());
+   const std::vector<Animation> animations{makeHold("left", 0), makeHold("right", 100)};
+   check(largest(swayOf(rig, animations[0], hairBone)) < 1e-6, "a still pose alone does not sway");
+   const std::vector<MixTrack> leftThenRight{{{{0, 0.2}, {1, 0.2}}, 1.0}};
+   const double afterFade = playthroughSeconds(animations[0]) + 0.25;
+   const Pose mixed = mixTracks(rig, animations, leftThenRight, afterFade);
+   const double keyed = samplePose(rig, animations[1], 0).bones[hairBone].rotation;
+   check(std::abs(mixed.bones[hairBone].rotation - keyed) > 1.0, "the hair swings behind the crossfade");
+
+   MixPlayer player(rig, animations, leftThenRight);
+   player.poseAt(afterFade);
+   constexpr double nextRound = 0.05;
+   const double carried = player.poseAt(nextRound).bones[hairBone].rotation;
+   const double fromRest = mixTracks(rig, animations, leftThenRight, nextRound).bones[hairBone].rotation;
+   check(std::abs(carried - fromRest) > 1.0, "the sway carries on when the mix starts over");
+   check(samePoses({MixPlayer(rig, animations, leftThenRight).poseAt(afterFade)}, {mixed}, 0.0), "the same mix time gives the same pose");
+}
+
+// A pin the tip of the strand aims at with IK; the strand above it sways.
+Rig makePinnedHairRig()
+{
+   Rig rig = makeHairRig();
+   rig.bones.push_back({"pin", 0, {40, 30}, 0, {1, 1}, 0, ""});
+   IkConstraintData aim;
+   aim.name = "aim";
+   aim.bones = {hairTip};
+   aim.target = static_cast<int>(rig.bones.size()) - 1;
+   aim.order = rig.nextConstraintOrder();
+   rig.ikConstraints.push_back(aim);
+   makeSway(rig, hairBone, swayStyles().front());
+   return rig;
+}
+
+// How far (radians) the tip of the strand points away from the pin.
+double aimError(const Rig& rig, const Pose& pose)
+{
+   const WorldPose world = solveWorld(rig, pose);
+   const Affine& tip = world.bones[hairTip];
+   const Vec2 toPin = world.origin(static_cast<int>(rig.bones.size()) - 1) - world.origin(hairTip);
+   const double pointing = std::atan2(tip.c, tip.a);
+   return std::abs(std::remainder(std::atan2(toPin.y, toPin.x) - pointing, 2.0 * std::numbers::pi));
+}
+
+// Physics runs in its place among the constraints, as in Spine: a sway made in Kinetik runs after
+// all IK, so IK does not pull the swayed bones back; one ordered before an IK constraint is
+// followed by it.
+void testPhysicsRunsInSpineOrder(const Check& check)
+{
+   Rig rig = makePinnedHairRig();
+   const Animation dash = makeDash();
+   constexpr int frame = 8;
+   check(rig.physicsConstraints.front().order > rig.ikConstraints.front().order, "a new sway runs after the IK");
+   const Pose swayed = framePose(rig, dash, frame);
+   check(aimError(rig, swayed) > 0.01, "the sway after IK moves the aimed tip along with the strand");
+   check(aimError(rig, samplePose(rig, dash, frame)) < 1e-6, "without the sway the IK aims the tip at the pin");
+
+   rig.ikConstraints.front().order = rig.nextConstraintOrder();
+   check(aimError(rig, framePose(rig, dash, frame)) < 1e-6, "an IK constraint after the sway aims the tip again");
+}
+
+// Spine works the sway out in steps of 1 / fps of each constraint.
+void testPhysicsStepFollowsFps(const Check& check)
+{
+   Rig rig = makeHairRig();
+   makeSway(rig, hairBone, swayStyles().front());
+   const Animation dash = makeDash();
+   const std::vector<double> sixty = swayOf(rig, dash, hairBone);
+   for (PhysicsConstraintData& data : rig.physicsConstraints)
+   {
+      data.fps = 30;
+   }
+   const std::vector<double> thirty = swayOf(rig, dash, hairBone);
+   check(largest(thirty) > 5.0, "a sway at 30 steps a second still swings");
+   check(std::abs(largest(thirty) - largest(sixty)) > 1e-3, "fewer steps a second change the sway, as in Spine");
+   check(swayOf(rig, dash, hairBone) == thirty, "the same fps gives the same sway every time");
+}
+
+// Physics keys are edited in the dopesheet like any other keys.
+void testPhysicsKeysAreEditable(const Check& check)
+{
+   Rig rig = makeHairRig();
+   makeSway(rig, hairBone, swayStyles().front());
+   Animation dash = makeDash();
+   setKey(dash.physics[0].wind, 4, 20.0);
+   setKey(dash.physics[0].resets, 10, PhysicsReset{});
+   setKey(dash.physics[allPhysicsConstraints].mix, 2, 0.5);
+   const std::vector<KeyRef> keys = allKeys(dash);
+   const KeyRef wind{Channel::PhysicsWind, 0, 4};
+   const KeyRef reset{Channel::PhysicsReset, 0, 10};
+   const KeyRef mix{Channel::PhysicsMix, allPhysicsConstraints, 2};
+   check(
+      std::ranges::count(keys, wind) + std::ranges::count(keys, reset) + std::ranges::count(keys, mix) == 3,
+      "physics keys and resets are keys of the animation"
+   );
+   check(keysOnFrame(dash, 10) == KeySelection{reset}, "a reset shows on its frame");
+
+   const KeySelection moved = moveSelectedKeys(dash, {wind, reset}, 3);
+   check((moved == KeySelection{{Channel::PhysicsWind, 0, 7}, {Channel::PhysicsReset, 0, 13}}), "physics keys move like others");
+   check((dash.physics.at(0).wind.front().frame == 7) && near(dash.physics.at(0).wind.front().value, 20), "a moved key keeps its value");
+
+   const KeyClipboard copied = copyKeys(dash, moved);
+   const KeySelection pasted = pasteKeys(dash, copied, 20, std::nullopt);
+   check(
+      pasted.size() == 2 && (dash.physics.at(0).wind.size() == 2) && (dash.physics.at(0).resets.size() == 2), "physics keys copy and paste"
+   );
+
+   deleteKeys(dash, pasted);
+   check((dash.physics.at(0).wind.size() == 1) && (dash.physics.at(0).resets.size() == 1), "deleting physics keys leaves the others");
+   deleteKeys(dash, keysOfSelectedChannels(dash, {mix}));
+   check(!dash.physics.contains(allPhysicsConstraints), "deleting the last physics keys removes their timelines");
 }
 }  // namespace
 
 void testPhysics(const Check& check)
 {
    testMixPlaysSway(check);
+   testMixSwaysOnTheMixedMovement(check);
+   testPhysicsRunsInSpineOrder(check);
+   testPhysicsStepFollowsFps(check);
+   testPhysicsKeysAreEditable(check);
    testSwaySettles(check);
    testSwayIsDeterministic(check);
    testLoopPreroll(check);

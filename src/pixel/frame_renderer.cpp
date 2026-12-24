@@ -152,9 +152,12 @@ SpriteFrames renderMixSprites(const Project& project, const MixSetup& mix, int s
    const int count = std::max(1, static_cast<int>(std::ceil((length / stepSeconds) - endTolerance)));
    const int durationMs = std::max(1, static_cast<int>(std::lround((*shortest)->frameMilliseconds / mix.speed)));
    const CellLayout cell = project.cellOf(used.front());
+   // One round first, so the sway at the GIF's end flows into its start as the mix repeats.
+   MixPlayer player(project.spine.rig, project.spine.animations, mix.tracks);
+   player.poseAt(length);
    for (int i = 0; i < count; ++i)
    {
-      const Pose pose = mixTracks(project.spine.rig, project.spine.animations, mix.tracks, i * stepSeconds);
+      const Pose pose = player.poseAt(i * stepSeconds);
       appendFrame(result, renderSprite(project, pose, cell, skin), durationMs, i, mergeIdentical);
    }
    return result;

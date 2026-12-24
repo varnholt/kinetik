@@ -461,8 +461,9 @@ void testRoundTrip(const Check& check)
    check((path != nullptr) && (path->pointCount() == 2) && (path->vertices[4].bindings.at(0).bone == 3), "bound path vertices load");
    const std::vector<ConstraintStep> steps = rig.constraintSolveOrder();
    check(
-      (steps.size() == 3) && (steps[0].kind == ConstraintStep::Kind::Transform) && (steps[1].kind == ConstraintStep::Kind::Ik),
-      "constraints run in the file's order"
+      (steps.size() == 4) && (steps[0].kind == ConstraintStep::Kind::Transform) && (steps[1].kind == ConstraintStep::Kind::Physics) &&
+         (steps[2].kind == ConstraintStep::Kind::Ik),
+      "constraints run in the file's order, physics among them as in Spine"
    );
    const Animation& swing = loaded.document.animations.at(0);
    const PathTimelines& timelines = swing.paths.at(0);
@@ -475,10 +476,10 @@ void testRoundTrip(const Check& check)
 
    const OrderedJson saved = toSpineJson(loaded.document);
    check(
-      saved["transform"][0]["order"] == 0 && saved["ik"][0]["order"] == 1 && saved["path"][0]["order"] == 2,
+      saved["transform"][0]["order"] == 0 && saved["ik"][0]["order"] == 2 && saved["path"][0]["order"] == 3,
       "constraint orders are written without gaps"
    );
-   check(saved["physics"][0]["order"] == 3, "physics runs after IK and paths, as in the editor");
+   check(saved["physics"][0]["order"] == 1, "physics keeps its place among the constraints, as in Spine");
    const SpineLoadResult again = loadSpineJson(writeTemporary("paths_saved.json", saved.dump()), {});
    check(again.ok, "the saved skeleton loads again");
    if (!again.ok)
