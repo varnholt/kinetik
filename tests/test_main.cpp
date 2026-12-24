@@ -1373,6 +1373,28 @@ void testRigSaving()
       std::filesystem::equivalent(linked.resolve(linked.settings.layerSource.file), folder / "hero.psd"),
       "a character saved somewhere else still finds its layered file"
    );
+
+   std::filesystem::create_directories(folder / "game");
+   savePng(filledImage(8, 8, {0, 255, 0, 255}), folder / "game" / "sheet.png");
+   std::ofstream(folder / "game" / "animations.json") << "{}";
+   Project referenced = *opened;
+   referenced.settings.reference.sheet = "game/sheet.png";
+   referenced.settings.reference.animations = "game/animations.json";
+   referenced.moveTo(folder / "far" / "away" / "hero.kinetik.json", "hero.json");
+   check(
+      std::filesystem::equivalent(referenced.resolve(referenced.settings.reference.sheet), folder / "game" / "sheet.png") &&
+         std::filesystem::equivalent(referenced.resolve(referenced.settings.reference.animations), folder / "game" / "animations.json") &&
+         !std::filesystem::path(referenced.settings.reference.sheet).is_absolute(),
+      "a character saved somewhere else still finds its reference sheet, through a relative path"
+   );
+
+   Project nested = *opened;
+   const std::string nestedImage = nested.addImage("arms/left", filledImage(6, 6, {255, 255, 0, 255}));
+   nested.moveTo(folder / "nested" / "hero.kinetik.json", "hero.json");
+   check(
+      nested.save() && std::filesystem::exists(folder / "nested" / "hero_images" / (nestedImage + ".png")),
+      "images in subfolders are saved along when the character is saved somewhere else"
+   );
 }
 
 void testMixSetups()
