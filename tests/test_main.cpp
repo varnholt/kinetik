@@ -1788,6 +1788,7 @@ int main(int argc, char** argv)
    testPaths(check);
    testSequences(check);
    testTransformConstraints(check);
+   testClipping(check);
    testPhysics(check);
    testMotionPath(check);
    testSmoothOutput(check);

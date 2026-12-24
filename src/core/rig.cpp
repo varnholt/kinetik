@@ -80,6 +80,17 @@ int Rig::physicsConstraintOn(int bone) const
    return (it == physicsConstraints.end()) ? -1 : static_cast<int>(it - physicsConstraints.begin());
 }
 
+const ClippingAttachment* Rig::findClipping(int slot, const std::string& name) const
+{
+   if ((slot < 0) || (slot >= static_cast<int>(slots.size())))
+   {
+      return nullptr;
+   }
+   const auto& clippings = slots[slot].clippings;
+   const auto it = std::ranges::find(clippings, name, &ClippingAttachment::name);
+   return (it == clippings.end()) ? nullptr : &*it;
+}
+
 const BoundingBoxAttachment* Rig::findBoundingBox(int slot, const std::string& name) const
 {
    if ((slot < 0) || (slot >= static_cast<int>(slots.size())))
@@ -158,6 +169,10 @@ std::vector<std::string> Rig::attachmentNames(int slot) const
    for (const RegionAttachment& attachment : slots[slot].attachments)
    {
       add(attachment.name);
+   }
+   for (const ClippingAttachment& clipping : slots[slot].clippings)
+   {
+      add(clipping.name);
    }
    for (const Skin& skin : skins)
    {

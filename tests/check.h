@@ -34,6 +34,8 @@ void testPaths(const Check& check);
 
 // Pictures playing a list of images: Spine's sequence attachments (test_sequences.cpp).
 void testSequences(const Check& check);
+// Masks: Spine's clipping attachments (test_clipping.cpp).
+void testClipping(const Check& check);
 
 // Follow-through: physics constraints, their simulation, baking and Spine files (test_physics.cpp).
 void testPhysics(const Check& check);

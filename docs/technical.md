@@ -8,7 +8,7 @@ Spine 4.x JSON, read and written:
 
 - bones (with shear and all transform modes), slots, skins, events
 - region attachments, meshes with weights, linked meshes, paths, bounding boxes (hitboxes),
-  sequences (pictures playing numbered images)
+  clipping masks (drawn, and saved as they were), sequences (pictures playing numbered images)
 - IK (bend, mix, softness, stretch, compress, uniform), transform constraints (world and local,
   absolute and relative, offsets and mixes), path constraints, physics constraints
   (Spine 4.2)

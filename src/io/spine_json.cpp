@@ -592,6 +592,30 @@ void readBoundingBoxes(const OrderedJson& attachments, Rig& rig)
    }
 }
 
+// The masks of the default skin, after all slots are known (a mask names the slot it ends at).
+void readClippings(const OrderedJson& attachments, Rig& rig)
+{
+   for (const auto& [slotName, entries] : attachments.items())
+   {
+      const int slot = rig.findSlot(slotName);
+      if (slot < 0)
+      {
+         continue;
+      }
+      for (const auto& [name, a] : entries.items())
+      {
+         if (a.value("type", "") != "clipping")
+         {
+            continue;
+         }
+         const OrderedJson vertices = a.value("vertices", OrderedJson::array());
+         const size_t count = a.contains("vertexCount") ? a["vertexCount"].get<size_t>() : vertices.size() / 2;
+         ClippingAttachment clipping{name, readInfluences(vertices, count, rig.slots[slot].bone), rig.findSlot(a.value("end", ""))};
+         rig.slots[slot].clippings.push_back(std::move(clipping));
+      }
+   }
+}
+
 void readSkins(const OrderedJson& root, Rig& rig)
 {
    forEachSkin(
@@ -604,6 +628,7 @@ void readSkins(const OrderedJson& root, Rig& rig)
                attachments, rig, [&rig](int slot, const RegionAttachment& region) { rig.slots[slot].attachments.push_back(region); }
             );
             readBoundingBoxes(attachments, rig);
+            readClippings(attachments, rig);
             readPathAttachments(attachments, rig);
             return;
          }
@@ -1858,6 +1883,43 @@ void writeBoundingBoxes(const Rig& rig, OrderedJson& root)
    }
 }
 
+// Writes the rig's masks into the default skin. An entry keeps its other fields (colour), and its
+// numbers as written when its outline did not change.
+void writeClippings(const Rig& rig, OrderedJson& root)
+{
+   const bool hasClippings = std::ranges::any_of(rig.slots, [](const SlotData& slot) { return !slot.clippings.empty(); });
+   if (!hasClippings)
+   {
+      return;
+   }
+   OrderedJson& skin = defaultSkinAttachmentsForWriting(root);
+   for (const SlotData& slot : rig.slots)
+   {
+      for (const ClippingAttachment& clipping : slot.clippings)
+      {
+         OrderedJson& out = skin[slot.name][clipping.name];
+         const OrderedJson vertices = out.value("vertices", OrderedJson::array());
+         const bool isSame = (out.value("type", "") == "clipping") &&
+                             (readInfluences(vertices, clipping.points.size(), slot.bone) == clipping.points) &&
+                             (out.value("vertexCount", vertices.size() / 2) == clipping.points.size());
+         out["type"] = "clipping";
+         if (clipping.endSlot >= 0)
+         {
+            out["end"] = rig.slots[clipping.endSlot].name;
+         }
+         else
+         {
+            out.erase("end");
+         }
+         if (!isSame)
+         {
+            out["vertexCount"] = clipping.points.size();
+            out["vertices"] = writtenVertices(clipping.points, slot.bone);
+         }
+      }
+   }
+}
+
 // Writes the rig's paths into the default skin, which a rig without paths leaves alone.
 void writePaths(const Rig& rig, OrderedJson& root)
 {
@@ -2320,6 +2382,7 @@ OrderedJson toSpineJson(const SpineDocument& document)
    writePhysicsSetup(rig, root);
    writeSkins(rig, root);
    writeBoundingBoxes(rig, root);
+   writeClippings(rig, root);
    writePaths(rig, root);
    writePathConstraints(rig, root);
    writeTransformConstraints(rig, root);
