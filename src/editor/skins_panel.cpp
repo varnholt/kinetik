@@ -163,8 +163,13 @@ void SkinsPanel::addSkin(Editor& editor, bool copyShown)
       skin.attachments = rig.skins[shown].attachments;
    }
    editor.edit(copyShown ? "duplicate skin" : "new skin", [&] { editor.project().spine.rig.skins.push_back(skin); });
-   editor.showSkin(static_cast<int>(editor.rig().skins.size()) - 1);
-   editor.showStatus("Added the skin " + skin.name + ": pick images for its parts below");
+   const int added = static_cast<int>(editor.rig().skins.size()) - 1;
+   editor.showSkin(added);
+   editor.bringToFront(windowName);
+   // The new skin's name is ready to type over, so it gets a real name right away.
+   _renamedSkin = added;
+   std::snprintf(_renameBuffer, sizeof(_renameBuffer), "%s", skin.name.c_str());
+   editor.showStatus("Added the skin " + skin.name + ": type its name, then pick images for its parts below");
 }
 
 void SkinsPanel::deleteSkin(Editor& editor, int skin)

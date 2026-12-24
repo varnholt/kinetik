@@ -353,11 +353,7 @@ void Editor::drawFrame()
    _toolbar->draw(*this);
    drawDockspace();
 
-   if (hasProject())
-   {
-      applyGraphToggle();
-   }
-   else
+   if (!hasProject())
    {
       drawWelcome();
    }
@@ -368,7 +364,9 @@ void Editor::drawFrame()
       Panel& panel = *_panels[i];
       if (hasProject() || !panel.needsProject())
       {
+         focusTabBeforeDrawing(panel);
          panel.draw(*this);
+         forgetTabOnceShown(panel);
       }
    }
    drawOpenPopup();
