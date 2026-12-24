@@ -34,9 +34,9 @@ void Editor::choosePathToOpen()
    {
       _openRequested = true;
    }
-   else if (const auto file = askForFileToOpen(FileChoice::ProjectOrDrawing))
+   else
    {
-      openFile(*file);
+      askForFileToOpen(FileChoice::ProjectOrDrawing, [this](const std::filesystem::path& file) { openFile(file); });
    }
 }
 
