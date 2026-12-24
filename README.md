@@ -6,6 +6,10 @@
 Bone animation for 2D characters, made for artists. Build a character from your drawing, pose it
 by its hands and feet, and get smooth frames, game files, videos or pixel-art sprites out.
 
+**Try it in your browser:** [varnholt.github.io/kinetik](https://varnholt.github.io/kinetik/), nothing to
+install. Projects save as a zip download. Motion from video, the live camera, the live game link, MP4 and WebM
+export and compiled add-ons need the desktop version.
+
 [![Kinetik in 18 seconds: the dragon breathing fire, its tail on a path, its second skin, the player's animations, the walk copied onto the robot and the pixel-art sprite](docs/media/demo.gif)](docs/media/demo.mp4)
 
 The clip is also a [sharper video](docs/media/demo.mp4). Every frame of it was exported from the examples with
