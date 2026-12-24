@@ -5,11 +5,11 @@
 #include <cmath>
 #include <future>
 #include <optional>
-#include <thread>
 #include <vector>
 
 #include "core/clipping.h"
 #include "core/mesh_binding.h"
+#include "core/thread_count.h"
 
 namespace
 {
@@ -571,9 +571,7 @@ void renderPose(
       }
    };
    const int bandCount =
-      options.isSplitIntoBands
-         ? std::clamp(canvas.height / minimumBandRows, 1, static_cast<int>(std::max(1u, std::thread::hardware_concurrency())))
-         : 1;
+      options.isSplitIntoBands ? std::clamp(canvas.height / minimumBandRows, 1, static_cast<int>(usableThreadCount())) : 1;
    std::vector<std::future<void>> bands;
    for (int band = 1; band < bandCount; ++band)
    {

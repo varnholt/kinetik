@@ -25,6 +25,9 @@ std::filesystem::path executableFolder()
       path.resize(path.size() * 2);
    }
    return std::filesystem::path(path).parent_path();
+#elif defined(__EMSCRIPTEN__)
+   // a browser page has no program file: its files (the examples) are placed at the root
+   return "/";
 #elif defined(__APPLE__)
    uint32_t size = 0;
    _NSGetExecutablePath(nullptr, &size);

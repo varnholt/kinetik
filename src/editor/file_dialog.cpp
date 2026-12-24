@@ -11,7 +11,7 @@
 #include <shellapi.h>
 
 #include <cwchar>
-#else
+#elif !defined(__EMSCRIPTEN__)
 #include <spawn.h>
 #include <sys/wait.h>
 
@@ -33,7 +33,8 @@ struct FileFilter
 
 constexpr FileFilter allFiles{"All files", "*"};
 
-std::vector<FileFilter> filtersFor(FileChoice choice)
+// unused in the browser, which has no dialogs
+[[maybe_unused]] std::vector<FileFilter> filtersFor(FileChoice choice)
 {
    switch (choice)
    {
@@ -166,6 +167,37 @@ bool canShowFolder()
 void showFolder(const std::filesystem::path& folder)
 {
    ShellExecuteW(nullptr, L"open", folder.wstring().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+}
+#elif defined(__EMSCRIPTEN__)
+// A browser page has no system dialogs and no file manager: the editor asks for paths in its own
+// popup, which reach the files of the page (the examples).
+bool hasNativeFileDialog()
+{
+   return false;
+}
+
+std::optional<std::filesystem::path> askForFileToOpen(FileChoice)
+{
+   return std::nullopt;
+}
+
+std::vector<std::filesystem::path> askForFilesToOpen(FileChoice)
+{
+   return {};
+}
+
+std::optional<std::filesystem::path> askForFileToSave(FileChoice, const std::wstring&)
+{
+   return std::nullopt;
+}
+
+bool canShowFolder()
+{
+   return false;
+}
+
+void showFolder(const std::filesystem::path&)
+{
 }
 #else
 namespace

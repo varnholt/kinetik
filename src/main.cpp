@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <memory>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -23,6 +24,11 @@
 #include "editor/scripted_mouse.h"
 #include "editor/theme.h"
 #include "editor/window_icon.h"
+
+#ifdef __EMSCRIPTEN__
+#include <GLFW/emscripten_glfw3.h>
+#include <emscripten/emscripten.h>
+#endif
 
 namespace
 {
@@ -442,6 +448,71 @@ private:
    int _waitFrames = 0;
    std::vector<std::pair<std::string, std::string>> _finalSteps;
 };
+
+// What the editor's frames share from one to the next.
+struct FrameLoop
+{
+   Editor& editor;
+   Snapshot snapshot;
+   GLFWwindow* window;
+   int snapshotFrame = 0;
+   int frame = 0;
+   std::string title;
+};
+
+// One frame of the editor: input, panels, drawing. False once a snapshot run is done.
+bool runFrame(FrameLoop& loop)
+{
+   Editor& editor = loop.editor;
+   Snapshot& snapshot = loop.snapshot;
+   GLFWwindow* window = loop.window;
+   bool isRunning = true;
+   glfwPollEvents();
+   ImGui_ImplOpenGL3_NewFrame();
+   ImGui_ImplGlfw_NewFrame();
+   if (snapshot.isActive())
+   {
+      snapshot.feedInput(loop.frame);
+   }
+   if (snapshot.isRecording())
+   {
+      ImGui::GetIO().DeltaTime = 1.0f / recordedFramesPerSecond;
+   }
+   ImGui::NewFrame();
+   editor.drawFrame();
+   ImGui::Render();
+
+   int width = 0;
+   int height = 0;
+   glfwGetFramebufferSize(window, &width, &height);
+   glViewport(0, 0, width, height);
+   const ImVec4 clear = theme::appBackground;
+   glClearColor(clear.x, clear.y, clear.z, 1.0f);
+   glClear(GL_COLOR_BUFFER_BIT);
+   ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+   if (snapshot.isRecording())
+   {
+      snapshot.recordFrame(width, height);
+   }
+   if (snapshot.isActive() && (++loop.frame == loop.snapshotFrame))
+   {
+      snapshot.save(width, height);
+      if (snapshot.isRecording())
+      {
+         snapshot.saveRecordedFrames();
+      }
+      snapshot.applyFinalSteps(editor);
+      isRunning = false;
+   }
+   glfwSwapBuffers(window);
+
+   if (const std::string title = editor.windowTitle(); title != loop.title)
+   {
+      loop.title = title;
+      glfwSetWindowTitle(window, title.c_str());
+   }
+   return isRunning;
+}
 }  // namespace
 
 int main(int argc, char** argv)
@@ -466,8 +537,15 @@ int main(int argc, char** argv)
       return 1;
    }
    setWindowIcon(window);
+#ifdef __EMSCRIPTEN__
+   // the canvas fills the browser window and follows its size
+   emscripten_glfw_make_canvas_resizable(window, "window", nullptr);
+#endif
    glfwMakeContextCurrent(window);
+#ifndef __EMSCRIPTEN__
+   // the browser paces the frames itself
    glfwSwapInterval(1);
+#endif
 
    IMGUI_CHECKVERSION();
    ImGui::CreateContext();
@@ -484,7 +562,8 @@ int main(int argc, char** argv)
    ImGui_ImplGlfw_InitForOpenGL(window, true);
    ImGui_ImplOpenGL3_Init(opengl::shaderVersion);
 
-   Editor editor;
+   auto editorOwner = std::make_unique<Editor>();
+   Editor& editor = *editorOwner;
    editor.captureWindow = [window]
    {
       int width, height;
@@ -515,55 +594,21 @@ int main(int argc, char** argv)
    snapshot.applyState(editor);
 
    const int snapshotFrame = snapshot.frameCount();
-   int frame = 0;
-   std::string title;
+#ifdef __EMSCRIPTEN__
+   // The browser calls one frame at a time from its animation callback and keeps the page until it
+   // is closed: the call below does not return, so the frames' state must outlive main.
+   static FrameLoop loop{*editorOwner.release(), std::move(snapshot), window, snapshotFrame};
+   emscripten_set_main_loop_arg([](void* state) { runFrame(*static_cast<FrameLoop*>(state)); }, &loop, 0, true);
+#else
+   FrameLoop loop{editor, std::move(snapshot), window, snapshotFrame};
    while (!glfwWindowShouldClose(window))
    {
-      glfwPollEvents();
-      ImGui_ImplOpenGL3_NewFrame();
-      ImGui_ImplGlfw_NewFrame();
-      if (snapshot.isActive())
+      if (!runFrame(loop))
       {
-         snapshot.feedInput(frame);
-      }
-      if (snapshot.isRecording())
-      {
-         io.DeltaTime = 1.0f / recordedFramesPerSecond;
-      }
-      ImGui::NewFrame();
-      editor.drawFrame();
-      ImGui::Render();
-
-      int width = 0;
-      int height = 0;
-      glfwGetFramebufferSize(window, &width, &height);
-      glViewport(0, 0, width, height);
-      const ImVec4 clear = theme::appBackground;
-      glClearColor(clear.x, clear.y, clear.z, 1.0f);
-      glClear(GL_COLOR_BUFFER_BIT);
-      ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-      if (snapshot.isRecording())
-      {
-         snapshot.recordFrame(width, height);
-      }
-      if (snapshot.isActive() && (++frame == snapshotFrame))
-      {
-         snapshot.save(width, height);
-         if (snapshot.isRecording())
-         {
-            snapshot.saveRecordedFrames();
-         }
-         snapshot.applyFinalSteps(editor);
          glfwSetWindowShouldClose(window, GLFW_TRUE);
       }
-      glfwSwapBuffers(window);
-
-      if (const std::string t = editor.windowTitle(); t != title)
-      {
-         title = t;
-         glfwSetWindowTitle(window, title.c_str());
-      }
    }
+#endif
 
    windowEditor = nullptr;
    ImGui_ImplOpenGL3_Shutdown();

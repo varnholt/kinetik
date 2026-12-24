@@ -7,6 +7,7 @@
 
 #include "core/physics.h"
 #include "core/rasterizer.h"
+#include "core/thread_count.h"
 
 namespace
 {
@@ -119,7 +120,7 @@ SmoothFrames renderSmoothFrames(const Project& project, const Animation& animati
          rendered[frame] = renderPoseOnCanvas(project, poses[frame], framing, options);
       }
    };
-   const size_t workerCount = std::min<size_t>(poses.size(), std::max(1u, std::thread::hardware_concurrency()));
+   const size_t workerCount = std::min<size_t>(poses.size(), usableThreadCount());
    std::vector<std::thread> workers;
    for (size_t worker = 1; worker < workerCount; ++worker)
    {

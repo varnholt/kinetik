@@ -12,9 +12,15 @@ bool LiveLinkServer::start(const LinkSettings& settings)
 {
    stop();
    _error.clear();
+#ifdef __EMSCRIPTEN__
+   (void)settings;  // a browser page cannot accept network connections
+   _error = "games can only connect to the desktop editor";
+   return false;
+#else
    _listener = TcpSocket::listen(settings.port, settings.isOpenToNetwork, _error);
    _port = _listener.isOpen() ? _listener.localPort() : 0;
    return _listener.isOpen();
+#endif
 }
 
 void LiveLinkServer::stop()
