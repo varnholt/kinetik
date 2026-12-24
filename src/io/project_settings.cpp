@@ -263,6 +263,7 @@ std::optional<ProjectSettings> loadProjectSettings(const std::filesystem::path& 
    s.layerSource = readLayerSource(j.value("layers", Json::object()));
    s.poses = j.value("poses", Json::array());
    s.mixes = j.value("mixes", Json::array());
+   s.meshDetails = j.value("mesh_details", s.meshDetails);
    return s;
 }
 
@@ -289,6 +290,7 @@ nlohmann::ordered_json toJson(const ProjectSettings& s)
    }
    j["poses"] = s.poses;
    j["mixes"] = s.mixes;
+   j["mesh_details"] = s.meshDetails;
    return j;
 }
 
