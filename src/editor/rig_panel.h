@@ -1,10 +1,12 @@
 #pragma once
 
 #include <string>
+#include <vector>
 
 #include "editor/panel.h"
 
 class Editor;
+struct Mesh;
 
 // Rig mode's panel: add images, the picked part's name, parent, hand or foot switch and delete,
 // whether the part bends (its mesh and weights), the parts in draw order (drag to reorder) and
@@ -44,11 +46,18 @@ private:
    void drawParentChoice(Editor& editor, int bone);
    void drawLimbSwitch(Editor& editor, int bone);
    void drawBend(Editor& editor);
+   void drawDetail(Editor& editor, const Mesh& mesh);
+   void drawCutAgainQuestion(Editor& editor);
+   void drawMeshBones(Editor& editor, const Mesh& mesh);
+   void drawTypedWeight(Editor& editor, const Mesh& mesh, const std::vector<int>& points, int bone, float rightSpace);
+   void drawAddMeshBone(Editor& editor, const std::vector<int>& bound);
    void drawMeshTools(Editor& editor);
    void drawWeightBrush(Editor& editor);
    void attach(Editor& editor, int bone, int parent);
 
    bool _isRenameRequested = false;
+   bool _isDetailHeld = false;     // the Detail slider is being dragged
+   bool _isCutAgainAsked = false;  // the Detail slider let go on a hand-made mesh
    std::string _name;
    std::string _nameOf;  // the bone `_name` was filled from, so a new pick refills it
 };

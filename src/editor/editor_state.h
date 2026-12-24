@@ -1,5 +1,7 @@
 #pragma once
 
+#include <vector>
+
 #include "core/image.h"
 #include "core/mesh_generation.h"
 #include "core/mesh_weights.h"
@@ -42,9 +44,12 @@ struct MeshSettings
 {
    float detail = static_cast<float>(defaultMeshDetail);  // 0: few big triangles, 1: many small ones
    WeightBrush brush = WeightBrush::More;
-   int brushBone = -1;          // the bone the weight brush paints; -1: the picked part's own
-   float brushRadius = 40.0f;   // screen pixels
-   float brushStrength = 0.3f;  // per dab, 0 to 1
+   int brushBone = -1;               // the bone the weight brush paints; -1: the picked part's own
+   float brushRadius = 40.0f;        // screen pixels
+   float brushStrength = 0.3f;       // per dab, 0 to 1
+   bool isPickingBone = false;       // the next click on the stage picks the brush's bone
+   std::vector<int> selectedPoints;  // the mesh tool's chosen points, whose weights can be typed
+   int selectedPointsPart = -1;      // the part those points belong to
 };
 
 enum class PoseTool
