@@ -11,7 +11,8 @@ void Editor::registerSwayCommands()
 {
    auto canSway = [this]
    { return hasProject() && !swayableBones(rig(), _selectedBone).empty() && (rig().physicsConstraintOn(_selectedBone) < 0); };
-   auto doesSway = [this] { return hasProject() && !swayConstraintsFrom(rig(), _selectedBone).empty(); };
+   // Only on a bone that sways itself, so stopping a strand never reaches the strands beside it.
+   auto doesSway = [this] { return hasProject() && (_selectedBone >= 0) && (rig().physicsConstraintOn(_selectedBone) >= 0); };
    auto hasSwayToBake = [this] { return (animation() != nullptr) && hasSway(rig(), *animation()); };
 
    addCommand(

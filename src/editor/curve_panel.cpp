@@ -47,6 +47,10 @@ const ImVec4& channelColor(CurveChannel channel)
          return theme::warning;
       case CurveChannel::ScaleY:
          return theme::text;
+      case CurveChannel::ShearX:
+         return theme::key;
+      case CurveChannel::ShearY:
+         return theme::textDim;
    }
    return theme::text;
 }
@@ -56,6 +60,8 @@ CurvePanel::ValueUnit unitOf(CurveChannel channel)
    switch (channel)
    {
       case CurveChannel::Rotate:
+      case CurveChannel::ShearX:
+      case CurveChannel::ShearY:
          return CurvePanel::ValueUnit::Degrees;
       case CurveChannel::TranslateX:
       case CurveChannel::TranslateY:
@@ -244,7 +250,7 @@ void CurvePanel::drawToolbar(const Animation& a)
       "Drag the curve itself to bend it: between two equal keys that makes a bump.\n"
       "Right-click a key for an easing preset.\n"
       "Click a curve or a channel name to edit it; pin a bone to keep it in the Graph.\n"
-      "Y of move and scale follows X's easing until you unlink it with the chain button.\n"
+      "Y of move, scale and shear follows X's easing until you unlink it with the chain button.\n"
       "Ctrl+wheel zooms the frames, Alt+wheel the values; Shift+wheel or the middle mouse button pans."
    );
    ImGui::PopStyleColor();
@@ -265,7 +271,8 @@ void CurvePanel::drawChannelList(Editor& editor, Animation& a)
       {
          ImGui::PushID(static_cast<int>(channel));
          const bool isActive = (bone == _activeBone) && (channel == _activeChannel);
-         const bool hasLinkButton = (channel == CurveChannel::TranslateY) || (channel == CurveChannel::ScaleY);
+         const bool hasLinkButton =
+            (channel == CurveChannel::TranslateY) || (channel == CurveChannel::ScaleY) || (channel == CurveChannel::ShearY);
          const float buttonWidth = hasLinkButton ? ImGui::GetFrameHeight() : 0.0f;
          ImGui::PushStyleColor(ImGuiCol_Text, isActive ? theme::text : theme::textDim);
          const std::string label = std::string(channelLabelIndent) + curveChannelLabel(channel);

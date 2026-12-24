@@ -12,7 +12,7 @@ constexpr double bendGrabMargin = 0.25;
 
 bool isYChannel(CurveChannel channel)
 {
-   return (channel == CurveChannel::TranslateY) || (channel == CurveChannel::ScaleY);
+   return (channel == CurveChannel::TranslateY) || (channel == CurveChannel::ScaleY) || (channel == CurveChannel::ShearY);
 }
 
 double component(Vec2 v, CurveChannel channel)
@@ -46,7 +46,7 @@ std::vector<ChannelKey> toChannelKeys(const Keys<Vec2>& keys, CurveChannel chann
    return result;
 }
 
-// The move or scale keys behind an x or y channel, or null for rotation. Takes const and
+// The move, scale or shear keys behind an x or y channel, or null for rotation. Takes const and
 // mutable timelines.
 template <typename Timelines>
 auto* axisKeys(Timelines& timelines, CurveChannel channel)
@@ -59,6 +59,9 @@ auto* axisKeys(Timelines& timelines, CurveChannel channel)
       case CurveChannel::ScaleX:
       case CurveChannel::ScaleY:
          return &timelines.scale;
+      case CurveChannel::ShearX:
+      case CurveChannel::ShearY:
+         return &timelines.shear;
       case CurveChannel::Rotate:
          break;
    }
@@ -152,6 +155,10 @@ const char* curveChannelLabel(CurveChannel channel)
          return "Scale X";
       case CurveChannel::ScaleY:
          return "Scale Y";
+      case CurveChannel::ShearX:
+         return "Shear X";
+      case CurveChannel::ShearY:
+         return "Shear Y";
    }
    return "";
 }
@@ -175,6 +182,10 @@ std::vector<CurveChannel> keyedChannels(const BoneTimelines& timelines)
    if (!timelines.scale.empty())
    {
       channels.insert(channels.end(), {CurveChannel::ScaleX, CurveChannel::ScaleY});
+   }
+   if (!timelines.shear.empty())
+   {
+      channels.insert(channels.end(), {CurveChannel::ShearX, CurveChannel::ShearY});
    }
    return channels;
 }
@@ -200,6 +211,9 @@ double channelValueAt(const BoneTimelines& timelines, CurveChannel channel, doub
       case CurveChannel::ScaleX:
       case CurveChannel::ScaleY:
          return component(sampleKeys(timelines.scale, frame).value_or(Vec2{1, 1}), channel);
+      case CurveChannel::ShearX:
+      case CurveChannel::ShearY:
+         return component(sampleKeys(timelines.shear, frame).value_or(Vec2{}), channel);
    }
    return 0.0;
 }

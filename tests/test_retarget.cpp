@@ -78,7 +78,7 @@ constexpr double angleTolerance = 0.01;
 
 SpineDocument loadCharacter(const char* json, const std::string& fileName)
 {
-   const auto path = std::filesystem::temp_directory_path() / fileName;
+   const auto path = testTempRoot() / fileName;
    std::ofstream(path) << json;
    return loadSpineJson(path, {}).document;
 }
@@ -188,7 +188,7 @@ void testWalkTransfer(const Check& check, const SpineDocument& shortCharacterDoc
    }
    check(isAngleKept, "the torso turns by the same angles on the tall character");
 
-   const auto path = std::filesystem::temp_directory_path() / "retarget_saved.json";
+   const auto path = testTempRoot() / "retarget_saved.json";
    check(saveSpineJson(tall, path), "the tall character saves");
    const SpineLoadResult reloaded = loadSpineJson(path, {});
    const Animation* savedWalk = reloaded.ok ? findAnimation(reloaded.document.animations, "walk") : nullptr;
@@ -227,7 +227,7 @@ BodyFrame examplePictureJoints(double stretch)
 
 Rig autoRiggedExample(double stretch)
 {
-   const auto folder = std::filesystem::temp_directory_path() / "kinetik_tests" / "retarget_auto_rig";
+   const auto folder = testTempRoot() / "retarget_auto_rig";
    std::filesystem::create_directories(folder);
    Project project = Project::create(folder / "picture.kinetik.json", "picture.json");
    project.settings.layerSource.rootOnCanvas = {576, 768};

@@ -21,7 +21,7 @@ namespace
 {
 std::filesystem::path testFolder(const std::string& name)
 {
-   const auto folder = std::filesystem::temp_directory_path() / "kinetik_tests" / "plugins" / name;
+   const auto folder = testTempRoot() / "plugins" / name;
    std::filesystem::remove_all(folder);
    std::filesystem::create_directories(folder);
    return folder;
