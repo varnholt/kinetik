@@ -237,6 +237,15 @@ void Editor::saveCharacterAs(const std::filesystem::path& skeleton)
    }
    const std::filesystem::path projectFile = file.parent_path() / (file.stem().string() + projectExtension);
    _project->moveTo(projectFile, file.filename().string());
+   // Undo must not take back what the move changed: the paths are relative to the new place now.
+   _history.changeEverySnapshot(
+      [this](DocumentSnapshot& step)
+      {
+         step.layerSource.file = _project->settings.layerSource.file;
+         step.settings.pixel.palette = _project->settings.pixel.palette;
+         step.settings.exports.sheetName = _project->settings.exports.sheetName;
+      }
+   );
    _isUntitled = false;
    saveProject();
    rememberRecentFile(_project->projectFile().string());
