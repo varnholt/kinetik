@@ -856,6 +856,40 @@ void testSkinRoundTrip()
    check(old.ok && toSpineJson(old.document)["skins"].is_object(), "Spine 3 skins are saved in their own layout");
 }
 
+// A Spine file without a Kinetik project file has no sprite cell; the frame still shows all of it.
+void testPlainSpineFitsCell()
+{
+   const auto folder = testTempRoot() / "plain_spine_cell";
+   std::filesystem::remove_all(folder);
+   std::filesystem::create_directories(folder / "parts");
+   constexpr int partWidth = 600;
+   constexpr int partHeight = 200;
+   savePng(filledImage(partWidth, partHeight, {200, 40, 40, 255}), folder / "parts" / "body.png");
+   std::ofstream(folder / "dragon.json") << R"({
+      "skeleton": {"images": "./parts/"},
+      "bones": [{"name": "root"}],
+      "slots": [{"name": "body", "bone": "root", "attachment": "body"}],
+      "skins": [{"name": "default", "attachments": {"body": {"body": {"x": 250, "y": 100, "width": 600, "height": 200}}}}],
+      "animations": {"walk": {"bones": {"root": {"translate": [{"x": 0}, {"time": 0.5, "x": 80}]}}}}
+   })";
+   const auto project = Project::open(folder / "dragon.json");
+   check(project.has_value(), "a plain Spine file opens");
+   if (!project)
+   {
+      return;
+   }
+   const Animation& walk = project->spine.animations[0];
+   bool isWholeInEveryFrame = true;
+   for (int frame = 0; frame < walk.frameCount; ++frame)
+   {
+      const Pose pose = framePose(project->spine.rig, walk, frame);
+      const Image large = renderLarge(*project, pose, project->cellOf(&walk), defaultSkin);
+      const auto opaque = std::ranges::count_if(large.pixels, [](const Rgba& p) { return p.a > 0; });
+      isWholeInEveryFrame = isWholeInEveryFrame && (opaque >= (partWidth * partHeight));
+   }
+   check(isWholeInEveryFrame, "the cell of a plain Spine file fits the whole skeleton in every frame");
+}
+
 void testSkinExport()
 {
    const auto folder = testTempRoot() / "skin_export";
@@ -1935,6 +1969,7 @@ void testFigureInCell()
 int main(int argc, char** argv)
 {
    testIk();
+   testPlainSpineFitsCell();
    testFigureInCell();
    testIkOptions();
    testIkUnderSquashedThigh();
