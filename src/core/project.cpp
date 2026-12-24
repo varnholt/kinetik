@@ -4,6 +4,7 @@
 
 #include "io/json_member.h"
 #include "io/mix_setup_json.h"
+#include "io/spine_skeleton_file.h"
 
 namespace
 {
@@ -99,7 +100,7 @@ std::expected<Project, std::string> Project::open(const std::filesystem::path& p
       project.settings.exports.sheetName = stem;
    }
 
-   SpineLoadResult loaded = loadSpineJson(skeleton, project.settings.timings);
+   SpineLoadResult loaded = loadSpineSkeleton(skeleton, project.settings.timings);
    if (!loaded.ok)
    {
       return std::unexpected(loaded.error);
@@ -185,7 +186,8 @@ bool Project::save()
    ProjectSettings written = settings;
    written.poses = writePoses();
    written.mixes = mixSetupsToJson(mixSetups, spine.animations);
-   if (!saveChangedImages() || !saveSpineJson(spine, skeletonFile()) || !saveProjectSettings(written, _projectFile))
+   _saveError.clear();
+   if (!saveChangedImages() || !saveSpineSkeleton(spine, skeletonFile(), _saveError) || !saveProjectSettings(written, _projectFile))
    {
       return false;
    }
@@ -196,6 +198,11 @@ bool Project::save()
    }
    _unsavedImages.clear();
    return true;
+}
+
+const std::string& Project::saveError() const
+{
+   return _saveError;
 }
 
 bool Project::saveChangedImages() const

@@ -25,7 +25,7 @@ Press **R** (or the **Rig** button) to build or fix the character.
 
 - **Done** (or **R**) goes back to animating.
 
-Saved as Spine JSON with the images, so Spine runtimes can load it.
+Saved as Spine JSON with the images, so Spine runtimes can load it. To save Spine's binary format instead, pick **Spine binary skeleton (*.skel)** in Save As, or end the file name with `.skel`.
 
 ## Auto-rig
 

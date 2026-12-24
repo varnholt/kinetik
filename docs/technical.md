@@ -17,6 +17,12 @@ Spine 4.x JSON, read and written:
 Anything else in the file is kept on save. A new character is written as `<name>.json` with its
 images in `<name>_images` next to it.
 
+Spine binary skeletons (`.skel`) of Spine 4.2 are read and written too: Kinetik turns them into
+the same JSON document and back, so they hold everything above. Binary files of other Spine
+versions are refused with a message, because each version lays the file out differently. A mesh
+whose triangles do not cover all its points can only be kept as JSON: the binary format has no
+room for it.
+
 ## Project file
 
 `<name>.kinetik.json` next to the skeleton (older `<name>.puppet.json` files still open). It holds:

@@ -2077,7 +2077,13 @@ SpineLoadResult loadSpineJson(const std::filesystem::path& path, const std::map<
       result.error = path.string() + " is not a Spine skeleton (JSON with bones)";
       return result;
    }
+   return spineDocumentFrom(std::move(root), path, timings);
+}
 
+SpineLoadResult
+spineDocumentFrom(OrderedJson root, const std::filesystem::path& path, const std::map<std::string, AnimationTiming>& timings)
+{
+   SpineLoadResult result;
    SpineDocument& doc = result.document;
    readBones(root, doc.rig);
    readSlots(root, doc.rig);

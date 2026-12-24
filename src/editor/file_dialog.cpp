@@ -18,14 +18,15 @@ const wchar_t* filterFor(FileChoice choice)
    switch (choice)
    {
       case FileChoice::ProjectOrDrawing:
-         return L"Projects, Spine skeletons and layered drawings (*.json, *.psd, *.aseprite)\0*.json;*.psd;*.aseprite;*.ase\0"
+         return L"Projects, Spine skeletons and layered drawings (*.json, *.skel, *.psd, "
+                L"*.aseprite)\0*.json;*.skel;*.psd;*.aseprite;*.ase\0"
                 L"All files\0*.*\0";
       case FileChoice::LayeredDrawing:
          return L"Photoshop and Aseprite files (*.psd, *.aseprite)\0*.psd;*.aseprite;*.ase\0All files\0*.*\0";
       case FileChoice::PartImages:
          return L"PNG images (*.png)\0*.png\0";
       case FileChoice::Skeleton:
-         return L"Spine skeleton (*.json)\0*.json\0";
+         return L"Spine skeleton (*.json)\0*.json\0Spine binary skeleton (*.skel)\0*.skel\0";
       case FileChoice::CopyFolder:
          return L"A new folder for the copy\0*.\0";
       case FileChoice::CharacterPicture:

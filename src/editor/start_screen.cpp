@@ -65,7 +65,7 @@ void Editor::drawWelcome()
    {
       choosePathToOpen();
    }
-   ui::tooltip("A project (*.kinetik.json, *.puppet.json) or a Spine skeleton (*.json)", "Ctrl+O");
+   ui::tooltip("A project (*.kinetik.json, *.puppet.json) or a Spine skeleton (*.json, *.skel)", "Ctrl+O");
    ImGui::Dummy({0, theme::px(2)});
    if (ImGui::Button(ICON_FA_PERSON_CIRCLE_PLUS "  New character", {width, ImGui::GetFrameHeight() * welcomeOpenButtonHeight}))
    {

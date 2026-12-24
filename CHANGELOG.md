@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Spine binary skeletons (`.skel`, the format of Spine 4.2) open like Spine JSON files: from the start screen, File > Open or by dropping them on the window. Save As offers **Spine binary skeleton (*.skel)**; a character saved that way keeps saving in the binary format. Agents open and save them with `open_project` and `save_project`.
+
 - The mix preview keeps every track control in view: each track's name, strength, **Then** and remove button share one row, and the stage takes the room that is left. A pixel art character is shown cropped to the area its animations cover, so it is drawn several times larger.
 - Lists scroll to what is selected: the animation list to the open animation, the dopesheet to the selected bone's row (also when posing gives it its first key), and the draw order list to the selected bone's parts.
 - The dopesheet scrolls correctly: the frame numbers and the row names stay in place, and the rows move with the scroll bar. They used to move twice as far.

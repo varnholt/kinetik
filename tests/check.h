@@ -45,6 +45,9 @@ void testEditor(const Check& check);
 // (test_agents.cpp), when the editor is built.
 void testAgents(const Check& check);
 
+// Spine binary skeletons (.skel): reading, writing and round trips (test_spine_binary.cpp).
+void testSpineBinary(const Check& check);
+
 // Copying animations to another character (test_retarget.cpp).
 void testRetarget(const Check& check);
 // Auto-rig: bones and parts suggested for a drawing (test_auto_rig.cpp).

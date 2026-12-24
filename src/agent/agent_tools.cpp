@@ -288,7 +288,7 @@ void AgentTools::addProjectTools()
    );
    add(
       {"open_project",
-       "Opens a character: a .kinetik.json project or a Spine .json skeleton.",
+       "Opens a character: a .kinetik.json project or a Spine skeleton (.json, or binary .skel).",
        objectSchema({{"path", stringProperty("The file to open")}, {"discard_changes", discardChangesProperty()}}, {"path"})},
       [this](const Json& arguments)
       {
@@ -347,7 +347,8 @@ void AgentTools::addProjectTools()
    );
    add(
       {"save_project",
-       "Saves the character. With a path, saves it there as a new Spine skeleton (.json) and goes on with that copy.",
+       "Saves the character. With a path, saves it there as a new Spine skeleton and goes on with that copy: a .skel path "
+       "saves Spine's binary format, any other path JSON.",
        objectSchema({{"path", stringProperty("Optional: save as this skeleton file instead")}})},
       [this](const Json& arguments)
       {

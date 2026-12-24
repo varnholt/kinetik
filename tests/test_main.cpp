@@ -1786,6 +1786,7 @@ int main(int argc, char** argv)
    testMeshes(check);
    testPaths(check);
    testPhysics(check);
+   testSpineBinary(check);
    testMotionPath(check);
    testSmoothOutput(check);
    testRetarget(check);

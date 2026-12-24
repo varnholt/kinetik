@@ -178,7 +178,8 @@ void Editor::saveProject()
    }
    else
    {
-      showStatus("Saving failed: check that the files are writable");
+      const std::string& reason = _project->saveError();
+      showStatus(reason.empty() ? std::string("Saving failed: check that the files are writable") : ("Saving failed: " + reason));
    }
 }
 

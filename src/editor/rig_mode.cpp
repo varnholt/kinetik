@@ -15,6 +15,7 @@
 #include "editor/theme.h"
 #include "editor/viewport_panel.h"
 #include "editor/widgets.h"
+#include "io/spine_skeleton_file.h"
 
 namespace
 {
@@ -229,7 +230,8 @@ void Editor::saveCharacterAs(const std::filesystem::path& skeleton)
    {
       file /= std::string(newCharacterName) + skeletonExtension;
    }
-   if (file.extension() != skeletonExtension)
+   // A .skel name saves Spine's binary format; any other name gets the JSON extension.
+   if ((file.extension() != skeletonExtension) && !isSpineBinaryFile(file))
    {
       file += skeletonExtension;
    }
