@@ -81,6 +81,11 @@ void applySlotRemap(Project& project, const SlotRemap& newIndex)
       {
          entry.slot = newIndex[entry.slot];
       }
+      std::erase_if(skin.paths, [&newIndex](const SkinPath& entry) { return newIndex[entry.slot] == removedSlot; });
+      for (SkinPath& entry : skin.paths)
+      {
+         entry.slot = newIndex[entry.slot];
+      }
    }
    renumberPathSlots(project, newIndex);
    for (SlotData& slot : project.spine.rig.slots)

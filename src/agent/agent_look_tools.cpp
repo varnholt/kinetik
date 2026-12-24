@@ -113,7 +113,7 @@ struct Picture
 Picture renderPicture(const Project& project, const Pose& pose, const CellLayout& cell, int skin, bool fitsCharacter, bool showsBones)
 {
    const Rig& rig = project.spine.rig;
-   const WorldPose world = solveWorld(rig, pose);
+   const WorldPose world = solveWorld(rig, pose, skin);
    RenderOptions options;
    options.view = project.canvasView(cell);
    options.hiddenSlot = project.markerSlot();

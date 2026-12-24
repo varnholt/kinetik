@@ -6,7 +6,10 @@
 Bone animation for 2D characters, made for artists. Build a character from your drawing, pose it
 by its hands and feet, and get smooth frames, game files, videos or pixel-art sprites out.
 
-![The dragon example breathing fire: one character, 9 animations, made in Kinetik](docs/media/dragon/hero.gif)
+[![Kinetik in 18 seconds: the dragon breathing fire, its tail on a path, its second skin, the player's animations, the walk copied onto the robot and the pixel-art sprite](docs/media/demo.gif)](docs/media/demo.mp4)
+
+The clip is also a [sharper video](docs/media/demo.mp4). Every frame of it was exported from the examples with
+`kinetik_cli`.
 
 ![The dragon mid-roar in the editor: bones, the spine path, foot IK, hit boxes and keys in the timeline](docs/media/dragon/editor-roar.png)
 

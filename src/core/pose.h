@@ -22,7 +22,7 @@ struct Pose
    std::vector<TransformMix> transforms;           // by transform constraint
    std::vector<Color> colors;                      // by slot
    DrawOrder drawOrder;                            // every slot, back to front
-   std::map<DeformTarget, VertexOffsets> deforms;  // meshes without an entry are not pushed
+   std::map<DeformTarget, VertexOffsets> deforms;  // meshes and paths without an entry are not pushed
    std::map<DeformTarget, int> sequenceIndices;    // sequence pictures without an entry show their setup image
    std::vector<std::optional<Color>> darkColors;   // by slot: tint black (RGB), none without it
 
@@ -51,15 +51,16 @@ struct WorldPose
 Pose setupPose(const Rig& rig);
 Pose samplePose(const Rig& rig, const Animation& animation, double frame);
 
-// Forward kinematics, then the IK, transform and path constraints in their order. The pose's local
-// transforms of constrained bones are not changed; use `bakeIk` to read them back.
-WorldPose solveWorld(const Rig& rig, const Pose& pose);
+// Forward kinematics, then the IK, transform and path constraints in their order. The pose's
+// local transforms of constrained bones are not changed; use `bakeIk` to read them back. Path
+// constraints follow the paths `skin` shows (a skin can hold paths of its own).
+WorldPose solveWorld(const Rig& rig, const Pose& pose, int skin = defaultSkin);
 
 // Local transforms as the constraints left them, so they can be keyed as plain ones.
-Pose bakeIk(const Rig& rig, const Pose& pose);
+Pose bakeIk(const Rig& rig, const Pose& pose, int skin = defaultSkin);
 
 // solveWorld and bakeIk in one go: `pose` receives the local rotations the IK left.
-WorldPose solveAndBakeIk(const Rig& rig, Pose& pose);
+WorldPose solveAndBakeIk(const Rig& rig, Pose& pose, int skin = defaultSkin);
 
 // What the physics constraints do to a pose while it is solved.
 class PhysicsStep

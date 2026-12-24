@@ -243,7 +243,7 @@ void RigStage::drawParts(Editor& editor, const StageView& stage, ImDrawList* dra
 {
    const Rig& rig = editor.rig();
    const Pose& pose = editor.pose();
-   const WorldPose world = solveWorld(rig, pose);
+   const WorldPose world = solveWorld(rig, pose, editor.shownSkin());
    const int hiddenSlot = editor.project().markerSlot();
    const std::vector<std::vector<Vec2>> clips = screenClips(rig, pose, world, stage);
    for (int slot = 0; slot < static_cast<int>(rig.slots.size()); ++slot)
@@ -309,7 +309,7 @@ void RigStage::drawPartOutline(Editor& editor, const StageView& stage, ImDrawLis
    {
       return;
    }
-   const WorldPose world = solveWorld(rig, editor.pose());
+   const WorldPose world = solveWorld(rig, editor.pose(), editor.shownSkin());
    if (attachment->mesh)
    {
       std::vector<ImVec2> outline = meshOnScreen(editor, stage, world, slot, *attachment);
@@ -330,7 +330,7 @@ void RigStage::drawBones(Editor& editor, const StageView& stage, ImDrawList* dra
       return;
    }
    const Rig& rig = editor.rig();
-   const WorldPose world = solveWorld(rig, editor.pose());
+   const WorldPose world = solveWorld(rig, editor.pose(), editor.shownSkin());
    for (int bone = 0; bone < static_cast<int>(rig.bones.size()); ++bone)
    {
       const ImVec2 origin = stage.toScreen(world.origin(bone));
@@ -363,7 +363,7 @@ void RigStage::drawSelectedHandles(Editor& editor, const StageView& stage, ImDra
    {
       return;
    }
-   const WorldPose world = solveWorld(rig, editor.pose());
+   const WorldPose world = solveWorld(rig, editor.pose(), editor.shownSkin());
    const ImVec2 pivot = stage.toScreen(world.origin(bone));
    const ImU32 accent = theme::color(theme::accentHovered);
    if (rig.bones[bone].length > 0)
@@ -406,7 +406,7 @@ int RigStage::partAt(Editor& editor, const StageView& stage, ImVec2 screen, int 
 {
    const Rig& rig = editor.rig();
    const Pose& pose = editor.pose();
-   const WorldPose world = solveWorld(rig, pose);
+   const WorldPose world = solveWorld(rig, pose, editor.shownSkin());
    const Vec2 canvas{(screen.x - stage.origin.x) / stage.zoom, (screen.y - stage.origin.y) / stage.zoom};
    const int hiddenSlot = editor.project().markerSlot();
    for (int slot = static_cast<int>(rig.slots.size()) - 1; slot >= 0; --slot)
@@ -448,7 +448,7 @@ int RigStage::partAt(Editor& editor, const StageView& stage, ImVec2 screen, int 
 int RigStage::boneAt(Editor& editor, const StageView& stage, ImVec2 screen) const
 {
    const Rig& rig = editor.rig();
-   const WorldPose world = solveWorld(rig, editor.pose());
+   const WorldPose world = solveWorld(rig, editor.pose(), editor.shownSkin());
    int best = -1;
    float bestDistance = theme::px(boneHitDistance);
    for (int bone = 0; bone < static_cast<int>(rig.bones.size()); ++bone)
@@ -478,7 +478,7 @@ int RigStage::attachTarget(Editor& editor, const StageView& stage) const
    {
       return -1;
    }
-   const Vec2 pivot = solveWorld(rig, editor.pose()).origin(bone);
+   const Vec2 pivot = solveWorld(rig, editor.pose(), editor.shownSkin()).origin(bone);
    return partAt(editor, stage, stage.toScreen(pivot), bone);
 }
 
@@ -536,7 +536,7 @@ void RigStage::handleMouse(Editor& editor, const StageView& stage, bool isCanvas
 void RigStage::startDrag(Editor& editor, const StageView& stage)
 {
    const Rig& rig = editor.rig();
-   const WorldPose world = solveWorld(rig, editor.pose());
+   const WorldPose world = solveWorld(rig, editor.pose(), editor.shownSkin());
    const ImVec2 mouse = ImGui::GetMousePos();
    _drag = {};
    _drag.startMouse = stage.toRig(mouse);

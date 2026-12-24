@@ -37,7 +37,7 @@ std::vector<PlacedHitbox> shownHitboxes(Editor& editor)
    // As drawn: with the sway of the frame shown.
    const Rig& rig = editor.rig();
    const Pose& pose = editor.shownPose();
-   return visibleHitboxes(rig, pose, solveWorld(rig, pose));
+   return visibleHitboxes(rig, pose, solveWorld(rig, pose, editor.shownSkin()));
 }
 
 bool isEditable(Editor& editor, const PlacedHitbox& hitbox)
@@ -49,7 +49,7 @@ bool isEditable(Editor& editor, const PlacedHitbox& hitbox)
 Vec2 toBoneSpace(Editor& editor, int slot, Vec2 rigPoint)
 {
    const Rig& rig = editor.rig();
-   const WorldPose world = solveWorld(rig, editor.shownPose());
+   const WorldPose world = solveWorld(rig, editor.shownPose(), editor.shownSkin());
    return world.bones[rig.slots[slot].bone].inverse().apply(rigPoint);
 }
 
