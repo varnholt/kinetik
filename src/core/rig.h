@@ -179,7 +179,7 @@ struct IkConstraintData
    }
 
    int target = 0;
-   int order = 0;         // when it runs among all constraints (IK and paths), lowest first
+   int order = 0;         // when it runs among all constraints (IK, paths, physics), lowest first
    IkValue setup;         // the values without animation
    bool uniform = false;  // stretch and compress scale the bone's width too
 };
@@ -191,7 +191,8 @@ struct ConstraintStep
    {
       Ik,
       Transform,
-      Path
+      Path,
+      Physics
    };
 
    Kind kind = Kind::Ik;
@@ -236,7 +237,8 @@ struct PhysicsConstraintData
    double scaleX = 0;
    double shearX = 0;
    double limit = 5000;  // the fastest movement the sway follows, in pixels per second
-   int fps = 60;         // kept for Spine; the sway is always simulated 60 times a second
+   int fps = 60;         // how often a second the sway is worked out (Spine's step is 1 / fps)
+   int order = 0;        // when it runs among all constraints, lowest first; new sways run last
    PhysicsValue setup;   // the values without animation
    // Per setting (as in physicsProperties): the whole skeleton's physics keys change it.
    std::array<bool, physicsProperties.size()> isGlobal{};
@@ -253,7 +255,7 @@ struct Rig
    std::vector<TransformConstraintData> transformConstraints;
    std::vector<Skin> skins;  // besides the default skin
    std::vector<EventData> events;
-   std::vector<PhysicsConstraintData> physicsConstraints;  // applied in order, after IK
+   std::vector<PhysicsConstraintData> physicsConstraints;  // run by their order among the constraints
    double referenceScale = 100;                            // Spine's: wind and gravity grow with it
 
    int findBone(const std::string& name) const;
@@ -307,7 +309,7 @@ struct Rig
    int transformConstraintContaining(int bone) const;
 
    // All constraints by their order, as Spine runs them; on equal order IK goes first, then
-   // transform, then path constraints.
+   // transform, path and physics constraints.
    std::vector<ConstraintStep> constraintSolveOrder() const;
 
    // The order a new constraint gets so it runs after all others.
