@@ -48,6 +48,10 @@ void forEachChannel(AnimationType& animation, Visit&& visit)
       visit(Channel::PathSpacing, constraint, timelines.spacing);
       visit(Channel::PathMix, constraint, timelines.mix);
    }
+   for (auto& [constraint, keys] : animation.transforms)
+   {
+      visit(Channel::TransformMix, constraint, keys);
+   }
    for (auto& [slot, keys] : animation.colors)
    {
       visit(Channel::Color, slot, keys);
@@ -63,6 +67,10 @@ void forEachChannel(AnimationType& animation, Visit&& visit)
    for (auto& [target, keys] : animation.deforms)
    {
       visit(Channel::Deform, target.slot, keys);
+   }
+   for (auto& [target, keys] : animation.sequences)
+   {
+      visit(Channel::Sequence, target.slot, keys);
    }
    for (auto& [constraint, timelines] : animation.physics)
    {
@@ -107,6 +115,9 @@ void visitChannel(Animation& animation, Channel channel, int target, Visit&& vis
       case Channel::PathMix:
          visit(animation.paths[target].mix);
          return;
+      case Channel::TransformMix:
+         visit(animation.transforms[target]);
+         return;
       case Channel::Color:
          visit(animation.colors[target]);
          return;
@@ -121,6 +132,15 @@ void visitChannel(Animation& animation, Channel channel, int target, Visit&& vis
          for (auto& [deformed, keys] : animation.deforms)
          {
             if (deformed.slot == target)
+            {
+               visit(keys);
+            }
+         }
+         return;
+      case Channel::Sequence:
+         for (auto& [sequenced, keys] : animation.sequences)
+         {
+            if (sequenced.slot == target)
             {
                visit(keys);
             }
@@ -459,7 +479,8 @@ KeySelection pasteKeys(Animation& animation, const KeyClipboard& clipboard, int 
 {
    const Animation& copied = clipboard.keys;
    const bool isFromOneBone = (copied.bones.size() == 1) && copied.attachments.empty() && copied.ik.empty() && copied.paths.empty() &&
-                              copied.colors.empty() && copied.drawOrder.empty() && copied.events.empty() && copied.physics.empty();
+                              copied.transforms.empty() && copied.colors.empty() && copied.drawOrder.empty() && copied.events.empty() &&
+                              copied.physics.empty();
    const bool isRetargeted = ontoBone.has_value() && isFromOneBone;
    KeySelection pasted;
    forEachChannel(

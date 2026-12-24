@@ -14,6 +14,7 @@
 
 #include "core/pose.h"
 #include "motion/body_mapping.h"
+#include "motion/camera_pan.h"
 #include "motion/key_reduction.h"
 #include "motion/live_follow.h"
 #include "motion/live_tracking.h"
@@ -465,6 +466,101 @@ void testTravelAndFacing()
    check(worst < 1, "a walk filmed from the other side gives the same movement (worst " + std::to_string(worst) + " degrees)");
 }
 
+// A textured wall seen through a camera that has panned `pan` pixels to the right, with a plain
+// figure standing still in the middle of the picture.
+Image pannedFrame(double pan, int width, int height)
+{
+   const auto cellValue = [](int cx, int cy)
+   {
+      unsigned hash = static_cast<unsigned>(cx) * 73856093u ^ static_cast<unsigned>(cy) * 19349663u;
+      hash = (hash ^ (hash >> 13)) * 1274126177u;
+      return static_cast<double>(hash % 256u);
+   };
+   constexpr double cell = 6.0;
+   Image image(width, height);
+   for (int y = 0; y < height; ++y)
+   {
+      for (int x = 0; x < width; ++x)
+      {
+         const double sx = (x + pan + 1000.0) / cell;
+         const double sy = y / cell;
+         const int cx = static_cast<int>(std::floor(sx));
+         const int cy = static_cast<int>(std::floor(sy));
+         const double fx = sx - cx;
+         const double fy = sy - cy;
+         const double top = cellValue(cx, cy) * (1 - fx) + cellValue(cx + 1, cy) * fx;
+         const double bottom = cellValue(cx, cy + 1) * (1 - fx) + cellValue(cx + 1, cy + 1) * fx;
+         const auto grey = static_cast<uint8_t>(std::lround(top * (1 - fy) + bottom * fy));
+         const bool isFigure = (std::abs(x - width / 2) < 12) && (y > height / 5) && (y < height * 4 / 5);
+         image.at(x, y) = isFigure ? Rgba{200, 60, 60, 255} : Rgba{grey, grey, grey, 255};
+      }
+   }
+   return image;
+}
+
+void testCameraPan()
+{
+   constexpr int width = 160;
+   constexpr int height = 100;
+   constexpr double panPerFrame = 2.5;
+   BodyTrack still;
+   std::vector<Image> panning;
+   std::vector<Image> steady;
+   for (int i = 0; i < 12; ++i)
+   {
+      BodyFrame figure;
+      figure[Joint::Neck] = {{width / 2.0, height / 5.0 + 4}, 1};
+      figure[Joint::HipCentre] = {{width / 2.0, height / 2.0}, 1};
+      figure[Joint::LeftWrist] = {{width / 2.0 - 10, height / 2.0}, 1};
+      figure[Joint::RightWrist] = {{width / 2.0 + 10, height / 2.0}, 1};
+      figure[Joint::LeftAnkle] = {{width / 2.0, height * 4 / 5.0 - 4}, 1};
+      still.frames.push_back(figure);
+      panning.push_back(pannedFrame(i * panPerFrame, width, height));
+      steady.push_back(pannedFrame(0, width, height));
+   }
+   const std::vector<Vec2> shift = measureBackgroundShift(panning, still);
+   const double expected = -panPerFrame * 11;
+   check(
+      near(shift.back().x, expected, 1.0) && near(shift.back().y, 0.0, 1.0),
+      "a camera panning right is measured from the background sliding left (" + std::to_string(shift.back().x) + " px)"
+   );
+   check(
+      std::ranges::all_of(measureBackgroundShift(steady, still), [](Vec2 s) { return s == Vec2{}; }), "a still camera measures no movement"
+   );
+
+   // The same walk, once filmed from a fixed spot and once by a camera that kept the hips in the
+   // middle of the picture: kept travel moves the hips just as far.
+   const Character c = makeCharacter();
+   WalkShape shape;
+   shape.speed = 120;
+   const BodyTrack walk = makeWalk(shape);
+   BodyTrack followed = walk;
+   const double startHip = walk.frames.front()[Joint::HipCentre].position.x;
+   for (BodyFrame& body : followed.frames)
+   {
+      const Vec2 cameraMove{body[Joint::HipCentre].position.x - startHip, 0};
+      for (JointSample& joint : body.joints)
+      {
+         joint.position = joint.position - cameraMove;
+      }
+      followed.backgroundShift.push_back(Vec2{} - cameraMove);
+   }
+   check(hasCameraMoved(followed) && !hasCameraMoved(walk), "a camera that followed the person is told from a still one");
+   BakeSettings bake;
+   bake.framesPerSecond = 12;
+   bake.detail = 1.0;
+   const Animation fixed = bakeMotion(c.rig, planFor(c, walk, true), walk, bake);
+   const Animation panned = bakeMotion(c.rig, planFor(c, followed, true), followed, bake);
+   const int last = fixed.frameCount - 1;
+   const Vec2 fixedTravel = *sampleKeys(fixed.bones.at(c.pelvis).translate, last);
+   const Vec2 pannedTravel = *sampleKeys(panned.bones.at(c.pelvis).translate, last);
+   check(
+      near(pannedTravel.x, fixedTravel.x, 2.0),
+      "a walk filmed by a following camera travels as far as one filmed from a fixed spot (" + std::to_string(pannedTravel.x) + " and " +
+         std::to_string(fixedTravel.x) + ")"
+   );
+}
+
 void testPlaceMotion()
 {
    Animation target;
@@ -709,6 +805,7 @@ MotionTestCounts runMotionTests()
    testWalkRetarget();
    testWalkLoopAndDetail();
    testTravelAndFacing();
+   testCameraPan();
    testPlaceMotion();
    testLiveCameraMatchesVideo();
    testVideoReader();

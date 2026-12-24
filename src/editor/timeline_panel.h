@@ -25,11 +25,13 @@ enum class RowKind
    Slot,
    Ik,
    Path,
-   Physics,  // the physics keys (sway settings and resets) of one constraint
+   Transform,  // the mixes of a transform constraint
+   Physics,    // the physics keys (sway settings and resets) of one constraint
    Color,
    DrawOrder,
    Event,
-   Deform  // pushed mesh points of a slot
+   Deform,   // pushed mesh points of a slot
+   Sequence  // the images a slot's sequence pictures show
 };
 
 // One row of the key sheet: its name and its keys.

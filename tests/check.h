@@ -23,11 +23,19 @@ void testSlotKeys(const Check& check);
 // What bones inherit from their parents: Spine's transform modes (test_bone_transforms.cpp).
 void testBoneTransforms(const Check& check);
 
+// Bones copying other bones: Spine's transform constraints (test_transform_constraints.cpp).
+void testTransformConstraints(const Check& check);
+
 // Meshes, weights and deform keys (test_meshes.cpp).
 void testMeshes(const Check& check);
 
 // Paths and path constraints (test_paths.cpp).
 void testPaths(const Check& check);
+
+// Pictures playing a list of images: Spine's sequence attachments (test_sequences.cpp).
+void testSequences(const Check& check);
+// Masks: Spine's clipping attachments (test_clipping.cpp).
+void testClipping(const Check& check);
 
 // Follow-through: physics constraints, their simulation, baking and Spine files (test_physics.cpp).
 void testPhysics(const Check& check);

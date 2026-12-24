@@ -6,6 +6,7 @@
 #include <array>
 
 #include "core/path_constraint.h"
+#include "core/transform_constraint.h"
 
 namespace
 {
@@ -232,6 +233,37 @@ void applyPathConstraint(const Rig& rig, Pose& pose, WorldPose& world, int const
    updateBelow(rig, pose, world, data.bones);
 }
 
+// The mixes of transform constraint `constraint` in this pose: its keys, else its setup.
+const TransformMix& transformMix(const Rig& rig, const Pose& pose, int constraint)
+{
+   return (constraint < static_cast<int>(pose.transforms.size())) ? pose.transforms[constraint]
+                                                                  : rig.transformConstraints[constraint].setup;
+}
+
+void applyTransformConstraint(const Rig& rig, Pose& pose, WorldPose& world, int constraint)
+{
+   const TransformConstraintData& data = rig.transformConstraints[constraint];
+   const TransformMix& mix = transformMix(rig, pose, constraint);
+   if (isOff(mix))
+   {
+      return;
+   }
+   for (int bone : data.bones)
+   {
+      if (data.isLocal)
+      {
+         pose.bones[bone] = constrainedLocal(data, mix, pose.bones[data.target], pose.bones[bone]);
+         world.bones[bone] = boneWorld(rig.bones[bone].transform, parentWorld(rig, world, bone), pose.bones[bone]);
+      }
+      else
+      {
+         world.bones[bone] = constrainedWorld(data, mix, world.bones[data.target], world.bones[bone]);
+         pose.bones[bone] = localFromWorld(rig, world, bone);
+      }
+   }
+   updateBelow(rig, pose, world, data.bones);
+}
+
 // Runs FK and all constraints; `pose` receives the constrained local transforms. Physics
 // constraints run only with a `physicsStep`; a solved pose gets FK only.
 WorldPose solveInPlace(const Rig& rig, Pose& pose, PhysicsStep* physicsStep = nullptr)
@@ -249,6 +281,9 @@ WorldPose solveInPlace(const Rig& rig, Pose& pose, PhysicsStep* physicsStep = nu
       {
          case ConstraintStep::Kind::Ik:
             applyIkConstraint(rig, pose, world, step.index);
+            break;
+         case ConstraintStep::Kind::Transform:
+            applyTransformConstraint(rig, pose, world, step.index);
             break;
          case ConstraintStep::Kind::Path:
             applyPathConstraint(rig, pose, world, step.index);
@@ -286,6 +321,10 @@ Pose setupPose(const Rig& rig)
    {
       pose.paths.push_back(path.setup);
    }
+   for (const TransformConstraintData& transform : rig.transformConstraints)
+   {
+      pose.transforms.push_back(transform.setup);
+   }
    return pose;
 }
 
@@ -305,6 +344,14 @@ void samplePathTimelines(const PathTimelines& timelines, double frame, PathValue
    {
       value.mix = *mix;
    }
+}
+
+// The attachment a deform or sequence timeline names: its skin's own, or the default one.
+const RegionAttachment* attachmentOf(const Rig& rig, const DeformTarget& target)
+{
+   const auto skin = std::ranges::find(rig.skins, target.skin, &Skin::name);
+   const RegionAttachment* own = (skin != rig.skins.end()) ? skin->find(target.slot, target.attachment) : nullptr;
+   return (own != nullptr) ? own : rig.findAttachment(target.slot, target.attachment);
 }
 }  // namespace
 
@@ -357,6 +404,13 @@ Pose samplePose(const Rig& rig, const Animation& animation, double frame)
          samplePathTimelines(timelines, frame, pose.paths[constraint]);
       }
    }
+   for (const auto& [constraint, keys] : animation.transforms)
+   {
+      if (const auto mix = sampleKeys(keys, frame); mix && (constraint < static_cast<int>(pose.transforms.size())))
+      {
+         pose.transforms[constraint] = *mix;
+      }
+   }
    for (const auto& [slot, keys] : animation.colors)
    {
       if (const auto color = sampleKeys(keys, frame); color && (slot < static_cast<int>(pose.colors.size())))
@@ -373,6 +427,16 @@ Pose samplePose(const Rig& rig, const Animation& animation, double frame)
       if (const auto offsets = sampleKeys(keys, frame))
       {
          pose.deforms[target] = *offsets;
+      }
+   }
+   for (const auto& [target, keys] : animation.sequences)
+   {
+      const RegionAttachment* attachment = attachmentOf(rig, target);
+      const auto after = std::ranges::upper_bound(keys, static_cast<int>(std::floor(frame)), {}, &Key<SequenceKey>::frame);
+      if ((attachment != nullptr) && attachment->sequence && (after != keys.begin()))
+      {
+         const Key<SequenceKey>& key = *std::prev(after);
+         pose.sequenceIndices[target] = sequenceIndexAt(key.value, attachment->sequence->count, frame - key.frame);
       }
    }
    return pose;
@@ -492,6 +556,10 @@ Pose blendPoses(const Pose& a, const Pose& b, double t)
    {
       result.paths[i] = interpolate(a.paths[i], b.paths[i], t);
    }
+   for (size_t i = 0; (i < result.transforms.size()) && (i < b.transforms.size()); ++i)
+   {
+      result.transforms[i] = interpolate(a.transforms[i], b.transforms[i], t);
+   }
    for (size_t i = 0; (i < result.colors.size()) && (i < b.colors.size()); ++i)
    {
       result.colors[i] = interpolate(a.colors[i], b.colors[i], t);
@@ -500,6 +568,7 @@ Pose blendPoses(const Pose& a, const Pose& b, double t)
    if (t >= 0.5)
    {
       result.attachments = b.attachments;
+      result.sequenceIndices = b.sequenceIndices;
       result.drawOrder = b.drawOrder;
       for (size_t i = 0; (i < result.ik.size()) && (i < b.ik.size()); ++i)
       {

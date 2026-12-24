@@ -181,6 +181,18 @@ PathMix interpolate(const PathMix& a, const PathMix& b, double t)
    return {interpolate(a.rotate, b.rotate, t), interpolate(a.x, b.x, t), interpolate(a.y, b.y, t)};
 }
 
+TransformMix interpolate(const TransformMix& a, const TransformMix& b, double t)
+{
+   return {
+      interpolate(a.rotate, b.rotate, t),
+      interpolate(a.x, b.x, t),
+      interpolate(a.y, b.y, t),
+      interpolate(a.scaleX, b.scaleX, t),
+      interpolate(a.scaleY, b.scaleY, t),
+      interpolate(a.shearY, b.shearY, t),
+   };
+}
+
 AttachmentName interpolate(const AttachmentName& a, const AttachmentName&, double)
 {
    return a;

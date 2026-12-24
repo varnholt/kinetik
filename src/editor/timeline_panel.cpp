@@ -124,6 +124,12 @@ std::vector<KeyRow> buildRows(const Rig& rig, const Animation& a, const std::set
       appendKeys(row, Channel::PathMix, constraint, t.mix);
       rows.push_back(row);
    }
+   for (const auto& [constraint, keys] : a.transforms)
+   {
+      KeyRow row{rig.transformConstraints[constraint].name, {}, RowKind::Transform, constraint};
+      appendKeys(row, Channel::TransformMix, constraint, keys);
+      rows.push_back(row);
+   }
    for (const auto& [constraint, t] : a.physics)
    {
       KeyRow row{physicsRowLabel(rig, constraint), {}, RowKind::Physics, constraint};
@@ -157,6 +163,17 @@ std::vector<KeyRow> buildRows(const Rig& rig, const Animation& a, const std::set
       appendKeys(row, Channel::Deform, target.slot, keys);
       rows.push_back(row);
    }
+   for (const auto& [target, keys] : a.sequences)
+   {
+      if (!rows.empty() && (rows.back().kind == RowKind::Sequence) && (rows.back().index == target.slot))
+      {
+         appendKeys(rows.back(), Channel::Sequence, target.slot, keys);  // another sequence of the same slot
+         continue;
+      }
+      KeyRow row{rig.slots[target.slot].name + " images", {}, RowKind::Sequence, target.slot};
+      appendKeys(row, Channel::Sequence, target.slot, keys);
+      rows.push_back(row);
+   }
    return rows;
 }
 
@@ -176,6 +193,8 @@ const char* rowIcon(RowKind kind)
          return ICON_FA_LINK;
       case RowKind::Path:
          return ICON_FA_BEZIER_CURVE;
+      case RowKind::Transform:
+         return ICON_FA_CLONE;
       case RowKind::Physics:
          return ICON_FA_WIND;
       case RowKind::Color:
@@ -186,6 +205,8 @@ const char* rowIcon(RowKind kind)
          return ICON_FA_FLAG;
       case RowKind::Deform:
          return ICON_FA_DRAW_POLYGON;
+      case RowKind::Sequence:
+         return ICON_FA_FILM;
    }
    return "";
 }

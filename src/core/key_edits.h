@@ -22,10 +22,12 @@ enum class Channel
    PathPosition,
    PathSpacing,
    PathMix,
+   TransformMix,  // the mixes of a transform constraint
    Color,
    DrawOrder,  // one list for the whole rig: its target is always 0
    Event,
-   Deform,  // pushed mesh points; the target is the slot, and stands for every mesh of it
+   Deform,    // pushed mesh points; the target is the slot, and stands for every mesh of it
+   Sequence,  // the images of sequence pictures; the target is the slot, for every sequence of it
    // A physics setting, as in physicsProperties; the target is the physics constraint, or
    // allPhysicsConstraints for the keys of the whole skeleton.
    PhysicsInertia,

@@ -459,9 +459,10 @@ void testRoundTrip(const Check& check)
    );
    const PathAttachment* path = rig.findPath(0, "rope");
    check((path != nullptr) && (path->pointCount() == 2) && (path->vertices[4].bindings.at(0).bone == 3), "bound path vertices load");
+   const std::vector<ConstraintStep> steps = rig.constraintSolveOrder();
    check(
-      (rig.constraintSolveOrder().front().kind == ConstraintStep::Kind::Physics) &&
-         (rig.constraintSolveOrder().at(1).kind == ConstraintStep::Kind::Ik),
+      (steps.size() == 4) && (steps[0].kind == ConstraintStep::Kind::Transform) && (steps[1].kind == ConstraintStep::Kind::Physics) &&
+         (steps[2].kind == ConstraintStep::Kind::Ik),
       "constraints run in the file's order, physics among them as in Spine"
    );
    const Animation& swing = loaded.document.animations.at(0);

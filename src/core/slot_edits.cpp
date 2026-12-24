@@ -66,6 +66,13 @@ void applySlotRemap(Project& project, const SlotRemap& newIndex)
       }
    }
    renumberPathSlots(project, newIndex);
+   for (SlotData& slot : project.spine.rig.slots)
+   {
+      for (ClippingAttachment& clipping : slot.clippings)
+      {
+         clipping.endSlot = (clipping.endSlot < 0) ? -1 : std::max(-1, newIndex[clipping.endSlot]);
+      }
+   }
    for (Animation& animation : project.spine.animations)
    {
       animation.attachments = remapped(animation.attachments, newIndex);

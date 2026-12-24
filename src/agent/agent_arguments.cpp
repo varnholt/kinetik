@@ -147,3 +147,14 @@ Json stringListProperty(const std::string& description)
 {
    return {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", description}};
 }
+
+TransformMix transformMixFrom(TransformMix mix, const Json& values)
+{
+   mix.rotate = values.value("rotate", mix.rotate);
+   mix.x = values.value("x", mix.x);
+   mix.y = values.value("y", mix.y);
+   mix.scaleX = values.value("scale_x", mix.scaleX);
+   mix.scaleY = values.value("scale_y", mix.scaleY);
+   mix.shearY = values.value("shear", mix.shearY);
+   return mix;
+}

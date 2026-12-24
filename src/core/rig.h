@@ -7,6 +7,7 @@
 #include "core/affine.h"
 #include "core/animation.h"
 #include "core/paths.h"
+#include "core/sequence.h"
 
 // Setup data of a 2D cutout rig, following the Spine skeleton model: bones in a hierarchy,
 // slots in draw order (back to front), region attachments of the default skin and of other
@@ -54,11 +55,25 @@ struct RegionAttachment
    double width = 0;
    double height = 0;
    std::optional<Mesh> mesh;
-   std::optional<MeshLink> link;  // the mesh is shared with another part (then `mesh` is its copy)
+   std::optional<MeshLink> link;      // the mesh is shared with another part (then `mesh` is its copy)
+   std::optional<Sequence> sequence;  // plays a list of images named after `imageBase()`
 
-   const std::string& imageName() const
+   // The image name the file gives, without a sequence's running number.
+   const std::string& imageBase() const
    {
       return path.empty() ? name : path;
+   }
+
+   // The image shown without animation: the setup image of a sequence.
+   std::string imageName() const
+   {
+      return imageNameAt(sequence ? sequence->setupIndex : 0);
+   }
+
+   // The image of picture `index` of a sequence; the one image of a plain picture.
+   std::string imageNameAt(int index) const
+   {
+      return sequence ? sequenceImageName(imageBase(), *sequence, index) : imageBase();
    }
 };
 
@@ -70,6 +85,17 @@ struct BoundingBoxAttachment
    std::vector<Vec2> vertices;  // corners in the slot's bone space
 
    friend bool operator==(const BoundingBoxAttachment&, const BoundingBoxAttachment&) = default;
+};
+
+// A mask (Spine's clipping attachment): while its slot shows it, the parts drawn after it, up to
+// and including the end slot, show only inside its outline. It draws nothing itself.
+struct ClippingAttachment
+{
+   std::string name;
+   std::vector<std::vector<BoneInfluence>> points;  // the outline's corners in order, each with the bones it follows
+   int endSlot = -1;                                // the last slot it clips; -1 clips every part drawn after it
+
+   friend bool operator==(const ClippingAttachment&, const ClippingAttachment&) = default;
 };
 
 // How a part's pixels are laid over what is drawn behind it, as Spine's slot "blend" says.
@@ -92,6 +118,7 @@ struct SlotData
    std::vector<RegionAttachment> attachments;         // the default skin's
    std::vector<BoundingBoxAttachment> boundingBoxes;  // the default skin's
    std::vector<PathAttachment> paths;                 // the default skin's
+   std::vector<ClippingAttachment> clippings;         // the default skin's
    Color color;                                       // the colour without animation
    BlendMode blend = BlendMode::Normal;
    std::optional<Color> dark;  // Spine tint black, RGB only
@@ -163,6 +190,7 @@ struct ConstraintStep
    enum class Kind
    {
       Ik,
+      Transform,
       Path,
       Physics
    };
@@ -171,6 +199,27 @@ struct ConstraintStep
    int index = 0;  // into the rig's list of that kind
 
    friend bool operator==(const ConstraintStep&, const ConstraintStep&) = default;
+};
+
+// Bones that copy another bone's rotation, position, scale and shear, as much as the mixes say
+// (Spine's transform constraint): a weapon that stays in a hand, a shadow that follows a body. In
+// world mode the bones take the target's placement on the stage; in local mode its values relative
+// to its parent. Relative adds the target's transform to the bones' own instead of replacing it.
+struct TransformConstraintData
+{
+   friend bool operator==(const TransformConstraintData&, const TransformConstraintData&) = default;
+
+   std::string name;
+   std::vector<int> bones;
+   int target = 0;
+   int order = 0;  // when it runs among all constraints, lowest first
+   bool isLocal = false;
+   bool isRelative = false;
+   double offsetRotation = 0;  // degrees added to the target's rotation
+   Vec2 offset;                // added to the target's position, in the target's space
+   Vec2 offsetScale;           // added to the target's scale
+   double offsetShearY = 0;    // degrees added to the target's shear y
+   TransformMix setup;         // the mixes without animation
 };
 
 // A bone that sways behind the movement and settles by itself, like hair, cloth, a tail or ears
@@ -203,6 +252,7 @@ struct Rig
    std::vector<SlotData> slots;  // draw order, back to front
    std::vector<IkConstraintData> ikConstraints;
    std::vector<PathConstraintData> pathConstraints;
+   std::vector<TransformConstraintData> transformConstraints;
    std::vector<Skin> skins;  // besides the default skin
    std::vector<EventData> events;
    std::vector<PhysicsConstraintData> physicsConstraints;  // run by their order among the constraints
@@ -212,6 +262,7 @@ struct Rig
    int findSlot(const std::string& name) const;
    int findIkConstraint(const std::string& name) const;
    int findPathConstraint(const std::string& name) const;
+   int findTransformConstraint(const std::string& name) const;
    int findEvent(const std::string& name) const;
    int findPhysicsConstraint(const std::string& name) const;
    // The physics constraint that makes `bone` sway, or -1.
@@ -225,6 +276,7 @@ struct Rig
    const RegionAttachment* findAttachment(int slot, const std::string& name) const;
    // The default skin's bounding box `name` of `slot` (hitboxes are the same in every skin).
    const BoundingBoxAttachment* findBoundingBox(int slot, const std::string& name) const;
+   const ClippingAttachment* findClipping(int slot, const std::string& name) const;
 
    // The attachment `name` of `slot` as `skin` shows it: the skin's own, else the default one.
    const RegionAttachment* resolveAttachment(int slot, const std::string& name, int skin) const;
@@ -253,7 +305,11 @@ struct Rig
    // The path constraint that moves `bone`, or -1.
    int pathConstraintContaining(int bone) const;
 
-   // All constraints by their order, as Spine runs them; on equal order IK goes first, physics last.
+   // The transform constraint that moves `bone`, or -1.
+   int transformConstraintContaining(int bone) const;
+
+   // All constraints by their order, as Spine runs them; on equal order IK goes first, then
+   // transform, path and physics constraints.
    std::vector<ConstraintStep> constraintSolveOrder() const;
 
    // The order a new constraint gets so it runs after all others.

@@ -302,6 +302,10 @@ void writeConstraintOrder(const Rig& rig, Json& root)
          {
             order = rig.pathConstraints[i].order;
          }
+         else if ((name == std::string("transform")) && (i < rig.transformConstraints.size()))
+         {
+            order = rig.transformConstraints[i].order;
+         }
          else if ((name == std::string("physics")) && (i < rig.physicsConstraints.size()))
          {
             order = rig.physicsConstraints[i].order;
