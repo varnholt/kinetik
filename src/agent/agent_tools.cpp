@@ -68,6 +68,7 @@ Json describeBones(const Rig& rig)
           {"position", readablePoint(bone.position)},
           {"rotation", readable(bone.rotation)},
           {"scale", readablePoint(bone.scale)},
+          {"shear", readablePoint(bone.shear)},
           {"length", readable(bone.length)},
           {"pivot_in_rig", readablePoint(origin)},
           {"tip_in_rig", readablePoint(tip)},

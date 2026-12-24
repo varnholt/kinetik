@@ -20,6 +20,7 @@ void forEachChannel(AnimationType& animation, Visit&& visit)
       visit(Channel::Rotate, bone, timelines.rotate);
       visit(Channel::Translate, bone, timelines.translate);
       visit(Channel::Scale, bone, timelines.scale);
+      visit(Channel::Shear, bone, timelines.shear);
    }
    for (auto& [slot, keys] : animation.attachments)
    {
@@ -67,6 +68,9 @@ void visitChannel(Animation& animation, Channel channel, int target, Visit&& vis
          return;
       case Channel::Scale:
          visit(animation.bones[target].scale);
+         return;
+      case Channel::Shear:
+         visit(animation.bones[target].shear);
          return;
       case Channel::Attachment:
          visit(animation.attachments[target]);
@@ -241,7 +245,7 @@ KeySelection moveSelectedKeysWithinLoop(Animation& animation, const KeySelection
 
 bool isBoneChannel(Channel channel)
 {
-   return (channel == Channel::Rotate) || (channel == Channel::Translate) || (channel == Channel::Scale);
+   return (channel == Channel::Rotate) || (channel == Channel::Translate) || (channel == Channel::Scale) || (channel == Channel::Shear);
 }
 
 std::vector<KeyRef> allKeys(const Animation& animation)

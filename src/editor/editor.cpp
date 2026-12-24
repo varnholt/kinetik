@@ -150,6 +150,7 @@ void Editor::applyPose(const Pose& newPose, const std::vector<int>& changedBones
          b.position = newPose.bones[bone].position;
          b.rotation = newPose.bones[bone].rotation;
          b.scale = newPose.bones[bone].scale;
+         b.shear = newPose.bones[bone].shear;
       }
       documentChanged();
       return;

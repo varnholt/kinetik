@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Bones can be sheared, as in Spine: **Shear** in Properties leans a bone's length and width by degrees. Shear in the setup pose and shear keys in animations are drawn, keyed, shown in the timeline and saved to Spine files. Agents can key it with `set_keys` (`shear`). Before, shear in Spine files was ignored when drawing.
 - Bones support all of Spine's transform modes: everything, position only, no rotation, no scale, and no scale or mirroring. Pick one under **Inherits** in Properties, or with the agent tool `set_bone_inherit`. Spine files keep them on save, under `inherit` for Spine 4.2 and `transform` for older files. Before, only "no scale" worked: "no scale or mirroring" was drawn as "no scale", and the other modes as normal bones. "No scale" bones now follow Spine's math exactly, which can turn them slightly differently under a parent with uneven scale.
 - **Export**: **Both directions** and **Merge repeated frames** moved under **Pixel art** and are greyed out without a pixel art format, because only pixel art exports use them. They used to sit under the general options, which looked as if Spine, PNG and video exports were mirrored too.
 - A new character starts with neutral export settings: no animation name prefix, no palette or grid marker, and the engine file points at the character's own sprite sheet. It used to start with the player example's `player_` prefix, `data/sprites/spriteset.png`, `palette.json` and `grid_marker`.
