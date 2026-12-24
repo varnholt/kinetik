@@ -97,6 +97,8 @@ add_library(
     src/core/animation_mixer.h
     src/core/bone_transform.cpp
     src/core/bone_transform.h
+    src/core/clipping.cpp
+    src/core/clipping.h
     src/core/curves.cpp
     src/core/curves.h
     src/core/cycle_tools.cpp
@@ -144,6 +146,8 @@ add_library(
     src/core/rig.h
     src/core/rig_building.cpp
     src/core/rig_building.h
+    src/core/sequence.cpp
+    src/core/sequence.h
     src/core/skins.cpp
     src/core/skins.h
     src/core/slot_edits.cpp
@@ -505,6 +509,7 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/scripted_mouse.h
         src/editor/scripted_panel.cpp
         src/editor/scripted_panel.h
+        src/editor/sequence_commands.cpp
         src/editor/skins_panel.cpp
         src/editor/skins_panel.h
         src/editor/slot_commands.cpp
@@ -594,6 +599,7 @@ if(KINETIK_BUILD_TESTS)
         tests/test_act_out.cpp
         tests/test_auto_rig.cpp
         tests/test_bone_transforms.cpp
+        tests/test_clipping.cpp
         tests/test_fingers.cpp
         tests/test_live_link.cpp
         tests/test_main.cpp
@@ -603,6 +609,7 @@ if(KINETIK_BUILD_TESTS)
         tests/test_physics.cpp
         tests/test_plugins.cpp
         tests/test_retarget.cpp
+        tests/test_sequences.cpp
         tests/test_slot_keys.cpp
         tests/test_smooth_output.cpp
         tests/test_transform_constraints.cpp)

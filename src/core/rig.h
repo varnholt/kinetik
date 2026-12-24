@@ -7,6 +7,7 @@
 #include "core/affine.h"
 #include "core/animation.h"
 #include "core/paths.h"
+#include "core/sequence.h"
 
 // Setup data of a 2D cutout rig, following the Spine skeleton model: bones in a hierarchy,
 // slots in draw order (back to front), region attachments of the default skin and of other
@@ -54,11 +55,25 @@ struct RegionAttachment
    double width = 0;
    double height = 0;
    std::optional<Mesh> mesh;
-   std::optional<MeshLink> link;  // the mesh is shared with another part (then `mesh` is its copy)
+   std::optional<MeshLink> link;      // the mesh is shared with another part (then `mesh` is its copy)
+   std::optional<Sequence> sequence;  // plays a list of images named after `imageBase()`
 
-   const std::string& imageName() const
+   // The image name the file gives, without a sequence's running number.
+   const std::string& imageBase() const
    {
       return path.empty() ? name : path;
+   }
+
+   // The image shown without animation: the setup image of a sequence.
+   std::string imageName() const
+   {
+      return imageNameAt(sequence ? sequence->setupIndex : 0);
+   }
+
+   // The image of picture `index` of a sequence; the one image of a plain picture.
+   std::string imageNameAt(int index) const
+   {
+      return sequence ? sequenceImageName(imageBase(), *sequence, index) : imageBase();
    }
 };
 
@@ -70,6 +85,17 @@ struct BoundingBoxAttachment
    std::vector<Vec2> vertices;  // corners in the slot's bone space
 
    friend bool operator==(const BoundingBoxAttachment&, const BoundingBoxAttachment&) = default;
+};
+
+// A mask (Spine's clipping attachment): while its slot shows it, the parts drawn after it, up to
+// and including the end slot, show only inside its outline. It draws nothing itself.
+struct ClippingAttachment
+{
+   std::string name;
+   std::vector<std::vector<BoneInfluence>> points;  // the outline's corners in order, each with the bones it follows
+   int endSlot = -1;                                // the last slot it clips; -1 clips every part drawn after it
+
+   friend bool operator==(const ClippingAttachment&, const ClippingAttachment&) = default;
 };
 
 // How a part's pixels are laid over what is drawn behind it, as Spine's slot "blend" says.
@@ -92,6 +118,7 @@ struct SlotData
    std::vector<RegionAttachment> attachments;         // the default skin's
    std::vector<BoundingBoxAttachment> boundingBoxes;  // the default skin's
    std::vector<PathAttachment> paths;                 // the default skin's
+   std::vector<ClippingAttachment> clippings;         // the default skin's
    Color color;                                       // the colour without animation
    BlendMode blend = BlendMode::Normal;
    std::optional<Color> dark;  // Spine tint black, RGB only
@@ -247,6 +274,7 @@ struct Rig
    const RegionAttachment* findAttachment(int slot, const std::string& name) const;
    // The default skin's bounding box `name` of `slot` (hitboxes are the same in every skin).
    const BoundingBoxAttachment* findBoundingBox(int slot, const std::string& name) const;
+   const ClippingAttachment* findClipping(int slot, const std::string& name) const;
 
    // The attachment `name` of `slot` as `skin` shows it: the skin's own, else the default one.
    const RegionAttachment* resolveAttachment(int slot, const std::string& name, int skin) const;

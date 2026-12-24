@@ -226,6 +226,15 @@ public:
    // Drops unkeyed changes: the stage shows the keys again.
    void dropUnkeyedPose();
    void setAttachment(int slot, const AttachmentName& name);
+
+   // The sequence picture `slot` shows (as the shown skin has it), or null.
+   const RegionAttachment* shownSequence(int slot);
+   // The sequence key in effect at the current frame for `slot`'s shown sequence picture: the
+   // key at or before it, else holding the image shown.
+   SequenceKey currentSequenceKey(int slot);
+   // Animating: keys `key` on the current frame. In Rig mode: makes `key.index` the image shown
+   // without animation.
+   void setSequenceKey(int slot, const SequenceKey& key);
    // Keys an IK change like a pose change: on this frame (auto key), unkeyed (press K), or the setup.
    void setIkValue(int constraint, const IkValue& value);
 

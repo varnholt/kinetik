@@ -116,6 +116,16 @@ VertexOffsets poseDeformOf(const Rig& rig, const Pose& pose, int slot, int skin,
    return fits ? it->second : VertexOffsets{};
 }
 
+std::string poseImageOf(const Rig& rig, const Pose& pose, int slot, int skin, const RegionAttachment& attachment)
+{
+   if (!attachment.sequence)
+   {
+      return attachment.imageName();
+   }
+   const auto it = pose.sequenceIndices.find(deformTargetOf(rig, slot, attachment.name, skin));
+   return (it != pose.sequenceIndices.end()) ? attachment.imageNameAt(it->second) : attachment.imageName();
+}
+
 void renumberMeshBones(Rig& rig, const std::vector<int>& newIndex)
 {
    const WorldPose world = setupWorld(rig);
@@ -127,32 +137,37 @@ void renumberMeshBones(Rig& rig, const std::vector<int>& newIndex)
       }
       return bone;
    };
-   forEachMesh(
-      rig,
-      [&](int, RegionAttachment& attachment)
+   auto renumber = [&](std::vector<std::vector<BoneInfluence>>& points)
+   {
+      for (auto& influences : points)
       {
-         for (auto& influences : attachment.mesh->influences)
+         for (BoneInfluence& influence : influences)
          {
-            for (BoneInfluence& influence : influences)
+            const int kept = keptAncestor(influence.bone);
+            if ((kept >= 0) && (kept != influence.bone))
             {
-               const int kept = keptAncestor(influence.bone);
-               if ((kept >= 0) && (kept != influence.bone))
-               {
-                  const Vec2 point = world.bones[influence.bone].apply(influence.position);
-                  influence.position = world.bones[kept].inverse().apply(point);
-               }
-               influence.bone = kept;
+               const Vec2 point = world.bones[influence.bone].apply(influence.position);
+               influence.position = world.bones[kept].inverse().apply(point);
             }
-            std::erase_if(influences, [](const BoneInfluence& influence) { return influence.bone < 0; });
-            mergeSameBones(influences);
-            normalizeWeights(influences);
-            for (BoneInfluence& influence : influences)
-            {
-               influence.bone = newIndex[influence.bone];
-            }
+            influence.bone = kept;
+         }
+         std::erase_if(influences, [](const BoneInfluence& influence) { return influence.bone < 0; });
+         mergeSameBones(influences);
+         normalizeWeights(influences);
+         for (BoneInfluence& influence : influences)
+         {
+            influence.bone = newIndex[influence.bone];
          }
       }
-   );
+   };
+   forEachMesh(rig, [&](int, RegionAttachment& attachment) { renumber(attachment.mesh->influences); });
+   for (SlotData& slot : rig.slots)
+   {
+      for (ClippingAttachment& clipping : slot.clippings)
+      {
+         renumber(clipping.points);
+      }
+   }
 }
 
 void keepMeshPointsInPlace(Rig& rig, int bone, const Affine& keepInPlace)

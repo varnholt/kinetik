@@ -80,6 +80,17 @@ int Rig::physicsConstraintOn(int bone) const
    return (it == physicsConstraints.end()) ? -1 : static_cast<int>(it - physicsConstraints.begin());
 }
 
+const ClippingAttachment* Rig::findClipping(int slot, const std::string& name) const
+{
+   if ((slot < 0) || (slot >= static_cast<int>(slots.size())))
+   {
+      return nullptr;
+   }
+   const auto& clippings = slots[slot].clippings;
+   const auto it = std::ranges::find(clippings, name, &ClippingAttachment::name);
+   return (it == clippings.end()) ? nullptr : &*it;
+}
+
 const BoundingBoxAttachment* Rig::findBoundingBox(int slot, const std::string& name) const
 {
    if ((slot < 0) || (slot >= static_cast<int>(slots.size())))
@@ -159,6 +170,10 @@ std::vector<std::string> Rig::attachmentNames(int slot) const
    {
       add(attachment.name);
    }
+   for (const ClippingAttachment& clipping : slots[slot].clippings)
+   {
+      add(clipping.name);
+   }
    for (const Skin& skin : skins)
    {
       for (const SkinAttachment& entry : skin.attachments)
@@ -177,9 +192,14 @@ std::vector<std::string> Rig::imageNames() const
    std::vector<std::string> names;
    auto add = [&names](const RegionAttachment& attachment)
    {
-      if (std::ranges::find(names, attachment.imageName()) == names.end())
+      const int count = attachment.sequence ? attachment.sequence->count : 1;
+      for (int index = 0; index < count; ++index)
       {
-         names.push_back(attachment.imageName());
+         std::string name = attachment.imageNameAt(index);
+         if (std::ranges::find(names, name) == names.end())
+         {
+            names.push_back(std::move(name));
+         }
       }
    };
    for (const SlotData& slot : slots)

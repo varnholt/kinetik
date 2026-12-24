@@ -7,12 +7,13 @@ For people building rigs, scripting exports or working on Kinetik itself.
 Spine 4.x JSON, read and written:
 
 - bones (with shear and all transform modes), slots, skins, events
-- region attachments, meshes with weights, linked meshes, paths, bounding boxes (hitboxes)
+- region attachments, meshes with weights, linked meshes, paths, bounding boxes (hitboxes),
+  clipping masks (drawn, and saved as they were), sequences (pictures playing numbered images)
 - IK (bend, mix, softness, stretch, compress, uniform), transform constraints (world and local,
   absolute and relative, offsets and mixes), path constraints, physics constraints
   (Spine 4.2)
 - timelines: rotate, translate, scale (x and y with their own curves) and shear, attachment, colour
-  (`rgba`, or `rgb` and `alpha`), draw order, deform, IK, transform, path, physics, events; stepped and bezier
+  (`rgba`, or `rgb` and `alpha`), draw order, deform, sequence, IK, transform, path, physics, events; stepped and bezier
   curves
 
 Anything else in the file is kept on save. A new character is written as `<name>.json` with its
