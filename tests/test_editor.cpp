@@ -587,6 +587,30 @@ void testRenamedPartKeepsColorKeys(const Check& check)
    check((slot >= 0) && animation.colors.contains(slot) && !animation.colors.at(slot).empty(), "a renamed part keeps its colour keys");
 }
 
+// Picking a part's tint black while animating keys it on the frame, with the light colour, as
+// Spine keys both; turning tint black off drops its keys.
+void testTintBlackIsKeyed(const Check& check)
+{
+   Editor editor(emptyTestFolder("tint_black"));
+   editor.openProject(EXAMPLE_PROJECT_FILE);
+   editor.selectAnimation(0);
+   editor.setFrame(3);
+   editor.setSlotTintBlack(0, true);
+   editor.beginEdit("change tint black");
+   editor.applySlotDarkColor(0, Color{1, 0, 0, 1});
+   Animation& animation = editor.project().spine.animations[0];
+   check(animation.darkColors.contains(0) && (findKey(animation.darkColors[0], 3) != nullptr), "a picked tint black is keyed on the frame");
+   check(animation.colors.contains(0) && (findKey(animation.colors[0], 3) != nullptr), "the light colour is keyed with it");
+   check(editor.pose().darkColors[0] == Color{1, 0, 0, 1}, "the frame shows the keyed tint black");
+   editor.undo();
+   check(!editor.project().spine.animations[0].darkColors.contains(0), "undo takes the tint black key back");
+   editor.applySlotDarkColor(0, Color{0, 1, 0, 1});
+   editor.setSlotTintBlack(0, false);
+   check(
+      !editor.project().spine.animations[0].darkColors.contains(0) && !editor.rig().slots[0].dark, "turning tint black off drops its keys"
+   );
+}
+
 // Save as writes the character with its images to a new place, and goes on there.
 void testSaveAs(const Check& check)
 {
@@ -753,6 +777,7 @@ void testEditor(const Check& check)
    testExportOnlyChosenAnimations(check);
    testShownSkinIsRemembered(check);
    testRenamedPartKeepsColorKeys(check);
+   testTintBlackIsKeyed(check);
    testSaveAs(check);
    testSettingsChangesAreUndoable(check);
    testAskBeforeLosingChanges(check);

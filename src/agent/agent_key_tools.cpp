@@ -29,6 +29,7 @@ constexpr ChannelInfo channelNames[]{
    {Channel::PathSpacing, "path_spacing"},
    {Channel::PathMix, "path_mix"},
    {Channel::Color, "color"},
+   {Channel::DarkColor, "tint_black"},
    {Channel::DrawOrder, "draw_order"},
    {Channel::Event, "event"},
    {Channel::Deform, "mesh"},
@@ -55,7 +56,8 @@ Channel channelNamed(const std::string& name)
    {
       throw ToolError(
          "no channel " + name +
-         "; channels are rotate, move, scale, shear, picture, ik, copy, path_position, path_spacing, path_mix, color, draw_order, "
+         "; channels are rotate, move, scale, shear, picture, ik, copy, path_position, path_spacing, path_mix, color, tint_black, "
+         "draw_order, "
          "event, mesh, images, sway_inertia, sway_strength, sway_damping, sway_mass, sway_wind, sway_gravity, sway_mix, sway_reset"
       );
    }
@@ -64,7 +66,8 @@ Channel channelNamed(const std::string& name)
 
 bool isPartChannel(Channel channel)
 {
-   return (channel == Channel::Attachment) || (channel == Channel::Color) || (channel == Channel::Deform) || (channel == Channel::Sequence);
+   return (channel == Channel::Attachment) || (channel == Channel::Color) || (channel == Channel::DarkColor) ||
+          (channel == Channel::Deform) || (channel == Channel::Sequence);
 }
 
 bool isPathChannel(Channel channel)
@@ -177,6 +180,7 @@ struct KeyItem
    std::optional<Vec2> shear;
    int part = -1;
    std::optional<Color> color;
+   std::optional<Color> tintBlack;
    std::optional<AttachmentName> picture;
    Json images;  // a sequence picture's image: index, plays, frames_each
    int ik = -1;
@@ -221,6 +225,7 @@ KeyItem readKeyItem(const Rig& rig, const Animation& animation, const Json& entr
    {
       item.part = partNamed(rig, entry["part"].get<std::string>());
       item.color = entry.contains("color") ? std::optional(colorFrom(entry["color"])) : std::nullopt;
+      item.tintBlack = entry.contains("tint_black") ? std::optional(colorFrom(entry["tint_black"])) : std::nullopt;
       item.images = entry.value("images", Json());
       if (entry.contains("picture"))
       {
@@ -309,6 +314,11 @@ KeySelection applyKeyItem(Editor& editor, const KeyItem& item)
    {
       editor.applySlotColor(item.part, *item.color);
       keyedOn(Channel::Color, item.part);
+   }
+   if ((item.part >= 0) && item.tintBlack)
+   {
+      editor.applySlotDarkColor(item.part, *item.tintBlack);
+      keyedOn(Channel::DarkColor, item.part);
    }
    if ((item.part >= 0) && item.picture)
    {
@@ -405,6 +415,11 @@ Json describeKeyValue(const Rig& rig, const Animation& animation, const KeyRef& 
       {
          const Color& color = pose.colors[key.target];
          return {readable(color.r), readable(color.g), readable(color.b), readable(color.a)};
+      }
+      case Channel::DarkColor:
+      {
+         const Color color = pose.darkColors[key.target].value_or(Color{0, 0, 0});
+         return {readable(color.r), readable(color.g), readable(color.b)};
       }
       case Channel::Ik:
       {
@@ -505,10 +520,9 @@ Json keyFilterProperties()
       {"event", stringProperty("Optional: only this event's keys")},
       {"sway", stringProperty("Optional: only the sway (physics) keys of this swaying bone, or \"all\" for the whole skeleton's")},
       {"channel",
-       stringProperty(
-          "Optional: only rotate, move, scale, shear, picture, ik, copy, color, draw_order, event, mesh, images or sway_* (inertia, "
-          "strength, damping, mass, wind, gravity, mix, reset) keys"
-       )}
+       stringProperty("Optional: only rotate, move, scale, shear, picture, ik, copy, color, tint_black, draw_order, event, mesh, images or "
+                      "sway_* (inertia, "
+                      "strength, damping, mass, wind, gravity, mix, reset) keys")}
    };
 }
 
@@ -525,6 +539,10 @@ Json keyEntrySchema()
        {"part", stringProperty("A part to key")},
        {"color", {{"type", "array"}, {"items", {{"type", "number"}}}, {"description", "The part's tint [r, g, b] or [r, g, b, a], 0 to 1"}}
        },
+       {"tint_black",
+        {{"type", "array"},
+         {"items", {{"type", "number"}}},
+         {"description", "The part's tint black [r, g, b], 0 to 1: the colour its black pixels take (turns tint black on)"}}},
        {"picture", {{"type", {"string", "null"}}, {"description", "The picture the part shows, or null to hide it"}}},
        {"images",
         {{"type", "object"},

@@ -282,6 +282,22 @@ void testSpineRoundTrip(const Check& check)
    check(written["animations"]["bob"]["physics"]["hair1_sway"]["mix"][0]["value"] == 0.0, "a baked animation turns its physics off");
 }
 
+// Two strands of hair on one head: the head lists them, each is tuned on its own.
+void testStrandsBelow(const Check& check)
+{
+   Rig rig = makeHairRig();
+   rig.bones.push_back({"braid1", 1, {10, 0}, -90, {1, 1}, 20, ""});
+   rig.bones.push_back({"braid2", 5, {20, 0}, 0, {1, 1}, 20, ""});
+   constexpr int braid = 5;
+   makeSway(rig, hairBone, swayStyles().front());
+   makeSway(rig, braid, swayStyles().front());
+   check((swayingStrandsBelow(rig, 1) == std::vector<int>{hairBone, braid}), "a head lists the strands that sway below it");
+   check(swayingStrandsBelow(rig, hairBone).empty(), "the bones of a swaying strand are not strands of their own");
+   std::vector<Animation> animations{makeBob()};
+   removeSway(rig, animations, braid);
+   check((swayingStrandsBelow(rig, 1) == std::vector<int>{hairBone}), "stopping one strand leaves the other swaying");
+}
+
 void testRemovingSway(const Check& check)
 {
    Rig rig = makeHairRig();
@@ -451,4 +467,5 @@ void testPhysics(const Check& check)
    testBakeToKeys(check);
    testSpineRoundTrip(check);
    testRemovingSway(check);
+   testStrandsBelow(check);
 }
