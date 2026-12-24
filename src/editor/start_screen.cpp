@@ -71,7 +71,7 @@ void Editor::drawWelcome()
    {
       newCharacter();
    }
-   ui::tooltip("Start from your own part images: drop them in, place the joints, connect them");
+   ui::tooltip("Start from your own part images: drop them in, place the joints, connect them", "Ctrl+N");
    drawExamples(width);
    ImGui::Dummy({0, theme::px(4)});
    for (const Importer& importer : _importers.all())

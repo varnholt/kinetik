@@ -12,6 +12,11 @@ bool isDeliberateOrder(const Command& earlier, const Command& later)
 {
    return earlier.goesBefore == later.name;
 }
+
+bool sharesShortcut(const Command& a, const Command& b)
+{
+   return b.hasShortcut(a.chord) || b.hasShortcut(a.secondChord);
+}
 }  // namespace
 
 std::vector<std::pair<const Command*, const Command*>> findShortcutClashes(const std::vector<Command>& commands)
@@ -23,8 +28,7 @@ std::vector<std::pair<const Command*, const Command*>> findShortcutClashes(const
       {
          const Command& earlier = commands[i];
          const Command& later = commands[j];
-         if ((earlier.chord != 0) && (earlier.chord == later.chord) && canOverlap(earlier.context, later.context) &&
-             !isDeliberateOrder(earlier, later))
+         if (sharesShortcut(earlier, later) && canOverlap(earlier.context, later.context) && !isDeliberateOrder(earlier, later))
          {
             clashes.emplace_back(&earlier, &later);
          }

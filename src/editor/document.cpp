@@ -59,7 +59,7 @@ void Editor::openProject(const std::filesystem::path& path)
    auto opened = Project::open(path);
    if (!opened)
    {
-      showStatus(opened.error());
+      showError(opened.error());
       return;
    }
    setProject(std::move(*opened));
@@ -79,7 +79,7 @@ void Editor::openExample(const Example& example)
    auto opened = Project::open(example.projectFile);
    if (!opened)
    {
-      showStatus(opened.error());
+      showError(opened.error());
       return;
    }
    setProject(std::move(*opened));
@@ -99,7 +99,7 @@ void Editor::saveExampleCopy(const std::filesystem::path& chosen)
    const auto copied = copyExample(*_openExample, folder);
    if (!copied)
    {
-      showStatus(copied.error());
+      showError(copied.error());
       return;
    }
    _project->relocate(*copied);
@@ -159,6 +159,12 @@ void Editor::rememberRecentFile(const std::string& file)
    saveRecentFiles(_recentFiles, _settingsFolder);
 }
 
+void Editor::clearRecentFiles()
+{
+   _recentFiles.clear();
+   saveRecentFiles(_recentFiles, _settingsFolder);
+}
+
 void Editor::saveProject()
 {
    if (!hasProject())
@@ -179,11 +185,25 @@ void Editor::saveProject()
    else
    {
       const std::string& reason = _project->saveError();
-      showStatus(reason.empty() ? std::string("Saving failed: check that the files are writable") : ("Saving failed: " + reason));
+      showError(reason.empty() ? std::string("Saving failed: check that the files are writable") : ("Saving failed: " + reason));
    }
 }
 
 void Editor::exportAll()
+{
+   if (!hasProject())
+   {
+      return;
+   }
+   std::set<std::string> all;
+   for (const Animation& animation : _project->spine.animations)
+   {
+      all.insert(animation.name);
+   }
+   exportOnly(all);
+}
+
+void Editor::exportOnly(const std::set<std::string>& animationNames)
 {
    if (!hasProject() || isExporting())
    {
@@ -199,16 +219,19 @@ void Editor::exportAll()
    const std::vector<const Exporter*> chosen = chosenExporters(_project->settings.exports);
    if (std::ranges::all_of(chosen, [](const Exporter* exporter) { return exporter->runsOnAnyThread(); }))
    {
-      _exportTask->start(*_project, skinsToExport(*_project, shownSkin()), chosen);
+      _exportTask->start(*_project, animationNames, skinsToExport(*_project, shownSkin()), chosen);
       showStatus("Exporting...");
       return;
    }
-   std::vector<const Animation*> all;
-   for (const Animation& a : _project->spine.animations)
+   std::vector<const Animation*> animations;
+   for (const Animation& animation : _project->spine.animations)
    {
-      all.push_back(&a);
+      if (animationNames.contains(animation.name))
+      {
+         animations.push_back(&animation);
+      }
    }
-   finishExport(exportAnimations(*_project, all, skinsToExport(*_project, shownSkin())), false);
+   finishExport(exportAnimations(*_project, animations, skinsToExport(*_project, shownSkin())), false);
 }
 
 bool Editor::isExporting() const
@@ -244,7 +267,7 @@ void Editor::finishExport(const ExportReport& report, bool isCancelled)
    }
    else
    {
-      showStatus(report.errors.front());
+      showError(report.errors.front());
    }
 }
 

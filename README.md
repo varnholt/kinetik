@@ -120,8 +120,9 @@ Rig format, project file, pixel conversion and scripting details: [technical not
   painted over with the Stable Diffusion XL base model, all run locally.
 - Built with [Dear ImGui](https://github.com/ocornut/imgui), [GLFW](https://www.glfw.org/),
   [nlohmann/json](https://github.com/nlohmann/json), [stb](https://github.com/nothings/stb),
-  [gif-h](https://github.com/charlietangora/gif-h), [tinyik](https://github.com/varnholt/tinyik)
-  and [Lua](https://www.lua.org/).
+  [gif-h](https://github.com/charlietangora/gif-h), [tinyik](https://github.com/varnholt/tinyik),
+  [Lua](https://www.lua.org/) and, for the file dialogs on macOS and Linux,
+  [portable-file-dialogs](https://github.com/samhocevar/portable-file-dialogs).
 - Motion from video: [RTMPose](https://github.com/open-mmlab/mmpose/tree/main/projects/rtmpose)
   by OpenMMLab (Apache 2.0), run by [ONNX Runtime](https://onnxruntime.ai/) (MIT).
 - Fonts: [Inter](https://rsms.me/inter/) and [Font Awesome Free](https://fontawesome.com/)

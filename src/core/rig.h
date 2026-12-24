@@ -13,11 +13,15 @@
 // skins, and IK constraints. Units are pixels of the large art; y points up; rotations are degrees,
 // counter-clockwise.
 
-// How a bone takes its parent's transform (Spine's "transform" field).
+// How much of its parent's transform a bone takes (Spine's "inherit" field, "transform" before 4.2).
+// Every mode follows the parent's position.
 enum class TransformMode
 {
-   Normal,
-   NoScale  // follows the parent's position and rotation but not its scale, e.g. a boot under a squashed shin
+   Normal,                  // position, rotation, scale and mirroring
+   OnlyTranslation,         // the position only: the bone keeps its own rotation and size in the world
+   NoRotationOrReflection,  // position and scale, but not the rotation or mirroring
+   NoScale,                 // position, rotation and mirroring, not the scale, e.g. a boot under a squashed shin
+   NoScaleOrReflection      // position and rotation only
 };
 
 struct BoneData
@@ -32,6 +36,7 @@ struct BoneData
    double length = 0;
    std::string color;
    TransformMode transform = TransformMode::Normal;
+   Vec2 shear;  // degrees: x leans the bone's x axis, y its y axis, as Spine's shearX and shearY
 };
 
 // A picture on a bone. Placed whole (Spine's region attachment), or, with a mesh, cut into

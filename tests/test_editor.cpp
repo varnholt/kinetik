@@ -58,6 +58,12 @@ void testShortcutClashRules(const Check& check)
       clashes({commandOn("b", ImGuiKey_C, CommandContext::Everywhere), commandOn("a", ImGuiKey_C, CommandContext::Animating, "b")}) == 1,
       "going before another command only works when added first"
    );
+   Command redo = commandOn("redo", ImGuiMod_Ctrl | ImGuiKey_Y, CommandContext::Everywhere);
+   redo.secondChord = ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z;
+   check(
+      clashes({redo, commandOn("b", ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z, CommandContext::Everywhere)}) == 1,
+      "a command's second shortcut clashes too"
+   );
 }
 
 // Scripted mouse input for pictures and recordings: a drag glides between its points, a click
@@ -447,6 +453,31 @@ void testExportRunsInTheBackground(const Check& check)
    check(editor.statusMessage().starts_with("Export cancelled"), "the status bar says the export was cancelled");
 }
 
+// The Export dialog can write just the animations the artist ticks.
+void testExportOnlyChosenAnimations(const Check& check)
+{
+   Editor editor(emptyTestFolder("export_chosen"));
+   editor.openProject(EXAMPLE_PROJECT_FILE);
+   const auto folder = emptyTestFolder("export_chosen_files");
+   ExportSettings& settings = editor.project().settings.exports;
+   settings.folder = folder.string();
+   for (const auto& exporter : exporters())
+   {
+      exporter->setChosen(settings, exporter->id() == "gif");
+   }
+   editor.exportOnly({"walk", "wave"});
+   check(waitForExport(editor), "the export of chosen animations finishes");
+   std::vector<std::string> names;
+   for (const auto& entry : std::filesystem::recursive_directory_iterator(folder))
+   {
+      names.push_back(entry.path().filename().string());
+   }
+   const auto hasFileFor = [&](const std::string& animation)
+   { return std::ranges::any_of(names, [&](const std::string& name) { return name.contains(animation); }); };
+   check(hasFileFor("walk") && hasFileFor("wave"), "the chosen animations are written");
+   check(!hasFileFor("dance") && !hasFileFor("run"), "the other animations are not written");
+}
+
 // The skin on screen is saved with the project and shown again when it opens.
 void testShownSkinIsRemembered(const Check& check)
 {
@@ -581,6 +612,35 @@ void testSettingsAreRemembered(const Check& check)
    Editor next(folder);
    check(next.userSettings().link == (LinkSettings{4321, true}), "the live link port and reach are remembered");
    check((next.recentFiles().size() == 1), "the recent files are kept in the settings folder");
+   next.clearRecentFiles();
+   check(Editor(folder).recentFiles().empty(), "a cleared list of recent files stays cleared");
+}
+
+// Information fades from the status bar; an error stays until it is dismissed or replaced.
+void testStatusMessages(const Check& check)
+{
+   using namespace std::chrono_literals;
+   const auto start = StatusLog::Clock::now();
+   const auto later = start + 60s;
+   StatusLog log;
+   log.add("Saved", false, start);
+   check((log.visibility(start) == 1.0f) && (log.visibility(later) == 0.0f), "information fades after a few seconds");
+   log.add("Saving failed", true, start);
+   check(log.visibility(later) == 1.0f, "an error stays visible");
+   log.dismiss();
+   check(log.visibility(later) == 0.0f, "a dismissed error is hidden");
+   log.add("Opened", false, later);
+   check((log.recent().size() == 3) && (log.recent().front().text == "Opened"), "recent messages are kept, newest first");
+   for (size_t i = 0; i < StatusLog::recentCount + 5; ++i)
+   {
+      log.add("message", false, later);
+   }
+   check(log.recent().size() == StatusLog::recentCount, "only the most recent messages are kept");
+
+   Editor editor(emptyTestFolder("editor_status"));
+   editor.openProject("no/such/project.kinetik.json");
+   const StatusMessage* failed = editor.statusLog().latest();
+   check((failed != nullptr) && failed->isError, "a failed open is shown as an error");
 }
 
 // The pixel preview is there for pixel art characters, and comes back when pixel art is chosen.
@@ -617,9 +677,11 @@ void testEditor(const Check& check)
 {
    testPixelPreviewFollowsPixelArt(check);
    testShortcutClashRules(check);
+   testStatusMessages(check);
    testScriptedMouse(check);
    testSettingsAreRemembered(check);
    testExportRunsInTheBackground(check);
+   testExportOnlyChosenAnimations(check);
    testShownSkinIsRemembered(check);
    testRenamedPartKeepsColorKeys(check);
    testSaveAs(check);
