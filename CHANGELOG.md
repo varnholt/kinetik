@@ -7,6 +7,7 @@
 - **Properties > Colour** has a **Blend mode** heading above the blend dropdowns.
 - A bone on no path no longer shows the path sliders. In Rig mode it gets a plain **Follow a path** button.
 
+- A new character starts with neutral export settings: no animation name prefix, no palette or grid marker, and the engine file points at the character's own sprite sheet. It used to start with the player example's `player_` prefix, `data/sprites/spriteset.png`, `palette.json` and `grid_marker`.
 - In **Properties > Colour**, enable **Tint black** and pick a shadow colour for a part. It applies across all frames and saves as Spine's `dark` slot colour.
 - Live camera supports AVFoundation on macOS and cameras that deliver MJPEG on Linux.
 - MCP adds `show_skin`, `set_mesh`, `add_path`, `follow_path` and `editor_screenshot`. The screenshot requires a visible editor with live editing enabled.
