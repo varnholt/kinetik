@@ -220,12 +220,16 @@ add_library(
     src/io/project_settings.h
     src/io/psd_reader.cpp
     src/io/psd_reader.h
+    src/io/spine_binary.cpp
+    src/io/spine_binary.h
     src/io/spine_json.cpp
     src/io/spine_json.h
     src/io/spine_mesh_json.cpp
     src/io/spine_mesh_json.h
     src/io/spine_paths.cpp
     src/io/spine_paths.h
+    src/io/spine_skeleton_file.cpp
+    src/io/spine_skeleton_file.h
     src/io/spine_transform_constraints.cpp
     src/io/spine_transform_constraints.h
     src/pixel/frame_renderer.cpp
@@ -305,6 +309,8 @@ add_library(
     src/motion/camera_pan.h
     src/motion/figure_outline.cpp
     src/motion/figure_outline.h
+    src/motion/hand_crop.cpp
+    src/motion/hand_crop.h
     src/motion/key_reduction.cpp
     src/motion/key_reduction.h
     src/motion/live_follow.cpp
@@ -359,8 +365,9 @@ endif()
 if(KINETIK_POSE_TRACKING)
     target_sources(kinetik_motion PRIVATE src/motion/pose_detector_onnx.cpp)
     target_link_libraries(kinetik_motion PRIVATE onnxruntime)
-    target_compile_definitions(kinetik_motion
-                               PRIVATE POSE_MODEL_FILE_NAME="${POSE_MODEL_FILE_NAME}")
+    target_compile_definitions(
+        kinetik_motion PRIVATE POSE_MODEL_FILE_NAME="${POSE_MODEL_FILE_NAME}"
+                               HAND_MODEL_FILE_NAME="${HAND_MODEL_FILE_NAME}")
     target_compile_definitions(kinetik_motion PUBLIC KINETIK_HAS_POSE_TRACKING)
 else()
     target_sources(kinetik_motion PRIVATE src/motion/pose_detector_unavailable.cpp)
@@ -603,6 +610,7 @@ if(KINETIK_BUILD_TESTS)
         tests/test_auto_rig.cpp
         tests/test_bone_transforms.cpp
         tests/test_clipping.cpp
+        tests/test_fingers.cpp
         tests/test_live_link.cpp
         tests/test_main.cpp
         tests/test_meshes.cpp
@@ -614,6 +622,7 @@ if(KINETIK_BUILD_TESTS)
         tests/test_sequences.cpp
         tests/test_slot_keys.cpp
         tests/test_smooth_output.cpp
+        tests/test_spine_binary.cpp
         tests/test_transform_constraints.cpp)
     target_link_libraries(kinetik_tests PRIVATE kinetik_core kinetik_link kinetik_motion
                                                 kinetik_plugins)

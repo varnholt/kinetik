@@ -1972,10 +1972,12 @@ int main(int argc, char** argv)
    testTransformConstraints(check);
    testClipping(check);
    testPhysics(check);
+   testSpineBinary(check);
    testMotionPath(check);
    testSmoothOutput(check);
    testRetarget(check);
    testAutoRig(check);
+   testFingerTracking(check);
    testLiveLink(check);
    testActOut(check);
    testPlugins(check);

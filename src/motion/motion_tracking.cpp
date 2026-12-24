@@ -34,9 +34,9 @@ void scaleTrack(BodyTrack& track, double factor)
 }  // namespace
 
 std::expected<TrackedClip, std::string>
-trackVideo(const std::filesystem::path& path, TrackingProgress& progress, const std::atomic<bool>& isCancelled)
+trackVideo(const std::filesystem::path& path, FingerTracking fingers, TrackingProgress& progress, const std::atomic<bool>& isCancelled)
 {
-   auto detector = createPoseDetector();
+   auto detector = createPoseDetector(fingers);
    if (!detector)
    {
       return std::unexpected(detector.error());
