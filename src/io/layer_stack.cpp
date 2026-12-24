@@ -91,11 +91,11 @@ struct PartSource
    std::vector<const StackedLayer*> layers;
 };
 
-std::vector<PartSource> collectParts(const LayerStack& stack)
+std::vector<PartSource> collectParts(const std::vector<StackedLayer>& layers)
 {
    std::vector<PartSource> parts;
    std::map<std::vector<std::string>, size_t> mergeGroups;  // group path -> part index
-   for (const StackedLayer& layer : stack.layers)
+   for (const StackedLayer& layer : layers)
    {
       const auto merged = std::ranges::find_if(layer.groups, isMergeGroup);
       if (merged == layer.groups.end())
@@ -155,6 +155,60 @@ std::optional<DrawnLayer> croppedToDrawnPixels(DrawnLayer layer)
    return layer;
 }
 
+std::string partKey(const PartSource& part)
+{
+   return part.groupName + "/" + part.name;
+}
+
+bool isSameLook(const DrawnLayer& a, const DrawnLayer& b)
+{
+   return (a.left == b.left) && (a.top == b.top) && (a.image.width == b.image.width) && (a.image.pixels == b.image.pixels);
+}
+
+// Every look of a part that differs from its first frame and from its looks before becomes a
+// frame image of the part. A part that is not in the first frame has no part to belong to.
+void addLaterFrames(const LayerStack& stack, const std::vector<std::string>& partKeys, LayeredImage& drawing)
+{
+   std::map<std::string, size_t> partOfKey;
+   std::set<std::string> taken;
+   std::map<std::string, std::vector<size_t>> looks;  // part name -> its layer and frame images
+   for (size_t i = 0; i < partKeys.size(); ++i)
+   {
+      partOfKey.emplace(partKeys[i], i);
+      taken.insert(drawing.layers[i].name);
+      looks[drawing.layers[i].name].push_back(i);
+   }
+   for (size_t frame = 0; frame < stack.laterFrames.size(); ++frame)
+   {
+      for (const PartSource& part : collectParts(stack.laterFrames[frame]))
+      {
+         const auto found = partOfKey.find(partKey(part));
+         auto drawn = croppedToDrawnPixels(composite(part));
+         if ((found == partOfKey.end()) || !drawn)
+         {
+            continue;
+         }
+         const std::string base = drawing.layers[found->second].name;
+         std::vector<size_t>& known = looks[base];
+         if (std::ranges::any_of(known, [&](size_t i) { return isSameLook(drawing.layers[i], *drawn); }))
+         {
+            continue;
+         }
+         constexpr size_t firstLaterFrame = 2;  // frames count from 1, as Aseprite shows them
+         std::string name = base + "_" + std::to_string(frame + firstLaterFrame);
+         for (int number = 2; taken.contains(name); ++number)
+         {
+            name = base + "_" + std::to_string(frame + firstLaterFrame) + "_" + std::to_string(number);
+         }
+         taken.insert(name);
+         drawn->name = name;
+         drawn->frameOf = base;
+         known.push_back(drawing.layers.size());
+         drawing.layers.push_back(std::move(*drawn));
+      }
+   }
+}
+
 // Equal names get their group's name in front ("arm_left" and "arm_right" for two "arm" layers
 // in groups "left" and "right"), and a number if that is not enough.
 void makeNamesUnique(std::vector<DrawnLayer>& layers, const std::vector<std::string>& groupNames)
@@ -201,7 +255,8 @@ LayeredImage partsOf(const LayerStack& stack)
    result.width = stack.width;
    result.height = stack.height;
    std::vector<std::string> groupNames;
-   for (const PartSource& part : collectParts(stack))
+   std::vector<std::string> partKeys;
+   for (const PartSource& part : collectParts(stack.layers))
    {
       auto drawn = croppedToDrawnPixels(composite(part));
       if (!drawn)
@@ -211,7 +266,9 @@ LayeredImage partsOf(const LayerStack& stack)
       drawn->name = fileSafe(part.name);
       result.layers.push_back(std::move(*drawn));
       groupNames.push_back(part.groupName);
+      partKeys.push_back(partKey(part));
    }
    makeNamesUnique(result.layers, groupNames);
+   addLaterFrames(stack, partKeys, result);
    return result;
 }
