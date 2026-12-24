@@ -299,6 +299,8 @@ add_library(
     src/motion/camera.h
     src/motion/camera_pan.cpp
     src/motion/camera_pan.h
+    src/motion/figure_outline.cpp
+    src/motion/figure_outline.h
     src/motion/hand_crop.cpp
     src/motion/hand_crop.h
     src/motion/key_reduction.cpp

@@ -4,13 +4,16 @@
 #include <array>
 #include <cctype>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <limits>
 #include <map>
 #include <set>
 
 #include "core/layer_import.h"
 #include "core/rig_building.h"
+#include "motion/figure_outline.h"
 #include "motion/pose_detector.h"
 
 namespace
@@ -24,7 +27,12 @@ constexpr double headWithoutFace = 0.35;  // of the torso, when the face is not 
 constexpr double overlapShare = 0.02;     // of the picture's size: how far parts reach over a joint
 constexpr double jointReachShare = 0.35;  // of the shorter bone: how near to the joint parts overlap
 constexpr int shapeBones = 3;
-constexpr size_t maximumCutParts = 64;  // one bit each
+constexpr size_t maximumCutParts = 64;     // one bit each
+constexpr int patchTolerance = 40;         // per colour channel: pixels this alike form one patch
+constexpr double hairOnHeadShare = 0.2;    // of a patch's pixels nearest the head, for it to be hair
+constexpr double hairAboveNeck = 0.25;     // of the head: how far above the neck hair reaches
+constexpr double hemCover = 0.95;          // of the line between the thighs, covered by a skirt
+constexpr double boneThroughPatch = 0.25;  // of a bone's length: it runs through a patch it holds
 
 double distanceToSegment(Vec2 p, Vec2 a, Vec2 b)
 {
@@ -369,6 +377,304 @@ std::optional<Vec2> jointBetween(const RigProposal& proposal, int a, int b)
    return std::nullopt;
 }
 
+// ---- Patches of one colour ----
+
+// Drawn pixels of about the same colour that touch, by patch per pixel; -1 where nothing is drawn.
+struct Patches
+{
+   std::vector<int> ofPixel;
+   int count = 0;
+
+   int at(const Image& picture, Vec2 p) const
+   {
+      const int x = static_cast<int>(std::floor(p.x));
+      const int y = static_cast<int>(std::floor(p.y));
+      if ((x < 0) || (y < 0) || (x >= picture.width) || (y >= picture.height))
+      {
+         return -1;
+      }
+      return ofPixel[static_cast<size_t>(y) * picture.width + x];
+   }
+};
+
+bool isAlike(const Rgba& a, const Rgba& b)
+{
+   auto apart = [](uint8_t u, uint8_t v) { return std::abs(static_cast<int>(u) - static_cast<int>(v)); };
+   return std::max({apart(a.r, b.r), apart(a.g, b.g), apart(a.b, b.b), apart(a.a, b.a)}) <= patchTolerance;
+}
+
+Patches colourPatches(const Image& picture)
+{
+   Patches patches;
+   patches.ofPixel.assign(picture.pixels.size(), -1);
+   std::vector<std::pair<int, int>> open;
+   for (int y = 0; y < picture.height; ++y)
+   {
+      for (int x = 0; x < picture.width; ++x)
+      {
+         const size_t index = static_cast<size_t>(y) * picture.width + x;
+         if ((picture.pixels[index].a == 0) || (patches.ofPixel[index] >= 0))
+         {
+            continue;
+         }
+         const Rgba seed = picture.pixels[index];
+         const int patch = patches.count++;
+         patches.ofPixel[index] = patch;
+         open.push_back({x, y});
+         while (!open.empty())
+         {
+            const auto [px, py] = open.back();
+            open.pop_back();
+            for (const auto [dx, dy] : {std::pair{1, 0}, std::pair{-1, 0}, std::pair{0, 1}, std::pair{0, -1}})
+            {
+               const int nx = px + dx;
+               const int ny = py + dy;
+               if ((nx < 0) || (ny < 0) || (nx >= picture.width) || (ny >= picture.height))
+               {
+                  continue;
+               }
+               const size_t next = static_cast<size_t>(ny) * picture.width + nx;
+               const Rgba& colour = picture.pixels[next];
+               if ((colour.a > 0) && (patches.ofPixel[next] < 0) && isAlike(colour, seed))
+               {
+                  patches.ofPixel[next] = patch;
+                  open.push_back({nx, ny});
+               }
+            }
+         }
+      }
+   }
+   return patches;
+}
+
+// ---- Keeping clothes and hair together ----
+
+// The cut part on the bone of that name, or -1.
+int partOnBone(const RigProposal& proposal, const std::vector<int>& bones, const std::string& name)
+{
+   for (size_t i = 0; i < bones.size(); ++i)
+   {
+      if (proposal.bones[bones[i]].name == name)
+      {
+         return static_cast<int>(i);
+      }
+   }
+   return -1;
+}
+
+bool namedOneOf(const ProposedBone& bone, std::initializer_list<const char*> names)
+{
+   return std::ranges::any_of(names, [&](const char* name) { return bone.name == name; });
+}
+
+// A patch of colour belongs to the limbs whose bones run through it for a good part of their
+// length: a pixel of the shirt that lies nearer the arm than the body still goes with the body.
+// Patches no bone runs through, and those in `kept`, stay with the nearest bone.
+void keepPatchesOnTheirBones(
+   const Image& picture,
+   const RigProposal& proposal,
+   const std::vector<int>& bones,
+   const Patches& patches,
+   const std::set<int>& kept,
+   std::vector<int>& owner
+)
+{
+   std::vector<std::set<int>> through(patches.count);
+   for (size_t part = 0; part < bones.size(); ++part)
+   {
+      const ProposedBone& bone = proposal.bones[bones[part]];
+      const int steps = std::max(1, static_cast<int>(std::ceil(lengthOf(bone.end - bone.start))));
+      std::map<int, int> stepsIn;
+      for (int i = 0; i <= steps; ++i)
+      {
+         const int patch = patches.at(picture, bone.start + ((bone.end - bone.start) * (static_cast<double>(i) / steps)));
+         if (patch >= 0)
+         {
+            ++stepsIn[patch];
+         }
+      }
+      for (const auto& [patch, count] : stepsIn)
+      {
+         if (count >= (steps + 1) * boneThroughPatch)
+         {
+            through[patch].insert(static_cast<int>(part));
+         }
+      }
+   }
+   for (int y = 0; y < picture.height; ++y)
+   {
+      for (int x = 0; x < picture.width; ++x)
+      {
+         const size_t index = static_cast<size_t>(y) * picture.width + x;
+         const int patch = patches.ofPixel[index];
+         if ((patch < 0) || kept.contains(patch) || through[patch].empty() || through[patch].contains(owner[index]))
+         {
+            continue;
+         }
+         const Vec2 p{x + 0.5, y + 0.5};
+         double nearest = std::numeric_limits<double>::max();
+         for (const int part : through[patch])
+         {
+            const ProposedBone& bone = proposal.bones[bones[part]];
+            const double distance = distanceToSegment(p, bone.start, bone.end);
+            if (distance < nearest)
+            {
+               nearest = distance;
+               owner[index] = part;
+            }
+         }
+      }
+   }
+}
+
+// Hair hangs from the head: a patch that reaches well above the neck, much of it nearest the head,
+// goes with the head, also where it lies beside the arms or the body. Patches that hold an elbow, a
+// wrist, a knee or the hips are the body itself (a figure drawn in one colour), not hair.
+// Returns the hair's patches.
+std::set<int> keepHairOnHead(
+   const Image& picture,
+   const RigProposal& proposal,
+   const std::vector<int>& bones,
+   const Patches& patches,
+   std::vector<int>& owner
+)
+{
+   const int head = partOnBone(proposal, bones, "head");
+   if (head < 0)
+   {
+      return {};
+   }
+   const ProposedBone& headBone = proposal.bones[bones[head]];
+   const Vec2 axis = headBone.end - headBone.start;
+   const double lengthSquared = (axis.x * axis.x) + (axis.y * axis.y);
+   if (lengthSquared <= 0)
+   {
+      return {};
+   }
+   std::set<int> body;
+   for (const ProposedBone& bone : proposal.bones)
+   {
+      if (namedOneOf(bone, {"torso", "forearm_l", "forearm_r", "hand_l", "hand_r", "shin_l", "shin_r"}))
+      {
+         body.insert(patches.at(picture, bone.start));
+      }
+   }
+
+   struct Tally
+   {
+      int pixels = 0;
+      int nearestHead = 0;
+      double reach = std::numeric_limits<double>::lowest();  // up the head, in head lengths from the neck
+   };
+   std::vector<Tally> tallies(patches.count);
+   for (int y = 0; y < picture.height; ++y)
+   {
+      for (int x = 0; x < picture.width; ++x)
+      {
+         const size_t index = static_cast<size_t>(y) * picture.width + x;
+         const int patch = patches.ofPixel[index];
+         if (patch < 0)
+         {
+            continue;
+         }
+         const Vec2 fromNeck = Vec2{x + 0.5, y + 0.5} - headBone.start;
+         Tally& tally = tallies[patch];
+         ++tally.pixels;
+         tally.nearestHead += (owner[index] == head) ? 1 : 0;
+         tally.reach = std::max(tally.reach, ((fromNeck.x * axis.x) + (fromNeck.y * axis.y)) / lengthSquared);
+      }
+   }
+   auto isHair = [&](int patch)
+   {
+      const Tally& tally = tallies[patch];
+      return !body.contains(patch) && (tally.reach >= hairAboveNeck) && (tally.nearestHead >= tally.pixels * hairOnHeadShare);
+   };
+   std::set<int> hair;
+   for (int patch = 0; patch < patches.count; ++patch)
+   {
+      if (isHair(patch))
+      {
+         hair.insert(patch);
+      }
+   }
+   for (size_t index = 0; index < owner.size(); ++index)
+   {
+      if (hair.contains(patches.ofPixel[index]))
+      {
+         owner[index] = head;
+      }
+   }
+   return hair;
+}
+
+// A skirt or coat hem spans both legs: the patch that covers the line between the thighs goes
+// with the torso, which turns at the hips, instead of being torn apart by the thighs. Not when the
+// patch reaches both ankles too: that is a figure drawn in one colour, legs together.
+void keepHemOnHips(
+   const Image& picture,
+   const RigProposal& proposal,
+   const std::vector<int>& bones,
+   const Patches& patches,
+   std::vector<int>& owner
+)
+{
+   const int torso = partOnBone(proposal, bones, "torso");
+   const int thighLeft = partOnBone(proposal, bones, "thigh_l");
+   const int thighRight = partOnBone(proposal, bones, "thigh_r");
+   if ((torso < 0) || (thighLeft < 0) || (thighRight < 0))
+   {
+      return;
+   }
+   const ProposedBone& left = proposal.bones[bones[thighLeft]];
+   const ProposedBone& right = proposal.bones[bones[thighRight]];
+   const Vec2 from = middle(left.start, left.end);
+   const Vec2 to = middle(right.start, right.end);
+   const int samples = std::max(1, static_cast<int>(std::lround(lengthOf(to - from))));
+   std::map<int, int> covered;
+   for (int i = 0; i <= samples; ++i)
+   {
+      const int patch = patches.at(picture, from + ((to - from) * (static_cast<double>(i) / samples)));
+      if (patch < 0)
+      {
+         return;  // the legs stand apart there
+      }
+      ++covered[patch];
+   }
+   const auto widest = std::ranges::max_element(covered, {}, [](const auto& entry) { return entry.second; });
+   if (widest->second < (samples + 1) * hemCover)
+   {
+      return;
+   }
+   const int hem = widest->first;
+   int anklesCovered = 0;
+   for (const ProposedBone& bone : proposal.bones)
+   {
+      if (namedOneOf(bone, {"foot_l", "foot_r"}) && (patches.at(picture, bone.start) == hem))
+      {
+         ++anklesCovered;
+      }
+   }
+   if (anklesCovered == 2)
+   {
+      return;
+   }
+   std::set<int> legParts;
+   for (size_t i = 0; i < bones.size(); ++i)
+   {
+      if (namedOneOf(proposal.bones[bones[i]], {"thigh_l", "thigh_r", "shin_l", "shin_r", "foot_l", "foot_r"}))
+      {
+         legParts.insert(static_cast<int>(i));
+      }
+   }
+   for (size_t index = 0; index < owner.size(); ++index)
+   {
+      if ((patches.ofPixel[index] == hem) && legParts.contains(owner[index]))
+      {
+         owner[index] = torso;
+      }
+   }
+}
+
 int slotShowing(const Rig& rig, const std::string& imageName)
 {
    for (size_t s = 0; s < rig.slots.size(); ++s)
@@ -430,7 +736,6 @@ std::optional<RigProposal> proposeFromJoints(const BodyFrame& joints)
       true
    );
    const int torso = addProposedBone(proposal, "torso", hip, hips, neck);
-   addProposedBone(proposal, "head", torso, neck, headTop);
    addLimb(
       proposal,
       read,
@@ -449,6 +754,8 @@ std::optional<RigProposal> proposeFromJoints(const BodyFrame& joints)
       handShare,
       false
    );
+   // Last, so it draws on top: raised arms pass behind the face, not over it.
+   addProposedBone(proposal, "head", torso, neck, headTop);
    return proposal;
 }
 
@@ -651,11 +958,27 @@ RigProposal proposeFromShape(const Image& picture)
 
 RigProposal proposeForPicture(const Image& picture, PoseDetector* detector, const std::string& missingDetector)
 {
+   const std::optional<FigureOutline> outline = readFigureOutline(picture);
    if (detector != nullptr)
    {
-      if (auto person = proposeFromJoints(detector->detect(onWhite(picture))))
+      BodyFrame joints = detector->detect(onWhite(picture));
+      if (outline)
+      {
+         takeArmsFromOutline(joints, *outline);
+      }
+      if (auto person = proposeFromJoints(joints))
       {
          return *person;
+      }
+   }
+   if (outline)
+   {
+      if (auto figure = proposeFromJoints(outline->joints))
+      {
+         figure->source = RigSource::Outline;
+         figure->note = (detector != nullptr) ? "The pose model found no person, so the bones follow the figure's outline"
+                                              : "The bones follow the figure's outline: " + missingDetector;
+         return *figure;
       }
    }
    RigProposal shape = proposeFromShape(picture);
@@ -680,8 +1003,15 @@ LayeredImage cutIntoParts(const Image& picture, const RigProposal& proposal)
    }
    const double overlap = std::max(2.0, overlapShare * std::max(picture.width, picture.height));
 
-   std::vector<uint64_t> membership(picture.pixels.size(), 0);
-   std::vector<double> distances(count);
+   const std::vector<int> cutBones(bones.begin(), bones.begin() + static_cast<std::ptrdiff_t>(count));
+   auto distanceTo = [&](size_t part, Vec2 p)
+   {
+      const ProposedBone& bone = proposal.bones[cutBones[part]];
+      return distanceToSegment(p, bone.start, bone.end);
+   };
+
+   // Each drawn pixel belongs to the part whose bone is nearest, unless its patch belongs elsewhere.
+   std::vector<int> owner(picture.pixels.size(), -1);
    for (int y = 0; y < picture.height; ++y)
    {
       for (int x = 0; x < picture.width; ++x)
@@ -692,31 +1022,57 @@ LayeredImage cutIntoParts(const Image& picture, const RigProposal& proposal)
          }
          const Vec2 p{x + 0.5, y + 0.5};
          size_t nearest = 0;
-         for (size_t i = 0; i < count; ++i)
+         double nearestDistance = distanceTo(0, p);
+         for (size_t i = 1; i < count; ++i)
          {
-            const ProposedBone& bone = proposal.bones[bones[i]];
-            distances[i] = distanceToSegment(p, bone.start, bone.end);
-            if (distances[i] < distances[nearest])
+            const double distance = distanceTo(i, p);
+            if (distance < nearestDistance)
             {
                nearest = i;
+               nearestDistance = distance;
             }
          }
-         uint64_t bits = uint64_t{1} << nearest;
+         owner[static_cast<size_t>(y) * picture.width + x] = static_cast<int>(nearest);
+      }
+   }
+   const Patches patches = colourPatches(picture);
+   const std::set<int> hair = keepHairOnHead(picture, proposal, cutBones, patches, owner);
+   keepPatchesOnTheirBones(picture, proposal, cutBones, patches, hair, owner);
+   keepHemOnHips(picture, proposal, cutBones, patches, owner);
+
+   std::vector<uint64_t> membership(picture.pixels.size(), 0);
+   std::vector<double> distances(count);
+   for (int y = 0; y < picture.height; ++y)
+   {
+      for (int x = 0; x < picture.width; ++x)
+      {
+         const int own = owner[static_cast<size_t>(y) * picture.width + x];
+         if (own < 0)
+         {
+            continue;
+         }
+         const Vec2 p{x + 0.5, y + 0.5};
+         const auto part = static_cast<size_t>(own);
+         for (size_t i = 0; i < count; ++i)
+         {
+            distances[i] = distanceTo(i, p);
+         }
+         uint64_t bits = uint64_t{1} << part;
          // Near a joint the part on the other side gets the pixel too.
          for (size_t i = 0; i < count; ++i)
          {
-            if ((i == nearest) || (distances[i] > distances[nearest] + overlap))
+            if ((i == part) || (distances[i] > distances[part] + overlap))
             {
                continue;
             }
-            const auto joint = jointBetween(proposal, bones[nearest], bones[i]);
+            const auto joint = jointBetween(proposal, cutBones[part], cutBones[i]);
             if (!joint)
             {
                continue;
             }
             const double shorter = std::min(
-               lengthOf(proposal.bones[bones[nearest]].end - proposal.bones[bones[nearest]].start),
-               lengthOf(proposal.bones[bones[i]].end - proposal.bones[bones[i]].start)
+               lengthOf(proposal.bones[cutBones[part]].end - proposal.bones[cutBones[part]].start),
+               lengthOf(proposal.bones[cutBones[i]].end - proposal.bones[cutBones[i]].start)
             );
             if (lengthOf(p - *joint) <= std::max(overlap * 3, shorter * jointReachShare))
             {
