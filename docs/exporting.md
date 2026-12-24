@@ -39,7 +39,7 @@ to a whole frame. An animation longer than the length still plays once in full. 
 animation set to play once (a jump, a death) holds its last frame for the rest of the time. At the
 far left the slider reads **Play once**.
 
-![PNG frames of the dragon's bite, every sixth frame, as the export writes them](media/export-frames.png)
+![Six PNG frames of the dragon's bite, as the export writes them](media/export-frames.png)
 
 ## Command line
 

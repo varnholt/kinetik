@@ -3,6 +3,7 @@
 ## Unreleased
 
 - The browser page starts on the first visit over a slow connection. The page reloads itself once to get the isolation its threads need, and it reloaded before its service worker was ready, so it came back without isolation and stayed at "Downloading data...". It now waits for the worker before reloading.
+- The pictures and clips in the README and the docs are new, all made from the examples with the editor and `kinetik_cli`: larger and sharper, at 30 frames per second, pixel art scaled up by whole numbers, with no tooltips, cut-off characters or local folder paths. The demo now shows the robot too, the AI agents clip shows each call of the agent, and the copy animations dialog copies the player onto Relay. The unused `docs/media/editor.gif` is gone.
 - Exports in the browser page no longer stall. An export there used to start a few dozen short-lived threads for every picture it drew, and a browser page can start a thread only between two of its frames, so the export moved one picture per frame and sat at "Exporting... 0 %" for minutes whenever the page was busy or the computer slow. Kinetik now starts its drawing threads once and keeps them, in the browser and on the desktop, so a busy page or a slow computer only slows an export down a little.
 
 ## 1.2.0 - 2026-12-24

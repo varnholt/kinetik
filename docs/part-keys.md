@@ -1,12 +1,12 @@
 # Colour, draw order, events and hitboxes
 
-![A hurt frame: the torso keyed red, a hitbox on the torso](media/part-keys.png)
+![A hurt frame: the torso keyed with a red tint and given a hitbox](media/part-keys.png)
 
 Select a bone while animating; its part's settings are in **Properties**.
 
 ## Colour
 
-![The dragon breathing fire: the fire and the glow brighten the parts behind](media/clips/blend-modes.gif)
+![The fire breath with the fire drawn normally (top) and with Add (bottom): Add brightens what is behind it](media/clips/blend-modes.gif)
 
 - **Colour**: tint and transparency of the part, keyed on this frame. Keys fade into each other.
 - One-click looks next to it: as drawn, **hit** (tinted red), invisible (faded out).

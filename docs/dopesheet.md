@@ -1,6 +1,6 @@
 # Editing keys in the timeline
 
-![Keys of the root bone selected, pelvis opened into its channels](media/dopesheet.png)
+![The walk in the timeline: the root bone picked, the pelvis opened into its channels](media/dopesheet.png)
 
 The timeline is a dopesheet: every diamond is a key. Selected keys turn blue.
 

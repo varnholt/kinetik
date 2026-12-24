@@ -1,6 +1,6 @@
 # Copy animations from another character
 
-![Player on the left and Relay on the right, previewing the same eight-frame walk](media/clips/copy-animations.gif)
+![Player and Relay walking side by side: the robot has the player's walk](media/clips/copy-animations.gif)
 
 A walk made for one character fits another, even with other proportions and bone names.
 
@@ -13,7 +13,7 @@ Relay has no separate eyes or hair, so the preview lists skipped keys for `eyes`
 
 ## Matching the characters
 
-![Copying the player's animations onto a character with other bone names](media/copy-animations.png)
+![Copying the player's animations onto Relay: the bones matched by name, both characters previewed](media/copy-animations.png)
 
 - Click the two-people button above the animations list and pick the other character.
 - Bones are matched by name, naming style and place in the skeleton. Front and back limbs (side
