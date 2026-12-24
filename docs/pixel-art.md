@@ -26,7 +26,7 @@ Tick a pixel art format in [Export](exporting.md) (**Ctrl+E**), or open
 ## Reference sheet and ghost
 
 - Add a hand-drawn sprite sheet as a reference to compare against.
-- The **Reference ghost** button on the stage lays the drawn frame over your puppet.
+- The **Reference ghost** button on the stage lays the drawn frame over your character.
 - The **Pixel grid** button shows one cell per sprite pixel.
 
 ## Export
@@ -39,7 +39,7 @@ Pick **Pixel art sheet** at the top of Export. You get:
 - Aseprite / TexturePacker JSON for Phaser, Godot and other importers
 - a GIF of each animation, like this jump:
 
-  ![The jump: puppet and sprite](media/jump.gif)
+  ![The jump: character and sprite](media/jump.gif)
 
 - single sprite frames, if you tick them
 

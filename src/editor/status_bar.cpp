@@ -1,6 +1,5 @@
 #include <algorithm>
 #include <array>
-#include <chrono>
 
 #include <IconsFontAwesome6.h>
 
@@ -8,13 +7,13 @@
 #include "editor/export_task.h"
 #include "editor/live_link_panel.h"
 #include "editor/theme.h"
+#include "editor/widgets.h"
 
 // The status bar: what is being edited on the left, the last message on the right.
 
 namespace
 {
-constexpr double statusSeconds = 6.0;
-constexpr double statusFadeSeconds = 1.0;
+constexpr const char* recentMessagesPopup = "Recent messages";
 
 const char* toolName(PoseTool tool)
 {
@@ -36,7 +35,18 @@ const char* toolName(PoseTool tool)
 void Editor::showStatus(const std::string& message)
 {
    _status = message;
-   _statusTime = std::chrono::steady_clock::now();
+   if (message.empty())
+   {
+      _statusLog.dismiss();
+      return;
+   }
+   _statusLog.add(message, false);
+}
+
+void Editor::showError(const std::string& message)
+{
+   _status = message;
+   _statusLog.add(message, true);
 }
 
 void Editor::drawStatusBar()
@@ -106,7 +116,7 @@ void Editor::drawEditingState()
    ImGui::PopStyleColor();
 }
 
-// Right side of the status bar: the last message, fading out.
+// A progress bar with a Cancel button while an export runs.
 void Editor::drawExportProgress()
 {
    constexpr float barWidth = 220;
@@ -121,16 +131,63 @@ void Editor::drawExportProgress()
    }
 }
 
+// Right side of the status bar: the last message, then a button for the recent ones. Information
+// fades out; an error stays, in red, with a button to dismiss it.
 void Editor::drawStatusMessage()
 {
-   const double age = std::chrono::duration<double>(std::chrono::steady_clock::now() - _statusTime).count();
-   if (!_status.empty() && (age < statusSeconds))
+   const StatusMessage* message = _statusLog.latest();
+   if (message == nullptr)
    {
-      const float alpha = static_cast<float>(std::clamp((statusSeconds - age) / statusFadeSeconds, 0.0, 1.0));
-      const float width = ImGui::CalcTextSize(_status.c_str()).x;
-      ImGui::SameLine(std::max(ImGui::GetCursorPosX() + theme::px(24), ImGui::GetWindowWidth() - width - theme::px(12)));
-      ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{theme::text.x, theme::text.y, theme::text.z, alpha});
-      ImGui::TextUnformatted(_status.c_str());
-      ImGui::PopStyleColor();
+      return;
    }
+   const float alpha = _statusLog.visibility();
+   const float buttonWidth = ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.x;
+   const float textWidth = (alpha > 0.0f) ? ImGui::CalcTextSize(message->text.c_str()).x + ImGui::GetStyle().ItemSpacing.x : 0.0f;
+   const float dismissWidth = ((alpha > 0.0f) && message->isError) ? buttonWidth : 0.0f;
+   const float width = textWidth + dismissWidth + buttonWidth;
+   ImGui::SameLine(std::max(ImGui::GetCursorPosX() + theme::px(24), ImGui::GetWindowWidth() - width - theme::px(12)));
+   if (alpha > 0.0f)
+   {
+      const ImVec4 color = message->isError ? theme::danger : theme::text;
+      ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{color.x, color.y, color.z, alpha});
+      ImGui::TextUnformatted(message->text.c_str());
+      ImGui::PopStyleColor();
+      if (message->isError)
+      {
+         ImGui::SameLine();
+         if (ui::iconButton(ICON_FA_XMARK "##dismiss", "Dismiss this message"))
+         {
+            _statusLog.dismiss();
+         }
+      }
+      ImGui::SameLine();
+   }
+   if (ui::iconButton(ICON_FA_CLOCK_ROTATE_LEFT "##recent", "Recent messages"))
+   {
+      ImGui::OpenPopup(recentMessagesPopup);
+   }
+   drawRecentMessages();
+}
+
+// The recent messages, newest first, errors in red.
+void Editor::drawRecentMessages()
+{
+   if (!ImGui::BeginPopup(recentMessagesPopup))
+   {
+      return;
+   }
+   ImGui::TextDisabled("Recent messages, newest first");
+   ImGui::Separator();
+   for (const StatusMessage& message : _statusLog.recent())
+   {
+      if (message.isError)
+      {
+         ImGui::TextColored(theme::danger, ICON_FA_TRIANGLE_EXCLAMATION "  %s", message.text.c_str());
+      }
+      else
+      {
+         ImGui::TextUnformatted(message.text.c_str());
+      }
+   }
+   ImGui::EndPopup();
 }

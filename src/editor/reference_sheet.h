@@ -9,7 +9,7 @@
 #include "core/image.h"
 
 // Frames of the game's own sprite sheet, described by an animation list in the engine's
-// format (frame_offset, frame_size, origin, sprite_count). Shown next to the puppet so new
+// format (frame_offset, frame_size, origin, sprite_count). Shown next to the character so new
 // frames can be matched against hand-drawn ones.
 struct ReferenceAnimation
 {

@@ -60,7 +60,7 @@ void AnimationsPanel::drawHeader(Editor& editor)
       editor.openCopyAnimations();
    }
    ImGui::SameLine();
-   if (ui::iconButton(ICON_FA_CIRCLE_PLUS, "New cycle", "Ctrl+N"))
+   if (ui::iconButton(ICON_FA_CIRCLE_PLUS, "New cycle", "Ctrl+Shift+N"))
    {
       editor.openNewCyclePopup();
    }
@@ -119,6 +119,12 @@ void AnimationsPanel::drawRow(Editor& editor, int index)
       }
    }
    ImGui::PopStyleColor();
+   // An animation opened from elsewhere (a command, an agent, Undo) scrolls into view once.
+   if (selected && (index != _scrolledTo))
+   {
+      ui::scrollIntoView();
+      _scrolledTo = index;
+   }
    if (!isSetup && ImGui::IsItemClicked(ImGuiMouseButton_Right))
    {
       editor.selectAnimation(index);

@@ -25,4 +25,8 @@ public:
    }
 
    void draw(Editor& editor) override;
+
+   // Each plugin with its on/off switch and its messages, then the plugin folders; shared with
+   // Preferences.
+   static void drawPluginList(Editor& editor);
 };

@@ -5,6 +5,12 @@
 - A bone can copy another bone's movement, as Spine's transform constraints do: a sword that stays in a hand, a shadow that follows a body. In Rig mode, select the bone and pick the other one under **Properties > Copy transform**. It stays where it is and follows the other bone's turning, moving, scaling and shearing from there. Sliders set how much of each it copies, and can be keyed while animating; Rig mode also sets offsets, copying in parent space, and adding instead of replacing. Spine files keep their transform constraints and their keys; before, they were not applied. Agents use `copy_transform`, `stop_copying_transform` and `set_keys` (`copy`).
 - Bones can be sheared, as in Spine: **Shear** in Properties leans a bone's length and width by degrees. Shear in the setup pose and shear keys in animations are drawn, keyed, shown in the timeline and saved to Spine files. Agents can key it with `set_keys` (`shear`). Before, shear in Spine files was ignored when drawing.
 - Bones support all of Spine's transform modes: everything, position only, no rotation, no scale, and no scale or mirroring. Pick one under **Inherits** in Properties, or with the agent tool `set_bone_inherit`. Spine files keep them on save, under `inherit` for Spine 4.2 and `transform` for older files. Before, only "no scale" worked: "no scale or mirroring" was drawn as "no scale", and the other modes as normal bones. "No scale" bones now follow Spine's math exactly, which can turn them slightly differently under a parent with uneven scale.
+- **Export** lists the animations with checkboxes: untick the ones you do not need, to export one changed animation without rewriting the others. All are ticked at first.
+- The mix preview keeps every track control in view: each track's name, strength, **Then** and remove button share one row, and the stage takes the room that is left. A pixel art character is shown cropped to the area its animations cover, so it is drawn several times larger.
+- Lists scroll to what is selected: the animation list to the open animation, the dopesheet to the selected bone's row (also when posing gives it its first key), and the draw order list to the selected bone's parts.
+- The dopesheet scrolls correctly: the frame numbers and the row names stay in place, and the rows move with the scroll bar. They used to move twice as far.
+- The easing menu of a key ticks the easing the selected keys have.
+
 - **Properties > Attachments** offers every part of the selected bone, also a part with a single image, so a muzzle flash or a trail can be keyed shown on some frames and hidden on others.
 - The Colour and Attachments rows show a diamond: bright when the current frame holds a key, faint when the value comes from the keys around it.
 
@@ -22,15 +28,23 @@
 - MCP adds `show_skin`, `set_mesh`, `add_path`, `follow_path` and `editor_screenshot`. The screenshot requires a visible editor with live editing enabled.
 
 - Zooming the stage with the mouse wheel keeps the point under the cursor in place.
+- **Ctrl+N** starts a new character, as on the start screen and in the File menu. **New cycle** moved to **Ctrl+Shift+N**.
+- **Z** fits the character into the stage wherever the mouse is, not only over the stage.
+- The command palette shows one **Redo** with both of its shortcuts (Ctrl+Y and Ctrl+Shift+Z) instead of two almost identical entries.
+- The last places that said "puppet" say "character" now.
 
 - While you drag or play a large character, the quick stand-in picture on the stage is half size instead of a quarter, so it is much less blurry and still quick.
 - Rig mode shows parts with their blend modes (Add, Screen, Multiply), so glow and shadows look as they do when animating.
 - Smooth exports start no more threads than there are processor cores: each frame is drawn in one pass while the frames render side by side. The pictures are the same.
+- Errors in the status bar (a file that will not open, a failed save or export) stay in red until you dismiss them or a new message comes. The clock button next to the message lists the recent messages.
 - After **Save As** to another folder, **Update parts from the layered file** still finds the PSD or Aseprite file, and a palette file is still found. Both used to be looked for in the new folder.
 - `kinetik_cli frame` with a frame that is not a number, or not in the animation, says which frames there are. It used to crash without a message, or draw a frame from the next loop.
 - `kinetik_cli export` with an animation name the project does not have says `no animation <name>` and writes nothing. It used to replace the exported sprite sheet data with empty files.
+- macOS and Linux use the system's open and save dialogs, with the same file kinds as on Windows. Linux needs zenity or kdialog; without them Kinetik still asks for the path itself.
+- **Show folder** after an export opens the folder on macOS and Linux too. Where the system cannot open folders, the link is hidden.
 - Exported GIFs loop forever, also the GIFs of the mix preview. They used to play once and stop.
 - GIF exports are repeatable: exporting the same animation twice gives the same file. Frames with few colours used to carry random bytes in their colour table.
+- **Edit > Preferences** (Ctrl+,) gathers the settings that apply to every project: the live link's port and who may connect, which plugins are on, and the recent files, which you can clear there.
 
 ## 1.1.1
 
