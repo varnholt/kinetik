@@ -27,12 +27,12 @@ struct SavedPose
 
 // A rig, its animations, its part images and the pixel/export settings, as one unit.
 //
-// On disk: a Spine 4.x JSON skeleton with its images folder, plus `<name>.kinetik.json` next
+// On disk: a Spine 4.x skeleton (JSON, or binary .skel) with its images folder, plus `<name>.kinetik.json` next
 // to it for everything Spine does not hold (pixel conversion, timing, exports, poses).
 class Project
 {
 public:
-   // Opens a `.kinetik.json` (or an older `.puppet.json`), or a Spine `.json` (then the project file is created on save).
+   // Opens a `.kinetik.json` (or an older `.puppet.json`), or a Spine `.json` or `.skel` (then the project file is created on save).
    static std::expected<Project, std::string> open(const std::filesystem::path& path);
 
    // A project without bones or parts yet, to be saved as `projectFile` and a Spine skeleton
@@ -41,6 +41,9 @@ public:
 
    // Writes the skeleton, the project file and the part images changed since the last save.
    bool save();
+
+   // Why the last save failed, when the reason is known.
+   const std::string& saveError() const;
 
    // Gives a project that was never saved (or is saved elsewhere) its place on disk, as
    // `create` would: the next save writes everything there, images included.
@@ -109,6 +112,7 @@ private:
    nlohmann::ordered_json writePoses() const;
 
    std::filesystem::path _projectFile;
+   std::string _saveError;
    PartImages _images;
    std::set<std::string> _unsavedImages;
    std::map<std::string, std::filesystem::file_time_type> _fileTimes;

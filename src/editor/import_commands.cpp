@@ -113,7 +113,7 @@ void Editor::registerImporters()
    );
    _importers.add(
       {.name = "Kinetik project or Spine skeleton",
-       .fileKinds = {".json"},
+       .fileKinds = {".json", ".skel"},
        .import = [](Editor& editor, const std::vector<std::filesystem::path>& files)
        { editor.closeProjectThen([&editor, file = files.front()] { editor.openProject(file); }); }}
    );

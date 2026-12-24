@@ -1966,6 +1966,7 @@ int main(int argc, char** argv)
    testTransformConstraints(check);
    testClipping(check);
    testPhysics(check);
+   testSpineBinary(check);
    testMotionPath(check);
    testSmoothOutput(check);
    testRetarget(check);

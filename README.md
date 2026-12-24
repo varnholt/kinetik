@@ -58,7 +58,7 @@ A drawing of your character. Three ways in, all on the start screen:
 - **Auto-rig a character picture**: drop in one picture; Kinetik suggests the bones and cuts the parts.
 
 No other tool needed. Kinetik saves characters as Spine JSON, so Spine runtimes can load them,
-and it opens Spine JSON files too.
+and it opens Spine JSON files too. Spine binary skeletons (`.skel`) open and save as well.
 
 ## What you get
 
