@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Plugins reach further. Scripts key the image a part shows, its colour and events, and add or remove skins, give a part its own image in a skin and add events; `app.project()` also reads part images and colours, events, and the image, colour and event keys. Compiled add-ons (plugin interface 2) add commands, importers and panels, and read and change the project with the same calls; add-ons made for interface 1 still load. New examples: `hit_flash.lua` and the `rotation_csv` add-on.
 - **Export** lists the animations with checkboxes: untick the ones you do not need, to export one changed animation without rewriting the others. All are ticked at first.
 - The mix preview keeps every track control in view: each track's name, strength, **Then** and remove button share one row, and the stage takes the room that is left. A pixel art character is shown cropped to the area its animations cover, so it is drawn several times larger.
 - Lists scroll to what is selected: the animation list to the open animation, the dopesheet to the selected bone's row (also when posing gives it its first key), and the draw order list to the selected bone's parts.
