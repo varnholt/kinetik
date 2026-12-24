@@ -45,7 +45,7 @@ void Editor::makePickedPartBend()
    editRig(wasMesh ? "change mesh detail" : "make part bend", [&] { makeBendable(*_project, slot, *picture, meshSettings.detail); });
    if (!wasMesh)
    {
-      showStatus(rig().slots[slot].name + " bends now: pose its bones to see it, or paint its weights with Shift+W");
+      showStatus(rig().slots[slot].name + " bends now: pose its bones to see it, or paint its weights in the Bend section");
    }
 }
 
