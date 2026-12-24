@@ -45,6 +45,8 @@ const char* reasonText(BoneMatchReason reason)
          return "Matched by its place in the skeleton and its direction";
       case BoneMatchReason::IkTarget:
          return "Matched as the target of a matched IK chain";
+      case BoneMatchReason::Position:
+         return "Matched by where it is drawn, below the match of its parent";
       case BoneMatchReason::Picked:
          return "Chosen by hand";
       case BoneMatchReason::None:
@@ -185,6 +187,8 @@ void CopyAnimationsDialog::loadSource(const std::filesystem::path& path)
    _shownSeconds = 0;
    _isPlaying = true;
    _pickedBone.reset();
+   _mapping = {};
+   _mirrorChoice.reset();
    _isMappingStale = true;
    _sourceView.isStale = true;
 }
@@ -195,7 +199,17 @@ void CopyAnimationsDialog::matchIfNeeded(Editor& editor)
    {
       return;
    }
-   _mapping = matchBones(_source->spine.rig, editor.rig());
+   const BoneMapping previous = _mapping;
+   _mapping = matchBones(_source->spine.rig, editor.rig(), _mirrorChoice);
+   // Bones fixed by hand stay fixed when the matching runs again.
+   const bool isSameCharacter = previous.sourceOf.size() == _mapping.sourceOf.size();
+   for (size_t i = 0; isSameCharacter && (i < previous.reasons.size()); ++i)
+   {
+      if (previous.reasons[i] == BoneMatchReason::Picked)
+      {
+         _mapping.pick(static_cast<int>(i), previous.sourceOf[i]);
+      }
+   }
    _isMappingStale = false;
    _isResultStale = true;
    _message = std::to_string(_mapping.matchedCount()) + " of " + std::to_string(editor.rig().bones.size()) +
@@ -489,6 +503,16 @@ void CopyAnimationsDialog::drawBones(Editor& editor)
    ui::hint(
       "Each bone of this character copies the bone chosen here. Fix one by clicking it on this character, then its match on "
       "the other."
+   );
+   bool isMirrored = _mapping.isMirrored;
+   if (ImGui::Checkbox("Mirror the motions", &isMirrored))
+   {
+      _mirrorChoice = isMirrored;
+      _isMappingStale = true;
+   }
+   ui::tooltip(
+      "For a character drawn facing the other way: turns, steps and knee bends go the other way, and each limb copies the one "
+      "drawn in its place. Found from the drawings; change it if the preview walks the wrong way."
    );
    if (!ui::beginProperties("bones", labelWidth))
    {

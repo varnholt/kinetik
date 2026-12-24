@@ -110,10 +110,11 @@ void testMcpOverStdio(const Check& check)
        toolCall(13, "editor_screenshot", Json::object()),
        toolCall(9, "set_keys", {{"animation", "jump"}, {"keys", {{{"frame", 0}}}}}),
        toolCall(15, "set_mesh_bones", {{"part", "arm"}, {"add", {"root"}}}),
-       toolCall(16, "set_mesh_weight", {{"part", "arm"}, {"bone", "root"}, {"weight", 0.5}, {"points", {0, 1}}})}
+       toolCall(16, "set_mesh_weight", {{"part", "arm"}, {"bone", "root"}, {"weight", 0.5}, {"points", {0, 1}}}),
+       toolCall(17, "copy_animations", {{"from", EXAMPLE_PROJECT_FILE}, {"animations", {"walk"}}})}
    );
-   check(answers.size() == 16, "kinetik_mcp answers every request and no notification");
-   if (answers.size() != 16)
+   check(answers.size() == 17, "kinetik_mcp answers every request and no notification");
+   if (answers.size() != 17)
    {
       return;
    }
@@ -130,6 +131,8 @@ void testMcpOverStdio(const Check& check)
    check(isOk(answers.at(14)), "a bone can follow the path the agent just drew");
    check(isOk(answers.at(15)) && isOk(answers.at(16)), "the agent chooses a mesh's bones and types a weight");
    check(!isOk(answers.at(13)), "a windowless editor cannot capture a screenshot");
+   const std::string copied = isOk(answers.at(17)) ? answers.at(17)["result"]["content"][0].value("text", "") : "";
+   check(copied.find("\"copied\"") != std::string::npos, "the agent copies another character's walk and reads how its bones matched");
    const Image upright = renderedPicture(answers.at(7), folder / "frame0.png");
    const Image turned = renderedPicture(answers.at(8), folder / "frame4.png");
    check(!upright.isEmpty() && (upright.width == turned.width), "render returns a picture the agent can look at");
