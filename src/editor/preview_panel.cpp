@@ -318,6 +318,7 @@ void PreviewPanel::drawTransport(Editor& editor, const MixSetup& mix)
    if (ui::iconButton(ICON_FA_BACKWARD_STEP, "Start over"))
    {
       _seconds = 0;
+      _player.reset();  // the sway starts from rest again too
    }
    ImGui::SameLine();
    ImGui::AlignTextToFramePadding();
@@ -397,7 +398,7 @@ void PreviewPanel::renderStageWhenChanged(Editor& editor, const MixSetup& mix, I
    {
       return;
    }
-   const Pose pose = mixTracks(editor.rig(), animationsOf(editor), mix.tracks, _seconds);
+   const Pose pose = mixPose(editor, mix);
    if (isPixelArt)
    {
       _sprite.upload(renderSprite(editor.project(), pose, editor.cell(), editor.shownSkin()));
@@ -409,6 +410,18 @@ void PreviewPanel::renderStageWhenChanged(Editor& editor, const MixSetup& mix, I
    }
    _renderedFor = key;
    _isDraftShown = isDraftWanted;
+}
+
+Pose PreviewPanel::mixPose(Editor& editor, const MixSetup& mix)
+{
+   const bool isOutdated = !_player || (_playerTracks != mix.tracks) || (_playerRevision != editor.revision());
+   if (isOutdated)
+   {
+      _player.emplace(editor.rig(), animationsOf(editor), mix.tracks);
+      _playerTracks = mix.tracks;
+      _playerRevision = editor.revision();
+   }
+   return _player->poseAt(_seconds);
 }
 
 const SmoothFraming& PreviewPanel::artFraming(Editor& editor, const MixSetup& mix)

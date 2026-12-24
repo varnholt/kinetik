@@ -34,8 +34,9 @@ float distanceToSegment(ImVec2 p, ImVec2 a, ImVec2 b)
 
 std::vector<PlacedHitbox> shownHitboxes(Editor& editor)
 {
+   // As drawn: with the sway of the frame shown.
    const Rig& rig = editor.rig();
-   const Pose& pose = editor.pose();
+   const Pose& pose = editor.shownPose();
    return visibleHitboxes(rig, pose, solveWorld(rig, pose));
 }
 
@@ -48,7 +49,7 @@ bool isEditable(Editor& editor, const PlacedHitbox& hitbox)
 Vec2 toBoneSpace(Editor& editor, int slot, Vec2 rigPoint)
 {
    const Rig& rig = editor.rig();
-   const WorldPose world = solveWorld(rig, editor.pose());
+   const WorldPose world = solveWorld(rig, editor.shownPose());
    return world.bones[rig.slots[slot].bone].inverse().apply(rigPoint);
 }
 
