@@ -202,7 +202,7 @@ void EditorPlugins::runReportingErrors(const std::string& kind, const std::strin
    run();
    if (plugin->errorCount() > errorsBefore)
    {
-      showStatus(plugin->name() + ": " + plugin->error());
+      _editor.showError(plugin->name() + ": " + plugin->error());
    }
 }
 
