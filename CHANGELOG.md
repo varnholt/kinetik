@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Photoshop files in 16 bits, CMYK or greyscale import their layers. Before, only 8-bit RGB files could be read, and 16-bit files saved by Photoshop (zip-packed layers) were refused. CMYK colours are converted without the colour profile, so they can look slightly different from Photoshop.
+- Animated Aseprite files bring all their frames: a layer that looks different in a later frame becomes another image of its part ("mouth_3"), placed where it was drawn, to switch to with part keys. Before, only the first frame was read.
+- Dropping a Photoshop or Aseprite file onto the stage in Rig mode imports its layers. It used to say "No PNG image could be read there".
 - Bones support all of Spine's transform modes: everything, position only, no rotation, no scale, and no scale or mirroring. Pick one under **Inherits** in Properties, or with the agent tool `set_bone_inherit`. Spine files keep them on save, under `inherit` for Spine 4.2 and `transform` for older files. Before, only "no scale" worked: "no scale or mirroring" was drawn as "no scale", and the other modes as normal bones. "No scale" bones now follow Spine's math exactly, which can turn them slightly differently under a parent with uneven scale.
 - **Export** lists the animations with checkboxes: untick the ones you do not need, to export one changed animation without rewriting the others. All are ticked at first.
 - The mix preview keeps every track control in view: each track's name, strength, **Then** and remove button share one row, and the stage takes the room that is left. A pixel art character is shown cropped to the area its animations cover, so it is drawn several times larger.

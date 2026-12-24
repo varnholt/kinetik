@@ -51,6 +51,7 @@ struct FileHeader
 {
    int width = 0;
    int height = 0;
+   int frames = 1;
    uint16_t depth = rgbaDepth;
    bool isLayerOpacityValid = false;
    uint8_t transparentIndex = 0;
@@ -80,7 +81,7 @@ struct Sprite
    std::array<Rgba, paletteSize> palette{};
    bool hasNewPalette = false;
    std::vector<AsepriteLayer> layers;
-   std::vector<std::optional<Cel>> cels;  // by layer, first frame only
+   std::vector<std::vector<std::optional<Cel>>> frames;  // by frame, then by layer
 };
 
 std::string readString(ByteReader& in)
@@ -93,7 +94,7 @@ FileHeader readFileHeader(ByteReader& in)
    FileHeader header;
    in.u32();  // file size
    in.u16();  // magic, checked by the caller
-   in.u16();  // frames
+   header.frames = in.u16();
    header.width = in.u16();
    header.height = in.u16();
    header.depth = in.u16();
@@ -224,7 +225,17 @@ std::optional<std::vector<uint8_t>> inflate(std::span<const uint8_t> compressed,
    return out;
 }
 
-std::optional<std::string> readCel(ByteReader& in, size_t chunkEnd, Sprite& sprite)
+std::optional<Cel>& celAt(Sprite& sprite, size_t frame, size_t layer)
+{
+   std::vector<std::optional<Cel>>& cels = sprite.frames[frame];
+   if (cels.size() <= layer)
+   {
+      cels.resize(layer + 1);
+   }
+   return cels[layer];
+}
+
+std::optional<std::string> readCel(ByteReader& in, size_t chunkEnd, Sprite& sprite, size_t frame)
 {
    const uint16_t layerIndex = in.u16();
    Cel cel;
@@ -233,8 +244,22 @@ std::optional<std::string> readCel(ByteReader& in, size_t chunkEnd, Sprite& spri
    cel.opacity = in.u8();
    const auto type = static_cast<CelType>(in.u16());
    in.skip(2 + 5);  // z-index and reserved
+   if (layerIndex >= sprite.layers.size())
+   {
+      return std::nullopt;
+   }
+   if (type == CelType::Linked)
+   {
+      // The same cel as an earlier frame, which Aseprite stores only once.
+      const uint16_t linkedFrame = in.u16();
+      if (linkedFrame < frame)
+      {
+         celAt(sprite, frame, layerIndex) = celAt(sprite, linkedFrame, layerIndex);
+      }
+      return std::nullopt;
+   }
    const bool isImage = (type == CelType::Raw) || (type == CelType::Compressed);
-   if (!isImage || (layerIndex >= sprite.layers.size()))
+   if (!isImage)
    {
       return std::nullopt;
    }
@@ -261,22 +286,19 @@ std::optional<std::string> readCel(ByteReader& in, size_t chunkEnd, Sprite& spri
       return "The file ends inside layer \"" + sprite.layers[layerIndex].name + "\"";
    }
    cel.image = decodePixels(pixels, width, height, sprite, sprite.layers[layerIndex].isBackground);
-   if (sprite.cels.size() < sprite.layers.size())
-   {
-      sprite.cels.resize(sprite.layers.size());
-   }
-   sprite.cels[layerIndex] = std::move(cel);
+   celAt(sprite, frame, layerIndex) = std::move(cel);
    return std::nullopt;
 }
 
-std::optional<std::string> readFirstFrame(ByteReader& in, Sprite& sprite)
+std::optional<std::string> readFrame(ByteReader& in, Sprite& sprite, size_t frame)
 {
    const size_t frameStart = in.position();
    const uint32_t frameBytes = in.u32();
    if (in.u16() != frameMagic)
    {
-      return "The Aseprite file is damaged (no first frame)";
+      return "The Aseprite file is damaged (frame " + std::to_string(frame + 1) + " is missing)";
    }
+   sprite.frames.emplace_back();
    const uint16_t oldChunkCount = in.u16();
    in.skip(4);  // duration and reserved
    const uint32_t newChunkCount = in.u32();
@@ -298,7 +320,7 @@ std::optional<std::string> readFirstFrame(ByteReader& in, Sprite& sprite)
             readLayer(in, sprite);
             break;
          case celChunk:
-            if (const auto error = readCel(in, chunkEnd, sprite))
+            if (const auto error = readCel(in, chunkEnd, sprite, frame))
             {
                return error;
             }
@@ -314,16 +336,16 @@ std::optional<std::string> readFirstFrame(ByteReader& in, Sprite& sprite)
       }
       in.seek(chunkEnd);
    }
+   in.seek(frameStart + frameBytes);
    return std::nullopt;
 }
 
-// Layers come bottom to top; a group is followed by its layers, one child level deeper.
-LayerStack stackOf(Sprite& sprite)
+// The visible layers of one frame. Layers come bottom to top; a group is followed by its
+// layers, one child level deeper.
+std::vector<StackedLayer> layersOf(const Sprite& sprite, size_t frame)
 {
-   LayerStack stack;
-   stack.width = sprite.header.width;
-   stack.height = sprite.header.height;
-   sprite.cels.resize(sprite.layers.size());
+   std::vector<StackedLayer> stacked;
+   const std::vector<std::optional<Cel>>& cels = sprite.frames[frame];
    std::vector<const AsepriteLayer*> groups;
    for (size_t i = 0; i < sprite.layers.size(); ++i)
    {
@@ -335,22 +357,35 @@ LayerStack stackOf(Sprite& sprite)
          continue;
       }
       const bool isShown = layer.isVisible && std::ranges::all_of(groups, [](const AsepriteLayer* g) { return g->isVisible; });
-      if (!isShown || (layer.type != LayerType::Image) || !sprite.cels[i])
+      if (!isShown || (layer.type != LayerType::Image) || (i >= cels.size()) || !cels[i])
       {
          continue;
       }
-      Cel& cel = *sprite.cels[i];
-      StackedLayer stacked;
-      stacked.name = layer.name;
+      const Cel& cel = *cels[i];
+      StackedLayer drawn;
+      drawn.name = layer.name;
       for (const AsepriteLayer* g : groups)
       {
-         stacked.groups.push_back(g->name);
+         drawn.groups.push_back(g->name);
       }
-      stacked.image = std::move(cel.image);
-      applyOpacity(stacked.image, (cel.opacity * layer.opacity + opaque / 2) / opaque);
-      stacked.left = cel.left;
-      stacked.top = cel.top;
-      stack.layers.push_back(std::move(stacked));
+      drawn.image = cel.image;
+      applyOpacity(drawn.image, (cel.opacity * layer.opacity + opaque / 2) / opaque);
+      drawn.left = cel.left;
+      drawn.top = cel.top;
+      stacked.push_back(std::move(drawn));
+   }
+   return stacked;
+}
+
+LayerStack stackOf(const Sprite& sprite)
+{
+   LayerStack stack;
+   stack.width = sprite.header.width;
+   stack.height = sprite.header.height;
+   stack.layers = layersOf(sprite, 0);
+   for (size_t frame = 1; frame < sprite.frames.size(); ++frame)
+   {
+      stack.laterFrames.push_back(layersOf(sprite, frame));
    }
    return stack;
 }
@@ -373,9 +408,12 @@ std::expected<LayerStack, std::string> readAseprite(std::span<const uint8_t> byt
    {
       return std::unexpected("The Aseprite file has an unknown colour mode");
    }
-   if (const auto error = readFirstFrame(in, sprite))
+   for (int frame = 0; frame < std::max(1, sprite.header.frames); ++frame)
    {
-      return std::unexpected(*error);
+      if (const auto error = readFrame(in, sprite, static_cast<size_t>(frame)))
+      {
+         return std::unexpected(*error);
+      }
    }
    return stackOf(sprite);
 }
