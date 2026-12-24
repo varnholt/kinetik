@@ -24,6 +24,8 @@ then **Export**. The settings are saved with the project.
 
 Videos need [FFmpeg](https://ffmpeg.org). Without it they come out as animated PNGs.
 
+![PNG frames of the dragon's bite, every sixth frame, as the export writes them](media/export-frames.png)
+
 ## Command line
 
 The same exports from build scripts, without opening the editor:
