@@ -16,7 +16,7 @@ Frames 1, 4 and 6 are filled in for you.
 
 ## 2. Make a new animation
 
-Press **Ctrl+N**.
+Click **New cycle** (the plus above the animation list), or press **Ctrl+Shift+N**.
 
 ![New cycle](media/new_cycle.png)
 

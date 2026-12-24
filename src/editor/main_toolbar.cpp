@@ -156,7 +156,7 @@ void MainToolbar::drawHistory(Editor& editor)
       editor.undo();
    }
    ImGui::SameLine(0, theme::px(2));
-   if (ui::iconButton(ICON_FA_ROTATE_RIGHT, "Redo", "Ctrl+Y", editor.canRedo()))
+   if (ui::iconButton(ICON_FA_ROTATE_RIGHT, "Redo", "Ctrl+Y or Ctrl+Shift+Z", editor.canRedo()))
    {
       editor.redo();
    }

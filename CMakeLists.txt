@@ -470,6 +470,8 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/plugins_panel.h
         src/editor/pose_library_panel.cpp
         src/editor/pose_library_panel.h
+        src/editor/preferences_dialog.cpp
+        src/editor/preferences_dialog.h
         src/editor/preview_panel.cpp
         src/editor/preview_panel.h
         src/editor/properties_panel.cpp

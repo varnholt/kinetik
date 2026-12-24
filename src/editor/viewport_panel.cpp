@@ -104,10 +104,6 @@ void ViewportPanel::draw(Editor& editor)
    _view = editor.project().canvasView(editor.cell());
    const ImVec2 size = editor.largeArtSize();
    const ImVec2 available = ImGui::GetContentRegionAvail();
-   if (ImGui::IsKeyPressed(ImGuiKey_Z, false) && ImGui::IsWindowHovered() && !ImGui::GetIO().WantTextInput && !ImGui::GetIO().KeyCtrl)
-   {
-      requestFit();
-   }
    fitWhenNeeded(editor, available, size);
 
    const ImVec2 areaMin = ImGui::GetCursorScreenPos();
@@ -214,7 +210,7 @@ void ViewportPanel::drawOnionSkins(Editor& editor, ImDrawList* draw, ImVec2 canv
    }
 }
 
-// The reference frame, scaled up, with its origin on the puppet's root.
+// The reference frame, scaled up, with its origin on the character's root.
 void ViewportPanel::drawReferenceGhost(Editor& editor, ImDrawList* draw)
 {
    Texture* texture = editor.referenceTexture();
@@ -300,7 +296,10 @@ void ViewportPanel::drawViewToggles(Editor& editor, ImVec2 areaMin)
    {
       ImGui::SameLine();
       if (ui::toggleButton(
-             ICON_FA_GHOST, v.showReferenceGhost, "Reference ghost: the game's own frame behind the puppet (pick it in Pixel preview)", "F"
+             ICON_FA_GHOST,
+             v.showReferenceGhost,
+             "Reference ghost: the game's own frame behind the character (pick it in Pixel preview)",
+             "F"
           ))
       {
          v.showReferenceGhost = !v.showReferenceGhost;
@@ -380,7 +379,7 @@ void ViewportPanel::drawZoomControls(ImVec2 areaMax)
    ImGui::PopStyleColor(2);
    ui::tooltip("Zoom (mouse wheel). Pan with the middle or right mouse button. Click to fit.", "Z");
    ImGui::SameLine();
-   if (ui::iconButton(ICON_FA_EXPAND, "Fit the puppet into the stage", "Z"))
+   if (ui::iconButton(ICON_FA_EXPAND, "Fit the character into the stage", "Z"))
    {
       requestFit();
    }

@@ -12,7 +12,7 @@
 
 class Editor;
 
-// The large puppet: posing with the mouse, onion skins, reference ghost and overlays.
+// The large character: posing with the mouse, onion skins, reference ghost and overlays.
 class ViewportPanel : public Panel
 {
 public:

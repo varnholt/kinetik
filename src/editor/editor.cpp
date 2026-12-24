@@ -20,6 +20,7 @@
 #include "editor/pixel_panel.h"
 #include "editor/plugins_panel.h"
 #include "editor/pose_library_panel.h"
+#include "editor/preferences_dialog.h"
 #include "editor/preview_panel.h"
 #include "editor/properties_panel.h"
 #include "editor/rig_panel.h"
@@ -61,6 +62,7 @@ void Editor::addBuiltInPanels()
    _rigPanel = addBuiltInPanel<RigPanel>();
    _exportDialog = addBuiltInPanel<ExportDialog>();
    addBuiltInPanel<PluginsPanel>();
+   _preferencesDialog = addBuiltInPanel<PreferencesDialog>();
    _motionFromVideoDialog = addBuiltInPanel<MotionFromVideoDialog>();
    _copyAnimationsDialog = addBuiltInPanel<CopyAnimationsDialog>();
    _autoRigDialog = addBuiltInPanel<AutoRigDialog>();
@@ -327,6 +329,11 @@ void Editor::openCopyAnimations(const std::filesystem::path& character)
    {
       _copyAnimationsDialog->open(character);
    }
+}
+
+void Editor::openPreferences()
+{
+   _preferencesDialog->open();
 }
 
 void Editor::openExportDialog()
