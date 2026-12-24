@@ -487,6 +487,7 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/slot_properties.cpp
         src/editor/slot_properties.h
         src/editor/start_screen.cpp
+        src/editor/unsaved_changes.cpp
         src/editor/status_bar.cpp
         src/editor/sway_commands.cpp
         src/editor/sway_properties.cpp

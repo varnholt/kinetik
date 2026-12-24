@@ -59,6 +59,14 @@ struct RenderedFrame
    Texture spriteTexture{Texture::Filter::Pixelated};
 };
 
+// What the artist answers when unsaved changes would be lost.
+enum class UnsavedChangesAnswer
+{
+   Save,
+   Discard,
+   Cancel
+};
+
 class Editor
 {
 public:
@@ -116,6 +124,14 @@ public:
    {
       return hasProject() && (_revision != _savedRevision);
    }
+   // Runs `closing`, which closes or replaces the open project, at once when nothing is unsaved;
+   // otherwise asks Save, Discard or Cancel first, and runs it unless the answer is Cancel.
+   void closeProjectThen(std::function<void()> closing);
+   bool isAskingAboutUnsavedChanges() const
+   {
+      return static_cast<bool>(_afterUnsavedChanges);
+   }
+   void answerUnsavedChanges(UnsavedChangesAnswer answer);
 
    // What the editor remembers between sessions; call saveUserSettings() after changing it.
    const UserSettings& userSettings() const
@@ -508,6 +524,7 @@ private:
    void applyGraphToggle();
    void buildDefaultLayout(ImGuiID dockspace);
    void drawOpenPopup();
+   void drawUnsavedChangesPopup();
    void drawStatusBar();
    void drawWelcome();
    void drawRecentFileRow(const std::string& file, float width);
@@ -570,6 +587,8 @@ private:
    std::string _status;
    std::chrono::steady_clock::time_point _statusTime;
    bool _openRequested = false;
+   std::function<void()> _afterUnsavedChanges;  // waits for the answer about unsaved changes
+   bool _isUnsavedChangesPopupRequested = false;
    char _openPath[1024] = {};
    std::filesystem::path _settingsFolder;
    UserSettings _userSettings;

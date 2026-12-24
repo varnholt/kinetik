@@ -447,6 +447,43 @@ void testExportRunsInTheBackground(const Check& check)
    check(editor.statusMessage().starts_with("Export cancelled"), "the status bar says the export was cancelled");
 }
 
+// Opening another project asks first when the open one has unsaved changes: Cancel keeps it,
+// Discard opens the other, Save saves first.
+void testAskBeforeLosingChanges(const Check& check)
+{
+   const auto folder = emptyTestFolder("unsaved_changes");
+   const std::filesystem::path example = std::filesystem::path(EXAMPLE_PROJECT_FILE).parent_path().parent_path();
+   std::filesystem::copy(example, folder, std::filesystem::copy_options::recursive);
+   const auto projectFile = folder / "spine" / std::filesystem::path(EXAMPLE_PROJECT_FILE).filename();
+   Editor editor(folder);
+   editor.openProject(projectFile);
+   bool isClosed = false;
+   editor.closeProjectThen([&] { isClosed = true; });
+   check(isClosed && !editor.isAskingAboutUnsavedChanges(), "with nothing unsaved the project closes without a question");
+
+   editor.edit("rename", [&] { renamePart(editor.project().spine.rig, 0, "renamed_part"); });
+   editor.openFile(EXAMPLE_PROJECT_FILE);
+   check(editor.isAskingAboutUnsavedChanges(), "opening another project asks about the unsaved changes");
+   editor.answerUnsavedChanges(UnsavedChangesAnswer::Cancel);
+   check(
+      !editor.isAskingAboutUnsavedChanges() && (editor.project().projectFile() == projectFile) && editor.hasUnsavedChanges(),
+      "Cancel keeps the project open with its changes"
+   );
+
+   isClosed = false;
+   editor.closeProjectThen([&] { isClosed = true; });
+   editor.answerUnsavedChanges(UnsavedChangesAnswer::Save);
+   check(isClosed && !editor.hasUnsavedChanges(), "Save saves, then goes on");
+   Editor reopened(folder);
+   reopened.openProject(projectFile);
+   check(reopened.hasProject() && (reopened.rig().findSlot("renamed_part") >= 0), "the saved project holds the change");
+
+   editor.edit("rename again", [&] { renamePart(editor.project().spine.rig, 0, "other_name"); });
+   editor.openFile(EXAMPLE_PROJECT_FILE);
+   editor.answerUnsavedChanges(UnsavedChangesAnswer::Discard);
+   check(editor.project().projectFile() == std::filesystem::path(EXAMPLE_PROJECT_FILE), "Discard opens the other project");
+}
+
 // The skin on screen is saved with the project and shown again when it opens.
 void testShownSkinIsRemembered(const Check& check)
 {
@@ -623,6 +660,7 @@ void testEditor(const Check& check)
    testShownSkinIsRemembered(check);
    testRenamedPartKeepsColorKeys(check);
    testSaveAs(check);
+   testAskBeforeLosingChanges(check);
    testNewCharacterHasNeutralSettings(check);
    testExampleStaysUnchanged(check);
    Editor editor(emptyTestFolder("editor"));

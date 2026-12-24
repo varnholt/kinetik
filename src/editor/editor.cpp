@@ -368,6 +368,7 @@ void Editor::drawFrame()
    }
    drawOpenPopup();
    drawRigPathPopup();
+   drawUnsavedChangesPopup();
    drawStatusBar();
    if (hasProject())
    {

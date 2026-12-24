@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Closing the window, opening another project, example or recent file, dropping a project file or starting a new character asks **Save**, **Discard** or **Cancel** when the open project has unsaved changes. They used to be lost without a word.
 - A new character starts with neutral export settings: no animation name prefix, no palette or grid marker, and the engine file points at the character's own sprite sheet. It used to start with the player example's `player_` prefix, `data/sprites/spriteset.png`, `palette.json` and `grid_marker`.
 - In **Properties > Colour**, enable **Tint black** and pick a shadow colour for a part. It applies across all frames and saves as Spine's `dark` slot colour.
 - Live camera supports AVFoundation on macOS and cameras that deliver MJPEG on Linux.

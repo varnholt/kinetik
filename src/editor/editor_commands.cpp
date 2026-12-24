@@ -86,7 +86,9 @@ void Editor::registerCommands()
    addCommand("Open project or Spine skeleton...", "Ctrl+O", ImGuiMod_Ctrl | ImGuiKey_O, [this] { choosePathToOpen(); }, always);
    for (const Example& example : examples())
    {
-      addCommand(openExampleCommand(example), "", 0, [this, example] { openExample(example); }, always);
+      addCommand(
+         openExampleCommand(example), "", 0, [this, example] { closeProjectThen([this, example] { openExample(example); }); }, always
+      );
    }
    addCommand("Save", "Ctrl+S", ImGuiMod_Ctrl | ImGuiKey_S, [this] { saveProject(); }, hasProjectCheck);
    addCommand(
@@ -316,7 +318,7 @@ void Editor::buildMainMenu()
          {
             if (ImGui::MenuItem(f.c_str()))
             {
-               openProject(f);
+               closeProjectThen([this, f] { openProject(f); });
             }
          }
          ImGui::EndMenu();
@@ -334,7 +336,7 @@ void Editor::buildMainMenu()
          {
             if (ImGui::MenuItem(exampleTitle(example).c_str()))
             {
-               openExample(example);
+               closeProjectThen([this, example] { openExample(example); });
             }
          }
          ImGui::EndMenu();
