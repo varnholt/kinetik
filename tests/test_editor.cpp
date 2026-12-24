@@ -483,6 +483,8 @@ void testSettingsChangesAreUndoable(const Check& check)
    editor.saveCharacterAs(folder / "copy" / "hero.json");
    editor.undo();
    check(editor.project().settings.exports.sheetName == "hero", "undo after Save As keeps the new sheet name");
+}
+
 // The Export dialog can write just the animations the artist ticks.
 void testExportOnlyChosenAnimations(const Check& check)
 {
