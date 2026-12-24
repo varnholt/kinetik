@@ -138,7 +138,8 @@ void MainToolbar::drawTools(Editor& editor)
        "W"},
       {ICON_FA_LINK, "Chain tool: drag a bone's tip and the bones above it bend to follow (Ctrl: three bones).", "E"},
       {ICON_FA_HAND_POINTER,
-       "Push tool: drag a point of a bending part to push it on this frame, for a bulge or a squash. Make a part bend in Rig mode.",
+       "Push tool: drag a point of a bending part or a path to push it on this frame, for a bulge, a squash or a rope that "
+       "swings. Make a part bend in Rig mode.",
        "D"},
    }};
    int selected = static_cast<int>(editor.tool);

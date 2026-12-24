@@ -1983,11 +1983,15 @@ int main(int argc, char** argv)
    testTransformConstraints(check);
    testClipping(check);
    testPhysics(check);
+   testSpineBinary(check);
    testMotionPath(check);
    testSmoothOutput(check);
    testRetarget(check);
    testAutoRig(check);
+   testFingerTracking(check);
+#ifndef __EMSCRIPTEN__  // a browser page has no network sockets
    testLiveLink(check);
+#endif
    testActOut(check);
    testPlugins(check);
 #ifdef KINETIK_HAS_EDITOR

@@ -101,6 +101,7 @@ void testBrokenScripts(const Check& check)
    check((runaway != nullptr) && runaway->isLoaded(), "a broken script does not stop the others");
 }
 
+#ifndef __EMSCRIPTEN__  // a browser page cannot load compiled add-ons
 void testNativeAddOns(const Check& check)
 {
    {
@@ -127,6 +128,7 @@ void testNativeAddOns(const Check& check)
       "a compiled add-on adds a command, an importer and a panel"
    );
 }
+#endif
 
 #ifdef KINETIK_HAS_EDITOR
 // Records what a plugin panel draws.
@@ -346,7 +348,9 @@ void testPlugins(const Check& check)
 {
    testScriptExporter(check);
    testBrokenScripts(check);
+#ifndef __EMSCRIPTEN__
    testNativeAddOns(check);
+#endif
 #ifdef KINETIK_HAS_EDITOR
    testEditorPlugins(check);
 #endif

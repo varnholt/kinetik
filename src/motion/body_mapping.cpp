@@ -2,7 +2,10 @@
 
 #include <algorithm>
 #include <cctype>
+#include <deque>
 #include <optional>
+#include <span>
+#include <string>
 #include <vector>
 
 namespace
@@ -26,6 +29,7 @@ enum class Kind
    Head,
    UpperArm,
    Forearm,
+   Hand,
    Thigh,
    Shin,
    Foot,
@@ -42,6 +46,7 @@ struct KindPart
 constexpr KindPart sidedParts[] = {
    {Kind::UpperArm, BodyPart::LeftUpperArm, BodyPart::RightUpperArm},
    {Kind::Forearm, BodyPart::LeftForearm, BodyPart::RightForearm},
+   {Kind::Hand, BodyPart::LeftHand, BodyPart::RightHand},
    {Kind::Thigh, BodyPart::LeftThigh, BodyPart::RightThigh},
    {Kind::Shin, BodyPart::LeftShin, BodyPart::RightShin},
    {Kind::Foot, BodyPart::LeftFoot, BodyPart::RightFoot},
@@ -123,7 +128,9 @@ bool isLowerPart(const Words& words)
 
 Kind kindOf(const Words& words)
 {
-   if (joinedHas(words, "hair") || has(words, "ik"))
+   // fingers are mapped on their own (see mapFingers), also when named after their hand
+   if (joinedHas(words, "hair") || has(words, "ik") || joinedHas(words, "finger") || joinedHas(words, "thumb") ||
+       joinedHas(words, "pinky") || joinedHas(words, "pinkie"))
    {
       return Kind::None;
    }
@@ -138,6 +145,10 @@ Kind kindOf(const Words& words)
    if (joinedHas(words, "thigh") || joinedHas(words, "femur") || joinedHas(words, "leg"))
    {
       return isLowerPart(words) ? Kind::Shin : Kind::Thigh;
+   }
+   if (has(words, "hand") || has(words, "hands") || has(words, "palm") || has(words, "wrist"))
+   {
+      return Kind::Hand;
    }
    if (joinedHas(words, "arm") || joinedHas(words, "humerus") || joinedHas(words, "elbow"))
    {
@@ -156,6 +167,32 @@ Kind kindOf(const Words& words)
       return Kind::Torso;
    }
    return Kind::None;
+}
+
+// The finger a bone is named after: "thumb_L", "finger_index.R", "pinky 01".
+std::optional<Finger> fingerOf(const Words& words)
+{
+   if (joinedHas(words, "thumb"))
+   {
+      return Finger::Thumb;
+   }
+   if (has(words, "index") || joinedHas(words, "pointer"))
+   {
+      return Finger::Index;
+   }
+   if (has(words, "middle"))
+   {
+      return Finger::Middle;
+   }
+   if (has(words, "ring"))
+   {
+      return Finger::Ring;
+   }
+   if (has(words, "little") || joinedHas(words, "pinky") || joinedHas(words, "pinkie"))
+   {
+      return Finger::Little;
+   }
+   return std::nullopt;
 }
 
 std::optional<BodyPart> unsidedPart(Kind kind)
@@ -270,11 +307,66 @@ void mapLimbsByHierarchy(const Rig& rig, BodyMapping& mapping)
       }
    }
 }
-}  // namespace
-
-const BodyPartInfo& bodyPartInfo(BodyPart part)
+// The hand a bone hangs from, by the arm or hand bones above it.
+std::optional<Hand> handAbove(const Rig& rig, const BodyMapping& mapping, int bone)
 {
-   static const std::array<BodyPartInfo, bodyPartCount> infos = {{
+   for (const Hand hand : {Hand::Left, Hand::Right})
+   {
+      const BodyPart arm = (hand == Hand::Left) ? BodyPart::LeftForearm : BodyPart::RightForearm;
+      for (const BodyPart part : {handPart(hand), arm})
+      {
+         if ((mapping[part] != unmapped) && rig.isDescendant(bone, mapping[part]))
+         {
+            return hand;
+         }
+      }
+   }
+   return std::nullopt;
+}
+
+// Fingers by name: the first bone of a finger is its segment at the palm, its children the
+// segments further out, whatever they are called.
+void mapFingers(const Rig& rig, BodyMapping& mapping, NearSide nearSide)
+{
+   for (size_t i = 0; i < rig.bones.size(); ++i)
+   {
+      const int bone = static_cast<int>(i);
+      const Words words = wordsOf(rig.bones[i].name);
+      const auto finger = fingerOf(words);
+      if (!finger || rig.isIkTarget(bone) || (kindOf(words) != Kind::None))
+      {
+         continue;
+      }
+      auto hand = handAbove(rig, mapping, bone);
+      if (!hand)
+      {
+         if (const auto left = isLeft(sideOf(words), nearSide))
+         {
+            hand = *left ? Hand::Left : Hand::Right;
+         }
+      }
+      if (!hand || (mapping[fingerPart(*hand, *finger, 0)] != unmapped))
+      {
+         continue;
+      }
+      int segmentBone = bone;
+      for (int segment = 0; (segment < segmentsPerFinger) && (segmentBone != unmapped); ++segment)
+      {
+         assignIfFree(mapping, fingerPart(*hand, *finger, segment), segmentBone);
+         segmentBone = firstChild(rig, segmentBone);
+      }
+   }
+}
+
+const char* fingerName(Finger finger)
+{
+   constexpr const char* names[] = {"thumb", "index", "middle", "ring", "little"};
+   return names[static_cast<size_t>(finger)];
+}
+
+std::vector<BodyPartInfo> makeBodyPartInfos()
+{
+   std::vector<BodyPartInfo> infos = {
       {"Hips", Joint::HipCentre, Joint::Neck, RestDirection::Up},
       {"Torso", Joint::HipCentre, Joint::Neck, RestDirection::Up},
       {"Head", Joint::Neck, Joint::HeadTop, RestDirection::Up},
@@ -288,13 +380,43 @@ const BodyPartInfo& bodyPartInfo(BodyPart part)
       {"Right shin", Joint::RightKnee, Joint::RightAnkle, RestDirection::AlongBone},
       {"Left foot", Joint::LeftHeel, Joint::LeftBigToe, RestDirection::Forward},
       {"Right foot", Joint::RightHeel, Joint::RightBigToe, RestDirection::Forward},
-   }};
+      {"Left hand", Joint::LeftWrist, fingerJoint(Hand::Left, Finger::Middle, 0), RestDirection::AlongBone},
+      {"Right hand", Joint::RightWrist, fingerJoint(Hand::Right, Finger::Middle, 0), RestDirection::AlongBone},
+   };
+   // the labels live as long as the table, which lives as long as the program
+   static std::deque<std::string> labels;
+   for (const Hand hand : {Hand::Left, Hand::Right})
+   {
+      for (int finger = 0; finger < fingerCount; ++finger)
+      {
+         for (int segment = 0; segment < segmentsPerFinger; ++segment)
+         {
+            const Finger f = static_cast<Finger>(finger);
+            labels.push_back(std::string((hand == Hand::Left) ? "Left " : "Right ") + fingerName(f) + " " + std::to_string(segment + 1));
+            infos.push_back(
+               {labels.back().c_str(), fingerJoint(hand, f, segment), fingerJoint(hand, f, segment + 1), RestDirection::AlongBone}
+            );
+         }
+      }
+   }
+   return infos;
+}
+}  // namespace
+
+const BodyPartInfo& bodyPartInfo(BodyPart part)
+{
+   static const std::vector<BodyPartInfo> infos = makeBodyPartInfos();
    return infos[static_cast<size_t>(part)];
 }
 
 int BodyMapping::mappedCount() const
 {
    return static_cast<int>(std::ranges::count_if(bones, [](int bone) { return bone != unmapped; }));
+}
+
+bool BodyMapping::mapsHands() const
+{
+   return std::ranges::any_of(std::span(bones).subspan(static_cast<size_t>(BodyPart::LeftHand)), [](int bone) { return bone != unmapped; });
 }
 
 BodyMapping autoMapBody(const Rig& rig, NearSide nearSide)
@@ -335,6 +457,7 @@ BodyMapping autoMapBody(const Rig& rig, NearSide nearSide)
       mapUnsidedLimbs(rig, mapping, sidedParts[k], unsided[k], nearSide);
    }
    mapLimbsByHierarchy(rig, mapping);
+   mapFingers(rig, mapping, nearSide);
    // Without a hip bone the torso's parent carries the body, unless that is the rig's root.
    if ((mapping[BodyPart::Hips] == unmapped) && (mapping[BodyPart::Torso] != unmapped))
    {

@@ -246,7 +246,7 @@ void Editor::registerCommands()
    addCommand("Move tool (translate bones)", "W", ImGuiKey_W, [this] { tool = PoseTool::Move; }, always);
    addCommand("Chain tool (drag a tip, bend the bones above)", "E", ImGuiKey_E, [this] { tool = PoseTool::Chain; }, always);
    addCommand(
-      "Push tool (drag the points of bending parts on this frame)",
+      "Push tool (drag the points of bending parts and paths on this frame)",
       "D",
       ImGuiKey_D,
       [this] { tool = PoseTool::Push; },

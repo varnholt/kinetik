@@ -8,6 +8,7 @@
 
 #include "core/bone_transform.h"
 #include "core/mesh_binding.h"
+#include "core/path_attachments.h"
 #include "io/json_fields.h"
 #include "io/json_member.h"
 #include "io/spine_mesh_json.h"
@@ -631,12 +632,15 @@ void readSkins(const OrderedJson& root, Rig& rig)
             );
             readBoundingBoxes(attachments, rig);
             readClippings(attachments, rig);
-            readPathAttachments(attachments, rig);
+            readPathAttachments(
+               attachments, rig, [&rig](int slot, PathAttachment path) { rig.slots[slot].paths.push_back(std::move(path)); }
+            );
             return;
          }
          Skin skin;
          skin.name = name;
          readRegions(attachments, rig, [&skin](int slot, const RegionAttachment& region) { skin.attachments.push_back({slot, region}); });
+         readPathAttachments(attachments, rig, [&skin](int slot, PathAttachment path) { skin.paths.push_back({slot, std::move(path)}); });
          rig.skins.push_back(std::move(skin));
       }
    );
@@ -1096,6 +1100,21 @@ const Mesh* deformedMesh(const Rig& rig, const DeformTarget& target)
    return ((attachment != nullptr) && attachment->mesh) ? &*attachment->mesh : nullptr;
 }
 
+// How many offsets a deform key of `target` holds: its mesh's influences or its path's, or
+// nullopt when the rig has neither.
+std::optional<int> deformKeyLength(const Rig& rig, const DeformTarget& target)
+{
+   if (const Mesh* mesh = deformedMesh(rig, target))
+   {
+      return mesh->influenceCount();
+   }
+   if (const PathAttachment* path = deformedPath(rig, target))
+   {
+      return path->influenceCount();
+   }
+   return std::nullopt;
+}
+
 // Spine stores a deform key as floats (x, y per bone influence) from `offset` on; the rest is 0.
 VertexOffsets readDeformKey(const OrderedJson& k, int influenceCount)
 {
@@ -1120,12 +1139,12 @@ void readDeformTimelines(const OrderedJson& a, const Rig& rig, double frameMs, A
       [&](const std::string& skin, const std::string& slot, const std::string& attachment, const OrderedJson& keys)
       {
          const DeformTarget target{skin, rig.findSlot(slot), attachment};
-         const Mesh* mesh = deformedMesh(rig, target);
-         if (mesh == nullptr)
+         const std::optional<int> length = deformKeyLength(rig, target);
+         if (!length)
          {
             return;
          }
-         const int count = mesh->influenceCount();
+         const int count = *length;
          Keys<VertexOffsets> read = readKeys<VertexOffsets>(
             keys,
             frameMs,
@@ -2022,7 +2041,7 @@ void writePaths(const Rig& rig, OrderedJson& root)
    const bool hasPaths = std::ranges::any_of(rig.slots, [](const SlotData& slot) { return !slot.paths.empty(); });
    if (hasPaths || root.contains("skins"))
    {
-      writePathAttachments(rig, defaultSkinAttachmentsForWriting(root));
+      writePathAttachments(rig, defaultSkin, defaultSkinAttachmentsForWriting(root));
    }
 }
 
@@ -2127,11 +2146,12 @@ void writeDefaultSkin(const Rig& rig, OrderedJson& root)
    }
 }
 
-// The attachments of a non-default skin: the file's own entries in their order, region and mesh
-// entries updated or dropped as the skin has them, new ones added at the end. Entries this
-// editor does not handle (bounding boxes, clipping) stay as they are.
-OrderedJson writeSkinAttachments(const Skin& skin, const Rig& rig, const OrderedJson& original)
+// The attachments of a non-default skin: the file's own entries in their order, region, mesh
+// and path entries updated or dropped as the skin has them, new ones added at the end. Entries
+// this editor does not handle (bounding boxes, clipping) stay as they are.
+OrderedJson writeSkinAttachments(int skinIndex, const Rig& rig, const OrderedJson& original)
 {
+   const Skin& skin = rig.skins[skinIndex];
    OrderedJson out = OrderedJson::object();
    for (const auto& [slotName, entries] : original.items())
    {
@@ -2154,6 +2174,7 @@ OrderedJson writeSkinAttachments(const Skin& skin, const Rig& rig, const Ordered
       }
       writePicture(entry.attachment, rig, entry.slot, region);
    }
+   writePathAttachments(rig, skinIndex, out);
    return out;
 }
 
@@ -2174,9 +2195,10 @@ void writeSkins(const Rig& rig, OrderedJson& root)
       // Names map to attachments.
       OrderedJson skins = OrderedJson::object();
       skins[defaultSkinName] = originalAttachments.contains(defaultSkinName) ? originalAttachments[defaultSkinName] : OrderedJson::object();
-      for (const Skin& skin : rig.skins)
+      for (size_t skin = 0; skin < rig.skins.size(); ++skin)
       {
-         skins[skin.name] = writeSkinAttachments(skin, rig, originalAttachments[skin.name]);
+         const std::string& name = rig.skins[skin].name;
+         skins[name] = writeSkinAttachments(static_cast<int>(skin), rig, originalAttachments[name]);
       }
       root["skins"] = skins;
       return;
@@ -2191,10 +2213,10 @@ void writeSkins(const Rig& rig, OrderedJson& root)
    { return originalSkins.contains(name) ? originalSkins[name] : OrderedJson{{"name", name}}; };
    OrderedJson skins = OrderedJson::array();
    skins.push_back(originalOrNew(defaultSkinName));
-   for (const Skin& skin : rig.skins)
+   for (size_t skin = 0; skin < rig.skins.size(); ++skin)
    {
-      OrderedJson out = originalOrNew(skin.name);
-      out["attachments"] = writeSkinAttachments(skin, rig, memberOrEmptyObject(out, "attachments"));
+      OrderedJson out = originalOrNew(rig.skins[skin].name);
+      out["attachments"] = writeSkinAttachments(static_cast<int>(skin), rig, memberOrEmptyObject(out, "attachments"));
       skins.push_back(out);
    }
    root["skins"] = skins;
@@ -2279,14 +2301,14 @@ void removeDeformEntries(OrderedJson& bySkin, bool isNested, IsReplaced&& isRepl
    }
 }
 
-// Deform keys of the rig's meshes replace the original ones; timelines of meshes the rig does not
-// hold stay, except those of slots that are gone.
+// Deform keys of the rig's meshes and paths replace the original ones; timelines of attachments the
+// rig does not hold stay, except those of slots that are gone.
 void writeDeformTimelines(const Animation& animation, const Rig& rig, DeformLayout layout, OrderedJson& a)
 {
    auto isReplaced = [&rig](const std::string& skin, const std::string& slot, const std::string& attachment)
    {
       const int index = rig.findSlot(slot);
-      return (index < 0) || (deformedMesh(rig, {skin, index, attachment}) != nullptr);
+      return (index < 0) || deformKeyLength(rig, {skin, index, attachment}).has_value();
    };
    for (const char* group : {"attachments", "deform"})
    {
@@ -2297,7 +2319,7 @@ void writeDeformTimelines(const Animation& animation, const Rig& rig, DeformLayo
    }
    for (const auto& [target, keys] : animation.deforms)
    {
-      if (keys.empty() || (deformedMesh(rig, target) == nullptr))
+      if (keys.empty() || !deformKeyLength(rig, target))
       {
          continue;
       }
@@ -2428,7 +2450,13 @@ SpineLoadResult loadSpineJson(const std::filesystem::path& path, const std::map<
       result.error = path.string() + " is not a Spine skeleton (JSON with bones)";
       return result;
    }
+   return spineDocumentFrom(std::move(root), path, timings);
+}
 
+SpineLoadResult
+spineDocumentFrom(OrderedJson root, const std::filesystem::path& path, const std::map<std::string, AnimationTiming>& timings)
+{
+   SpineLoadResult result;
    SpineDocument& doc = result.document;
    readBones(root, doc.rig);
    readSlots(root, doc.rig);

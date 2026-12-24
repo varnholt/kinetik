@@ -40,7 +40,7 @@ that stays in a hand. Nothing jumps: the bone follows the other one's changes fr
 Sliders set how much of the turning, moving, scaling and shearing it copies; key them while
 animating to let go of the hand. **Stop copying** frees the bone again.
 
-Saved as Spine JSON with the images, so Spine runtimes can load it.
+Saved as Spine JSON with the images, so Spine runtimes can load it. To save Spine's binary format instead, pick **Spine binary skeleton (*.skel)** in Save As, or end the file name with `.skel`.
 
 ## Auto-rig
 
