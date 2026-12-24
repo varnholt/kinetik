@@ -12,6 +12,7 @@
 // the ones --format names.
 
 #include <algorithm>
+#include <charconv>
 #include <cstdio>
 #include <optional>
 #include <string>
@@ -147,6 +148,19 @@ int runMix(const Project& project, const std::vector<std::string>& names, int sk
    return printReport(exportMixGifs(project, mixes, skin));
 }
 
+// The frame `text` names when it is a whole number from 0 to the animation's last frame.
+std::optional<int> parseFrame(const std::string& text, const Animation& animation)
+{
+   const char* const end = text.data() + text.size();
+   int frame = 0;
+   const auto [parsedUntil, error] = std::from_chars(text.data(), end, frame);
+   if ((error != std::errc{}) || (parsedUntil != end) || (frame < 0) || (frame >= animation.frameCount))
+   {
+      return std::nullopt;
+   }
+   return frame;
+}
+
 int runFrame(const Project& project, const std::vector<std::string>& args, int skin)
 {
    if (args.size() < 3)
@@ -159,7 +173,15 @@ int runFrame(const Project& project, const std::vector<std::string>& args, int s
       std::fprintf(stderr, "no animation %s\n", args[0].c_str());
       return 1;
    }
-   const Pose pose = framePose(project.spine.rig, *animation, std::stoi(args[1]));
+   const std::optional<int> frame = parseFrame(args[1], *animation);
+   if (!frame)
+   {
+      std::fprintf(
+         stderr, "no frame %s in %s: frames go from 0 to %d\n", args[1].c_str(), animation->name.c_str(), animation->frameCount - 1
+      );
+      return 1;
+   }
+   const Pose pose = framePose(project.spine.rig, *animation, *frame);
    const CellLayout cell = project.cellOf(animation);
    bool ok = savePng(renderSprite(project, pose, cell, skin), args[2]);
    if (args.size() > 3)
