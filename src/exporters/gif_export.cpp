@@ -8,6 +8,9 @@ namespace
 {
 constexpr int gifBitDepth = 8;
 constexpr int millisecondsPerGifTick = 10;
+// gif.h adds the block that makes viewers loop the animation forever only when GifBegin gets a
+// delay other than 0. Each frame still carries its own delay.
+constexpr uint32_t loopForeverDelay = 1;
 
 // GifWriteFrame without dithering, but with a palette that starts out zeroed: gif.h leaves the
 // entries of a frame with few colours unset, so stack garbage went into the file and the same
@@ -43,7 +46,7 @@ bool saveAnimatedGif(
    const int width = frames.front().width * scale;
    const int height = frames.front().height * scale;
    GifWriter writer{};
-   if (!GifBegin(&writer, path.string().c_str(), width, height, 0, gifBitDepth, false))
+   if (!GifBegin(&writer, path.string().c_str(), width, height, loopForeverDelay, gifBitDepth, false))
    {
       return false;
    }
