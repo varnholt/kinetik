@@ -241,10 +241,7 @@ void CopyAnimationsDialog::drawSource()
    {
       if (ImGui::Button(ICON_FA_FOLDER_OPEN "  Choose a character..."))
       {
-         if (const auto file = askForFileToOpen(FileChoice::ProjectOrDrawing))
-         {
-            loadSource(*file);
-         }
+         askForFileToOpen(FileChoice::ProjectOrDrawing, [this](const std::filesystem::path& file) { loadSource(file); });
       }
    }
    else
