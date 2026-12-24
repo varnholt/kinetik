@@ -33,6 +33,12 @@ then **Export**. The settings are saved with the project.
 
 Videos need [FFmpeg](https://ffmpeg.org). Without it they come out as animated PNGs.
 
+Each video plays its animation once. To get a longer clip, such as 10 seconds of a walk cycle, set
+**Video length** below the formats: the animation loops until the video is that long, rounded up
+to a whole frame. An animation longer than the length still plays once in full. An
+animation set to play once (a jump, a death) holds its last frame for the rest of the time. At the
+far left the slider reads **Play once**.
+
 ![PNG frames of the dragon's bite, every sixth frame, as the export writes them](media/export-frames.png)
 
 ## Command line
