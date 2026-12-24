@@ -5,6 +5,7 @@
 
 #include <IconsFontAwesome6.h>
 
+#include "core/slot_edits.h"
 #include "editor/editor.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
@@ -13,6 +14,7 @@ namespace
 {
 constexpr float labelWidth = 84.0f;
 constexpr float maxSoftness = 100.0f;  // pixels of the large art; more is rarely useful
+constexpr const char* hiddenLabel = "(hidden)";
 }  // namespace
 
 void PropertiesPanel::draw(Editor& editor)
@@ -105,33 +107,32 @@ void PropertiesPanel::drawAttachments(Editor& editor)
    }
    const Rig& rig = editor.rig();
    const Pose& pose = editor.pose();
-   bool any = false;
-   if (ui::beginProperties("attachments", labelWidth))
+   const Animation* a = editor.animation();
+   const std::vector<int> slots = slotsToKeyAttachments(rig, editor.selectedBone());
+   if (!slots.empty() && ui::beginProperties("attachments", labelWidth))
    {
-      for (size_t s = 0; s < rig.slots.size(); ++s)
+      for (int s : slots)
       {
-         const SlotData& slot = rig.slots[s];
-         const std::vector<std::string> names = rig.attachmentNames(static_cast<int>(s));
-         if (names.size() < 2)
+         ImGui::PushID(s);
+         ui::property(rig.slots[s].name.c_str(), "The image this slot shows on this frame, or none (keyed)");
+         if (a != nullptr)
          {
-            continue;
+            ui::keyMarker(hasKeyOn(a->attachments, s, editor.frame()));
          }
-         any = true;
-         ImGui::PushID(static_cast<int>(s));
-         ui::property(slot.name.c_str(), "The image shown in this slot on this frame (keyed as a swap)");
-         const std::string current = pose.attachments[s].value_or("(hidden)");
+         const std::string current = pose.attachments[s].value_or(hiddenLabel);
+         ImGui::SetNextItemWidth(-FLT_MIN);
          if (ImGui::BeginCombo("##attachment", current.c_str()))
          {
-            for (const std::string& name : names)
+            for (const std::string& name : rig.attachmentNames(s))
             {
                if (ImGui::Selectable(name.c_str(), name == current))
                {
-                  editor.setAttachment(static_cast<int>(s), name);
+                  editor.setAttachment(s, name);
                }
             }
-            if (ImGui::Selectable("(hidden)"))
+            if (ImGui::Selectable(hiddenLabel, !pose.attachments[s].has_value()))
             {
-               editor.setAttachment(static_cast<int>(s), std::nullopt);
+               editor.setAttachment(s, std::nullopt);
             }
             ImGui::EndCombo();
          }
@@ -139,9 +140,9 @@ void PropertiesPanel::drawAttachments(Editor& editor)
       }
       ui::endProperties();
    }
-   if (!any)
+   if (slots.empty())
    {
-      ui::hint("No slot has more than one image to swap.");
+      ui::hint("Select a bone to show or hide its parts on this frame.");
    }
    ImGui::Spacing();
 }
