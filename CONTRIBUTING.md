@@ -87,6 +87,11 @@ New behaviour in `src/core`, `src/io`, `src/pixel` or `src/exporters` gets a che
 `tests/test_main.cpp`; editor commands and importers are checked in `tests/test_editor.cpp`.
 Check behaviour (what comes out), not internals.
 
+`-DKINETIK_SPINE_RUNTIME_CHECK=ON` also builds `spine_runtime_check_4_1` and `_4_2`: they export the
+examples for that Spine version and compare every frame with the official Spine runtime of it
+(`spine_runtime_check_4_1 examples`). CI runs them. The Spine Runtimes have their own
+license: they stay in this check and are never linked into Kinetik.
+
 ### Pull requests
 
 One feature per pull request, built and tested on Windows, Linux and macOS by CI. Update the
