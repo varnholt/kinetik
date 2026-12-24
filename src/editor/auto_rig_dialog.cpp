@@ -74,6 +74,8 @@ const char* describe(RigSource source)
          return "Bones at the joints of the person in the picture";
       case RigSource::LayerNames:
          return "Bones from the layers' names and places";
+      case RigSource::Outline:
+         return "Bones at the legs, arms and head of the figure's outline";
       case RigSource::Shape:
          return "Bones along the middle of the picture's shape";
    }

@@ -46,8 +46,12 @@ Saved as Spine JSON with the images, so Spine runtimes can load it.
 
 Drop in one picture of the character (start screen, or **Auto-rig** in Rig mode).
 
-- Kinetik finds the joints and suggests bones, hands and feet with IK.
-- **Cut into parts**: the picture is cut at the joints, with overlap so nothing tears.
+- Kinetik finds the joints and suggests bones, hands and feet with IK. A plain or stylised figure
+  the pose model does not take for a person is read from its outline: two legs, two arms and a
+  head, each a part of its own.
+- **Cut into parts**: the picture is cut at the joints, with overlap so nothing tears. Long hair
+  stays with the head, a skirt or coat hem with the hips, and the arms draw behind the head, so
+  raised arms pass behind the face.
 - **One picture that bends**: the picture stays whole and bends with the bones.
 - Layered files are rigged by their layer names; other shapes (a tail, a snake) get a chain of
   bones along their middle.
