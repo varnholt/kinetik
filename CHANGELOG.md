@@ -2,7 +2,6 @@
 
 ## Unreleased
 
-- **Edit > Preferences** (Ctrl+,) gathers the settings that apply to every project: the live link's port and who may connect, which plugins are on, and the recent files, which you can clear there.
 - Lists scroll to what is selected: the animation list to the open animation, the dopesheet to the selected bone's row (also when posing gives it its first key), and the draw order list to the selected bone's parts.
 - The dopesheet scrolls correctly: the frame numbers and the row names stay in place, and the rows move with the scroll bar. They used to move twice as far.
 - The easing menu of a key ticks the easing the selected keys have.
@@ -33,6 +32,7 @@
 - `kinetik_cli export` with an animation name the project does not have says `no animation <name>` and writes nothing. It used to replace the exported sprite sheet data with empty files.
 - Exported GIFs loop forever, also the GIFs of the mix preview. They used to play once and stop.
 - GIF exports are repeatable: exporting the same animation twice gives the same file. Frames with few colours used to carry random bytes in their colour table.
+- **Edit > Preferences** (Ctrl+,) gathers the settings that apply to every project: the live link's port and who may connect, which plugins are on, and the recent files, which you can clear there.
 
 ## 1.1.1
 
