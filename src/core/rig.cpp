@@ -295,6 +295,10 @@ std::vector<ConstraintStep> Rig::constraintSolveOrder() const
    {
       all.push_back({pathConstraints[i].order, {ConstraintStep::Kind::Path, static_cast<int>(i)}});
    }
+   for (size_t i = 0; i < physicsConstraints.size(); ++i)
+   {
+      all.push_back({physicsConstraints[i].order, {ConstraintStep::Kind::Physics, static_cast<int>(i)}});
+   }
    std::ranges::stable_sort(all, {}, &Ordered::order);
    std::vector<ConstraintStep> steps;
    for (const Ordered& entry : all)
@@ -318,6 +322,10 @@ int Rig::nextConstraintOrder() const
    for (const TransformConstraintData& transform : transformConstraints)
    {
       next = std::max(next, transform.order + 1);
+   }
+   for (const PhysicsConstraintData& physics : physicsConstraints)
+   {
+      next = std::max(next, physics.order + 1);
    }
    return next;
 }

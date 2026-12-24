@@ -12,10 +12,26 @@ namespace
 // as with Spine's default attachment threshold.
 constexpr double switchThreshold = 0.5;
 
+// The mixed movement before the sway: the pose and the physics settings.
+struct MixedPose
+{
+   Pose pose;
+   std::vector<PhysicsValue> physics;  // by physics constraint
+};
+
+// Which frames the mix samples: those a game shows (whole frames), or the movement in between,
+// which the sway follows.
+enum class FrameTiming
+{
+   Shown,
+   Continuous
+};
+
 // What one track sets, and how strongly (0 where none of its animations keys a value).
 struct TrackPose
 {
    Pose pose;
+   std::vector<PhysicsValue> physics;      // by physics constraint
    std::vector<double> rotateWeights;      // by bone
    std::vector<double> translateWeights;   // by bone
    std::vector<double> scaleWeights;       // by bone
@@ -24,6 +40,7 @@ struct TrackPose
    std::vector<double> pathWeights;        // by path constraint
    std::vector<double> colorWeights;       // by slot
    double drawOrderWeight = 0;
+   double physicsWeight = 0;
 };
 
 bool isPlayable(const std::vector<Animation>& animations, const MixStep& step)
@@ -58,10 +75,32 @@ int frameAt(const Animation& animation, double seconds)
    return frames[wrapFrame(index, count)];
 }
 
-TrackPose sampleAnimation(const Rig& rig, const Animation& animation, double seconds)
+// Moves every physics setting of `values` towards `towards` by `t` (0..1).
+void blendPhysics(std::vector<PhysicsValue>& values, const std::vector<PhysicsValue>& towards, double t)
 {
-   // With the sway of the physics constraints, as the animation plays on its own.
-   TrackPose sampled{framePose(rig, animation, frameAt(animation, seconds)), {}, {}, {}, {}, {}, {}, {}, 0};
+   for (size_t i = 0; (i < values.size()) && (i < towards.size()); ++i)
+   {
+      for (const PhysicsProperty& property : physicsProperties)
+      {
+         values[i].*(property.value) = interpolate(values[i].*(property.value), towards[i].*(property.value), t);
+      }
+   }
+}
+
+// The frame of `animation` `seconds` into it: a whole frame as shown, or in between.
+double frameIn(const Animation& animation, double seconds, FrameTiming timing)
+{
+   if (timing == FrameTiming::Shown)
+   {
+      return frameAt(animation, seconds);
+   }
+   return frameAtPosition(animation, std::max(0.0, seconds) * millisecondsPerSecond / animation.frameMilliseconds);
+}
+
+TrackPose sampleAnimation(const Rig& rig, const Animation& animation, double seconds, FrameTiming timing)
+{
+   const double frame = frameIn(animation, seconds, timing);
+   TrackPose sampled{samplePose(rig, animation, frame), samplePhysics(rig, animation, frame), {}, {}, {}, {}, {}, {}, {}, 0, 0};
    sampled.rotateWeights.assign(rig.bones.size(), 0.0);
    sampled.translateWeights.assign(rig.bones.size(), 0.0);
    sampled.scaleWeights.assign(rig.bones.size(), 0.0);
@@ -79,10 +118,7 @@ TrackPose sampleAnimation(const Rig& rig, const Animation& animation, double sec
          sampled.scaleWeights[bone] = keyedWeight(!timelines.scale.empty());
       }
    }
-   for (const int bone : swayingBones(rig, animation))
-   {
-      sampled.rotateWeights[bone] = sampled.translateWeights[bone] = sampled.scaleWeights[bone] = 1.0;
-   }
+   sampled.physicsWeight = keyedWeight(!animation.physics.empty());
    for (const auto& [slot, keys] : animation.attachments)
    {
       if (slot < static_cast<int>(rig.slots.size()))
@@ -182,11 +218,15 @@ TrackPose crossfade(const TrackPose& from, const TrackPose& to, double progress)
       mixed.pose.drawOrder = from.pose.drawOrder;
    }
    mixed.pose.deforms = blendDeforms(from.pose.deforms, to.pose.deforms, progress);
+   mixWeights(from.physicsWeight, to.physicsWeight, mixed.physicsWeight, share);
+   mixed.physics = from.physics;
+   blendPhysics(mixed.physics, to.physics, share);
    return mixed;
 }
 
 // What `track` sets at `seconds`, or nothing when it has no playable step.
-std::optional<TrackPose> sampleTrack(const Rig& rig, const std::vector<Animation>& animations, const MixTrack& track, double seconds)
+std::optional<TrackPose>
+sampleTrack(const Rig& rig, const std::vector<Animation>& animations, const MixTrack& track, double seconds, FrameTiming timing)
 {
    std::optional<TrackPose> result;
    double stepStart = 0;
@@ -203,10 +243,10 @@ std::optional<TrackPose> sampleTrack(const Rig& rig, const std::vector<Animation
          break;
       }
       const double intoStep = seconds - stepStart;
-      result = sampleAnimation(rig, animations[step.animation], intoStep);
+      result = sampleAnimation(rig, animations[step.animation], intoStep, timing);
       if ((previous != nullptr) && (intoStep < step.mixSeconds))
       {
-         const TrackPose fading = sampleAnimation(rig, animations[previous->animation], seconds - previousStart);
+         const TrackPose fading = sampleAnimation(rig, animations[previous->animation], seconds - previousStart, timing);
          result = crossfade(fading, *result, intoStep / step.mixSeconds);
       }
       previous = &step;
@@ -217,8 +257,10 @@ std::optional<TrackPose> sampleTrack(const Rig& rig, const std::vector<Animation
 }
 
 // Lays `upper` over `lower`, each value by its weight times `alpha`.
-void layer(Pose& lower, const TrackPose& upper, double alpha)
+void layer(MixedPose& mixed, const TrackPose& upper, double alpha)
 {
+   Pose& lower = mixed.pose;
+   blendPhysics(mixed.physics, upper.physics, alpha * upper.physicsWeight);
    for (size_t i = 0; i < lower.bones.size(); ++i)
    {
       BoneLocal& bone = lower.bones[i];
@@ -262,7 +304,66 @@ void layer(Pose& lower, const TrackPose& upper, double alpha)
       lower.deforms[target] = interpolate(lower.deforms[target], offsets, alpha);
    }
 }
+
+// The movement of all tracks `seconds` after they started, before the sway. Track 0 plays over
+// the setup pose.
+MixedPose mixMovement(
+   const Rig& rig,
+   const std::vector<Animation>& animations,
+   const std::vector<MixTrack>& tracks,
+   double seconds,
+   FrameTiming timing
+)
+{
+   MixedPose mixed{setupPose(rig), samplePhysics(rig, Animation{}, 0)};
+   for (const MixTrack& track : tracks)
+   {
+      if (const auto sampled = sampleTrack(rig, animations, track, seconds, timing))
+      {
+         layer(mixed, *sampled, track.alpha);
+      }
+   }
+   return mixed;
+}
+
+// The sway gets the mixed movement this often a second, as from a game running at 60 fps.
+constexpr double swayUpdatesPerSecond = 60.0;
+// Update times may land a rounding error after the time asked for.
+constexpr double updateTolerance = 1e-9;
 }  // namespace
+
+MixPlayer::MixPlayer(const Rig& rig, const std::vector<Animation>& animations, const std::vector<MixTrack>& tracks)
+    : _rig(rig), _animations(animations), _tracks(tracks), _sway(rig)
+{
+   const MixedPose start = mixMovement(_rig, _animations, _tracks, 0, FrameTiming::Continuous);
+   _sway.update(start.pose, start.physics, 0);
+}
+
+Pose MixPlayer::poseAt(double seconds)
+{
+   if (seconds < _roundSeconds)
+   {
+      // The mix started over: the sway carries on from its end into the new round.
+      advanceTo(std::max(_roundSeconds, mixSeconds(_animations, _tracks)));
+      _roundStart += _roundSeconds;
+   }
+   advanceTo(seconds);
+   const MixedPose shown = mixMovement(_rig, _animations, _tracks, seconds, FrameTiming::Shown);
+   return _sway.apply(shown.pose, shown.physics);
+}
+
+void MixPlayer::advanceTo(double seconds)
+{
+   const double updateSeconds = 1.0 / swayUpdatesPerSecond;
+   while ((_updates + 1) * updateSeconds <= _roundStart + seconds + updateTolerance)
+   {
+      ++_updates;
+      const double intoRound = std::max(0.0, _updates * updateSeconds - _roundStart);
+      const MixedPose moved = mixMovement(_rig, _animations, _tracks, intoRound, FrameTiming::Continuous);
+      _sway.update(moved.pose, moved.physics, updateSeconds);
+   }
+   _roundSeconds = seconds;
+}
 
 double playthroughSeconds(const Animation& animation)
 {
@@ -285,15 +386,7 @@ double trackSeconds(const std::vector<Animation>& animations, const MixTrack& tr
 
 Pose mixTracks(const Rig& rig, const std::vector<Animation>& animations, const std::vector<MixTrack>& tracks, double seconds)
 {
-   Pose pose = setupPose(rig);
-   for (const MixTrack& track : tracks)
-   {
-      if (const auto sampled = sampleTrack(rig, animations, track, seconds))
-      {
-         layer(pose, *sampled, track.alpha);
-      }
-   }
-   return pose;
+   return MixPlayer(rig, animations, tracks).poseAt(seconds);
 }
 
 double mixSeconds(const std::vector<Animation>& animations, const std::vector<MixTrack>& tracks)

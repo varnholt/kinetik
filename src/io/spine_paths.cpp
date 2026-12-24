@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <array>
-#include <limits>
 #include <tuple>
 #include <utility>
 
@@ -307,10 +306,9 @@ void writeConstraintOrder(const Rig& rig, Json& root)
          {
             order = rig.transformConstraints[i].order;
          }
-         else if (name == std::string("physics"))
+         else if ((name == std::string("physics")) && (i < rig.physicsConstraints.size()))
          {
-            // The editor sways bones after all IK and paths, so runtimes must too.
-            order = std::numeric_limits<int>::max();
+            order = rig.physicsConstraints[i].order;
          }
          entries.push_back({order, list, i});
       }

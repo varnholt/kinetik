@@ -234,6 +234,7 @@ int makeSway(Rig& rig, int bone, const SwayStyle& style)
       PhysicsConstraintData data;
       data.name = newConstraintName(rig, rig.bones[b].name);
       data.bone = b;
+      data.order = rig.nextConstraintOrder();
       setStyle(data, style);
       rig.physicsConstraints.push_back(data);
    }
