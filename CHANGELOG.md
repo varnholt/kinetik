@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The browser page can be published on GitHub Pages: a new `pages` CI job publishes the page of `main` once the repository variable `PUBLISH_BROWSER_PAGE` is `true` (off until then). The README says how to try the page locally.
 - The browser page opens and saves through the browser. Open project shows the browser's file picker: pick a project, a Spine skeleton with its images, a Photoshop or Aseprite file, or a zip of a project folder. Saving downloads the whole project folder as a zip, which opens again in the page; exports and GIFs download as files (several at once as one zip). The page also runs on hosts that cannot send the cross-origin headers its threads need, such as GitHub Pages, through a small service worker (coi-serviceworker, MIT).
 - A Spine file opened without its Kinetik project file (one exported by Kinetik, or from Spine) gets a sprite cell that fits the whole skeleton in every frame of its animations, with a pixel scale that keeps the sprite about as large as the usual 72 x 48 cell. It used to get that small cell at 16 large pixels per sprite pixel, so `kinetik_cli frame` and the previews cut off big characters such as the boss dragon. Projects with a Kinetik project file keep their cell.
 - Videos can loop: **Export > Video length** loops each animation until its video lasts that many seconds, so a short walk cycle becomes a 10 s clip. An animation that plays once holds its last frame instead. The setting is saved with the project, so `kinetik_cli export` uses it too; AI agents pass `video_seconds` to `export`.
