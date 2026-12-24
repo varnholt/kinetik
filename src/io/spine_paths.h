@@ -20,6 +20,6 @@ void readPathConstraints(const nlohmann::ordered_json& root, Rig& rig);
 void writePathConstraints(const Rig& rig, nlohmann::ordered_json& root);
 
 // Numbers every constraint of the file 0, 1, 2, ... in the order they run (the rig's order for
-// IK and paths, the file's for the others), as Spine's runtimes need: they skip a constraint
+// IK, transform and path constraints, the file's for the others), as Spine's runtimes need: they skip a constraint
 // whose order is not below the number of constraints. Call after the constraints are written.
 void writeConstraintOrder(const Rig& rig, nlohmann::ordered_json& root);
