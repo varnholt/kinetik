@@ -313,6 +313,14 @@ if(WIN32)
         kinetik_motion PRIVATE src/motion/media_foundation.cpp src/motion/media_foundation.h
                                src/motion/video_reader_media_foundation.cpp)
     target_link_libraries(kinetik_motion PRIVATE mfplat mfreadwrite mfuuid ole32)
+elseif(APPLE)
+    # Reading videos and the camera are Objective-C++ (.mm); GLFW uses Objective-C (.m).
+    enable_language(OBJC OBJCXX)
+    set_property(TARGET kinetik_motion PROPERTY OBJCXX_STANDARD 23)
+    target_compile_options(kinetik_motion PRIVATE $<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>)
+    target_sources(kinetik_motion PRIVATE src/motion/video_reader_avfoundation.mm)
+    target_link_libraries(kinetik_motion PRIVATE "-framework AVFoundation" "-framework Foundation"
+                                                 "-framework CoreMedia" "-framework CoreVideo")
 else()
     target_sources(kinetik_motion PRIVATE src/motion/video_reader_no_system.cpp)
 endif()
@@ -323,13 +331,7 @@ if(KINETIK_POSE_TRACKING AND WIN32)
 elseif(KINETIK_POSE_TRACKING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_sources(kinetik_motion PRIVATE src/motion/camera_v4l2.cpp)
 elseif(KINETIK_POSE_TRACKING AND APPLE)
-    # GLFW uses Objective-C (.m), while the camera uses Objective-C++ (.mm).
-    enable_language(OBJC OBJCXX)
-    set_property(TARGET kinetik_motion PROPERTY OBJCXX_STANDARD 23)
     target_sources(kinetik_motion PRIVATE src/motion/camera_avfoundation.mm)
-    target_compile_options(kinetik_motion PRIVATE $<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>)
-    target_link_libraries(kinetik_motion PRIVATE "-framework AVFoundation" "-framework Foundation"
-                                                 "-framework CoreMedia" "-framework CoreVideo")
     target_link_options(
         kinetik_motion INTERFACE
         "LINKER:-sectcreate,__TEXT,__info_plist,${CMAKE_CURRENT_SOURCE_DIR}/resources/camera.plist")

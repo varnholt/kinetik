@@ -52,7 +52,8 @@ Events and hitboxes go into each frame of the sheet JSON: `events` (name and opt
 
 Pose tracking runs RTMPose-m (OpenMMLab, Halpe 26 keypoints) with ONNX Runtime; CMake
 downloads both (`KINETIK_POSE_TRACKING`, on by default). Windows reads videos with Media
-Foundation, macOS and Linux with the `ffmpeg` and `ffprobe` programs.
+Foundation, macOS with AVFoundation, and Linux (and kinds the system cannot read) with the
+`ffmpeg` and `ffprobe` programs.
 
 The live camera uses Media Foundation on Windows, AVFoundation on macOS and Video4Linux2
 on Linux. Linux prefers YUYV and falls back to JPEG frames. Tracking runs on a separate
