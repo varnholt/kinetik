@@ -25,6 +25,10 @@ Press **R** (or the **Rig** button) to build or fix the character.
 
 - **Done** (or **R**) goes back to animating.
 
+**Inherits** in Properties sets what a bone takes from its parent besides the position. **No scale**
+keeps a boot its size under a squashed shin; **Position only** keeps a head upright while the body
+leans. These are Spine's transform modes and are saved as such.
+
 Saved as Spine JSON with the images, so Spine runtimes can load it.
 
 ## Auto-rig
