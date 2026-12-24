@@ -7,6 +7,10 @@ Start from what you have:
 - **New character**: an empty stage. Drop your part images onto it (head, torso, upper arm ...).
 - **Start from a Photoshop or Aseprite file**: every visible layer becomes a part, in place and in
   order, each with a bone. Save the drawing again later and the parts update, the rig stays.
+  Photoshop files may be 8 or 16 bits, RGB, CMYK or greyscale. In an animated Aseprite file, a
+  layer that looks different in a later frame brings that look along as another image of its
+  part ("mouth_3" for frame 3 of "mouth"), to switch to with part keys. Dropping a Photoshop or
+  Aseprite file onto the stage in Rig mode imports its layers the same way.
 - **Auto-rig a character picture**: see [below](#auto-rig).
 
 ## Rig mode

@@ -15,6 +15,7 @@
 #include "editor/theme.h"
 #include "editor/viewport_panel.h"
 #include "editor/widgets.h"
+#include "io/layered_file.h"
 #include "io/spine_skeleton_file.h"
 
 namespace
@@ -109,6 +110,12 @@ void Editor::addParts(const std::vector<std::filesystem::path>& files, Vec2 cent
       std::string name;
       Image image;
    };
+   // Layered drawings bring their layers in place, as File > Import layers does.
+   const std::vector<std::filesystem::path> layered = filesOfKinds(files, layeredFileKinds());
+   for (const std::filesystem::path& file : layered)
+   {
+      importLayeredFile(file);
+   }
    std::vector<Added> added;
    for (const std::filesystem::path& file : filesOfKinds(files, partImageKinds()))
    {
@@ -120,7 +127,12 @@ void Editor::addParts(const std::vector<std::filesystem::path>& files, Vec2 cent
    }
    if (added.empty())
    {
-      showError("No PNG image could be read there");
+      if (layered.empty())
+      {
+         showError(
+            "No PNG image could be read there. Photoshop and Aseprite files come in with File > Import layers from Photoshop or Aseprite"
+         );
+      }
       return;
    }
    if (!hasProject())

@@ -1725,6 +1725,104 @@ void testLayerImport()
    check((unchanged.added == 0) && (unchanged.updated == 0), "the drawing's layout is saved: importing it again changes nothing");
 }
 
+// Photoshop files in 16 bits, CMYK or greyscale, packed with zip as Photoshop does for 16 bits.
+void testPhotoshopFormats()
+{
+   const Rgba orange{230, 120, 10, 255};
+   const Rgba halfGrey{128, 128, 128, 128};
+   const std::vector<FixtureLayer> layers{
+      {.name = "body", .image = filledImage(6, 5, orange), .left = 2, .top = 3},
+      {.name = "shadow", .image = filledImage(4, 4, halfGrey), .left = 1, .top = 1},
+   };
+   const auto folder = emptyTestFolder("photoshop_formats");
+   struct Case
+   {
+      const char* file;
+      PhotoshopFormat format;
+      const char* what;
+   };
+   using Mode = PhotoshopFormat::Mode;
+   const Case cases[] = {
+      {"rgb16.psd", {.depth = 16}, "a 16-bit Photoshop file imports, its colours rounded to 8 bits"},
+      {"rgb16_zip.psd", {.depth = 16, .isZipped = true}, "zip-packed 16-bit layers are unpacked"},
+      {"rgb16_predicted.psd",
+       {.depth = 16, .isZipped = true, .isPredicted = true},
+       "zip with prediction (Photoshop's 16-bit default) is undone"},
+      {"rgb8_predicted.psd", {.isZipped = true, .isPredicted = true}, "zip with prediction works in 8 bits too"},
+      {"cmyk.psd", {.mode = Mode::Cmyk}, "a CMYK Photoshop file imports in RGB"},
+      {"cmyk16.psd", {.mode = Mode::Cmyk, .depth = 16, .isZipped = true, .isPredicted = true}, "a 16-bit CMYK file imports"},
+   };
+   for (const Case& c : cases)
+   {
+      writeFile(folder / c.file, photoshopFile(10, 10, layers, {}, c.format));
+      const auto drawing = loadLayeredFile(folder / c.file);
+      const DrawnLayer* body = drawing ? findLayer(*drawing, "body") : nullptr;
+      const DrawnLayer* shadow = drawing ? findLayer(*drawing, "shadow") : nullptr;
+      const bool isRight =
+         isAt(body, 2, 3, 6, 5) && (body->image.at(3, 2) == orange) && (shadow != nullptr) && (shadow->image.at(0, 0) == halfGrey);
+      check(isRight, std::string(c.what) + (drawing ? "" : ": " + drawing.error()));
+   }
+   writeFile(folder / "grey.psd", photoshopFile(10, 10, layers, {}, {.mode = Mode::Grayscale}));
+   const auto grey = loadLayeredFile(folder / "grey.psd");
+   const DrawnLayer* greyBody = grey ? findLayer(*grey, "body") : nullptr;
+   check((greyBody != nullptr) && (greyBody->image.at(0, 0) == Rgba{230, 230, 230, 255}), "a greyscale Photoshop file imports in grey");
+}
+
+// An animated Aseprite file: each different look of a layer in a later frame becomes a frame
+// image of that part, which the import adds to the part's slot.
+void testAsepriteFrames()
+{
+   const Rgba skin{240, 200, 160, 255};
+   const Rgba red{200, 0, 0, 255};
+   const std::vector<FixtureLayer> layers{
+      {.name = "head", .image = filledImage(10, 10, skin), .left = 5, .top = 5},
+      {.name = "mouth", .image = filledImage(4, 1, red), .left = 8, .top = 11},
+   };
+   const std::vector<FixtureCel> later{
+      {.frame = 1, .layer = 0, .isLinked = true},
+      {.frame = 1, .layer = 1, .image = filledImage(4, 3, red), .left = 8, .top = 9},
+      {.frame = 2, .layer = 0, .isLinked = true},
+      {.frame = 2, .layer = 1, .image = filledImage(4, 1, red), .left = 8, .top = 11},
+      {.frame = 3, .layer = 0, .isLinked = true},
+      {.frame = 3, .layer = 1, .image = filledImage(4, 3, red), .left = 8, .top = 9},
+   };
+   const auto folder = emptyTestFolder("aseprite_frames");
+   writeFile(folder / "face.aseprite", asepriteFile(20, 20, layers, later));
+   const auto drawing = loadLayeredFile(folder / "face.aseprite");
+   check(drawing.has_value(), "an animated Aseprite file can be read");
+   if (!drawing)
+   {
+      return;
+   }
+   check(
+      layerNames(*drawing) == std::vector<std::string>{"head", "mouth", "mouth_2"},
+      "a layer that looks different in a later frame gets one frame image per different look; linked and repeated cels add none"
+   );
+   const DrawnLayer* open = findLayer(*drawing, "mouth_2");
+   check(isAt(open, 8, 9, 4, 3) && (open->frameOf == "mouth"), "a frame image keeps its place and knows its part");
+
+   Project project = Project::create(folder / "face.kinetik.json", "face.json");
+   const LayerImportSummary summary = importLayers(project, *drawing, "face.aseprite");
+   const Rig& rig = project.spine.rig;
+   check((summary.added == 2) && (summary.frames == 1), "the import counts parts and frame images apart");
+   check(slotNames(rig) == std::vector<std::string>{"head", "mouth"}, "a frame image is no part of its own");
+   const int mouth = rig.findSlot("mouth");
+   const auto& images = rig.slots[mouth].attachments;
+   check(
+      (images.size() == 2) && (images[1].name == "mouth_2") && (project.image("mouth_2") != nullptr),
+      "the frame image joins its part's slot"
+   );
+   if (images.size() == 2)
+   {
+      const WorldPose world = solveWorld(rig, setupPose(rig));
+      const Vec2 closed = world.bones[rig.slots[mouth].bone].apply(images[0].position);
+      const Vec2 opened = world.bones[rig.slots[mouth].bone].apply(images[1].position);
+      check(near(opened.x, closed.x) && near(opened.y, closed.y + 1), "the frame image sits where it was drawn");
+   }
+   const LayerImportSummary again = importLayers(project, *drawing, "face.aseprite");
+   check((again.added == 0) && (again.updated == 0) && (again.frames == 0), "importing the same animation again changes nothing");
+}
+
 // The window icon: PNG bytes decoded from memory, then shrunk to the smaller icon sizes.
 void testIconImages()
 {
@@ -1802,6 +1900,8 @@ int main(int argc, char** argv)
    testIconImages();
    testPhotoshopLayers();
    testAsepriteLayers();
+   testPhotoshopFormats();
+   testAsepriteFrames();
    testLayerImport();
    testExamples();
    testSlotKeys(check);
