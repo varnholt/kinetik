@@ -61,6 +61,12 @@ FetchContent_Declare(
     URL https://raw.githubusercontent.com/juliettef/IconFontCppHeaders/210b5a399a64270674560d633638952d1e8d804d/IconsFontAwesome6.h
     URL_HASH SHA256=1986b023825b269fb8c60ccc2419c4594280249596e828e573d5c8ef309e265d
     DOWNLOAD_NO_EXTRACT TRUE)
+# Native open and save dialogs on macOS and Linux (WTFPL), one header
+FetchContent_Declare(
+    portable_file_dialogs
+    URL https://raw.githubusercontent.com/samhocevar/portable-file-dialogs/c12ea8c9a727f5320a2b4570aee863bbede2a204/portable-file-dialogs.h
+    URL_HASH SHA256=5cb1e6e63af588a274c676519be4cd763ce77904632c58a5b1393b438d1c7c6a
+    DOWNLOAD_NO_EXTRACT TRUE)
 
 set(GLFW_BUILD_DOCS
     OFF
@@ -341,7 +347,8 @@ else()
 endif()
 
 if(KINETIK_BUILD_EDITOR)
-    FetchContent_MakeAvailable(glfw imgui inter_font icon_font icon_font_headers)
+    FetchContent_MakeAvailable(glfw imgui inter_font icon_font icon_font_headers
+                               portable_file_dialogs)
     find_package(OpenGL REQUIRED)
 
     # Turns a data file (font, icon) into a generated source file holding its bytes (see
@@ -465,6 +472,8 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/plugins_panel.h
         src/editor/pose_library_panel.cpp
         src/editor/pose_library_panel.h
+        src/editor/preferences_dialog.cpp
+        src/editor/preferences_dialog.h
         src/editor/preview_panel.cpp
         src/editor/preview_panel.h
         src/editor/properties_panel.cpp
@@ -490,6 +499,8 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/slot_properties.h
         src/editor/start_screen.cpp
         src/editor/status_bar.cpp
+        src/editor/status_log.cpp
+        src/editor/status_log.h
         src/editor/sway_commands.cpp
         src/editor/sway_properties.cpp
         src/editor/sway_properties.h
@@ -508,6 +519,7 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/window_icon.cpp
         src/editor/window_icon.h)
     target_include_directories(kinetik_editor PUBLIC ${icon_font_headers_SOURCE_DIR})
+    target_include_directories(kinetik_editor PRIVATE ${portable_file_dialogs_SOURCE_DIR})
     target_link_libraries(kinetik_editor PUBLIC kinetik_core kinetik_link kinetik_motion
                                                 kinetik_plugins imgui_lib)
     # a build run from the source tree finds the examples there

@@ -76,6 +76,8 @@ KeySelection scaleKeyTiming(Animation& animation, const KeySelection& selection,
 void deleteKeys(Animation& animation, const KeySelection& selection);
 
 void setEasing(Animation& animation, const KeySelection& selection, const Curve& curve);
+// The easing every selected key has, or nothing when they differ or none is selected.
+std::optional<Curve> sharedEasing(const Animation& animation, const KeySelection& selection);
 
 KeyClipboard copyKeys(const Animation& animation, const KeySelection& selection);
 

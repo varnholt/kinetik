@@ -202,7 +202,7 @@ void EditorPlugins::runReportingErrors(const std::string& kind, const std::strin
    run();
    if (plugin->errorCount() > errorsBefore)
    {
-      showStatus(plugin->name() + ": " + plugin->error());
+      _editor.showError(plugin->name() + ": " + plugin->error());
    }
 }
 
@@ -303,7 +303,7 @@ void EditorPlugins::offerCommand(Plugin& plugin, const PluginCommand& command)
       plugin.log("Cannot read the shortcut " + command.shortcut + " of " + command.name);
    }
    const bool isTaken = std::ranges::any_of(
-      _editor.commands(), [&](const Command& other) { return (other.chord == chord) && canOverlap(other.context, context); }
+      _editor.commands(), [&](const Command& other) { return other.hasShortcut(chord) && canOverlap(other.context, context); }
    );
    if ((chord != 0) && isTaken)
    {

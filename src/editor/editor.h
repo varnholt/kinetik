@@ -22,6 +22,7 @@
 #include "editor/main_menu.h"
 #include "editor/panel.h"
 #include "editor/reference_sheet.h"
+#include "editor/status_log.h"
 #include "editor/texture.h"
 #include "editor/user_settings.h"
 #include "io/examples.h"
@@ -34,6 +35,7 @@ class PixelPanel;
 class AnimationsPanel;
 class MainToolbar;
 class ExportDialog;
+class PreferencesDialog;
 class ExportTask;
 struct ExportReport;
 class CommandPalette;
@@ -92,6 +94,8 @@ public:
    // Exports every animation with the last settings, on a thread of its own unless a script
    // format is chosen; the status bar shows how far it got.
    void exportAll();
+   // Exports the animations of these names, like exportAll.
+   void exportOnly(const std::set<std::string>& animationNames);
    bool isExporting() const;
    void cancelExport();
    // Takes the report of a finished export; called once per frame.
@@ -104,9 +108,19 @@ public:
    {
       return _status;
    }
+   const StatusLog& statusLog() const
+   {
+      return _statusLog;
+   }
    const std::vector<std::string>& recentFiles() const
    {
       return _recentFiles;
+   }
+   void clearRecentFiles();
+   // Where the user settings and the recent files are kept.
+   const std::filesystem::path& settingsFolder() const
+   {
+      return _settingsFolder;
    }
    void drawFrame();
    std::function<Image()> captureWindow;
@@ -347,7 +361,10 @@ public:
    const Command* findCommand(std::string_view name) const;
    void runCommand(std::string_view name);
 
+   // A message in the status bar that fades after a few seconds; an empty one clears it.
    void showStatus(const std::string& message);
+   // An error in the status bar: it stays until dismissed or replaced.
+   void showError(const std::string& message);
    void openNewCyclePopup();
    // Opens Motion from video; with a video, starts tracking it.
    void openMotionFromVideo(const std::filesystem::path& video = {});
@@ -362,6 +379,7 @@ public:
 
    void openCommandPalette(const std::string& query = {});
    void openExportDialog();
+   void openPreferences();
    // Shows the Graph (curves) in the timeline's place, or the Timeline (keys) again.
    void toggleGraph();
    // Brings a panel's tab to the front of its dock, e.g. the tab the status bar talks about.
@@ -520,6 +538,7 @@ private:
    void drawRecentFileRow(const std::string& file, float width);
    void drawEditingState();
    void drawStatusMessage();
+   void drawRecentMessages();
    void finishExport(const ExportReport& report, bool isCancelled);
    void rememberRecentFile(const std::string& file);
    // Copies the open example into a new folder named like `chosen` and goes on with the copy.
@@ -575,7 +594,7 @@ private:
    MainMenu _mainMenu;
    ImporterRegistry _importers;
    std::string _status;
-   std::chrono::steady_clock::time_point _statusTime;
+   StatusLog _statusLog;
    bool _openRequested = false;
    char _openPath[1024] = {};
    std::filesystem::path _settingsFolder;
@@ -615,6 +634,7 @@ private:
    EventPopup* _eventPopup = nullptr;
    RigPanel* _rigPanel = nullptr;
    ExportDialog* _exportDialog = nullptr;
+   PreferencesDialog* _preferencesDialog = nullptr;
    MotionFromVideoDialog* _motionFromVideoDialog = nullptr;
    CopyAnimationsDialog* _copyAnimationsDialog = nullptr;
    AutoRigDialog* _autoRigDialog = nullptr;

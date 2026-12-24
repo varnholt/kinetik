@@ -42,4 +42,5 @@ private:
    bool _renameFocus = false;
    bool _contextMenuRequested = false;
    char _renameBuffer[128] = {};
+   int _scrolledTo = -2;  // the animation the list last scrolled to; -1 is the setup pose
 };
