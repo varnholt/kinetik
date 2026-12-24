@@ -139,7 +139,7 @@ void Editor::changePickedMesh(const std::function<void(Mesh&)>& change)
    documentChanged();
 }
 
-void Editor::pushMeshPoints(const DeformTarget& target, const VertexOffsets& offsets)
+void Editor::pushPoints(const DeformTarget& target, const VertexOffsets& offsets)
 {
    Animation* a = animation();
    if (a == nullptr)

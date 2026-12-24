@@ -267,7 +267,7 @@ struct Animation
    Keys<DrawOrder> drawOrder;
    std::map<int, Keys<EventValue>> events;               // by event index (Rig::events); a key fires on its frame
    std::map<int, PhysicsTimelines> physics;              // by physics constraint index, or allPhysicsConstraints
-   std::map<DeformTarget, Keys<VertexOffsets>> deforms;  // mesh points pushed on frames
+   std::map<DeformTarget, Keys<VertexOffsets>> deforms;  // mesh and path points pushed on frames
    std::map<DeformTarget, Keys<SequenceKey>> sequences;  // the images sequence pictures show
 
    int lastKeyFrame() const;

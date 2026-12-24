@@ -61,13 +61,13 @@ struct MeshLink
    friend bool operator==(const MeshLink&, const MeshLink&) = default;
 };
 
-// How far each point of a mesh is pushed on one frame: one offset per bone influence, in that
+// How far each point of a mesh or path is pushed on one frame: one offset per bone influence, in that
 // bone's space (Spine's deform key). Empty means not pushed at all.
 using VertexOffsets = std::vector<Vec2>;
 
 VertexOffsets interpolate(const VertexOffsets& a, const VertexOffsets& b, double t);
 
-// The mesh a deform timeline pushes: an attachment of a slot in a skin, by names as in Spine.
+// The mesh or path a deform timeline pushes: an attachment of a slot in a skin, by names as in Spine.
 struct DeformTarget
 {
    friend bool operator==(const DeformTarget&, const DeformTarget&) = default;

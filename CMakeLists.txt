@@ -128,6 +128,8 @@ add_library(
     src/core/mesh_weights.h
     src/core/motion_path.cpp
     src/core/motion_path.h
+    src/core/path_attachments.cpp
+    src/core/path_attachments.h
     src/core/path_constraint.cpp
     src/core/path_constraint.h
     src/core/path_edits.cpp
