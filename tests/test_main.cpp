@@ -2077,6 +2077,7 @@ int main(int argc, char** argv)
    testSpineBinary(check);
    testMotionPath(check);
    testSmoothOutput(check);
+   testParallel(check);
    testRetarget(check);
    testAutoRig(check);
    testFingerTracking(check);

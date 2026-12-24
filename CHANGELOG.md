@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Exports in the browser page no longer stall. An export there used to start a few dozen short-lived threads for every picture it drew, and a browser page can start a thread only between two of its frames, so the export moved one picture per frame and sat at "Exporting... 0 %" for minutes whenever the page was busy or the computer slow. Kinetik now starts its drawing threads once and keeps them, in the browser and on the desktop, so a busy page or a slow computer only slows an export down a little.
+
 ## 1.2.0 - 2026-12-24
 
 - The Windows and Linux downloads include FFmpeg 9.1 (LGPL) in the `ffmpeg` folder, so Motion from video and MP4 and WebM export work without installing FFmpeg. Kinetik uses this copy first and an installed FFmpeg otherwise. MP4s from the included FFmpeg are written with OpenH264.
