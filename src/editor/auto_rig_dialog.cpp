@@ -121,6 +121,8 @@ void AutoRigDialog::openPicture(const std::filesystem::path& picture)
          _problem = drawing.error();
          return;
       }
+      // Auto-rig works from the drawing's first frame; frame images come in with Import layers.
+      std::erase_if(drawing->layers, [](const DrawnLayer& layer) { return !layer.frameOf.empty(); });
       _base.isLayeredFile = true;
       _base.proposal = proposeFromLayers(drawing->layers);
       _base.drawing = std::move(*drawing);

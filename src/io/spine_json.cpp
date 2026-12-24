@@ -518,6 +518,16 @@ RegionAttachment readRegion(const std::string& name, const OrderedJson& a, int s
    region.scale = {numberOr(a, "scaleX", 1), numberOr(a, "scaleY", 1)};
    region.width = numberOr(a, "width", 0);
    region.height = numberOr(a, "height", 0);
+   if (a.contains("sequence") && a["sequence"].is_object())
+   {
+      const OrderedJson& s = a["sequence"];
+      Sequence sequence;
+      sequence.count = std::max(1, s.value("count", 1));
+      sequence.start = s.value("start", 1);
+      sequence.digits = s.value("digits", 0);
+      sequence.setupIndex = std::clamp(s.value("setup", 0), 0, sequence.count - 1);
+      region.sequence = sequence;
+   }
    readMesh(a, slotBone, region);
    return region;
 }
@@ -1078,6 +1088,48 @@ void readDeformTimelines(const OrderedJson& a, const Rig& rig, double frameMs, A
    );
 }
 
+// The sequence picture a sequence timeline names, or null.
+const RegionAttachment* sequencedAttachment(const Rig& rig, const DeformTarget& target)
+{
+   if ((target.slot < 0) || (target.slot >= static_cast<int>(rig.slots.size())))
+   {
+      return nullptr;
+   }
+   const auto skin = std::ranges::find(rig.skins, target.skin, &Skin::name);
+   const RegionAttachment* own = (skin != rig.skins.end()) ? skin->find(target.slot, target.attachment) : nullptr;
+   const RegionAttachment* attachment = (own != nullptr) ? own : rig.findAttachment(target.slot, target.attachment);
+   return ((attachment != nullptr) && attachment->sequence) ? attachment : nullptr;
+}
+
+// Spine 4.2's sequence timelines: per key the image, how it plays on and how long each image shows.
+void readSequenceTimelines(const OrderedJson& a, const Rig& rig, double frameMs, Animation& animation)
+{
+   for (const auto& [skin, slots] : memberOrEmptyObject(a, "attachments").items())
+   {
+      for (const auto& [slot, attachments] : slots.items())
+      {
+         for (const auto& [attachment, timelines] : attachments.items())
+         {
+            const DeformTarget target{skin, rig.findSlot(slot), attachment};
+            if (!timelines.contains("sequence") || (sequencedAttachment(rig, target) == nullptr))
+            {
+               continue;
+            }
+            Keys<SequenceKey> keys;
+            for (const OrderedJson& k : timelines["sequence"])
+            {
+               SequenceKey key;
+               key.mode = sequenceModeNamed(k.value("mode", "hold"));
+               key.index = k.value("index", 0);
+               key.delay = numberOr(k, "delay", 0) * millisecondsPerSecond / frameMs;
+               setKey(keys, toFrame(numberOr(k, "time", 0), frameMs), key);
+            }
+            animation.sequences[target] = std::move(keys);
+         }
+      }
+   }
+}
+
 // Spine 4.2's physics constraints; absent fields take Spine's defaults.
 void readPhysics(const OrderedJson& root, Rig& rig)
 {
@@ -1153,6 +1205,7 @@ Animation readAnimation(const std::string& name, const OrderedJson& a, Rig& rig,
    readDrawOrderTimeline(a, rig, frameMs, animation);
    readEventTimeline(a, rig, frameMs, animation);
    readDeformTimelines(a, rig, frameMs, animation);
+   readSequenceTimelines(a, rig, frameMs, animation);
    readPhysicsTimelines(a, rig, frameMs, animation);
 
    animation.frameCount = std::max(1, animation.lastKeyFrame());
@@ -1925,6 +1978,20 @@ void writePicture(const RegionAttachment& picture, const Rig& rig, int slot, Ord
    }
    writeNumber(out, "width", picture.width);
    writeNumber(out, "height", picture.height);
+   if (!picture.sequence)
+   {
+      out.erase("sequence");
+      return;
+   }
+   OrderedJson& sequence = out["sequence"];
+   if (!sequence.is_object())
+   {
+      sequence = OrderedJson::object();
+   }
+   sequence["count"] = picture.sequence->count;
+   writeIfChanged(sequence, "start", picture.sequence->start, 1);
+   writeIfChanged(sequence, "digits", picture.sequence->digits, 0);
+   writeIfChanged(sequence, "setup", picture.sequence->setupIndex, 0);
 }
 
 // Regions and meshes come from the rig; other kinds (bounding boxes, clipping) are kept as they are.
@@ -2170,6 +2237,69 @@ void writeDeformTimelines(const Animation& animation, const Rig& rig, DeformLayo
    }
 }
 
+// Sequence keys of the rig's sequence pictures replace the original ones; others stay, except
+// those of slots that are gone.
+void writeSequenceTimelines(const Animation& animation, const Rig& rig, OrderedJson& a)
+{
+   if (a.contains("attachments"))
+   {
+      for (auto& [skin, slots] : a["attachments"].items())
+      {
+         for (auto& [slot, attachments] : slots.items())
+         {
+            for (auto& [attachment, timelines] : attachments.items())
+            {
+               const int index = rig.findSlot(slot);
+               if ((index < 0) || (sequencedAttachment(rig, {skin, index, attachment}) != nullptr))
+               {
+                  timelines.erase("sequence");
+               }
+            }
+         }
+      }
+   }
+   for (const auto& [target, keys] : animation.sequences)
+   {
+      if (keys.empty() || (sequencedAttachment(rig, target) == nullptr))
+      {
+         continue;
+      }
+      OrderedJson written = OrderedJson::array();
+      for (const Key<SequenceKey>& key : keys)
+      {
+         OrderedJson k = OrderedJson::object();
+         const double time = keyTime(key.frame, animation.frameMilliseconds);
+         if (time > 0)
+         {
+            k["time"] = time;
+         }
+         if (key.value.mode != SequenceMode::Hold)
+         {
+            k["mode"] = sequenceModeName(key.value.mode);
+         }
+         if (key.value.index != 0)
+         {
+            k["index"] = key.value.index;
+         }
+         const double delay = roundedTime(key.value.delay * animation.frameMilliseconds / millisecondsPerSecond);
+         if (delay != 0)
+         {
+            k["delay"] = delay;
+         }
+         written.push_back(k);
+      }
+      a["attachments"][target.skin][rig.slots[target.slot].name][target.attachment]["sequence"] = written;
+   }
+   if (a.contains("attachments"))
+   {
+      eraseEmptyMembers(a["attachments"]);
+      if (a["attachments"].empty())
+      {
+         a.erase("attachments");
+      }
+   }
+}
+
 OrderedJson writeAnimation(const Animation& animation, const Rig& rig, DeformLayout deformLayout, const OrderedJson& original)
 {
    OrderedJson a = original.is_object() ? original : OrderedJson::object();
@@ -2181,6 +2311,7 @@ OrderedJson writeAnimation(const Animation& animation, const Rig& rig, DeformLay
    writeDrawOrderTimeline(animation, rig, a);
    writeEventTimeline(animation, rig, a);
    writeDeformTimelines(animation, rig, deformLayout, a);
+   writeSequenceTimelines(animation, rig, a);
    writePhysicsTimelines(animation, rig, a);
    return a;
 }

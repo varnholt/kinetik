@@ -56,6 +56,10 @@ void forEachChannel(AnimationType& animation, Visit&& visit)
    {
       visit(Channel::Deform, target.slot, keys);
    }
+   for (auto& [target, keys] : animation.sequences)
+   {
+      visit(Channel::Sequence, target.slot, keys);
+   }
 }
 
 // Calls `visit(keys)` on one key list of `animation`, creating it when it does not exist yet.
@@ -108,6 +112,15 @@ void visitChannel(Animation& animation, Channel channel, int target, Visit&& vis
          for (auto& [deformed, keys] : animation.deforms)
          {
             if (deformed.slot == target)
+            {
+               visit(keys);
+            }
+         }
+         return;
+      case Channel::Sequence:
+         for (auto& [sequenced, keys] : animation.sequences)
+         {
+            if (sequenced.slot == target)
             {
                visit(keys);
             }

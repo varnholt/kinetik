@@ -1,5 +1,7 @@
 #include "editor/properties_panel.h"
 
+#include <algorithm>
+#include <array>
 #include <string>
 #include <vector>
 
@@ -205,6 +207,7 @@ void PropertiesPanel::drawAttachments(Editor& editor)
             }
             ImGui::EndCombo();
          }
+         drawSequence(editor, s);
          ImGui::PopID();
       }
       ui::endProperties();
@@ -214,6 +217,53 @@ void PropertiesPanel::drawAttachments(Editor& editor)
       ui::hint("Select a bone to show or hide its parts on this frame.");
    }
    ImGui::Spacing();
+}
+
+// A picture that plays a list of images: which image shows, and while animating how it plays on.
+void PropertiesPanel::drawSequence(Editor& editor, int slot)
+{
+   const RegionAttachment* sequence = editor.shownSequence(slot);
+   if (sequence == nullptr)
+   {
+      return;
+   }
+   SequenceKey key = editor.currentSequenceKey(slot);
+   const bool isAnimating = editor.animation() != nullptr;
+   ui::property("image", isAnimating ? "The image of the sequence shown from this frame on (keyed)" : "The image shown without animation");
+   int number = key.index + 1;
+   ImGui::SetNextItemWidth(-FLT_MIN);
+   if (ImGui::SliderInt("##sequenceImage", &number, 1, sequence->sequence->count, "%d"))
+   {
+      key.index = number - 1;
+      editor.setSequenceKey(slot, key);
+   }
+   if (!isAnimating)
+   {
+      return;
+   }
+   static constexpr std::array<const char*, sequenceModes.size()> modeLabels{
+      "Hold", "Play once", "Loop", "Ping-pong", "Play once backwards", "Loop backwards", "Ping-pong backwards"
+   };
+   ui::property("plays", "How the images go on from this key: hold the image, or play through them");
+   int mode = static_cast<int>(key.mode);
+   ImGui::SetNextItemWidth(-FLT_MIN);
+   if (ImGui::Combo("##sequenceMode", &mode, modeLabels.data(), static_cast<int>(modeLabels.size())))
+   {
+      key.mode = sequenceModes[static_cast<size_t>(mode)];
+      editor.setSequenceKey(slot, key);
+   }
+   if (key.mode == SequenceMode::Hold)
+   {
+      return;
+   }
+   ui::property("frames each", "How many animation frames each image shows while playing");
+   float delay = static_cast<float>(key.delay);
+   ImGui::SetNextItemWidth(-FLT_MIN);
+   if (ImGui::InputFloat("##sequenceDelay", &delay, 0.5f, 1.0f, "%.1f", ImGuiInputTextFlags_EnterReturnsTrue))
+   {
+      key.delay = std::max(0.1f, delay);
+      editor.setSequenceKey(slot, key);
+   }
 }
 
 bool PropertiesPanel::sliderOnRelease(const char* id, double& value, float min, float max, const char* format)
