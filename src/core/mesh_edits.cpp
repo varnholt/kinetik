@@ -298,6 +298,7 @@ void makeBendable(Project& project, int slot, RegionAttachment& attachment, doub
    {
       autoWeights(rig, slot, mesh);
    }
+   mesh.detail = detail;
    attachment.mesh = std::move(mesh);
    attachment.link.reset();
    syncLinkedMeshes(rig);
@@ -347,6 +348,7 @@ void movePointOnPicture(const Rig& rig, Mesh& mesh, const Mesh& before, int inde
    mesh.uvs[index] = spot;
    bindPointAt(world, mesh.influences[index], placed);
    retriangulate(rig, mesh);
+   mesh.detail.reset();
 }
 
 int addPoint(const Rig& rig, Mesh& mesh, Vec2 target)
@@ -363,6 +365,7 @@ int addPoint(const Rig& rig, Mesh& mesh, Vec2 target)
    mesh.uvs.push_back(spot);
    mesh.influences.push_back(std::move(influences));
    retriangulate(rig, mesh);
+   mesh.detail.reset();
    return mesh.pointCount() - 1;
 }
 
@@ -384,6 +387,7 @@ bool removePoint(const Rig& rig, Mesh& mesh, int index)
    }
    changed.triangles = *triangles;
    changed.edges.clear();
+   changed.detail.reset();
    mesh = std::move(changed);
    return true;
 }

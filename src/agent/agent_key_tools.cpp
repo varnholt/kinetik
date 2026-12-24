@@ -21,6 +21,7 @@ constexpr ChannelInfo channelNames[]{
    {Channel::Rotate, "rotate"},
    {Channel::Translate, "move"},
    {Channel::Scale, "scale"},
+   {Channel::Shear, "shear"},
    {Channel::Attachment, "picture"},
    {Channel::Ik, "ik"},
    {Channel::PathPosition, "path_position"},
@@ -130,6 +131,7 @@ struct KeyItem
    std::optional<double> rotate;
    std::optional<Vec2> move;
    std::optional<Vec2> scale;
+   std::optional<Vec2> shear;
    int part = -1;
    std::optional<Color> color;
    std::optional<AttachmentName> picture;
@@ -168,6 +170,7 @@ KeyItem readKeyItem(const Rig& rig, const Animation& animation, const Json& entr
       item.rotate = entry.contains("rotate") ? std::optional(entry["rotate"].get<double>()) : std::nullopt;
       item.move = entry.contains("move") ? std::optional(pointFrom(entry["move"])) : std::nullopt;
       item.scale = entry.contains("scale") ? std::optional(pointFrom(entry["scale"])) : std::nullopt;
+      item.shear = entry.contains("shear") ? std::optional(pointFrom(entry["shear"])) : std::nullopt;
    }
    if (entry.contains("part"))
    {
@@ -233,17 +236,19 @@ KeySelection applyKeyItem(Editor& editor, const KeyItem& item)
    KeySelection keyed;
    editor.setFrame(item.frame);
    const auto keyedOn = [&](Channel channel, int target) { keyed.insert({channel, target, item.frame}); };
-   if ((item.bone >= 0) && (item.rotate || item.move || item.scale))
+   if ((item.bone >= 0) && (item.rotate || item.move || item.scale || item.shear))
    {
       Pose pose = editor.pose();
       BoneLocal& local = pose.bones[item.bone];
       local.rotation = item.rotate.value_or(local.rotation);
       local.position = item.move.value_or(local.position);
       local.scale = item.scale.value_or(local.scale);
+      local.shear = item.shear.value_or(local.shear);
       editor.applyPose(pose, {item.bone});
       keyedOn(Channel::Rotate, item.bone);
       keyedOn(Channel::Translate, item.bone);
       keyedOn(Channel::Scale, item.bone);
+      keyedOn(Channel::Shear, item.bone);
    }
    if ((item.part >= 0) && item.color)
    {
@@ -332,6 +337,8 @@ Json describeKeyValue(const Rig& rig, const Animation& animation, const KeyRef& 
          return readablePoint(pose.bones[key.target].position);
       case Channel::Scale:
          return readablePoint(pose.bones[key.target].scale);
+      case Channel::Shear:
+         return readablePoint(pose.bones[key.target].shear);
       case Channel::Attachment:
          return pose.attachments[key.target] ? Json(*pose.attachments[key.target]) : Json();
       case Channel::Color:
@@ -419,7 +426,7 @@ Json keyFilterProperties()
       {"part", stringProperty("Optional: only this part's keys (colour, picture, mesh)")},
       {"ik", stringProperty("Optional: only this IK constraint's keys")},
       {"event", stringProperty("Optional: only this event's keys")},
-      {"channel", stringProperty("Optional: only rotate, move, scale, picture, ik, color, draw_order, event or mesh keys")}
+      {"channel", stringProperty("Optional: only rotate, move, scale, shear, picture, ik, color, draw_order, event or mesh keys")}
    };
 }
 
@@ -432,6 +439,7 @@ Json keyEntrySchema()
         numberProperty("The bone's rotation in degrees, counter-clockwise, relative to its parent (like the setup pose's rotation)")},
        {"move", pointProperty("The bone's position [x, y] relative to its parent (like the setup pose's position)")},
        {"scale", pointProperty("The bone's scale [x, y]")},
+       {"shear", pointProperty("The bone's shear [x, y] in degrees: x leans its length, y its width")},
        {"part", stringProperty("A part to key")},
        {"color", {{"type", "array"}, {"items", {{"type", "number"}}}, {"description", "The part's tint [r, g, b] or [r, g, b, a], 0 to 1"}}
        },

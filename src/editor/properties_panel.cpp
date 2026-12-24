@@ -17,6 +17,7 @@ namespace
 {
 constexpr float labelWidth = 84.0f;
 constexpr float maxSoftness = 100.0f;  // pixels of the large art; more is rarely useful
+constexpr float maxShear = 89.0f;      // degrees; at 90 the bone's axes fold onto each other
 
 // What each transform mode means to an artist: what the bone takes from its parent besides the position.
 const char* inheritLabel(TransformMode mode)
@@ -93,6 +94,7 @@ void PropertiesPanel::drawBone(Editor& editor)
    float rotation = static_cast<float>(local.rotation - setup.rotation);
    float position[2] = {static_cast<float>(local.position.x - setup.position.x), static_cast<float>(local.position.y - setup.position.y)};
    float scale[2] = {static_cast<float>(local.scale.x), static_cast<float>(local.scale.y)};
+   float shear[2] = {static_cast<float>(local.shear.x), static_cast<float>(local.shear.y)};
    bool changed = false;
    bool active = false;
    if (ui::beginProperties("bone", labelWidth))
@@ -107,6 +109,9 @@ void PropertiesPanel::drawBone(Editor& editor)
       active |= ImGui::IsItemActive();
       ui::property("Scale");
       changed |= ImGui::DragFloat2("##scale", scale, 0.01f, -4, 4, "%.2f");
+      active |= ImGui::IsItemActive();
+      ui::property("Shear", "Leans the bone's length (x) and width (y) over, in degrees, as Spine's shear");
+      changed |= ImGui::DragFloat2("##shear", shear, 0.5f, -maxShear, maxShear, "%.1f\xc2\xb0");
       active |= ImGui::IsItemActive();
       if (setup.parent >= 0)
       {
@@ -126,6 +131,7 @@ void PropertiesPanel::drawBone(Editor& editor)
       pose.bones[bone].rotation = setup.rotation + rotation;
       pose.bones[bone].position = setup.position + Vec2{position[0], position[1]};
       pose.bones[bone].scale = {scale[0], scale[1]};
+      pose.bones[bone].shear = {shear[0], shear[1]};
       editor.applyPose(pose, {bone});
    }
    if (!active)
@@ -136,7 +142,7 @@ void PropertiesPanel::drawBone(Editor& editor)
    {
       editor.beginEdit("reset " + setup.name);
       Pose pose = editor.pose();
-      pose.bones[bone] = {setup.position, setup.rotation, setup.scale};
+      pose.bones[bone] = setupLocal(setup);
       editor.applyPose(pose, {bone});
    }
    ui::tooltip("Puts this bone back where the rig has it, on this frame");
