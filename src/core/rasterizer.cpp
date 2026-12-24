@@ -497,7 +497,7 @@ void forEachDrawn(
       {
          continue;
       }
-      const Image* image = images(attachment->imageName());
+      const Image* image = images(poseImageOf(rig, pose, slot, options.skin, *attachment));
       if ((image == nullptr) || image->isEmpty())
       {
          continue;

@@ -32,6 +32,8 @@ void testMeshes(const Check& check);
 // Paths and path constraints (test_paths.cpp).
 void testPaths(const Check& check);
 
+// Pictures playing a list of images: Spine's sequence attachments (test_sequences.cpp).
+void testSequences(const Check& check);
 // Masks: Spine's clipping attachments (test_clipping.cpp).
 void testClipping(const Check& check);
 
