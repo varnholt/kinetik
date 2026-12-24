@@ -1059,6 +1059,10 @@ void testKeyEdits()
    const Curve stepped{CurveType::Stepped};
    setEasing(a, {{Channel::Rotate, 1, 4}}, stepped);
    check((a.bones[1].rotate[1].curve == stepped) && !(a.bones[1].rotate[0].curve == stepped), "easing changes only the selected keys");
+   check(sharedEasing(a, {{Channel::Rotate, 1, 4}}) == stepped, "the easing menu shows the easing of the selected key");
+   check(
+      !sharedEasing(a, {{Channel::Rotate, 1, 0}, {Channel::Rotate, 1, 4}}).has_value(), "keys with different easings show none as current"
+   );
    check(keysOnFrame(a, 4).size() == 2, "a column holds the keys of every bone on that frame");
    check(existingKeys(a, {{Channel::Rotate, 1, 5}, {Channel::Rotate, 1, 4}}).size() == 1, "a selection forgets keys that are gone");
 }
@@ -1721,9 +1725,29 @@ void testIconImages()
    check(half.at(1, 0) == Rgba{127, 0, 127, 127}, "opaque pixels average their colours");
 }
 
+// The mix preview of a pixel art character shows the part of the cell the figure covers.
+void testFigureInCell()
+{
+   Project project;
+   project.settings.pixel.scale = 16;
+   const CellLayout cell{72, 48, {36, 48}};
+   // Art 160 wide and 320 tall, standing on the root: 10 by 20 sprite pixels above the origin.
+   SmoothFraming figure;
+   figure.view.d = -1;
+   figure.view.tx = 80;
+   figure.view.ty = 320;
+   figure.width = 160;
+   figure.height = 320;
+   check(figureInCell(project, figure, cell) == CellArea{30, 27, 12, 21}, "the preview shows the figure and a pixel around it");
+   figure.view.tx = 1000;
+   figure.width = 2000;
+   check(figureInCell(project, figure, cell) == CellArea{0, 27, 72, 21}, "a figure wider than the cell shows the cell's width");
+}
+
 int main(int argc, char** argv)
 {
    testIk();
+   testFigureInCell();
    testIkOptions();
    testNoScale();
    testPoseTool();
