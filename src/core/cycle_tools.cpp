@@ -160,8 +160,10 @@ void dropKeysEqualToSetup(const Rig& rig, Animation& animation)
    }
 }
 
+// Keys that mark a moment rather than hold a value: events and physics resets.
 template <typename Value>
-constexpr bool isEventKeys = std::is_same_v<std::remove_cvref_t<Value>, Keys<EventValue>>;
+constexpr bool isMomentKeys =
+   std::is_same_v<std::remove_cvref_t<Value>, Keys<EventValue>> || std::is_same_v<std::remove_cvref_t<Value>, Keys<PhysicsReset>>;
 
 // The IK settings of a limb taken over from its counterpart. The bend, like the bones, trades
 // its change from the setup pose: a counterpart flipped against its setup flips this limb
@@ -359,13 +361,13 @@ void mirrorFirstHalf(const Rig& rig, Animation& animation)
 void closeLoop(const Rig& rig, Animation& animation)
 {
    keyPose(rig, animation, animation.frameCount, samplePose(rig, animation, 0), KeyScope::ChangedOnly);
-   // Keys that were equal to the setup at frame 0 still need the closing key. Events are left
-   // out: the loop end is frame 0 again, an event there would fire twice.
+   // Keys that were equal to the setup at frame 0 still need the closing key. Events and physics
+   // resets are left out: the loop end is frame 0 again, they would happen twice.
    forEachKeyList(
       animation,
       [&animation](auto& keys)
       {
-         if constexpr (isEventKeys<decltype(keys)>)
+         if constexpr (isMomentKeys<decltype(keys)>)
          {
             return;
          }
