@@ -921,6 +921,7 @@ void testExporterRegistry()
       const std::string firstGif = fileBytes(gifOnly.written[0]);
       exportAnimations(*project, animations, {defaultSkin});
       check(!firstGif.empty() && (fileBytes(gifOnly.written[0]) == firstGif), "exporting a GIF twice writes the same file");
+      check(firstGif.find("NETSCAPE2.0") != std::string::npos, "an exported GIF loops forever");
    }
 
    addExporter(std::make_unique<FrameCountExporter>());
