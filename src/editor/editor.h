@@ -94,6 +94,8 @@ public:
    // Exports every animation with the last settings, on a thread of its own unless a script
    // format is chosen; the status bar shows how far it got.
    void exportAll();
+   // Exports the animations of these names, like exportAll.
+   void exportOnly(const std::set<std::string>& animationNames);
    bool isExporting() const;
    void cancelExport();
    // Takes the report of a finished export; called once per frame.
@@ -213,6 +215,9 @@ public:
 
    // Spine's uniform switch belongs to the rig, not to a frame: it is never keyed.
    void setIkUniform(int constraint, bool isUniform);
+
+   // What a bone takes from its parent (rotation, scale, mirroring) belongs to the rig: never keyed.
+   void setBoneTransformMode(int bone, TransformMode mode);
 
    // The IK constraint of the selected bone (its target or a bone of its chain), or -1.
    int selectedIkConstraint() const;

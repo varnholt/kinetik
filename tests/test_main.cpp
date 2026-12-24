@@ -1783,6 +1783,7 @@ int main(int argc, char** argv)
    testLayerImport();
    testExamples();
    testSlotKeys(check);
+   testBoneTransforms(check);
    testMeshes(check);
    testPaths(check);
    testClipping(check);

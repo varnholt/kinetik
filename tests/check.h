@@ -20,6 +20,9 @@ inline std::filesystem::path emptyTestFolder(const std::string& name)
 // Slot colours, draw order, events and hitboxes (test_slot_keys.cpp).
 void testSlotKeys(const Check& check);
 
+// What bones inherit from their parents: Spine's transform modes (test_bone_transforms.cpp).
+void testBoneTransforms(const Check& check);
+
 // Meshes, weights and deform keys (test_meshes.cpp).
 void testMeshes(const Check& check);
 

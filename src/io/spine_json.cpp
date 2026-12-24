@@ -6,6 +6,7 @@
 #include <fstream>
 #include <map>
 
+#include "core/bone_transform.h"
 #include "core/mesh_binding.h"
 #include "io/json_fields.h"
 #include "io/json_member.h"
@@ -406,6 +407,11 @@ double inferFrameRate(const OrderedJson& root)
    return commonFrameRates.front();
 }
 
+// Spine 4.2 calls a bone's transform mode "inherit"; older versions "transform".
+constexpr const char* inheritKey = "inherit";
+constexpr const char* transformKey = "transform";
+constexpr const char* firstInheritVersion = "4.2";
+
 void readBones(const OrderedJson& root, Rig& rig)
 {
    for (const auto& b : root.value("bones", OrderedJson::array()))
@@ -418,11 +424,7 @@ void readBones(const OrderedJson& root, Rig& rig)
       bone.scale = {numberOr(b, "scaleX", 1), numberOr(b, "scaleY", 1)};
       bone.length = numberOr(b, "length", 0);
       bone.color = b.value("color", "");
-      const std::string transform = b.value("transform", "normal");
-      if ((transform == "noScale") || (transform == "noScaleOrReflection"))
-      {
-         bone.transform = TransformMode::NoScale;
-      }
+      bone.transform = transformModeNamed(b.value(inheritKey, b.value(transformKey, "normal")));
       rig.bones.push_back(bone);
    }
 }
@@ -1617,6 +1619,8 @@ void writePhysicsSetup(const Rig& rig, OrderedJson& root)
 void writeBones(const Rig& rig, OrderedJson& root)
 {
    const auto original = entriesByName(root.value("bones", OrderedJson::array()));
+   const bool isInheritNamed = root["skeleton"].value("spine", "") >= firstInheritVersion;
+   const char* modeKey = isInheritNamed ? inheritKey : transformKey;
    OrderedJson bones = OrderedJson::array();
    for (const BoneData& b : rig.bones)
    {
@@ -1631,6 +1635,8 @@ void writeBones(const Rig& rig, OrderedJson& root)
       writeNumber(out, "rotation", b.rotation, 0);
       writeNumber(out, "scaleX", b.scale.x, 1);
       writeNumber(out, "scaleY", b.scale.y, 1);
+      out.erase(isInheritNamed ? transformKey : inheritKey);
+      writeIfChanged(out, modeKey, std::string(transformModeName(b.transform)), std::string(transformModeName(TransformMode::Normal)));
       if (!b.color.empty())
       {
          writeIfChanged(out, "color", b.color, std::string());
