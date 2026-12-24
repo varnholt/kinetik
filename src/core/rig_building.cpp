@@ -38,17 +38,23 @@ Transform decompose(const Affine& m)
    return {{m.tx, m.ty}, directionDegrees({m.a, m.c}), {scaleX, scaleY}};
 }
 
-Affine boneLocal(const BoneData& bone)
-{
-   return Affine::fromTransform(bone.position, bone.rotation, bone.scale);
-}
-
 void setBoneLocal(BoneData& bone, const Affine& local)
 {
    const Transform t = decompose(local);
    bone.position = t.position;
    bone.rotation = t.rotation;
    bone.scale = t.scale;
+}
+
+// Gives `bone` the setup transform that puts it at `world` below a parent at `parent`, taking
+// from the parent only what its transform mode lets it inherit.
+void setBoneFromWorld(BoneData& bone, const Affine& parent, const Affine& world)
+{
+   const BoneLocal local = boneLocalFromWorld(bone.transform, parent, world);
+   bone.position = local.position;
+   bone.rotation = local.rotation;
+   bone.scale = local.scale;
+   bone.shear = local.shear;
 }
 
 Affine attachmentLocal(const RegionAttachment& attachment)
@@ -82,11 +88,11 @@ void setBoneWorld(Rig& rig, int bone, const Affine& newWorld)
 {
    const WorldPose world = setupWorldWithoutIk(rig);
    const Affine keepInPlace = newWorld.inverse() * world.bones[bone];
-   for (BoneData& child : rig.bones)
+   for (size_t child = 0; child < rig.bones.size(); ++child)
    {
-      if (child.parent == bone)
+      if (rig.bones[child].parent == bone)
       {
-         setBoneLocal(child, keepInPlace * boneLocal(child));
+         setBoneFromWorld(rig.bones[child], newWorld, world.bones[child]);
       }
    }
    for (SlotData& slot : rig.slots)
@@ -101,7 +107,7 @@ void setBoneWorld(Rig& rig, int bone, const Affine& newWorld)
       }
    }
    keepMeshPointsInPlace(rig, bone, keepInPlace);
-   setBoneLocal(rig.bones[bone], parentWorld(rig, world, bone).inverse() * newWorld);
+   setBoneFromWorld(rig.bones[bone], parentWorld(rig, world, bone), newWorld);
 }
 
 // A name no bone and no part has yet: a part and its own bone share it.
@@ -312,7 +318,7 @@ void appendBone(Project& project, const BoneData& bone)
    project.spine.rig.bones.push_back(bone);
    for (SavedPose& saved : project.poses)
    {
-      saved.pose.bones.push_back({bone.position, bone.rotation, bone.scale});
+      saved.pose.bones.push_back(setupLocal(bone));
    }
 }
 
@@ -433,7 +439,7 @@ bool setParent(Project& project, int bone, int parent)
       return true;
    }
    const WorldPose world = setupWorldWithoutIk(rig);
-   setBoneLocal(rig.bones[bone], world.bones[parent].inverse() * world.bones[bone]);
+   setBoneFromWorld(rig.bones[bone], world.bones[parent], world.bones[bone]);
    rig.bones[bone].parent = parent;
    sortBonesParentsFirst(project);
    return true;
