@@ -737,6 +737,25 @@ void testRuntimeExport(const Check& check)
 }
 }  // namespace
 
+// A mesh remembers the detail it was cut at, through saving and opening, until a point is placed
+// by hand; then the Detail slider asks before cutting it again.
+void testMeshRemembersItsDetail(const Check& check)
+{
+   Project project = makeArmProject("mesh_detail");
+   makeBendable(project, 0, armOf(project), 0.7);
+   check(armOf(project).mesh->detail == 0.7, "a cut mesh remembers its detail");
+   check(project.save(), "the project with the mesh is saved");
+   auto reopened = Project::open(project.projectFile());
+   check(reopened && (armOf(*reopened).mesh->detail == 0.7), "the detail is there again after opening");
+
+   Mesh& mesh = *armOf(project).mesh;
+   addPoint(project.spine.rig, mesh, setupWorld(project.spine.rig).origin(2) + Vec2{3, 1});
+   check(!mesh.detail.has_value(), "a point placed by hand makes it a hand-made mesh");
+   check(project.save(), "the hand-made mesh is saved");
+   reopened = Project::open(project.projectFile());
+   check(reopened && !armOf(*reopened).mesh->detail.has_value(), "it is still hand-made after opening");
+}
+
 void testMeshes(const Check& check)
 {
    testMeshCoversPicture(check);
@@ -748,5 +767,6 @@ void testMeshes(const Check& check)
    testEditingPoints(check);
    testSpineMeshFiles(check);
    testMeshRoundTrip(check);
+   testMeshRemembersItsDetail(check);
    testRuntimeExport(check);
 }

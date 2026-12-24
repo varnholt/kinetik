@@ -6,7 +6,9 @@ A plain picture turns with its bone. A mesh lets it bend over several bones, lik
 elbow.
 
 - In Rig mode, pick the part and click **Make it bend**. Kinetik lays points over it and lets each
-  follow the bones nearby. **Detail** sets how many points.
+  follow the bones nearby. **Detail** sets how many points. Once you have moved, added or
+  removed points by hand (or the mesh came from a Spine file), **Detail** asks before it cuts the
+  mesh again.
 - **Edit points** (or **M**): drag the points; double-click adds one, right-click removes one.
 - **Paint weights** (or **Shift+W**): paint how strongly the points follow a bone (**More**,
   **Less**, **Smooth**).

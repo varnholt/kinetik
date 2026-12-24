@@ -396,7 +396,6 @@ void RigPanel::drawBend(Editor& editor)
    {
       return;
    }
-   MeshSettings& settings = editor.meshSettings;
    const RegionAttachment* picture = editor.pickedPicture();
    const bool isMesh = picture->mesh.has_value();
    if (!isMesh)
@@ -411,17 +410,7 @@ void RigPanel::drawBend(Editor& editor)
       ImGui::Spacing();
       return;
    }
-   if (ui::beginProperties("bend", labelWidth))
-   {
-      ui::property("Detail", "Fewer, bigger triangles to the left; more points to bend at to the right");
-      ImGui::SetNextItemWidth(-1);
-      ImGui::SliderFloat("##detail", &settings.detail, 0.0f, 1.0f, "%.2f");
-      if (ImGui::IsItemDeactivatedAfterEdit())
-      {
-         editor.makePickedPartBend();
-      }
-      ui::endProperties();
-   }
+   drawDetail(editor, *picture->mesh);
    const float half = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) / 2;
    if (ImGui::Button(ICON_FA_ROTATE "  Auto weights", {half, 0}))
    {
@@ -436,6 +425,70 @@ void RigPanel::drawBend(Editor& editor)
    ui::tooltip("Stops it bending; its pushed points in animations go too");
    drawMeshTools(editor);
    ImGui::Spacing();
+}
+
+// The detail this mesh was cut at. A mesh with points placed by hand (or from a file) has none:
+// cutting it again would replace those points, so the slider asks first.
+void RigPanel::drawDetail(Editor& editor, const Mesh& mesh)
+{
+   MeshSettings& settings = editor.meshSettings;
+   const bool isCut = mesh.detail.has_value();
+   if (isCut && !_isDetailHeld)
+   {
+      settings.detail = static_cast<float>(*mesh.detail);
+   }
+   if (ui::beginProperties("bend", labelWidth))
+   {
+      ui::property(
+         "Detail",
+         isCut ? "Fewer, bigger triangles to the left; more points to bend at to the right"
+               : "Its points were placed by hand or came from a file. Changing the detail cuts the mesh again, and asks first."
+      );
+      ImGui::SetNextItemWidth(-1);
+      ImGui::SliderFloat("##detail", &settings.detail, 0.0f, 1.0f, (isCut || _isDetailHeld) ? "%.2f" : "hand-placed points");
+      _isDetailHeld = ImGui::IsItemActive();
+      if (ImGui::IsItemDeactivatedAfterEdit())
+      {
+         if (isCut)
+         {
+            editor.makePickedPartBend();
+         }
+         else
+         {
+            _isCutAgainAsked = true;
+         }
+      }
+      ui::endProperties();
+   }
+   drawCutAgainQuestion(editor);
+}
+
+void RigPanel::drawCutAgainQuestion(Editor& editor)
+{
+   constexpr const char* popupName = "Cut the mesh again?";
+   if (_isCutAgainAsked)
+   {
+      ImGui::OpenPopup(popupName);
+      _isCutAgainAsked = false;
+   }
+   if (!ImGui::BeginPopupModal(popupName, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings))
+   {
+      return;
+   }
+   ImGui::Text("Cut this mesh again at detail %.2f?", editor.meshSettings.detail);
+   ui::hint("Its points were placed by hand or came from a file. Cutting it again replaces them; Undo brings them back.");
+   ImGui::Spacing();
+   if (ui::primaryButton("Cut again"))
+   {
+      editor.makePickedPartBend();
+      ImGui::CloseCurrentPopup();
+   }
+   ImGui::SameLine();
+   if (ImGui::Button("Keep my points") || ImGui::IsKeyPressed(ImGuiKey_Escape))
+   {
+      ImGui::CloseCurrentPopup();
+   }
+   ImGui::EndPopup();
 }
 
 // The stage tools for a bending part, picked here as well as in the toolbar.
