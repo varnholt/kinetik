@@ -1,39 +1,82 @@
 #include "editor/file_dialog.h"
 
+#include <algorithm>
+#include <string>
+
 #ifdef _WIN32
 // windows.h must come first: the other Windows headers rely on its definitions
 #include <windows.h>
 
 #include <commdlg.h>
+#include <shellapi.h>
 
 #include <cwchar>
-#include <string>
+#else
+#include <spawn.h>
+#include <sys/wait.h>
+
+#include <cstdlib>
+
+#include <portable-file-dialogs.h>
+
+extern char** environ;
 #endif
 
-#ifdef _WIN32
 namespace
 {
-const wchar_t* filterFor(FileChoice choice)
+// One kind of file in a dialog: what it says, and the patterns it matches, separated by spaces.
+struct FileFilter
+{
+   const char* description;
+   const char* patterns;
+};
+
+constexpr FileFilter allFiles{"All files", "*"};
+
+std::vector<FileFilter> filtersFor(FileChoice choice)
 {
    switch (choice)
    {
       case FileChoice::ProjectOrDrawing:
-         return L"Projects, Spine skeletons and layered drawings (*.json, *.psd, *.aseprite)\0*.json;*.psd;*.aseprite;*.ase\0"
-                L"All files\0*.*\0";
+         return {{"Projects, Spine skeletons and layered drawings (*.json, *.psd, *.aseprite)", "*.json *.psd *.aseprite *.ase"}, allFiles};
       case FileChoice::LayeredDrawing:
-         return L"Photoshop and Aseprite files (*.psd, *.aseprite)\0*.psd;*.aseprite;*.ase\0All files\0*.*\0";
+         return {{"Photoshop and Aseprite files (*.psd, *.aseprite)", "*.psd *.aseprite *.ase"}, allFiles};
       case FileChoice::PartImages:
-         return L"PNG images (*.png)\0*.png\0";
+         return {{"PNG images (*.png)", "*.png"}};
       case FileChoice::Skeleton:
-         return L"Spine skeleton (*.json)\0*.json\0";
+         return {{"Spine skeleton (*.json)", "*.json"}};
       case FileChoice::CopyFolder:
-         return L"A new folder for the copy\0*.\0";
+         return {{"A new folder for the copy", "*."}};
       case FileChoice::CharacterPicture:
-         return L"Character pictures (*.png, *.psd, *.aseprite)\0*.png;*.psd;*.aseprite;*.ase\0All files\0*.*\0";
+         return {{"Character pictures (*.png, *.psd, *.aseprite)", "*.png *.psd *.aseprite *.ase"}, allFiles};
       case FileChoice::Video:
-         return L"Videos (*.mp4, *.mov, *.m4v, *.avi, *.wmv, *.mkv, *.webm)\0*.mp4;*.mov;*.m4v;*.avi;*.wmv;*.mkv;*.webm\0All files\0*.*\0";
+         return {{"Videos (*.mp4, *.mov, *.m4v, *.avi, *.wmv, *.mkv, *.webm)", "*.mp4 *.mov *.m4v *.avi *.wmv *.mkv *.webm"}, allFiles};
    }
-   return L"All files\0*.*\0";
+   return {allFiles};
+}
+
+constexpr const char* copyFolderTitle = "Name a new folder for your copy of the example";
+}  // namespace
+
+#ifdef _WIN32
+namespace
+{
+// The filters in the form of the Windows dialogs: description and patterns, each ended by a null
+// character; the string's own terminator ends the list.
+std::wstring windowsFilter(FileChoice choice)
+{
+   std::wstring filter;
+   for (const FileFilter& f : filtersFor(choice))
+   {
+      const std::string description = f.description;
+      std::string patterns = f.patterns;
+      std::ranges::replace(patterns, ' ', ';');
+      filter.append(description.begin(), description.end());
+      filter.push_back(L'\0');
+      filter.append(patterns.begin(), patterns.end());
+      filter.push_back(L'\0');
+   }
+   return filter;
 }
 
 constexpr DWORD multiSelectBufferLength = 64 * 1024;  // wide characters: room for many file names
@@ -59,9 +102,10 @@ bool hasNativeFileDialog()
 std::optional<std::filesystem::path> askForFileToOpen(FileChoice choice)
 {
    wchar_t file[MAX_PATH] = {};
+   const std::wstring filter = windowsFilter(choice);
    OPENFILENAMEW ofn{};
    ofn.lStructSize = sizeof(ofn);
-   ofn.lpstrFilter = filterFor(choice);
+   ofn.lpstrFilter = filter.c_str();
    ofn.lpstrFile = file;
    ofn.nMaxFile = MAX_PATH;
    ofn.Flags = OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR;
@@ -75,9 +119,10 @@ std::optional<std::filesystem::path> askForFileToOpen(FileChoice choice)
 std::vector<std::filesystem::path> askForFilesToOpen(FileChoice choice)
 {
    std::vector<wchar_t> buffer(multiSelectBufferLength, 0);
+   const std::wstring filter = windowsFilter(choice);
    OPENFILENAMEW ofn{};
    ofn.lStructSize = sizeof(ofn);
-   ofn.lpstrFilter = filterFor(choice);
+   ofn.lpstrFilter = filter.c_str();
    ofn.lpstrFile = buffer.data();
    ofn.nMaxFile = multiSelectBufferLength;
    ofn.Flags = OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR | OFN_ALLOWMULTISELECT | OFN_EXPLORER;
@@ -92,13 +137,16 @@ std::optional<std::filesystem::path> askForFileToSave(FileChoice choice, const s
 {
    wchar_t file[MAX_PATH] = {};
    suggestedName.copy(file, MAX_PATH - 1);
+   const std::wstring filter = windowsFilter(choice);
    OPENFILENAMEW ofn{};
    ofn.lStructSize = sizeof(ofn);
-   ofn.lpstrFilter = filterFor(choice);
+   ofn.lpstrFilter = filter.c_str();
    ofn.lpstrFile = file;
    ofn.nMaxFile = MAX_PATH;
    ofn.lpstrDefExt = (choice == FileChoice::Skeleton) ? L"json" : nullptr;
-   ofn.lpstrTitle = (choice == FileChoice::CopyFolder) ? L"Name a new folder for your copy of the example" : nullptr;
+   const std::string title = copyFolderTitle;
+   const std::wstring wideTitle(title.begin(), title.end());
+   ofn.lpstrTitle = (choice == FileChoice::CopyFolder) ? wideTitle.c_str() : nullptr;
    ofn.Flags = OFN_OVERWRITEPROMPT | OFN_NOCHANGEDIR;
    if (!GetSaveFileNameW(&ofn))
    {
@@ -106,24 +154,125 @@ std::optional<std::filesystem::path> askForFileToSave(FileChoice choice, const s
    }
    return std::filesystem::path(file);
 }
-#else
-bool hasNativeFileDialog()
+
+bool canShowFolder()
 {
+   return true;
+}
+
+void showFolder(const std::filesystem::path& folder)
+{
+   ShellExecuteW(nullptr, L"open", folder.wstring().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+}
+#else
+namespace
+{
+// The filters in the form of portable-file-dialogs: description, patterns, description, ...
+std::vector<std::string> dialogFilters(FileChoice choice)
+{
+   std::vector<std::string> filters;
+   for (const FileFilter& f : filtersFor(choice))
+   {
+      filters.emplace_back(f.description);
+      filters.emplace_back(f.patterns);
+   }
+   return filters;
+}
+
+// The program that opens a folder in the file manager.
+#ifdef __APPLE__
+constexpr const char* folderOpener = "open";
+#else
+constexpr const char* folderOpener = "xdg-open";
+#endif
+
+bool isOnPath(const std::string& program)
+{
+   const char* path = std::getenv("PATH");
+   if (path == nullptr)
+   {
+      return false;
+   }
+   const std::string folders = path;
+   for (size_t start = 0; start <= folders.size();)
+   {
+      const size_t end = std::min(folders.find(':', start), folders.size());
+      const std::string folder = folders.substr(start, end - start);
+      std::error_code error;
+      if (!folder.empty() && std::filesystem::exists(std::filesystem::path(folder) / program, error))
+      {
+         return true;
+      }
+      start = end + 1;
+   }
    return false;
 }
+}  // namespace
 
-std::optional<std::filesystem::path> askForFileToOpen(FileChoice)
+// Linux needs zenity, kdialog or a relative of them for the dialogs; macOS always has them.
+bool hasNativeFileDialog()
 {
-   return std::nullopt;
+   static const bool isAvailable = pfd::settings::available();
+   return isAvailable;
 }
 
-std::vector<std::filesystem::path> askForFilesToOpen(FileChoice)
+std::optional<std::filesystem::path> askForFileToOpen(FileChoice choice)
 {
-   return {};
+   const std::vector<std::string> picked = pfd::open_file("Open", "", dialogFilters(choice)).result();
+   if (picked.empty())
+   {
+      return std::nullopt;
+   }
+   return std::filesystem::path(picked.front());
 }
 
-std::optional<std::filesystem::path> askForFileToSave(FileChoice, const std::wstring&)
+std::vector<std::filesystem::path> askForFilesToOpen(FileChoice choice)
 {
-   return std::nullopt;
+   const std::vector<std::string> picked = pfd::open_file("Open", "", dialogFilters(choice), pfd::opt::multiselect).result();
+   return {picked.begin(), picked.end()};
+}
+
+std::optional<std::filesystem::path> askForFileToSave(FileChoice choice, const std::wstring& suggestedName)
+{
+   const char* title = (choice == FileChoice::CopyFolder) ? copyFolderTitle : "Save as";
+   const std::string picked = pfd::save_file(title, std::filesystem::path(suggestedName).string(), dialogFilters(choice)).result();
+   if (picked.empty())
+   {
+      return std::nullopt;
+   }
+   std::filesystem::path file(picked);
+   if ((choice == FileChoice::Skeleton) && !file.has_extension())
+   {
+      file += ".json";
+   }
+   return file;
+}
+
+bool canShowFolder()
+{
+   static const bool isAvailable = isOnPath(folderOpener);
+   return isAvailable;
+}
+
+// The shell starts the opener in the background and ends at once, so the editor neither waits
+// for the file manager nor leaves a finished child process behind. The folder goes in as an
+// argument, so no characters in its name need quoting.
+void showFolder(const std::filesystem::path& folder)
+{
+   const std::string script = std::string(folderOpener) + " \"$1\" >/dev/null 2>&1 &";
+   const std::string folderName = folder.string();
+   std::vector<char*> arguments{
+      const_cast<char*>("sh"),
+      const_cast<char*>("-c"),
+      const_cast<char*>(script.c_str()),
+      const_cast<char*>("sh"),
+      const_cast<char*>(folderName.c_str()),
+      nullptr
+   };
+   pid_t shell = 0;
+   if (posix_spawn(&shell, "/bin/sh", nullptr, nullptr, arguments.data(), environ) == 0)
+   {
+      waitpid(shell, nullptr, 0);
+   }
 }
 #endif

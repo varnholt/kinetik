@@ -38,6 +38,9 @@ float segmentedWidth(std::span<const Segment> segments);
 // A thin vertical line between groups of items on one row.
 void verticalSeparator();
 
+// Scrolls the list being drawn just far enough to show the item drawn last.
+void scrollIntoView();
+
 // A diamond before a keyable value: bright when the current frame holds its key, faint when the
 // value comes from the keys around it. Followed by SameLine.
 void keyMarker(bool isKeyed);

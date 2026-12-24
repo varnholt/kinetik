@@ -3,6 +3,11 @@
 ## Unreleased
 
 - Bones support all of Spine's transform modes: everything, position only, no rotation, no scale, and no scale or mirroring. Pick one under **Inherits** in Properties, or with the agent tool `set_bone_inherit`. Spine files keep them on save, under `inherit` for Spine 4.2 and `transform` for older files. Before, only "no scale" worked: "no scale or mirroring" was drawn as "no scale", and the other modes as normal bones. "No scale" bones now follow Spine's math exactly, which can turn them slightly differently under a parent with uneven scale.
+- The mix preview keeps every track control in view: each track's name, strength, **Then** and remove button share one row, and the stage takes the room that is left. A pixel art character is shown cropped to the area its animations cover, so it is drawn several times larger.
+- Lists scroll to what is selected: the animation list to the open animation, the dopesheet to the selected bone's row (also when posing gives it its first key), and the draw order list to the selected bone's parts.
+- The dopesheet scrolls correctly: the frame numbers and the row names stay in place, and the rows move with the scroll bar. They used to move twice as far.
+- The easing menu of a key ticks the easing the selected keys have.
+
 - **Properties > Attachments** offers every part of the selected bone, also a part with a single image, so a muzzle flash or a trail can be keyed shown on some frames and hidden on others.
 - The Colour and Attachments rows show a diamond: bright when the current frame holds a key, faint when the value comes from the keys around it.
 
@@ -24,9 +29,12 @@
 - While you drag or play a large character, the quick stand-in picture on the stage is half size instead of a quarter, so it is much less blurry and still quick.
 - Rig mode shows parts with their blend modes (Add, Screen, Multiply), so glow and shadows look as they do when animating.
 - Smooth exports start no more threads than there are processor cores: each frame is drawn in one pass while the frames render side by side. The pictures are the same.
+- Errors in the status bar (a file that will not open, a failed save or export) stay in red until you dismiss them or a new message comes. The clock button next to the message lists the recent messages.
 - After **Save As** to another folder, **Update parts from the layered file** still finds the PSD or Aseprite file, and a palette file is still found. Both used to be looked for in the new folder.
 - `kinetik_cli frame` with a frame that is not a number, or not in the animation, says which frames there are. It used to crash without a message, or draw a frame from the next loop.
 - `kinetik_cli export` with an animation name the project does not have says `no animation <name>` and writes nothing. It used to replace the exported sprite sheet data with empty files.
+- macOS and Linux use the system's open and save dialogs, with the same file kinds as on Windows. Linux needs zenity or kdialog; without them Kinetik still asks for the path itself.
+- **Show folder** after an export opens the folder on macOS and Linux too. Where the system cannot open folders, the link is hidden.
 - Exported GIFs loop forever, also the GIFs of the mix preview. They used to play once and stop.
 - GIF exports are repeatable: exporting the same animation twice gives the same file. Frames with few colours used to carry random bytes in their colour table.
 

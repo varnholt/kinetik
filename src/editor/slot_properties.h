@@ -22,4 +22,5 @@ private:
    void drawOrderList(Editor& editor, const DrawOrder& order);
 
    bool _hasPickerChange = false;  // the open colour picker has recorded its undo step
+   int _orderScrolledTo = -2;      // the bone the draw order list last scrolled to; -1 is none
 };

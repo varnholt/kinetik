@@ -51,7 +51,7 @@ void LiveLinkPanel::setOn(Editor& editor, bool isOn)
    }
    else
    {
-      editor.showStatus("Live link could not start: " + _server.error());
+      editor.showError("Live link could not start: " + _server.error());
    }
 }
 
