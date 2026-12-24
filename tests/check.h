@@ -23,6 +23,9 @@ void testSlotKeys(const Check& check);
 // What bones inherit from their parents: Spine's transform modes (test_bone_transforms.cpp).
 void testBoneTransforms(const Check& check);
 
+// Bones copying other bones: Spine's transform constraints (test_transform_constraints.cpp).
+void testTransformConstraints(const Check& check);
+
 // Meshes, weights and deform keys (test_meshes.cpp).
 void testMeshes(const Check& check);
 

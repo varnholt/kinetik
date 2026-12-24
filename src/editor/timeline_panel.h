@@ -25,6 +25,7 @@ enum class RowKind
    Slot,
    Ik,
    Path,
+   Transform,  // the mixes of a transform constraint
    Color,
    DrawOrder,
    Event,

@@ -12,6 +12,7 @@
 #include "io/json_member.h"
 #include "io/spine_mesh_json.h"
 #include "io/spine_paths.h"
+#include "io/spine_transform_constraints.h"
 
 namespace
 {
@@ -33,7 +34,8 @@ constexpr size_t rgbHexDigits = 6;
 constexpr size_t rgbaHexDigits = 8;
 
 // The values of one key that a curve eases: one per channel, up to a colour's four.
-using CurveValues = std::array<double, rgbaCurveChannels>;
+constexpr int transformMixCurveChannels = 6;                        // rotate, x, y, scale x, scale y, shear y
+using CurveValues = std::array<double, transformMixCurveChannels>;  // room for the most channels a key has
 
 double roundedTime(double seconds)
 {
@@ -836,6 +838,34 @@ void readPathTimelines(const OrderedJson& a, const Rig& rig, double frameMs, Ani
    }
 }
 
+void readTransformTimelines(const OrderedJson& a, const Rig& rig, double frameMs, Animation& animation)
+{
+   for (const auto& [constraintName, keys] : memberOrEmptyObject(a, "transform").items())
+   {
+      const int constraint = rig.findTransformConstraint(constraintName);
+      if (constraint < 0)
+      {
+         continue;
+      }
+      Keys<TransformMix> mixes = readKeys<TransformMix>(
+         keys,
+         frameMs,
+         transformMixCurveChannels,
+         [](const OrderedJson& k, CurveValues& raw)
+         {
+            const TransformMix mix = readTransformMix(k);
+            raw = {mix.rotate, mix.x, mix.y, mix.scaleX, mix.scaleY, mix.shearY};
+            return mix;
+         }
+      );
+      holdSetupBeforeFirstKey(mixes, rig.transformConstraints[constraint].setup);
+      if (!mixes.empty())
+      {
+         animation.transforms[constraint] = std::move(mixes);
+      }
+   }
+}
+
 // The colour keys of one slot: Spine 4's "rgba", or "rgb" and "alpha" (merged), or Spine 3's "color".
 Keys<Color> readColorKeys(const OrderedJson& timelines, const Color& setup, double frameMs)
 {
@@ -1093,6 +1123,7 @@ Animation readAnimation(const std::string& name, const OrderedJson& a, Rig& rig,
    readAttachmentTimelines(a, rig, frameMs, animation);
    readIkTimelines(a, rig, frameMs, animation);
    readPathTimelines(a, rig, frameMs, animation);
+   readTransformTimelines(a, rig, frameMs, animation);
    readColorTimelines(a, rig, frameMs, animation);
    readDrawOrderTimeline(a, rig, frameMs, animation);
    readEventTimeline(a, rig, frameMs, animation);
@@ -1490,6 +1521,21 @@ void writePathTimelines(const Animation& animation, const Rig& rig, OrderedJson&
       paths[rig.pathConstraints[constraint].name] = out;
    }
    a["path"] = paths;
+}
+
+void writeTransformTimelines(const Animation& animation, const Rig& rig, OrderedJson& a)
+{
+   a.erase("transform");
+   if (animation.transforms.empty())
+   {
+      return;
+   }
+   OrderedJson transforms = OrderedJson::object();
+   for (const auto& [constraint, keys] : animation.transforms)
+   {
+      transforms[rig.transformConstraints[constraint].name] = writeKeys(keys, animation.frameMilliseconds, writeTransformMixKey);
+   }
+   a["transform"] = transforms;
 }
 
 bool holdsNumber(const OrderedJson& out, const char* key, double value)
@@ -2069,6 +2115,7 @@ OrderedJson writeAnimation(const Animation& animation, const Rig& rig, DeformLay
    writeSlotTimelines(animation, rig, a);
    writeIkTimelines(animation, rig, a);
    writePathTimelines(animation, rig, a);
+   writeTransformTimelines(animation, rig, a);
    writeDrawOrderTimeline(animation, rig, a);
    writeEventTimeline(animation, rig, a);
    writeDeformTimelines(animation, rig, deformLayout, a);
@@ -2099,6 +2146,7 @@ SpineLoadResult loadSpineJson(const std::filesystem::path& path, const std::map<
    readSkins(root, doc.rig);
    readIk(root, doc.rig);
    readPathConstraints(root, doc.rig);
+   readTransformConstraints(root, doc.rig);
    readEventDefinitions(root, doc.rig);
    readPhysics(root, doc.rig);
    doc.skeletonFps = inferFrameRate(root);
@@ -2143,6 +2191,7 @@ OrderedJson toSpineJson(const SpineDocument& document)
    writeBoundingBoxes(rig, root);
    writePaths(rig, root);
    writePathConstraints(rig, root);
+   writeTransformConstraints(rig, root);
    writeConstraintOrder(rig, root);
    writeEventDefinitions(rig, root);
 
