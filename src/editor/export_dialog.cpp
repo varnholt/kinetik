@@ -128,7 +128,7 @@ void ExportDialog::drawDestination(Editor& editor)
    ui::inputText("##sheet", e.sheetName);
    ui::property("Name prefix", "Animation names in the engine file are <prefix><animation>_r / _l, e.g. player_walk_r.");
    ui::inputText("##prefix", e.namePrefix);
-   ui::property("Engine texture", "The texture path written into the engine's animation JSON.");
+   ui::property("Engine texture", "The texture path written into the engine's animation JSON. Empty: the sheet image's name.");
    ui::inputText("##texture", e.engineTexture);
    ui::property("");
    ImGui::PushStyleColor(ImGuiCol_Text, theme::textFaint);
