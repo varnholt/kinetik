@@ -615,6 +615,33 @@ void testSettingsAreRemembered(const Check& check)
    check((next.recentFiles().size() == 1), "the recent files are kept in the settings folder");
 }
 
+// Information fades from the status bar; an error stays until it is dismissed or replaced.
+void testStatusMessages(const Check& check)
+{
+   using namespace std::chrono_literals;
+   const auto start = StatusLog::Clock::now();
+   const auto later = start + 60s;
+   StatusLog log;
+   log.add("Saved", false, start);
+   check((log.visibility(start) == 1.0f) && (log.visibility(later) == 0.0f), "information fades after a few seconds");
+   log.add("Saving failed", true, start);
+   check(log.visibility(later) == 1.0f, "an error stays visible");
+   log.dismiss();
+   check(log.visibility(later) == 0.0f, "a dismissed error is hidden");
+   log.add("Opened", false, later);
+   check((log.recent().size() == 3) && (log.recent().front().text == "Opened"), "recent messages are kept, newest first");
+   for (size_t i = 0; i < StatusLog::recentCount + 5; ++i)
+   {
+      log.add("message", false, later);
+   }
+   check(log.recent().size() == StatusLog::recentCount, "only the most recent messages are kept");
+
+   Editor editor(emptyTestFolder("editor_status"));
+   editor.openProject("no/such/project.kinetik.json");
+   const StatusMessage* failed = editor.statusLog().latest();
+   check((failed != nullptr) && failed->isError, "a failed open is shown as an error");
+}
+
 // The pixel preview is there for pixel art characters, and comes back when pixel art is chosen.
 void testPixelPreviewFollowsPixelArt(const Check& check)
 {
@@ -649,6 +676,7 @@ void testEditor(const Check& check)
 {
    testPixelPreviewFollowsPixelArt(check);
    testShortcutClashRules(check);
+   testStatusMessages(check);
    testScriptedMouse(check);
    testSettingsAreRemembered(check);
    testExportRunsInTheBackground(check);

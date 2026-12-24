@@ -59,7 +59,7 @@ void Editor::openProject(const std::filesystem::path& path)
    auto opened = Project::open(path);
    if (!opened)
    {
-      showStatus(opened.error());
+      showError(opened.error());
       return;
    }
    setProject(std::move(*opened));
@@ -79,7 +79,7 @@ void Editor::openExample(const Example& example)
    auto opened = Project::open(example.projectFile);
    if (!opened)
    {
-      showStatus(opened.error());
+      showError(opened.error());
       return;
    }
    setProject(std::move(*opened));
@@ -99,7 +99,7 @@ void Editor::saveExampleCopy(const std::filesystem::path& chosen)
    const auto copied = copyExample(*_openExample, folder);
    if (!copied)
    {
-      showStatus(copied.error());
+      showError(copied.error());
       return;
    }
    _project->relocate(*copied);
@@ -179,7 +179,7 @@ void Editor::saveProject()
    }
    else
    {
-      showStatus("Saving failed: check that the files are writable");
+      showError("Saving failed: check that the files are writable");
    }
 }
 
@@ -244,7 +244,7 @@ void Editor::finishExport(const ExportReport& report, bool isCancelled)
    }
    else
    {
-      showStatus(report.errors.front());
+      showError(report.errors.front());
    }
 }
 

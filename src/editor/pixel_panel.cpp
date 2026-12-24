@@ -184,7 +184,14 @@ void PixelPanel::drawSettings(Editor& editor)
    if (ImGui::Button(ICON_FA_ARROWS_ROTATE "  Load reference"))
    {
       editor.reloadReference();
-      editor.showStatus(editor.reference().isLoaded() ? "Reference sheet loaded" : "The reference sheet could not be loaded");
+      if (editor.reference().isLoaded())
+      {
+         editor.showStatus("Reference sheet loaded");
+      }
+      else
+      {
+         editor.showError("The reference sheet could not be loaded");
+      }
    }
    ImGui::EndPopup();
 }
