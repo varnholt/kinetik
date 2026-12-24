@@ -18,6 +18,7 @@
 #include "exporters/animated_png.h"
 #include "exporters/export_all.h"
 #include "exporters/exporter_registry.h"
+#include "exporters/spine_runtime_exporter.h"
 #include "exporters/texture_atlas.h"
 #include "io/spine_json.h"
 #include "pixel/frame_renderer.h"
@@ -461,6 +462,16 @@ void testSpineRuntimeExport(const Check& check)
          (skeleton.document.animations.size() == 1),
       "the Spine JSON next to the atlas holds the rig, its skins and its animations"
    );
+
+   setKey(project->spine.animations[0].bones[1].translate, 3, Vec2{5, 0});
+   const OrderedJson runtime = runtimeSkeleton(*project);
+   const OrderedJson& arm = runtime["animations"]["swing"]["bones"]["arm"];
+   const OrderedJson& moves = arm["translate"];
+   check(
+      (moves.size() == 2) && !moves[0].contains("time") && (moves[0]["x"] == moves[1]["x"]),
+      "a timeline that starts late holds its first key from the start in games, as in the editor"
+   );
+   check(arm["rotate"].size() == 2, "a timeline that starts at the start keeps its keys");
 }
 
 // The mix preview's smooth canvas fits every animation the mix plays, at the size the panel has.

@@ -58,14 +58,24 @@ jobs:
           fi
 
       - name: Configure
-        # Linux builds GLFW for X11 only; Wayland desktops run it through XWayland
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGLFW_BUILD_WAYLAND=OFF
+        # Linux builds GLFW for X11 only; Wayland desktops run it through XWayland. The Spine runtime
+        # check fetches the official Spine runtimes for testing only, so release builds leave it out.
+        run: >
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGLFW_BUILD_WAYLAND=OFF
+          -DKINETIK_SPINE_RUNTIME_CHECK=${{ startsWith(github.ref, 'refs/tags/v') && 'OFF' || 'ON' }}
 
       - name: Build
         run: cmake --build build
 
       - name: Test
         run: build/kinetik_tests${{ matrix.exe }}
+
+      - name: Check the examples in the Spine runtimes
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        shell: bash
+        run: |
+          build/spine_runtime_check_4_1${{ matrix.exe }} examples
+          build/spine_runtime_check_4_2${{ matrix.exe }} examples
 
       - name: Package
         shell: bash

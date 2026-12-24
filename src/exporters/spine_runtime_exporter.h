@@ -24,5 +24,6 @@ std::string runtimeSkeletonName(const Project& project);
 // The image file of atlas page `page` (from 0): `<name>.png`, `<name>_2.png`, ...
 std::string atlasPageFileName(const std::string& name, size_t page);
 
-// The skeleton as a game sees it: the pixel grid marker, an editing aid, starts hidden.
+// The skeleton as a game sees it: the pixel grid marker, an editing aid, starts hidden, and every
+// timeline holds its first key from the start of the animation, as in the editor.
 OrderedJson runtimeSkeleton(const Project& project);

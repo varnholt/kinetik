@@ -1,6 +1,9 @@
 #include "exporters/spine_runtime_exporter.h"
 
+#include <algorithm>
+#include <array>
 #include <fstream>
+#include <string_view>
 
 #include "core/mesh_binding.h"
 #include "exporters/texture_atlas.h"
@@ -9,6 +12,40 @@
 namespace
 {
 constexpr const char* unnamedSkeleton = "skeleton";
+// Lists of moments rather than keys: nothing holds between them. Sequence pictures show their
+// setup image before their first key in Kinetik too.
+constexpr std::array<std::string_view, 3> momentLists{"events", "reset", "sequence"};
+
+// Kinetik holds a timeline's first key from the start of the animation; a Spine runtime shows the
+// setup pose until the first key. A key at the start with the first key's value makes the game
+// show what the editor shows.
+void holdFromStart(OrderedJson& keys)
+{
+   if (keys.empty() || !keys.front().is_object() || (keys.front().value("time", 0.0) <= 0.0))
+   {
+      return;
+   }
+   OrderedJson start = keys.front();
+   start.erase("time");
+   start.erase("curve");  // the value stays the same up to the first key
+   keys.insert(keys.begin(), start);
+}
+
+// Calls holdFromStart on every list of keys below `node` (an animation, or a part of one).
+void holdFirstKeys(OrderedJson& node)
+{
+   for (auto& [name, value] : node.items())
+   {
+      if (value.is_object())
+      {
+         holdFirstKeys(value);
+      }
+      else if (value.is_array() && (std::ranges::find(momentLists, name) == momentLists.end()))
+      {
+         holdFromStart(value);
+      }
+   }
+}
 
 // Every part image any skin uses: the runtime needs all of them in the atlas.
 std::vector<NamedImage> partImages(ExportJob& job)
@@ -40,10 +77,18 @@ std::string atlasPageFileName(const std::string& name, size_t page)
    return (page == 0) ? (name + ".png") : (name + "_" + std::to_string(page + 1) + ".png");
 }
 
-// The skeleton as a game sees it: the pixel grid marker, an editing aid, starts hidden.
+// The skeleton as a game sees it: the pixel grid marker, an editing aid, starts hidden, and every
+// timeline holds its first key from the start of the animation, as in the editor.
 OrderedJson runtimeSkeleton(const Project& project)
 {
    OrderedJson json = toSpineJson(project.spine);
+   if (json.contains("animations"))
+   {
+      for (auto& [name, animation] : json["animations"].items())
+      {
+         holdFirstKeys(animation);
+      }
+   }
    const int marker = project.markerSlot();
    if ((marker < 0) || !json.contains("slots"))
    {

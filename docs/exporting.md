@@ -13,6 +13,10 @@ then **Export**. The settings are saved with the project.
 | **Pixel art sheet** | sprite sheets, Aseprite JSON and GIFs: see [Pixel art](pixel-art.md) |
 
 - A new character starts with **PNG frames**.
+- **Game runtime** files are checked against the official Spine runtime (spine-cpp 4.1 and 4.2):
+  every frame of the example characters poses the same in a game as in Kinetik. Known exception:
+  a two-bone IK limb whose upper bone is squashed unevenly bends slightly differently
+  ([#157](https://github.com/varnholt/kinetik/issues/157)).
 - **Animations** lists every animation with a checkbox. Untick the ones you do not need, to export
   one changed animation without rewriting the others. All are ticked at first.
 - **Both directions in sprite sheets** writes each animation facing right and mirrored left (`_r`, `_l`)
