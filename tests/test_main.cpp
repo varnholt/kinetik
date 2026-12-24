@@ -123,6 +123,50 @@ void testIk()
    check(near(lengthOf(stretched.tip(2, 50) - stretched.origin(2)), 50, 0.01), "an unreachable target keeps bone lengths");
 }
 
+// A leg squashed along its length, as the player's idle does it: the thigh at 0.8 of its length, the
+// shin inheriting no scale. Games picture the shin squashed like the thigh, so a target the real
+// shin could reach is out of reach for them and they keep the leg straight. Kinetik shows that.
+void testIkUnderSquashedThigh()
+{
+   Rig rig;
+   rig.bones.push_back({"root", -1, {0, 0}, 0, {1, 1}, 0, ""});
+   rig.bones.push_back({"thigh", 0, {0, 100}, -90, {0.8, 1}, 50, ""});
+   rig.bones.push_back({.name = "shin", .parent = 1, .position = {50, 0}, .rotation = 30, .length = 50, .transform = TransformMode::NoScale}
+   );
+   rig.bones.push_back({"target", 0, {20, 17}, 0, {1, 1}, 0, ""});  // 85 px from the hip; the squashed leg reaches 80
+   rig.ikConstraints.push_back({.name = "leg_ik", .bones = {1, 2}, .target = 3, .setup = {.bendPositive = true}});
+   const WorldPose world = solveWorld(rig, setupPose(rig));
+
+   const Vec2 hip = world.origin(1);
+   const double toTarget = directionDegrees(Vec2{20, 17} - hip);
+   const double thigh = directionDegrees(world.bones[1].applyToDirection({1, 0}));
+   const double shin = directionDegrees(world.bones[2].applyToDirection({1, 0}));
+   check(near(thigh, toTarget, 0.01) && near(shin, toTarget, 0.01), "a squashed leg stays straight towards a target games cannot reach");
+
+   Pose close = setupPose(rig);
+   close.bones[3].position = {20, 60};  // 45 px from the hip: within reach of the squashed leg too
+   const WorldPose bent = solveWorld(rig, close);
+   const double thighTurn = directionDegrees(bent.bones[1].applyToDirection({1, 0}));
+   const double shinTurn = directionDegrees(bent.bones[2].applyToDirection({1, 0}));
+   check(std::abs(wrapDegrees(shinTurn - thighTurn)) > 10, "a squashed leg bends for a target within its squashed reach");
+}
+
+// A leg below a hip that squashes it along its length (the player's idle): the runtimes solve the
+// IK in the hip's own space, where the leg is not squashed, so the foot still lands on its target.
+void testIkBelowSquashingHip()
+{
+   Rig rig;
+   rig.bones.push_back({"root", -1, {0, 0}, 0, {1, 1}, 0, ""});
+   rig.bones.push_back({"hip", 0, {0, 100}, -90, {0.6, 1}, 0, ""});
+   rig.bones.push_back({"thigh", 1, {0, 0}, 0, {1, 1}, 50, ""});
+   rig.bones.push_back({"shin", 2, {50, 0}, 30, {1, 1}, 50, ""});
+   rig.bones.push_back({"target", 0, {15, 50}, 0, {1, 1}, 0, ""});
+   rig.ikConstraints.push_back({.name = "leg_ik", .bones = {2, 3}, .target = 4, .setup = {.bendPositive = true}});
+   const WorldPose world = solveWorld(rig, setupPose(rig));
+   const Vec2 foot = world.tip(3, 50);
+   check(near(foot.x, 15, 0.01) && near(foot.y, 50, 0.01), "a leg below a squashing hip still puts the foot on its target");
+}
+
 // The pictures of an animation's frames are redrawn only where a changed key changes the pose.
 void testStaleFrames()
 {
@@ -1893,6 +1937,8 @@ int main(int argc, char** argv)
    testIk();
    testFigureInCell();
    testIkOptions();
+   testIkUnderSquashedThigh();
+   testIkBelowSquashingHip();
    testNoScale();
    testPoseTool();
    testCurves();
