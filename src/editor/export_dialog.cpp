@@ -119,6 +119,7 @@ void ExportDialog::draw(Editor& editor)
    ImGui::Text("Writes all %d animations with the settings below. They are saved with the project.", count);
    ImGui::PopStyleColor();
    ImGui::Spacing();
+   editor.beginSettingsWidgets();
    drawDestination(editor);
    drawFiles(editor);
    drawResult(editor);
@@ -126,6 +127,7 @@ void ExportDialog::draw(Editor& editor)
    ImGui::Separator();
    ImGui::Spacing();
    drawButtons(editor);
+   editor.endSettingsWidgets("export settings");
    ImGui::EndPopup();
 }
 

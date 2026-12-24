@@ -447,6 +447,38 @@ void testExportRunsInTheBackground(const Check& check)
    check(editor.statusMessage().starts_with("Export cancelled"), "the status bar says the export was cancelled");
 }
 
+// Changes to the project settings mark the project unsaved and can be undone; Save writes them.
+void testSettingsChangesAreUndoable(const Check& check)
+{
+   const auto folder = emptyTestFolder("settings_undo");
+   const std::filesystem::path example = std::filesystem::path(EXAMPLE_PROJECT_FILE).parent_path().parent_path();
+   std::filesystem::copy(example, folder, std::filesystem::copy_options::recursive);
+   const auto projectFile = folder / "spine" / std::filesystem::path(EXAMPLE_PROJECT_FILE).filename();
+   Editor editor(folder);
+   editor.openProject(projectFile);
+   ProjectSettings& settings = editor.project().settings;
+   const std::string folderBefore = settings.exports.folder;
+   editor.editSettings("export folder", [&] { settings.exports.folder = "elsewhere"; });
+   check(editor.hasUnsavedChanges(), "changing the export settings marks the project unsaved");
+   editor.editSettings("reference sheet", [&] { settings.reference.sheet = "game.png"; });
+   editor.undo();
+   check(settings.reference.sheet.empty() || (settings.reference.sheet != "game.png"), "undo takes the reference sheet back");
+   check(settings.exports.folder == "elsewhere", "and keeps the earlier change");
+   editor.undo();
+   check(settings.exports.folder == folderBefore, "undo takes the export folder back");
+   editor.redo();
+   check(settings.exports.folder == "elsewhere", "redo makes the change again");
+   editor.saveProject();
+   Editor reopened(folder);
+   reopened.openProject(projectFile);
+   check(reopened.hasProject() && (reopened.project().settings.exports.folder == "elsewhere"), "Save writes the changed settings");
+
+   editor.edit("rename", [&] { renamePart(editor.project().spine.rig, 0, "renamed_part"); });
+   editor.saveCharacterAs(folder / "copy" / "hero.json");
+   editor.undo();
+   check(editor.project().settings.exports.sheetName == "hero", "undo after Save As keeps the new sheet name");
+}
+
 // The skin on screen is saved with the project and shown again when it opens.
 void testShownSkinIsRemembered(const Check& check)
 {
@@ -606,6 +638,7 @@ void testEditor(const Check& check)
    testShownSkinIsRemembered(check);
    testRenamedPartKeepsColorKeys(check);
    testSaveAs(check);
+   testSettingsChangesAreUndoable(check);
    testExampleStaysUnchanged(check);
    Editor editor(emptyTestFolder("editor"));
    testEditorShortcuts(check, editor);

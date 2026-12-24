@@ -16,6 +16,8 @@
 
 struct PixelSettings
 {
+   friend bool operator==(const PixelSettings&, const PixelSettings&) = default;
+
    int scale = 16;                 // large-art pixels per sprite pixel
    CellLayout cell;                // default sprite cell of all animations
    std::optional<Vec2> gridPhase;  // large-art pixels; empty: found from the marker slot
@@ -27,6 +29,8 @@ struct PixelSettings
 // How the part images are packed into texture atlas pages for game runtimes.
 struct AtlasSettings
 {
+   friend bool operator==(const AtlasSettings&, const AtlasSettings&) = default;
+
    int padding = 2;          // transparent pixels between the parts and around the page
    int maxPageSize = 2048;   // the longest page side; more parts go onto more pages
    bool powerOfTwo = false;  // page sides 2^n, for old graphics hardware
@@ -36,6 +40,8 @@ struct AtlasSettings
 
 struct ExportSettings
 {
+   friend bool operator==(const ExportSettings&, const ExportSettings&) = default;
+
    std::string folder = "export";
    std::string sheetName = "spriteset";
    std::string namePrefix = "player_";
@@ -62,6 +68,8 @@ struct ExportSettings
 // A sprite sheet with a JSON animation list to compare against (the game's own frames).
 struct ReferenceSettings
 {
+   friend bool operator==(const ReferenceSettings&, const ReferenceSettings&) = default;
+
    std::string sheet;
    std::string animations;
    std::string animation;

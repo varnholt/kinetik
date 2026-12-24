@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Changes in the **Export** dialog and in the pixel preview settings (pixel conversion, reference sheet) can be undone, mark the project unsaved, and are written by **Save**. They used to be lost when the window closed without saving, and Undo skipped them.
 - In **Properties > Colour**, enable **Tint black** and pick a shadow colour for a part. It applies across all frames and saves as Spine's `dark` slot colour.
 - Live camera supports AVFoundation on macOS and cameras that deliver MJPEG on Linux.
 - MCP adds `show_skin`, `set_mesh`, `add_path`, `follow_path` and `editor_screenshot`. The screenshot requires a visible editor with live editing enabled.
