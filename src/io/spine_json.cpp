@@ -12,6 +12,7 @@
 #include "io/json_member.h"
 #include "io/spine_mesh_json.h"
 #include "io/spine_paths.h"
+#include "io/spine_transform_constraints.h"
 
 namespace
 {
@@ -33,7 +34,8 @@ constexpr size_t rgbHexDigits = 6;
 constexpr size_t rgbaHexDigits = 8;
 
 // The values of one key that a curve eases: one per channel, up to a colour's four.
-using CurveValues = std::array<double, rgbaCurveChannels>;
+constexpr int transformMixCurveChannels = 6;                        // rotate, x, y, scale x, scale y, shear y
+using CurveValues = std::array<double, transformMixCurveChannels>;  // room for the most channels a key has
 
 double roundedTime(double seconds)
 {
@@ -580,6 +582,30 @@ void readBoundingBoxes(const OrderedJson& attachments, Rig& rig)
    }
 }
 
+// The masks of the default skin, after all slots are known (a mask names the slot it ends at).
+void readClippings(const OrderedJson& attachments, Rig& rig)
+{
+   for (const auto& [slotName, entries] : attachments.items())
+   {
+      const int slot = rig.findSlot(slotName);
+      if (slot < 0)
+      {
+         continue;
+      }
+      for (const auto& [name, a] : entries.items())
+      {
+         if (a.value("type", "") != "clipping")
+         {
+            continue;
+         }
+         const OrderedJson vertices = a.value("vertices", OrderedJson::array());
+         const size_t count = a.contains("vertexCount") ? a["vertexCount"].get<size_t>() : vertices.size() / 2;
+         ClippingAttachment clipping{name, readInfluences(vertices, count, rig.slots[slot].bone), rig.findSlot(a.value("end", ""))};
+         rig.slots[slot].clippings.push_back(std::move(clipping));
+      }
+   }
+}
+
 void readSkins(const OrderedJson& root, Rig& rig)
 {
    forEachSkin(
@@ -592,6 +618,7 @@ void readSkins(const OrderedJson& root, Rig& rig)
                attachments, rig, [&rig](int slot, const RegionAttachment& region) { rig.slots[slot].attachments.push_back(region); }
             );
             readBoundingBoxes(attachments, rig);
+            readClippings(attachments, rig);
             readPathAttachments(attachments, rig);
             return;
          }
@@ -832,6 +859,34 @@ void readPathTimelines(const OrderedJson& a, const Rig& rig, double frameMs, Ani
       if (!t.isEmpty())
       {
          animation.paths[constraint] = std::move(t);
+      }
+   }
+}
+
+void readTransformTimelines(const OrderedJson& a, const Rig& rig, double frameMs, Animation& animation)
+{
+   for (const auto& [constraintName, keys] : memberOrEmptyObject(a, "transform").items())
+   {
+      const int constraint = rig.findTransformConstraint(constraintName);
+      if (constraint < 0)
+      {
+         continue;
+      }
+      Keys<TransformMix> mixes = readKeys<TransformMix>(
+         keys,
+         frameMs,
+         transformMixCurveChannels,
+         [](const OrderedJson& k, CurveValues& raw)
+         {
+            const TransformMix mix = readTransformMix(k);
+            raw = {mix.rotate, mix.x, mix.y, mix.scaleX, mix.scaleY, mix.shearY};
+            return mix;
+         }
+      );
+      holdSetupBeforeFirstKey(mixes, rig.transformConstraints[constraint].setup);
+      if (!mixes.empty())
+      {
+         animation.transforms[constraint] = std::move(mixes);
       }
    }
 }
@@ -1093,6 +1148,7 @@ Animation readAnimation(const std::string& name, const OrderedJson& a, Rig& rig,
    readAttachmentTimelines(a, rig, frameMs, animation);
    readIkTimelines(a, rig, frameMs, animation);
    readPathTimelines(a, rig, frameMs, animation);
+   readTransformTimelines(a, rig, frameMs, animation);
    readColorTimelines(a, rig, frameMs, animation);
    readDrawOrderTimeline(a, rig, frameMs, animation);
    readEventTimeline(a, rig, frameMs, animation);
@@ -1492,6 +1548,21 @@ void writePathTimelines(const Animation& animation, const Rig& rig, OrderedJson&
    a["path"] = paths;
 }
 
+void writeTransformTimelines(const Animation& animation, const Rig& rig, OrderedJson& a)
+{
+   a.erase("transform");
+   if (animation.transforms.empty())
+   {
+      return;
+   }
+   OrderedJson transforms = OrderedJson::object();
+   for (const auto& [constraint, keys] : animation.transforms)
+   {
+      transforms[rig.transformConstraints[constraint].name] = writeKeys(keys, animation.frameMilliseconds, writeTransformMixKey);
+   }
+   a["transform"] = transforms;
+}
+
 bool holdsNumber(const OrderedJson& out, const char* key, double value)
 {
    const auto it = out.find(key);
@@ -1755,6 +1826,43 @@ void writeBoundingBoxes(const Rig& rig, OrderedJson& root)
          out["type"] = "boundingbox";
          out["vertexCount"] = box.vertices.size();
          out["vertices"] = vertices;
+      }
+   }
+}
+
+// Writes the rig's masks into the default skin. An entry keeps its other fields (colour), and its
+// numbers as written when its outline did not change.
+void writeClippings(const Rig& rig, OrderedJson& root)
+{
+   const bool hasClippings = std::ranges::any_of(rig.slots, [](const SlotData& slot) { return !slot.clippings.empty(); });
+   if (!hasClippings)
+   {
+      return;
+   }
+   OrderedJson& skin = defaultSkinAttachmentsForWriting(root);
+   for (const SlotData& slot : rig.slots)
+   {
+      for (const ClippingAttachment& clipping : slot.clippings)
+      {
+         OrderedJson& out = skin[slot.name][clipping.name];
+         const OrderedJson vertices = out.value("vertices", OrderedJson::array());
+         const bool isSame = (out.value("type", "") == "clipping") &&
+                             (readInfluences(vertices, clipping.points.size(), slot.bone) == clipping.points) &&
+                             (out.value("vertexCount", vertices.size() / 2) == clipping.points.size());
+         out["type"] = "clipping";
+         if (clipping.endSlot >= 0)
+         {
+            out["end"] = rig.slots[clipping.endSlot].name;
+         }
+         else
+         {
+            out.erase("end");
+         }
+         if (!isSame)
+         {
+            out["vertexCount"] = clipping.points.size();
+            out["vertices"] = writtenVertices(clipping.points, slot.bone);
+         }
       }
    }
 }
@@ -2069,6 +2177,7 @@ OrderedJson writeAnimation(const Animation& animation, const Rig& rig, DeformLay
    writeSlotTimelines(animation, rig, a);
    writeIkTimelines(animation, rig, a);
    writePathTimelines(animation, rig, a);
+   writeTransformTimelines(animation, rig, a);
    writeDrawOrderTimeline(animation, rig, a);
    writeEventTimeline(animation, rig, a);
    writeDeformTimelines(animation, rig, deformLayout, a);
@@ -2099,6 +2208,7 @@ SpineLoadResult loadSpineJson(const std::filesystem::path& path, const std::map<
    readSkins(root, doc.rig);
    readIk(root, doc.rig);
    readPathConstraints(root, doc.rig);
+   readTransformConstraints(root, doc.rig);
    readEventDefinitions(root, doc.rig);
    readPhysics(root, doc.rig);
    doc.skeletonFps = inferFrameRate(root);
@@ -2141,8 +2251,10 @@ OrderedJson toSpineJson(const SpineDocument& document)
    writePhysicsSetup(rig, root);
    writeSkins(rig, root);
    writeBoundingBoxes(rig, root);
+   writeClippings(rig, root);
    writePaths(rig, root);
    writePathConstraints(rig, root);
+   writeTransformConstraints(rig, root);
    writeConstraintOrder(rig, root);
    writeEventDefinitions(rig, root);
 
