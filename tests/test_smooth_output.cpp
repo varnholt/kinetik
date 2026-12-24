@@ -20,6 +20,7 @@
 #include "exporters/exporter_registry.h"
 #include "exporters/spine_runtime_exporter.h"
 #include "exporters/texture_atlas.h"
+#include "exporters/video_export.h"
 #include "io/spine_json.h"
 #include "pixel/frame_renderer.h"
 
@@ -436,6 +437,65 @@ void testSmoothExports(const Check& check)
    check(isSameAsEditor, "exported smooth frames match the editor's picture pixel for pixel");
 }
 
+// The number of frames an animated PNG says it plays, or 0 when it is none.
+size_t animatedPngFrameCount(const std::filesystem::path& path)
+{
+   std::ifstream in(path, std::ios::binary);
+   const std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+   const size_t control = bytes.find("acTL");
+   if ((control == std::string::npos) || (control + 8 > bytes.size()))
+   {
+      return 0;
+   }
+   size_t count = 0;
+   for (size_t i = control + 4; i < control + 8; ++i)
+   {
+      count = (count << 8) | static_cast<unsigned char>(bytes[i]);
+   }
+   return count;
+}
+
+void testVideoLength(const Check& check)
+{
+   const auto folder = testTempRoot() / "video_length";
+   auto project = makeSwingProject(folder);
+   check(project.has_value(), "a project for the video length opens");
+   if (!project)
+   {
+      return;
+   }
+   const Animation& swing = project->spine.animations[0];
+   const std::vector<const Animation*> animations{&swing};
+   ExportSettings& e = project->settings.exports;
+   chooseOnlyFormats(e, {"video"});
+   e.videoFormat = "apng";
+   const auto video = folder / "export" / "video" / "swing.png";
+   const size_t playthrough = swing.playbackFrames().size();
+
+   exportAnimations(*project, animations, {defaultSkin});
+   check(animatedPngFrameCount(video) == playthrough, "without a length, a video plays its animation once");
+
+   constexpr double seconds = 10.0;
+   e.videoSeconds = seconds;
+   const ExportReport report = exportAnimations(*project, animations, {defaultSkin});
+   const auto tenSecondsOfFrames = static_cast<size_t>(std::lround(seconds * millisecondsPerSecond / swing.frameMilliseconds));
+   check(
+      report.errors.empty() && (tenSecondsOfFrames > 2 * playthrough) && (animatedPngFrameCount(video) == tenSecondsOfFrames),
+      "a video with a length loops its animation until it lasts that long"
+   );
+
+   e.videoSeconds = 0.01;
+   exportAnimations(*project, animations, {defaultSkin});
+   check(animatedPngFrameCount(video) == playthrough, "a length shorter than the animation still plays it in full");
+
+   const std::vector<int> looped = videoFrameOrder(4, 100, 1.0, false);
+   const std::vector<int> held = videoFrameOrder(4, 100, 1.0, true);
+   check(
+      (looped == std::vector<int>{0, 1, 2, 3, 0, 1, 2, 3, 0, 1}) && (held == std::vector<int>{0, 1, 2, 3, 3, 3, 3, 3, 3, 3}),
+      "a looping animation starts over, one that plays once holds its last frame"
+   );
+}
+
 void testSpineRuntimeExport(const Check& check)
 {
    const auto folder = testTempRoot() / "spine_runtime";
@@ -557,5 +617,6 @@ void testSmoothOutput(const Check& check)
    testAnimatedPng(check);
    testSmoothRender(check);
    testSmoothExports(check);
+   testVideoLength(check);
    testSpineRuntimeExport(check);
 }

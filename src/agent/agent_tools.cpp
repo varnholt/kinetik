@@ -452,7 +452,9 @@ void AgentTools::addProjectTools()
            {"animations", stringListProperty("Optional: only these animations")},
            {"skin", stringProperty("Optional: only this skin")},
            {"folder", stringProperty("Optional: the folder to write into, else the project's export folder")},
-           {"spine_version", stringProperty("Optional: the Spine runtime version the game uses for the spine format, 4.2 or 4.1")}}
+           {"spine_version", stringProperty("Optional: the Spine runtime version the game uses for the spine format, 4.2 or 4.1")},
+           {"video_seconds",
+            numberProperty("Optional: for the video format, loop each animation until its video lasts this many seconds; 0 plays it once")}}
        )},
       [this, formats](const Json& arguments)
       {
@@ -476,6 +478,15 @@ void AgentTools::addProjectTools()
                throw ToolError("no Spine version " + version + "; there are 4.2 and 4.1");
             }
             project.settings.exports.spineVersion = version;
+         }
+         if (arguments.contains("video_seconds"))
+         {
+            const double seconds = arguments["video_seconds"].get<double>();
+            if (seconds < 0)
+            {
+               throw ToolError("video_seconds cannot be negative; 0 plays each animation once");
+            }
+            project.settings.exports.videoSeconds = seconds;
          }
          std::vector<const Animation*> animations;
          for (const Json& name : arguments.value("animations", Json::array()))

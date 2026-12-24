@@ -140,11 +140,21 @@ Bytes frameControl(uint32_t sequence, const Image& frame, double frameMillisecon
 
 bool saveAnimatedPng(const std::filesystem::path& path, const std::vector<Image>& frames, double frameMilliseconds)
 {
+   std::vector<const Image*> pointers;
+   for (const Image& frame : frames)
+   {
+      pointers.push_back(&frame);
+   }
+   return saveAnimatedPng(path, pointers, frameMilliseconds);
+}
+
+bool saveAnimatedPng(const std::filesystem::path& path, const std::vector<const Image*>& frames, double frameMilliseconds)
+{
    if (frames.empty())
    {
       return false;
    }
-   const Bytes first = encodedPng(frames.front());
+   const Bytes first = encodedPng(*frames.front());
    Bytes file(pngSignature.begin(), pngSignature.end());
    appendChunk(file, "IHDR", chunkData(first, "IHDR"));
    Bytes animationControl;
@@ -154,8 +164,8 @@ bool saveAnimatedPng(const std::filesystem::path& path, const std::vector<Image>
    uint32_t sequence = 0;
    for (size_t i = 0; i < frames.size(); ++i)
    {
-      appendChunk(file, "fcTL", frameControl(sequence++, frames[i], frameMilliseconds));
-      const Bytes pixels = chunkData((i == 0) ? first : encodedPng(frames[i]), "IDAT");
+      appendChunk(file, "fcTL", frameControl(sequence++, *frames[i], frameMilliseconds));
+      const Bytes pixels = chunkData((i == 0) ? first : encodedPng(*frames[i]), "IDAT");
       if (i == 0)
       {
          appendChunk(file, "IDAT", pixels);

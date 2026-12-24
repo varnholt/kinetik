@@ -120,6 +120,7 @@ void readExports(const Json& j, ExportSettings& e)
    e.gifScale = j.value("gif_scale", e.gifScale);
    e.smoothScale = j.value("smooth_scale", e.smoothScale);
    e.videoFormat = j.value("video_format", e.videoFormat);
+   e.videoSeconds = j.value("video_seconds", e.videoSeconds);
    readAtlas(j.value("atlas", Json::object()), e.atlas);
    e.pluginFormats = j.value("plugin_formats", e.pluginFormats);
    if (j.contains("gif_background"))
@@ -151,6 +152,7 @@ Json writeExports(const ExportSettings& e)
       {"gif_background", toHexColor(e.gifBackground)},
       {"smooth_scale", e.smoothScale},
       {"video_format", e.videoFormat},
+      {"video_seconds", e.videoSeconds},
       {"atlas", writeAtlas(e.atlas)},
    };
    if (!e.pluginFormats.empty())
