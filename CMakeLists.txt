@@ -8,9 +8,9 @@ set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 
-# A WebAssembly build (emcmake cmake) has the core, the plugins and the tests for now; the editor
-# follows with a WebGL 2 page (issue #99). Tracking people in videos needs ONNX Runtime, which has
-# no browser build here.
+# A WebAssembly build (emcmake cmake) makes the editor a browser page drawn with WebGL 2, and runs
+# the tests in Node.js (issue #99). Tracking people in videos needs ONNX Runtime, which has no
+# browser build here; the AI agent server is a desktop program.
 if(EMSCRIPTEN)
     set(KINETIK_IS_DESKTOP OFF)
 else()
@@ -18,7 +18,7 @@ else()
 endif()
 
 option(KINETIK_BUILD_TESTS "Build the unit tests" ON)
-option(KINETIK_BUILD_EDITOR "Build the editor (needs OpenGL)" ${KINETIK_IS_DESKTOP})
+option(KINETIK_BUILD_EDITOR "Build the editor (needs OpenGL)" ON)
 option(KINETIK_POSE_TRACKING
        "Motion from video: track people in videos (downloads ONNX Runtime and a pose model)"
        ${KINETIK_IS_DESKTOP})
@@ -181,6 +181,8 @@ add_library(
     src/core/stale_frames.h
     src/core/sway.cpp
     src/core/sway.h
+    src/core/thread_count.cpp
+    src/core/thread_count.h
     src/core/transform_constraint.cpp
     src/core/transform_constraint.h
     src/core/transform_constraint_edits.cpp
@@ -391,9 +393,18 @@ else()
 endif()
 
 if(KINETIK_BUILD_EDITOR)
-    FetchContent_MakeAvailable(glfw imgui inter_font icon_font icon_font_headers
-                               portable_file_dialogs)
-    find_package(OpenGL REQUIRED)
+    FetchContent_MakeAvailable(imgui inter_font icon_font icon_font_headers portable_file_dialogs)
+    if(EMSCRIPTEN)
+        # GLFW and WebGL 2 come with Emscripten.
+        add_library(glfw INTERFACE)
+        target_compile_options(glfw INTERFACE --use-port=contrib.glfw3)
+        target_link_options(glfw INTERFACE --use-port=contrib.glfw3)
+        add_library(OpenGL::GL INTERFACE IMPORTED)
+        target_link_options(OpenGL::GL INTERFACE -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2)
+    else()
+        FetchContent_MakeAvailable(glfw)
+        find_package(OpenGL REQUIRED)
+    endif()
 
     # Turns a data file (font, icon) into a generated source file holding its bytes (see
     # cmake/embed_file.cmake).
@@ -426,6 +437,10 @@ if(KINETIK_BUILD_EDITOR)
         ${imgui_SOURCE_DIR}/backends/imgui_impl_opengl3.cpp)
     target_include_directories(imgui_lib PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends)
     target_link_libraries(imgui_lib PUBLIC glfw OpenGL::GL)
+    if(EMSCRIPTEN)
+        # ImGui would pick WebGL 1 for Emscripten by itself.
+        target_compile_definitions(imgui_lib PUBLIC IMGUI_IMPL_OPENGL_ES3)
+    endif()
 
     # The editor without its window, so the tests can check its commands and importers.
     add_library(
@@ -571,9 +586,11 @@ if(KINETIK_BUILD_EDITOR)
     target_include_directories(kinetik_editor PRIVATE ${portable_file_dialogs_SOURCE_DIR})
     target_link_libraries(kinetik_editor PUBLIC kinetik_core kinetik_link kinetik_motion
                                                 kinetik_plugins imgui_lib)
-    # a build run from the source tree finds the examples there
-    target_compile_definitions(kinetik_editor
-                               PRIVATE SOURCE_EXAMPLES_FOLDER="${CMAKE_SOURCE_DIR}/examples")
+    if(KINETIK_IS_DESKTOP)
+        # a build run from the source tree finds the examples there
+        target_compile_definitions(kinetik_editor
+                                   PRIVATE SOURCE_EXAMPLES_FOLDER="${CMAKE_SOURCE_DIR}/examples")
+    endif()
 
     add_executable(kinetik WIN32 src/main.cpp)
     target_link_libraries(kinetik PRIVATE kinetik_editor)
@@ -586,7 +603,27 @@ if(KINETIK_BUILD_EDITOR)
     if(MSVC)
         set_target_properties(kinetik PROPERTIES LINK_FLAGS "/ENTRY:mainCRTStartup")
     endif()
+    if(EMSCRIPTEN)
+        # A page with a full-window canvas and the examples in its files. Threads run on workers
+        # made while the page loads, so background renders start at once (see
+        # src/core/thread_count.cpp for why the page's own thread draws alone).
+        set_target_properties(kinetik PROPERTIES SUFFIX ".html")
+        target_link_options(
+            kinetik
+            PRIVATE
+            --shell-file
+            ${CMAKE_SOURCE_DIR}/web/shell.html
+            --preload-file
+            ${CMAKE_SOURCE_DIR}/examples@/examples
+            -sPTHREAD_POOL_SIZE=navigator.hardwareConcurrency+4)
+        set_property(
+            TARGET kinetik
+            APPEND
+            PROPERTY LINK_DEPENDS ${CMAKE_SOURCE_DIR}/web/shell.html)
+    endif()
+endif()
 
+if(KINETIK_BUILD_EDITOR AND KINETIK_IS_DESKTOP)
     # MCP server: AI agents build and animate characters through a windowless editor
     # (docs/ai-agents.md).
     add_executable(
@@ -678,7 +715,7 @@ if(KINETIK_BUILD_TESTS)
                     ROTATION_CSV_ADDON="$<TARGET_FILE:example_rotation_csv>"
                     WRONG_VERSION_ADDON="$<TARGET_FILE:test_wrong_version>")
     endif()
-    if(KINETIK_BUILD_EDITOR)
+    if(KINETIK_BUILD_EDITOR AND KINETIK_IS_DESKTOP)
         target_sources(kinetik_tests PRIVATE tests/test_agents.cpp tests/test_editor.cpp
                                              src/agent/editor_link.cpp)
         target_link_libraries(kinetik_tests PRIVATE kinetik_editor)
