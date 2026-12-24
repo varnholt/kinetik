@@ -38,11 +38,25 @@ Image videoFrame(const Image& frame, VideoFormat format, Rgba background)
    return canvas;
 }
 
+// The FFmpeg that ships with Kinetik is the LGPL build, which has no x264; it writes MP4 with
+// OpenH264 instead. An installed FFmpeg usually has x264.
+bool hasX264()
+{
+   static const bool hasIt =
+      readAll(programCommand("ffmpeg") + commandText(" -hide_banner -encoders") + discardErrors()).find(" libx264 ") != std::string::npos;
+   return hasIt;
+}
+
 const char* encoderOptions(VideoFormat format)
 {
    // Constant quality, nearly lossless to the eye; WebM's yuva420p keeps the transparency.
-   return (format == VideoFormat::WebM) ? " -c:v libvpx-vp9 -pix_fmt yuva420p -b:v 0 -crf 30 -row-mt 1 "
-                                        : " -c:v libx264 -pix_fmt yuv420p -crf 18 -movflags +faststart ";
+   if (format == VideoFormat::WebM)
+   {
+      return " -c:v libvpx-vp9 -pix_fmt yuva420p -b:v 0 -crf 30 -row-mt 1 ";
+   }
+   // OpenH264 has no constant quality: a high bit rate keeps the sprites sharp.
+   return hasX264() ? " -c:v libx264 -pix_fmt yuv420p -crf 18 -movflags +faststart "
+                    : " -c:v libopenh264 -pix_fmt yuv420p -b:v 20M -movflags +faststart ";
 }
 }  // namespace
 
@@ -84,7 +98,7 @@ std::vector<int> videoFrameOrder(int frameCount, double frameMilliseconds, doubl
 
 bool isFfmpegInstalled()
 {
-   return readAll(commandText("ffmpeg -version") + discardErrors()).starts_with(ffmpegBanner);
+   return readAll(programCommand("ffmpeg") + commandText(" -version") + discardErrors()).starts_with(ffmpegBanner);
 }
 
 std::optional<std::string> saveVideoWithFfmpeg(
@@ -107,13 +121,14 @@ std::optional<std::string> saveVideoWithFfmpeg(
    std::snprintf(
       input,
       sizeof(input),
-      "ffmpeg -v error -nostdin -y -f rawvideo -pix_fmt rgba -s %dx%d -framerate %ld/%ld -i -",
+      " -v error -nostdin -y -f rawvideo -pix_fmt rgba -s %dx%d -framerate %ld/%ld -i -",
       width,
       height,
       microsecondsPerSecond,
       std::lround(frameMilliseconds * microsecondsPerMillisecond)
    );
-   const CommandText command = commandText(input) + commandText(encoderOptions(format)) + quoted(path) + discardOutput();
+   const CommandText command =
+      programCommand("ffmpeg") + commandText(input) + commandText(encoderOptions(format)) + quoted(path) + discardOutput();
    FILE* pipe = openPipe(command, PipeDirection::Write);
    if (pipe == nullptr)
    {

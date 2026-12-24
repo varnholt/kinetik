@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 - 2026-12-24
 
 - Exports in the browser page no longer stall. An export there used to start a few dozen short-lived threads for every picture it drew, and a browser page can start a thread only between two of its frames, so the export moved one picture per frame and sat at "Exporting... 0 %" for minutes whenever the page was busy or the computer slow. Kinetik now starts its drawing threads once and keeps them, in the browser and on the desktop, so a busy page or a slow computer only slows an export down a little.
+- The Windows and Linux downloads include FFmpeg 9.1 (LGPL) in the `ffmpeg` folder, so Motion from video and MP4 and WebM export work without installing FFmpeg. Kinetik uses this copy first and an installed FFmpeg otherwise. MP4s from the included FFmpeg are written with OpenH264.
 - The browser page can be published on GitHub Pages: a new `pages` CI job publishes the page of `main` once the repository variable `PUBLISH_BROWSER_PAGE` is `true` (off until then). The README says how to try the page locally.
 - The browser page opens and saves through the browser. Open project shows the browser's file picker: pick a project, a Spine skeleton with its images, a Photoshop or Aseprite file, or a zip of a project folder. Saving downloads the whole project folder as a zip, which opens again in the page; exports and GIFs download as files (several at once as one zip). The page also runs on hosts that cannot send the cross-origin headers its threads need, such as GitHub Pages, through a small service worker (coi-serviceworker, MIT).
 - A Spine file opened without its Kinetik project file (one exported by Kinetik, or from Spine) gets a sprite cell that fits the whole skeleton in every frame of its animations, with a pixel scale that keeps the sprite about as large as the usual 72 x 48 cell. It used to get that small cell at 16 large pixels per sprite pixel, so `kinetik_cli frame` and the previews cut off big characters such as the boss dragon. Projects with a Kinetik project file keep their cell.

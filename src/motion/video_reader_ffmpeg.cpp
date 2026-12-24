@@ -61,8 +61,9 @@ bool isTurnedQuarter(const nlohmann::json& stream)
 
 std::optional<VideoInfo> probe(const std::filesystem::path& path)
 {
-   const CommandText command = commandText(
-                                  "ffprobe -v error -select_streams v:0 -show_entries "
+   const CommandText command = programCommand("ffprobe") +
+                               commandText(
+                                  " -v error -select_streams v:0 -show_entries "
                                   "stream=width,height,avg_frame_rate,r_frame_rate,duration:stream_side_data=rotation:stream_tags=rotate:"
                                   "format=duration -of json "
                                ) +
@@ -146,7 +147,7 @@ std::expected<std::unique_ptr<VideoReader>, std::string> openWithFfmpeg(const st
    }
    fitFrameSize(info->width, info->height, longestSide);
    const std::string scale = "scale=" + std::to_string(info->width) + ":" + std::to_string(info->height);
-   const CommandText command = commandText("ffmpeg -v error -nostdin -i ") + quoted(path) + commandText(" -vf ") +
+   const CommandText command = programCommand("ffmpeg") + commandText(" -v error -nostdin -i ") + quoted(path) + commandText(" -vf ") +
                                commandText(scale.c_str()) + commandText(" -f rawvideo -pix_fmt rgba -") + discardErrors();
    FILE* pipe = openPipe(command, PipeDirection::Read);
    if (pipe == nullptr)
