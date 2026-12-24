@@ -488,6 +488,8 @@ void testAskBeforeLosingChanges(const Check& check)
    editor.openFile(EXAMPLE_PROJECT_FILE);
    editor.answerUnsavedChanges(UnsavedChangesAnswer::Discard);
    check(editor.project().projectFile() == std::filesystem::path(EXAMPLE_PROJECT_FILE), "Discard opens the other project");
+}
+
 // The Export dialog can write just the animations the artist ticks.
 void testExportOnlyChosenAnimations(const Check& check)
 {
