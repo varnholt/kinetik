@@ -43,6 +43,8 @@ OrderedJson number(double value)
    return value;
 }
 
+}  // namespace
+
 std::vector<std::vector<BoneInfluence>> readInfluences(const OrderedJson& vertices, size_t pointCount, int slotBone)
 {
    std::vector<std::vector<BoneInfluence>> influences;
@@ -73,20 +75,24 @@ std::vector<std::vector<BoneInfluence>> readInfluences(const OrderedJson& vertic
    return influences;
 }
 
-bool followsOnlyBone(const Mesh& mesh, int bone)
+namespace
+{
+bool followsOnlyBone(const std::vector<std::vector<BoneInfluence>>& influences, int bone)
 {
    return std::ranges::all_of(
-      mesh.influences,
+      influences,
       [bone](const std::vector<BoneInfluence>& point)
       { return (point.size() == 1) && (point.front().bone == bone) && (point.front().weight == 1.0); }
    );
 }
 
-OrderedJson writtenVertices(const Mesh& mesh, int slotBone)
+}  // namespace
+
+OrderedJson writtenVertices(const std::vector<std::vector<BoneInfluence>>& influences, int slotBone)
 {
    OrderedJson vertices = OrderedJson::array();
-   const bool isPlain = followsOnlyBone(mesh, slotBone);
-   for (const auto& point : mesh.influences)
+   const bool isPlain = followsOnlyBone(influences, slotBone);
+   for (const auto& point : influences)
    {
       if (!isPlain)
       {
@@ -109,6 +115,8 @@ OrderedJson writtenVertices(const Mesh& mesh, int slotBone)
    return vertices;
 }
 
+namespace
+{
 void writeGeometry(const Mesh& mesh, int slotBone, OrderedJson& out)
 {
    OrderedJson uvs = OrderedJson::array();
@@ -119,7 +127,7 @@ void writeGeometry(const Mesh& mesh, int slotBone, OrderedJson& out)
    }
    out["uvs"] = uvs;
    out["triangles"] = mesh.triangles;
-   out["vertices"] = writtenVertices(mesh, slotBone);
+   out["vertices"] = writtenVertices(mesh.influences, slotBone);
    out["hull"] = mesh.hullLength;
    if (mesh.edges.empty())
    {

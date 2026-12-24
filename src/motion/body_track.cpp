@@ -23,6 +23,25 @@ BodyFrame bodyAt(const BodyTrack& track, double seconds)
    return body;
 }
 
+BodyTrack inScene(const BodyTrack& track)
+{
+   BodyTrack scene = track;
+   scene.backgroundShift.clear();
+   for (size_t i = 0; i < std::min(scene.frames.size(), track.backgroundShift.size()); ++i)
+   {
+      for (JointSample& joint : scene.frames[i].joints)
+      {
+         joint.position = joint.position - track.backgroundShift[i];
+      }
+   }
+   return scene;
+}
+
+bool hasCameraMoved(const BodyTrack& track)
+{
+   return std::ranges::any_of(track.backgroundShift, [](Vec2 shift) { return shift != Vec2{}; });
+}
+
 const std::vector<Bone2d>& stickFigure()
 {
    static const std::vector<Bone2d> lines = {

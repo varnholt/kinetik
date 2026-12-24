@@ -9,6 +9,12 @@
 // True for the picture attachments the rig holds: regions, meshes and linked meshes.
 bool isPictureAttachment(const OrderedJson& attachment);
 
+// Spine's vertex list: plain x, y pairs in the slot bone's space, or per point its bones with
+// their x, y and weight. Reads `pointCount` points; writes plain pairs when every point follows only
+// `slotBone`.
+std::vector<std::vector<BoneInfluence>> readInfluences(const OrderedJson& vertices, size_t pointCount, int slotBone);
+OrderedJson writtenVertices(const std::vector<std::vector<BoneInfluence>>& influences, int slotBone);
+
 // Reads the mesh (or the link of a linked mesh) of `json` into `attachment`; `slotBone` is the
 // bone of the slot it is in. A linked mesh gets its mesh later, from the mesh it links to.
 void readMesh(const OrderedJson& json, int slotBone, RegionAttachment& attachment);

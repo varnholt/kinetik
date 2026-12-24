@@ -29,6 +29,11 @@ Press **R** (or the **Rig** button) to build or fix the character.
 keeps a boot its size under a squashed shin; **Position only** keeps a head upright while the body
 leans. These are Spine's transform modes and are saved as such.
 
+**Copy transform** in Properties makes the selected bone copy another bone's movement, like a sword
+that stays in a hand. Nothing jumps: the bone follows the other one's changes from where it is.
+Sliders set how much of the turning, moving, scaling and shearing it copies; key them while
+animating to let go of the hand. **Stop copying** frees the bone again.
+
 Saved as Spine JSON with the images, so Spine runtimes can load it.
 
 ## Auto-rig

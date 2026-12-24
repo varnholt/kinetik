@@ -10,6 +10,7 @@
 #include "core/path_edits.h"
 #include "core/slot_edits.h"
 #include "core/sway.h"
+#include "core/transform_constraint_edits.h"
 
 namespace
 {
@@ -183,6 +184,7 @@ void reorderBones(Project& project, const std::vector<int>& order)
       ik.target = newIndex[ik.target];
    }
    renumberPathBones(rig, newIndex);
+   renumberTransformConstraintBones(rig, newIndex);
    for (PhysicsConstraintData& physics : rig.physicsConstraints)
    {
       physics.bone = newIndex[physics.bone];
@@ -327,6 +329,7 @@ WorldPose setupWorldWithoutIk(const Rig& rig)
    Rig withoutIk = rig;
    withoutIk.ikConstraints.clear();
    withoutIk.pathConstraints.clear();
+   withoutIk.transformConstraints.clear();
    return solveWorld(withoutIk, setupPose(withoutIk));
 }
 
@@ -557,6 +560,7 @@ void deleteBone(Project& project, int bone)
       }
    }
    detachPathsFromBone(project, current, parent);
+   detachTransformConstraintsFromBone(project, current);
    reorderBones(project, allIndicesExcept(rig.bones.size(), [current](int b) { return b == current; }));
 }
 
