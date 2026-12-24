@@ -97,7 +97,7 @@ void PreviewPanel::show(Editor& editor, const std::vector<MixTrack>& tracks, dou
    _isTabSelectRequested = true;
    _seconds = seconds;
    _isPlaying = false;
-   _isFocusRequested = true;
+   editor.bringToFront(windowName);
 }
 
 MixSetup PreviewPanel::shownMix(Editor& editor) const
@@ -143,13 +143,7 @@ void PreviewPanel::dragMix(Editor& editor, bool isChanged, const char* label, co
 
 void PreviewPanel::draw(Editor& editor)
 {
-   if (_isFocusRequested)
-   {
-      ImGui::SetNextWindowFocus();
-   }
    const bool isOpen = ImGui::Begin(windowName);
-   // A docked tab only comes to the front once its dock is set up, so ask until it shows.
-   _isFocusRequested = _isFocusRequested && !(isOpen && !ImGui::IsWindowAppearing());
    if (!isOpen || animationsOf(editor).empty())
    {
       if (isOpen)
