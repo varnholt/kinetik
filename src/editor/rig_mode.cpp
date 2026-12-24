@@ -370,7 +370,7 @@ void Editor::registerRigCommands()
    };
 
    addCommand("Rig mode: build the character from images", "R", ImGuiKey_R, [this] { toggleRigMode(); }, hasProjectCheck);
-   addCommand("New character", "", 0, [this] { newCharacter(); }, [] { return true; });
+   addCommand("New character", "Ctrl+N", ImGuiMod_Ctrl | ImGuiKey_N, [this] { newCharacter(); }, [] { return true; });
    addCommand("Add images as parts...", "", 0, [this] { chooseImagesToAdd(); }, hasProjectCheck);
    addCommand(
       "Arrange tool (move parts, their joints and bones)",

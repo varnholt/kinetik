@@ -315,7 +315,7 @@ void PixelPanel::handleZoomInput(const CellLayout& cell, int panes, ImVec2 size)
    }
 }
 
-// The puppet's sprite, with the neighbouring frames as onion skins.
+// The character's sprite, with the neighbouring frames as onion skins.
 void PixelPanel::drawSpritePane(Editor& editor, ImDrawList* draw, ImVec2 pane, ImVec2 spriteSize, ImU32 background)
 {
    const ImVec2 paneMax{pane.x + spriteSize.x, pane.y + spriteSize.y};

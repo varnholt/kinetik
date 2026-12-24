@@ -6,7 +6,7 @@ ExportTask::~ExportTask()
    join();
 }
 
-void ExportTask::start(Project project, std::vector<int> skins, std::vector<const Exporter*> chosen)
+void ExportTask::start(Project project, std::set<std::string> animationNames, std::vector<int> skins, std::vector<const Exporter*> chosen)
 {
    cancel();
    join();
@@ -23,12 +23,15 @@ void ExportTask::start(Project project, std::vector<int> skins, std::vector<cons
       _isRunning = true;
    }
    _thread = std::thread(
-      [this, skins = std::move(skins), chosen = std::move(chosen)]
+      [this, animationNames = std::move(animationNames), skins = std::move(skins), chosen = std::move(chosen)]
       {
          std::vector<const Animation*> animations;
          for (const Animation& animation : _project->spine.animations)
          {
-            animations.push_back(&animation);
+            if (animationNames.contains(animation.name))
+            {
+               animations.push_back(&animation);
+            }
          }
          ExportReport report = exportAnimations(*_project, animations, skins, chosen, _progress);
          const std::lock_guard lock(_mutex);

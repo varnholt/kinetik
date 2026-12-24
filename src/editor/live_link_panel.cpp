@@ -184,6 +184,17 @@ void LiveLinkPanel::drawPopup(Editor& editor)
       setOn(editor, isLinkOn);
    }
    ui::hint("Games with a live link client (Godot, Unity, C++) get the character after every edit and follow the animation you show.");
+   drawSettings(editor);
+   for (const std::string& name : _server.clientNames())
+   {
+      ImGui::BulletText("%s", name.c_str());
+   }
+   ImGui::PopTextWrapPos();
+   ImGui::EndPopup();
+}
+
+void LiveLinkPanel::drawSettings(Editor& editor) const
+{
    LinkSettings settings = editor.userSettings().link;
    int port = settings.port;
    ImGui::BeginDisabled(isOn());
@@ -193,6 +204,10 @@ void LiveLinkPanel::drawPopup(Editor& editor)
    }
    ImGui::Checkbox("Allow games on other computers", &settings.isOpenToNetwork);
    ImGui::EndDisabled();
+   if (isOn())
+   {
+      ui::hint("Turn the live link off to change the port or who may connect.");
+   }
    if (settings.isOpenToNetwork)
    {
       ui::hint("Anyone on your network can then connect and read the character.");
@@ -203,10 +218,4 @@ void LiveLinkPanel::drawPopup(Editor& editor)
       "Only agents on this computer can edit, also when games on other computers may connect."
    );
    setSettings(editor, settings);
-   for (const std::string& name : _server.clientNames())
-   {
-      ImGui::BulletText("%s", name.c_str());
-   }
-   ImGui::PopTextWrapPos();
-   ImGui::EndPopup();
 }
