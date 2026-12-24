@@ -4,6 +4,7 @@
 
 #include "agent/agent_arguments.h"
 #include "core/cycle_tools.h"
+#include "core/retarget.h"
 #include "core/rig_building.h"
 #include "editor/editor.h"
 #include "editor/example_gallery.h"
@@ -35,6 +36,44 @@ const char* contextName(CommandContext context)
          break;
    }
    return "everywhere";
+}
+
+const char* matchReasonName(BoneMatchReason reason)
+{
+   switch (reason)
+   {
+      case BoneMatchReason::Name:
+         return "same name";
+      case BoneMatchReason::SimilarName:
+         return "name of the same body part and side";
+      case BoneMatchReason::Hierarchy:
+         return "place in the skeleton and direction";
+      case BoneMatchReason::IkTarget:
+         return "target of a matched IK chain";
+      case BoneMatchReason::Position:
+         return "drawn in the same place";
+      case BoneMatchReason::Picked:
+         return "chosen";
+      case BoneMatchReason::None:
+         break;
+   }
+   return "no match: keeps its setup pose";
+}
+
+// How the bones of `target` copy the bones of `source`, as agents read it.
+Json describeMapping(const Rig& source, const Rig& target, const BoneMapping& mapping)
+{
+   Json bones = Json::array();
+   for (size_t i = 0; i < target.bones.size(); ++i)
+   {
+      const int sourceBone = mapping.sourceOf[i];
+      bones.push_back(
+         {{"bone", target.bones[i].name},
+          {"copies", (sourceBone >= 0) ? Json(source.bones[static_cast<size_t>(sourceBone)].name) : Json()},
+          {"why", matchReasonName(mapping.reasons[i])}}
+      );
+   }
+   return {{"mirrored", mapping.isMirrored}, {"bones", bones}};
 }
 
 bool canAgentRun(const Command& command)
@@ -554,6 +593,68 @@ void AgentTools::addAnimationTools()
       {
          _editor.deleteAnimation(animationNamed(openProject(_editor), arguments.at("animation").get<std::string>()));
          return textResult(editorReport(_editor));
+      }
+   );
+   add(
+      {"copy_animations",
+       "Copies animations of another character (a .kinetik.json project or a Spine .json skeleton) onto the open one, fitted "
+       "to its proportions, like the editor's Copy animations. Bones are matched by name, by where they are drawn and by their "
+       "place in the skeleton; a character drawn facing the other way gets mirrored motions. Answers how each bone matched and "
+       "what was skipped. Copies replace animations of the same name; undo takes them back.",
+       objectSchema(
+          {{"from", stringProperty("The other character's file")},
+           {"animations", stringListProperty("Optional: only these of its animations, else all")},
+           {"mirrored", booleanProperty("Optional: mirror the motions (true) or not (false), else read from the drawings")},
+           {"matches",
+            {{"type", "object"},
+             {"additionalProperties", {{"type", "string"}}},
+             {"description", "Optional: fixes for the matching, {\"bone of this character\": \"bone of the other\"}; an empty name for none"
+             }}},
+           {"preview", booleanProperty("Optional: only answer how the bones match, change nothing")}},
+          {"from"}
+       )},
+      [this](const Json& arguments)
+      {
+         Project& project = openProject(_editor);
+         const std::string from = arguments.at("from").get<std::string>();
+         const auto source = Project::open(from);
+         if (!source)
+         {
+            throw ToolError("could not open " + from + ": " + source.error());
+         }
+         const Rig& sourceRig = source->spine.rig;
+         const std::optional<bool> isMirrored =
+            arguments.contains("mirrored") ? std::optional<bool>(arguments["mirrored"].get<bool>()) : std::nullopt;
+         BoneMapping mapping = matchBones(sourceRig, project.spine.rig, isMirrored);
+         for (const auto& [bone, sourceBone] : arguments.value("matches", Json::object()).items())
+         {
+            const std::string sourceName = sourceBone.get<std::string>();
+            mapping.pick(boneNamed(project.spine.rig, bone), sourceName.empty() ? -1 : boneNamed(sourceRig, sourceName));
+         }
+         std::vector<Animation> chosen;
+         for (const Json& name : arguments.value("animations", Json::array()))
+         {
+            chosen.push_back(source->spine.animations[static_cast<size_t>(animationNamed(*source, name.get<std::string>()))]);
+         }
+         if (!arguments.contains("animations"))
+         {
+            chosen = source->spine.animations;
+         }
+         Json answer = describeMapping(sourceRig, project.spine.rig, mapping);
+         RetargetResult result = retargetAnimations(sourceRig, chosen, project.spine.rig, mapping);
+         answer["notes"] = result.notes;
+         if (arguments.value("preview", false))
+         {
+            return textResult(answer.dump(1));
+         }
+         Json copied = Json::array();
+         for (const Animation& animation : result.animations)
+         {
+            copied.push_back(animation.name);
+         }
+         _editor.edit("copy animations", [&] { applyRetarget(project.spine.rig, project.spine.animations, std::move(result)); });
+         answer["copied"] = copied;
+         return textResult(answer.dump(1));
       }
    );
 }

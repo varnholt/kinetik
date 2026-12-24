@@ -75,6 +75,7 @@ private:
    std::vector<char> _isChosen;  // by source animation
 
    BoneMapping _mapping;
+   std::optional<bool> _mirrorChoice;  // set by the artist; else read from the drawings
    bool _isMappingStale = true;
    std::optional<int> _pickedBone;  // a bone of this character waiting for its match
    RetargetResult _result;
