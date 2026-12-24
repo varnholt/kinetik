@@ -1814,6 +1814,7 @@ int main(int argc, char** argv)
    testSmoothOutput(check);
    testRetarget(check);
    testAutoRig(check);
+   testFingerTracking(check);
    testLiveLink(check);
    testActOut(check);
    testPlugins(check);

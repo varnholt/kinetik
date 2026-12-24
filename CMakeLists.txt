@@ -295,6 +295,8 @@ add_library(
     src/motion/camera.h
     src/motion/camera_pan.cpp
     src/motion/camera_pan.h
+    src/motion/hand_crop.cpp
+    src/motion/hand_crop.h
     src/motion/key_reduction.cpp
     src/motion/key_reduction.h
     src/motion/live_follow.cpp
@@ -349,8 +351,9 @@ endif()
 if(KINETIK_POSE_TRACKING)
     target_sources(kinetik_motion PRIVATE src/motion/pose_detector_onnx.cpp)
     target_link_libraries(kinetik_motion PRIVATE onnxruntime)
-    target_compile_definitions(kinetik_motion
-                               PRIVATE POSE_MODEL_FILE_NAME="${POSE_MODEL_FILE_NAME}")
+    target_compile_definitions(
+        kinetik_motion PRIVATE POSE_MODEL_FILE_NAME="${POSE_MODEL_FILE_NAME}"
+                               HAND_MODEL_FILE_NAME="${HAND_MODEL_FILE_NAME}")
     target_compile_definitions(kinetik_motion PUBLIC KINETIK_HAS_POSE_TRACKING)
 else()
     target_sources(kinetik_motion PRIVATE src/motion/pose_detector_unavailable.cpp)
@@ -591,6 +594,7 @@ if(KINETIK_BUILD_TESTS)
         tests/test_act_out.cpp
         tests/test_auto_rig.cpp
         tests/test_bone_transforms.cpp
+        tests/test_fingers.cpp
         tests/test_live_link.cpp
         tests/test_main.cpp
         tests/test_meshes.cpp
