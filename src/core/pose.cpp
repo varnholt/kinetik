@@ -264,12 +264,17 @@ void applyTransformConstraint(const Rig& rig, Pose& pose, WorldPose& world, int 
    updateBelow(rig, pose, world, data.bones);
 }
 
-// Runs FK and all constraints; `pose` receives the constrained local transforms.
-WorldPose solveInPlace(const Rig& rig, Pose& pose)
+// Runs FK and all constraints; `pose` receives the constrained local transforms. Physics
+// constraints run only with a `physicsStep`; a solved pose gets FK only.
+WorldPose solveInPlace(const Rig& rig, Pose& pose, PhysicsStep* physicsStep = nullptr)
 {
    WorldPose world;
    world.bones.resize(rig.bones.size());
    updateWorld(rig, pose, world, -1);
+   if (pose.isSolved)
+   {
+      return world;
+   }
    for (const ConstraintStep& step : rig.constraintSolveOrder())
    {
       switch (step.kind)
@@ -282,6 +287,12 @@ WorldPose solveInPlace(const Rig& rig, Pose& pose)
             break;
          case ConstraintStep::Kind::Path:
             applyPathConstraint(rig, pose, world, step.index);
+            break;
+         case ConstraintStep::Kind::Physics:
+            if (physicsStep != nullptr)
+            {
+               physicsStep->run(step.index, pose, world);
+            }
             break;
       }
    }
@@ -447,6 +458,13 @@ Pose bakeIk(const Rig& rig, const Pose& pose)
 WorldPose solveAndBakeIk(const Rig& rig, Pose& pose)
 {
    return solveInPlace(rig, pose);
+}
+
+WorldPose solveWithPhysics(const Rig& rig, Pose& pose, PhysicsStep& physicsStep)
+{
+   WorldPose world = solveInPlace(rig, pose, &physicsStep);
+   pose.isSolved = true;
+   return world;
 }
 
 void updateWorldBelow(const Rig& rig, const Pose& pose, WorldPose& world, int bone)
