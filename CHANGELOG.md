@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Changes in the **Export** dialog and in the pixel preview settings (pixel conversion, reference sheet) can be undone, mark the project unsaved, and are written by **Save**. They used to be lost when the window closed without saving, and Undo skipped them.
 - **Rig > Bend > Detail** shows the detail the picked mesh was cut at, and it is saved with the project. A mesh with points placed by hand or read from a Spine file shows "hand-placed points", and letting go of the slider asks before cutting it again. It used to show one value for every mesh and replace hand-placed points without a word.
 - Bones can be sheared, as in Spine: **Shear** in Properties leans a bone's length and width by degrees. Shear in the setup pose and shear keys in animations are drawn, keyed, shown in the timeline and saved to Spine files. Agents can key it with `set_keys` (`shear`). Before, shear in Spine files was ignored when drawing.
 - Bones support all of Spine's transform modes: everything, position only, no rotation, no scale, and no scale or mirroring. Pick one under **Inherits** in Properties, or with the agent tool `set_bone_inherit`. Spine files keep them on save, under `inherit` for Spine 4.2 and `transform` for older files. Before, only "no scale" worked: "no scale or mirroring" was drawn as "no scale", and the other modes as normal bones. "No scale" bones now follow Spine's math exactly, which can turn them slightly differently under a parent with uneven scale.

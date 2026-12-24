@@ -40,7 +40,9 @@ void PixelPanel::draw(Editor& editor)
    const bool isVisible = ImGui::Begin(windowName, &_isOpen, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
    // A docked tab only comes to the front once its dock is set up, so ask until it shows.
    _isFrontRequested = _isFrontRequested && !(isVisible && !ImGui::IsWindowAppearing());
+   editor.beginSettingsWidgets();
    drawHeader(editor);
+   editor.endSettingsWidgets("pixel preview settings");
    const CellLayout cell = editor.cell();
    const ImVec2 available = ImGui::GetContentRegionAvail();
    // The real-size sprite only gets its own row when that does not cost the preview a zoom step.
