@@ -50,10 +50,7 @@ std::map<int, Json> runServer(const std::filesystem::path& folder, const std::ve
       }
    }
    // --port 0: never an editor the person running the tests has open
-   CommandText command = quoted(KINETIK_MCP_FILE) + commandText(" --port 0 < ") + quoted(input);
-#ifdef _WIN32
-   command = L"\"" + command + L"\"";  // cmd.exe takes off the outer quotes of a line that starts with one
-#endif
+   const CommandText command = quoted(KINETIK_MCP_FILE) + commandText(" --port 0 < ") + quoted(input);
    std::map<int, Json> answers;
    std::istringstream output(readAll(command));
    for (std::string line; std::getline(output, line);)

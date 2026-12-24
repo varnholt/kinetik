@@ -119,6 +119,7 @@ jobs:
           # a pinned build, checked against its SHA-256. No pinned LGPL build exists for macOS.
           if [ "${{ matrix.name }}" != macos ]; then
             python3 tools/fetch_ffmpeg.py ${{ matrix.name }} kinetik/ffmpeg
+            kinetik/ffmpeg/bin/ffmpeg${{ matrix.exe }} -hide_banner -version | head -n 1
           fi
           if [ "${{ matrix.name }}" = windows ]; then
             7z a -tzip kinetik-${{ matrix.name }}.zip kinetik > /dev/null
