@@ -14,7 +14,14 @@ struct BoneLocal
    Vec2 position;
    double rotation = 0;
    Vec2 scale{1, 1};
+   Vec2 shear;  // degrees, as BoneData::shear
 };
+
+// The bone's transform in the setup pose.
+inline BoneLocal setupLocal(const BoneData& bone)
+{
+   return {bone.position, bone.rotation, bone.scale, bone.shear};
+}
 
 // The world transform of a bone with `local` below a parent with world transform `parent`, taking
 // what `mode` lets it inherit, as the Spine runtimes compute it. A root bone has the identity as
@@ -22,7 +29,7 @@ struct BoneLocal
 Affine boneWorld(TransformMode mode, const Affine& parent, const BoneLocal& local);
 
 // The local transform that gives a bone the world transform `world` below `parent`: the inverse
-// of boneWorld. Exact for bones whose world transform is not sheared.
+// of boneWorld. As in Spine, a lean of the axes comes back as shear y; shear x stays 0.
 BoneLocal boneLocalFromWorld(TransformMode mode, const Affine& parent, const Affine& world);
 
 // True if the bone turns the other way when its parent is mirrored.
