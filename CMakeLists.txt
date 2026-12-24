@@ -220,12 +220,16 @@ add_library(
     src/io/project_settings.h
     src/io/psd_reader.cpp
     src/io/psd_reader.h
+    src/io/spine_binary.cpp
+    src/io/spine_binary.h
     src/io/spine_json.cpp
     src/io/spine_json.h
     src/io/spine_mesh_json.cpp
     src/io/spine_mesh_json.h
     src/io/spine_paths.cpp
     src/io/spine_paths.h
+    src/io/spine_skeleton_file.cpp
+    src/io/spine_skeleton_file.h
     src/io/spine_transform_constraints.cpp
     src/io/spine_transform_constraints.h
     src/pixel/frame_renderer.cpp
@@ -618,6 +622,7 @@ if(KINETIK_BUILD_TESTS)
         tests/test_sequences.cpp
         tests/test_slot_keys.cpp
         tests/test_smooth_output.cpp
+        tests/test_spine_binary.cpp
         tests/test_transform_constraints.cpp)
     target_link_libraries(kinetik_tests PRIVATE kinetik_core kinetik_link kinetik_motion
                                                 kinetik_plugins)

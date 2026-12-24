@@ -38,13 +38,16 @@ std::vector<FileFilter> filtersFor(FileChoice choice)
    switch (choice)
    {
       case FileChoice::ProjectOrDrawing:
-         return {{"Projects, Spine skeletons and layered drawings (*.json, *.psd, *.aseprite)", "*.json *.psd *.aseprite *.ase"}, allFiles};
+         return {
+            {"Projects, Spine skeletons and layered drawings (*.json, *.skel, *.psd, *.aseprite)", "*.json *.skel *.psd *.aseprite *.ase"},
+            allFiles
+         };
       case FileChoice::LayeredDrawing:
          return {{"Photoshop and Aseprite files (*.psd, *.aseprite)", "*.psd *.aseprite *.ase"}, allFiles};
       case FileChoice::PartImages:
          return {{"PNG images (*.png)", "*.png"}};
       case FileChoice::Skeleton:
-         return {{"Spine skeleton (*.json)", "*.json"}};
+         return {{"Spine skeleton (*.json)", "*.json"}, {"Spine binary skeleton (*.skel)", "*.skel"}};
       case FileChoice::CopyFolder:
          return {{"A new folder for the copy", "*."}};
       case FileChoice::CharacterPicture:

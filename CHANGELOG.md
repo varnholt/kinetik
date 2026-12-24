@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Spine binary skeletons (`.skel`, the format of Spine 4.2) open like Spine JSON files: from the start screen, File > Open or by dropping them on the window. Save As offers **Spine binary skeleton (*.skel)**; a character saved that way keeps saving in the binary format. Agents open and save them with `open_project` and `save_project`.
 - **Motion from video** tracks fingers. When the character has bones named hand, thumb, index, middle, ring or little (pinky), a second model looks at each hand, and those bones turn with the filmed hand and fingers; a finger's child bones follow its further segments. A new **Hands and fingers** list sets them by hand. Characters without such bones are tracked as before, as fast as before.
 - Paths can be reshaped on single frames, as in Spine: pick the **Push tool** (D) and drag a point or handle of a path; the chain that follows it moves along. The keys show in the dopesheet as "<path> path", can be moved, eased, deleted and undone, and are saved as Spine path deform keys. Spine files with path deform keys now play them; they used to be read and then ignored. AI agents get `push_path_point`.
 - Paths work in every skin. A skin from a Spine file can hold its own version of a path, and the chain follows the path of the skin shown, in the editor and in exports. Skin paths are kept and saved back to Spine JSON; dragging a path's points in Rig mode changes the path of the skin shown.
