@@ -4,6 +4,7 @@
 
 - macOS and Linux use the system's open and save dialogs, with the same file kinds as on Windows. Linux needs zenity or kdialog; without them Kinetik still asks for the path itself.
 - **Show folder** after an export opens the folder on macOS and Linux too. Where the system cannot open folders, the link is hidden.
+- **Export**: **Both directions** and **Merge repeated frames** moved under **Pixel art** and are greyed out without a pixel art format, because only pixel art exports use them. They used to sit under the general options, which looked as if Spine, PNG and video exports were mirrored too.
 - A new character starts with neutral export settings: no animation name prefix, no palette or grid marker, and the engine file points at the character's own sprite sheet. It used to start with the player example's `player_` prefix, `data/sprites/spriteset.png`, `palette.json` and `grid_marker`.
 - In **Properties > Colour**, enable **Tint black** and pick a shadow colour for a part. It applies across all frames and saves as Spine's `dark` slot colour.
 - Live camera supports AVFoundation on macOS and cameras that deliver MJPEG on Linux.
