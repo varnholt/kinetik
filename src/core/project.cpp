@@ -36,6 +36,18 @@ std::filesystem::file_time_type modificationTime(const std::filesystem::path& pa
    return std::filesystem::last_write_time(path, ignored);
 }
 
+// The link to `file` from `folder`, for a link that was `link` before. Absolute links and links to
+// files that are not there stay as they are: a palette that was never made is looked for next to
+// the project.
+std::string linkFrom(const std::filesystem::path& folder, const std::filesystem::path& file, const std::string& link)
+{
+   if (link.empty() || std::filesystem::path(link).is_absolute() || !std::filesystem::exists(file))
+   {
+      return link;
+   }
+   return std::filesystem::proximate(file, folder).generic_string();
+}
+
 // True if `file` exists and holds a picture other than `image`.
 bool isOtherImage(const std::filesystem::path& file, const Image& image)
 {
@@ -122,7 +134,11 @@ Project Project::create(const std::filesystem::path& projectFile, const std::str
 void Project::moveTo(const std::filesystem::path& projectFile, const std::string& skeletonName)
 {
    const Project placed = create(projectFile, skeletonName);
+   const std::filesystem::path layerSourceFile = resolve(settings.layerSource.file);
+   const std::filesystem::path paletteFile = resolve(settings.pixel.palette);
    _projectFile = placed._projectFile;
+   settings.layerSource.file = linkFrom(_projectFile.parent_path(), layerSourceFile, settings.layerSource.file);
+   settings.pixel.palette = linkFrom(_projectFile.parent_path(), paletteFile, settings.pixel.palette);
    settings.skeleton = placed.settings.skeleton;
    settings.exports.sheetName = placed.settings.exports.sheetName;
    spine.imagesFolder = placed.spine.imagesFolder;

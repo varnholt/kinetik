@@ -1361,6 +1361,14 @@ void testRigSaving()
       moved.save() && std::filesystem::exists(folder / "elsewhere" / "hero_images" / "torso.png"),
       "a character saved somewhere else takes its images along"
    );
+   std::ofstream(folder / "hero.psd") << "layers";
+   Project linked = *opened;
+   linked.settings.layerSource.file = "hero.psd";
+   linked.moveTo(folder / "elsewhere" / "hero.kinetik.json", "hero.json");
+   check(
+      std::filesystem::equivalent(linked.resolve(linked.settings.layerSource.file), folder / "hero.psd"),
+      "a character saved somewhere else still finds its layered file"
+   );
 }
 
 void testMixSetups()
