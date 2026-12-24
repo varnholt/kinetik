@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Closing the window, opening another project, example or recent file, dropping a project file or starting a new character asks **Save**, **Discard** or **Cancel** when the open project has unsaved changes. They used to be lost without a word.
 - Plugins reach further. Scripts key the image a part shows, its colour and events, and add or remove skins, give a part its own image in a skin and add events; `app.project()` also reads part images and colours, events, and the image, colour and event keys. Compiled add-ons (plugin interface 2) add commands, importers and panels, and read and change the project with the same calls; add-ons made for interface 1 still load. New examples: `hit_flash.lua` and the `rotation_csv` add-on.
 - Meshes: **Rig > Bend > Bones** lists the bones a mesh follows, with buttons to add and remove one. Select points with the mesh tool (click, Shift+click) to see and type each bone's exact weight. The weight brush lists only the mesh's bones and can pick one on the stage (crosshair button or Alt+click). AI agents get `set_mesh_bones` and `set_mesh_weight`.
 - Changes in the **Export** dialog and in the pixel preview settings (pixel conversion, reference sheet) can be undone, mark the project unsaved, and are written by **Save**. They used to be lost when the window closed without saving, and Undo skipped them.
@@ -31,6 +32,7 @@
 - MCP adds `show_skin`, `set_mesh`, `add_path`, `follow_path` and `editor_screenshot`. The screenshot requires a visible editor with live editing enabled.
 
 - **Motion from video** handles a camera that pans to follow the person: the background is measured frame by frame, so with **Travel** set to moving the character walks as far as the person did. It used to stay on the spot, because the person stayed in the middle of the picture.
+- **Save As** to another folder keeps the reference sheet and its animation list linked, through relative paths. Images in subfolders (`arms/left`) are saved along too; the save used to fail on them.
 - **Motion from video** keys ease: keys sit at the turns of a move, and a bezier curve between them follows the video. A swing needs less than half as many keys as before, and they are easier to edit by hand.
 
 - Zooming the stage with the mouse wheel keeps the point under the cursor in place.
