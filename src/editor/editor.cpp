@@ -231,6 +231,11 @@ void Editor::setIkUniform(int constraint, bool isUniform)
    edit("change IK", [&] { _project->spine.rig.ikConstraints[constraint].uniform = isUniform; });
 }
 
+void Editor::setBoneTransformMode(int bone, TransformMode mode)
+{
+   edit("change what " + _project->spine.rig.bones[bone].name + " inherits", [&] { _project->spine.rig.bones[bone].transform = mode; });
+}
+
 int Editor::selectedIkConstraint() const
 {
    return hasProject() ? _project->spine.rig.ikConstraintFor(_selectedBone) : -1;
