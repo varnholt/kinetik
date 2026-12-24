@@ -196,9 +196,14 @@ void Project::moveTo(const std::filesystem::path& projectFile, const std::string
    const Project placed = create(projectFile, skeletonName);
    const std::filesystem::path layerSourceFile = resolve(settings.layerSource.file);
    const std::filesystem::path paletteFile = resolve(settings.pixel.palette);
+   const std::filesystem::path referenceSheet = resolve(settings.reference.sheet);
+   const std::filesystem::path referenceAnimations = resolve(settings.reference.animations);
    _projectFile = placed._projectFile;
-   settings.layerSource.file = linkFrom(_projectFile.parent_path(), layerSourceFile, settings.layerSource.file);
-   settings.pixel.palette = linkFrom(_projectFile.parent_path(), paletteFile, settings.pixel.palette);
+   const std::filesystem::path folder = _projectFile.parent_path();
+   settings.layerSource.file = linkFrom(folder, layerSourceFile, settings.layerSource.file);
+   settings.pixel.palette = linkFrom(folder, paletteFile, settings.pixel.palette);
+   settings.reference.sheet = linkFrom(folder, referenceSheet, settings.reference.sheet);
+   settings.reference.animations = linkFrom(folder, referenceAnimations, settings.reference.animations);
    settings.skeleton = placed.settings.skeleton;
    settings.exports.sheetName = placed.settings.exports.sheetName;
    spine.imagesFolder = placed.spine.imagesFolder;
@@ -265,12 +270,18 @@ bool Project::saveChangedImages() const
    {
       return true;
    }
-   std::error_code error;
-   std::filesystem::create_directories(spine.imagesFolder, error);
    for (const std::string& name : _unsavedImages)
    {
       const auto it = _images.find(name);
-      if ((it != _images.end()) && !savePng(*it->second, spine.imagesFolder / (name + ".png")))
+      if (it == _images.end())
+      {
+         continue;
+      }
+      // an image name may hold folders ("arms/left"), as Spine attachment paths do
+      const std::filesystem::path file = spine.imagesFolder / (name + ".png");
+      std::error_code error;
+      std::filesystem::create_directories(file.parent_path(), error);
+      if (!savePng(*it->second, file))
       {
          return false;
       }

@@ -268,6 +268,8 @@ add_library(
     src/plugins/plugin.cpp
     src/plugins/plugin.h
     src/plugins/plugin_api.h
+    src/plugins/plugin_edits.cpp
+    src/plugins/plugin_edits.h
     src/plugins/plugin_exporter.cpp
     src/plugins/plugin_exporter.h
     src/plugins/plugin_manager.cpp
@@ -606,12 +608,15 @@ if(KINETIK_BUILD_TESTS)
         tests/test_transform_constraints.cpp)
     target_link_libraries(kinetik_tests PRIVATE kinetik_core kinetik_link kinetik_motion
                                                 kinetik_plugins)
-    # Compiled add-ons for the plugin tests: one that exports, one made for another interface.
+    # Compiled add-ons for the plugin tests: one that exports, one that imports with a command and a
+    # panel, one made for another interface.
     add_library(example_sprite_count MODULE plugins/examples/sprite_count/sprite_count.c)
     target_include_directories(example_sprite_count PRIVATE src/plugins)
+    add_library(example_rotation_csv MODULE plugins/examples/rotation_csv/rotation_csv.c)
+    target_include_directories(example_rotation_csv PRIVATE src/plugins)
     add_library(test_wrong_version MODULE tests/plugins/wrong_version.c)
     target_include_directories(test_wrong_version PRIVATE src/plugins)
-    foreach(addon example_sprite_count test_wrong_version)
+    foreach(addon example_sprite_count example_rotation_csv test_wrong_version)
         set_target_properties(${addon} PROPERTIES PREFIX "" C_VISIBILITY_PRESET hidden)
         add_dependencies(kinetik_tests ${addon})
     endforeach()
@@ -626,6 +631,7 @@ if(KINETIK_BUILD_TESTS)
                 EXAMPLE_PLUGINS_FOLDER="${CMAKE_SOURCE_DIR}/plugins/examples"
                 TEST_PLUGINS_FOLDER="${CMAKE_SOURCE_DIR}/tests/plugins"
                 SPRITE_COUNT_ADDON="$<TARGET_FILE:example_sprite_count>"
+                ROTATION_CSV_ADDON="$<TARGET_FILE:example_rotation_csv>"
                 WRONG_VERSION_ADDON="$<TARGET_FILE:test_wrong_version>")
     if(KINETIK_BUILD_EDITOR)
         target_sources(kinetik_tests PRIVATE tests/test_agents.cpp tests/test_editor.cpp
