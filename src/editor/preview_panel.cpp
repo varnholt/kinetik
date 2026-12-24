@@ -27,9 +27,9 @@ constexpr float maxSpeed = 4.0f;
 constexpr float speedDragSpeed = 0.01f;
 constexpr float speedFieldWidth = 56.0f;
 constexpr float nameFieldWidth = 200.0f;
-constexpr float stageShare = 0.5f;  // of the panel height, above the track list
 constexpr float minimumStageHeight = 80.0f;
-constexpr double minimumArtScale = 0.01;  // keeps the smooth canvas a pixel or more in a tiny panel
+constexpr float minimumStageShare = 0.35f;  // of the panel height; with many tracks, the tracks scroll
+constexpr double minimumArtScale = 0.01;    // keeps the smooth canvas a pixel or more in a tiny panel
 
 const std::vector<Animation>& animationsOf(Editor& editor)
 {
@@ -164,7 +164,10 @@ void PreviewPanel::draw(Editor& editor)
    const MixSetup mix = shownMix(editor);
    advance(editor, mix);
    drawTransport(editor, mix);
-   const float stageHeight = std::max(theme::px(minimumStageHeight), ImGui::GetContentRegionAvail().y * stageShare);
+   // The stage takes what the track controls leave, so all of them stay in view.
+   const float spacing = ImGui::GetStyle().ItemSpacing.y;
+   const float available = ImGui::GetContentRegionAvail().y;
+   const float stageHeight = std::max({theme::px(minimumStageHeight), available * minimumStageShare, available - _tracksHeight - spacing});
    drawStage(editor, mix, stageHeight);
    drawTracks(editor, mix);
    ImGui::End();
@@ -358,13 +361,26 @@ void PreviewPanel::drawStage(Editor& editor, const MixSetup& mix, float height)
    const bool isPixelArt = makesPixelArt(editor.project().settings.exports);
    renderStageWhenChanged(editor, mix, available, isPixelArt);
    const Texture& shown = isPixelArt ? _sprite : _smoothArt;
-   const float zoom = isPixelArt ? std::max(1.0f, std::floor(std::min(available.x / shown.width(), available.y / shown.height()))) : 1.0f;
-   const ImVec2 size{shown.width() * zoom, shown.height() * zoom};
+   // Pixel art: the part of the cell the mix draws on, at the largest whole zoom that fits.
+   const CellArea figure =
+      isPixelArt ? figureInCell(editor.project(), artFraming(editor, mix), editor.cell()) : CellArea{0, 0, shown.width(), shown.height()};
+   const ImVec2 figureSize{static_cast<float>(std::max(1, figure.width)), static_cast<float>(std::max(1, figure.height))};
+   const float zoom = isPixelArt ? std::max(1.0f, std::floor(std::min(available.x / figureSize.x, available.y / figureSize.y))) : 1.0f;
+   const ImVec2 size{figureSize.x * zoom, figureSize.y * zoom};
+   const ImVec2 uvMin{
+      static_cast<float>(figure.x) / std::max(1, shown.width()), static_cast<float>(figure.y) / std::max(1, shown.height())
+   };
+   const ImVec2 uvMax{
+      static_cast<float>(figure.x + figure.width) / std::max(1, shown.width()),
+      static_cast<float>(figure.y + figure.height) / std::max(1, shown.height())
+   };
    const ImVec2 corner = ImGui::GetCursorScreenPos();
    ImDrawList* drawList = ImGui::GetWindowDrawList();
    drawList->AddRectFilled(corner, {corner.x + available.x, corner.y + available.y}, theme::color(theme::raisedBackground));
    const ImVec2 imageCorner{corner.x + std::floor((available.x - size.x) / 2), corner.y + std::floor((available.y - size.y) / 2)};
-   drawList->AddImage(shown.id(), imageCorner, {imageCorner.x + size.x, imageCorner.y + size.y});
+   drawList->PushClipRect(corner, {corner.x + available.x, corner.y + available.y}, true);
+   drawList->AddImage(shown.id(), imageCorner, {imageCorner.x + size.x, imageCorner.y + size.y}, uvMin, uvMax);
+   drawList->PopClipRect();
    ImGui::Dummy(available);
 }
 
@@ -394,7 +410,7 @@ void PreviewPanel::renderStageWhenChanged(Editor& editor, const MixSetup& mix, I
    _isDraftShown = isDraftWanted;
 }
 
-SmoothFraming PreviewPanel::fittedFraming(Editor& editor, const MixSetup& mix, ImVec2 area)
+const SmoothFraming& PreviewPanel::artFraming(Editor& editor, const MixSetup& mix)
 {
    const std::vector<int> played = animationsPlayedBy(mix, animationsOf(editor));
    const FramingKey key{played, editor.shownSkin(), editor.revision()};
@@ -411,8 +427,14 @@ SmoothFraming PreviewPanel::fittedFraming(Editor& editor, const MixSetup& mix, I
       _artFraming = frameAnimations(editor.project(), animations, editor.shownSkin(), 1.0);
       _framedFor = key;
    }
-   const double factor = std::min(area.x / _artFraming.width, area.y / _artFraming.height);
-   return scaledFraming(_artFraming, std::max(factor, minimumArtScale));
+   return _artFraming;
+}
+
+SmoothFraming PreviewPanel::fittedFraming(Editor& editor, const MixSetup& mix, ImVec2 area)
+{
+   const SmoothFraming& art = artFraming(editor, mix);
+   const double factor = std::min(area.x / art.width, area.y / art.height);
+   return scaledFraming(art, std::max(factor, minimumArtScale));
 }
 
 void PreviewPanel::drawTracks(Editor& editor, const MixSetup& mix)
@@ -424,16 +446,14 @@ void PreviewPanel::drawTracks(Editor& editor, const MixSetup& mix)
       drawTrack(editor, mix.tracks[i], i);
       ImGui::PopID();
    }
-   if (mix.tracks.size() > 1)
-   {
-      ui::hint("A higher track takes over the bones it moves; strength blends it with the tracks below.");
-   }
+   ImGui::Separator();
    if (ImGui::Button(ICON_FA_PLUS "  Add track"))
    {
       const int animation = std::max(0, editor.animationIndex());
       changeMix(editor, "add mix track", [animation](MixSetup& stored) { stored.tracks.push_back(trackOf(animation)); });
    }
    ui::tooltip("Play another animation on top, e.g. a punch over a run");
+   _tracksHeight = ImGui::GetCursorPosY();  // in the content, so the same when scrolled
    ImGui::EndChild();
 }
 
@@ -443,15 +463,36 @@ void PreviewPanel::drawTrack(Editor& editor, const MixTrack& track, size_t index
    const ImGuiStyle& style = ImGui::GetStyle();
    const float removeWidth = ImGui::GetFrameHeight();
 
+   // One row per track for its name, strength and buttons, so the stage above keeps its room.
    ImGui::Separator();
+   ImGui::AlignTextToFramePadding();
    ui::heading(("Track " + std::to_string(index + 1)).c_str());
+   ImGui::SameLine();
+   const char* thenLabel = ICON_FA_ARROW_DOWN "  Then";
+   const float thenWidth = ImGui::CalcTextSize(thenLabel).x + style.FramePadding.x * 2;
+   const float buttonsWidth = thenWidth + removeWidth + style.ItemSpacing.x * 2;
    if (index > 0)
    {
-      ImGui::SameLine();
       float alpha = static_cast<float>(track.alpha);
-      ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - removeWidth - style.ItemSpacing.x);
+      ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - buttonsWidth);
       const bool isStrengthChanged = ImGui::SliderFloat("##strength", &alpha, 0.0f, 1.0f, "strength %.2f");
       dragMix(editor, isStrengthChanged, "track strength", [index, alpha](MixSetup& stored) { stored.tracks[index].alpha = alpha; });
+      ui::tooltip("A higher track takes over the bones it moves; strength blends it with the tracks below");
+      ImGui::SameLine();
+   }
+   else
+   {
+      ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - buttonsWidth + style.ItemSpacing.x);
+   }
+   if (ImGui::Button(thenLabel, {thenWidth, 0}))
+   {
+      const int animation = track.steps.empty() ? std::max(0, editor.animationIndex()) : track.steps.back().animation;
+      const MixStep next{animation, defaultMixSeconds};
+      changeMix(editor, "add mix animation", [index, next](MixSetup& stored) { stored.tracks[index].steps.push_back(next); });
+   }
+   ui::tooltip("Play another animation after the last one of this track, with a crossfade");
+   if (index > 0)
+   {
       ImGui::SameLine();
       if (ui::iconButton(ICON_FA_XMARK, "Remove this track"))
       {
@@ -505,11 +546,4 @@ void PreviewPanel::drawTrack(Editor& editor, const MixTrack& track, size_t index
       }
       ImGui::PopID();
    }
-   if (ImGui::Button(ICON_FA_ARROW_DOWN "  Then"))
-   {
-      const int animation = track.steps.empty() ? std::max(0, editor.animationIndex()) : track.steps.back().animation;
-      const MixStep next{animation, defaultMixSeconds};
-      changeMix(editor, "add mix animation", [index, next](MixSetup& stored) { stored.tracks[index].steps.push_back(next); });
-   }
-   ui::tooltip("Play another animation after this one, with a crossfade");
 }

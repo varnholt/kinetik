@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The mix preview keeps every track control in view: each track's name, strength, **Then** and remove button share one row, and the stage takes the room that is left. A pixel art character is shown cropped to the area its animations cover, so it is drawn several times larger.
+
 - In **Properties > Colour**, enable **Tint black** and pick a shadow colour for a part. It applies across all frames and saves as Spine's `dark` slot colour.
 - Live camera supports AVFoundation on macOS and cameras that deliver MJPEG on Linux.
 - MCP adds `show_skin`, `set_mesh`, `add_path`, `follow_path` and `editor_screenshot`. The screenshot requires a visible editor with live editing enabled.

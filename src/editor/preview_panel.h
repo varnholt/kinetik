@@ -52,7 +52,10 @@ private:
    void drawTransport(Editor& editor, const MixSetup& mix);
    void drawStage(Editor& editor, const MixSetup& mix, float height);
    void renderStageWhenChanged(Editor& editor, const MixSetup& mix, ImVec2 area, bool isPixelArt);
-   // The smooth canvas of the mix at the size of `area`; framed anew when the mix or the character changes.
+   // A canvas at the art's own size that fits every frame of the mix's animations; framed anew
+   // when the mix or the character changes.
+   const SmoothFraming& artFraming(Editor& editor, const MixSetup& mix);
+   // The smooth canvas of the mix at the size of `area`.
    SmoothFraming fittedFraming(Editor& editor, const MixSetup& mix, ImVec2 area);
    void drawTracks(Editor& editor, const MixSetup& mix);
    void drawTrack(Editor& editor, const MixTrack& track, size_t index);
@@ -96,4 +99,5 @@ private:
    };
    FramingKey _framedFor;
    SmoothFraming _artFraming;  // at the art's own size
+   float _tracksHeight = 0;    // of the track controls, last frame
 };
