@@ -167,8 +167,6 @@ void ExportDialog::drawFiles(Editor& editor)
    drawFormats(e, true);
    ImGui::Spacing();
    ui::heading("Options");
-   ImGui::Checkbox("Both directions (_r, and mirrored _l)", &e.bothDirections);
-   ImGui::Checkbox("Merge repeated frames into longer ones", &e.mergeIdenticalFrames);
    drawSkinChoice(editor);
    ImGui::Spacing();
 }
@@ -215,6 +213,24 @@ void ExportDialog::drawFormats(ExportSettings& e, bool isSmooth)
    {
       drawSmoothSize(e);
    }
+   else
+   {
+      drawPixelArtOptions(e);
+   }
+}
+
+// Options of the pixel art formats only: the smooth formats always write each frame as it is drawn.
+void ExportDialog::drawPixelArtOptions(ExportSettings& e)
+{
+   const bool isPixelArtChosen = std::ranges::any_of(
+      exporters(), [&](const auto& exporter) { return (exporter->style() == OutputStyle::PixelArt) && exporter->isChosen(e); }
+   );
+   ImGui::BeginDisabled(!isPixelArtChosen);
+   ImGui::Checkbox("Both directions in sprite sheets (_r, and mirrored _l)", &e.bothDirections);
+   ui::tooltip("The sprite sheet and Aseprite sheet get a mirrored, left-facing copy of each animation. Smooth formats face one way.");
+   ImGui::Checkbox("Merge repeated pixel art frames into longer ones", &e.mergeIdenticalFrames);
+   ui::tooltip("Pixel art frames that look the same are written once, with a longer duration. Smooth formats keep every frame.");
+   ImGui::EndDisabled();
 }
 
 // The one setting a format has, on its row or right below it.
