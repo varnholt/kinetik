@@ -25,6 +25,7 @@ enum class RowKind
    Slot,
    Ik,
    Path,
+   Physics,  // the physics keys (sway settings and resets) of one constraint
    Color,
    DrawOrder,
    Event,

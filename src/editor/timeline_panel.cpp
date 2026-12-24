@@ -62,6 +62,17 @@ void appendChannelRow(std::vector<KeyRow>& rows, const char* label, Channel chan
    rows.push_back(row);
 }
 
+// The name of a physics constraint's key row: the bone that sways.
+std::string physicsRowLabel(const Rig& rig, int constraint)
+{
+   if (constraint == allPhysicsConstraints)
+   {
+      return "Sway (all)";
+   }
+   const PhysicsConstraintData& data = rig.physicsConstraints[constraint];
+   return ((data.bone >= 0) ? rig.bones[data.bone].name : data.name) + " sway";
+}
+
 // The rows of the sheet: all keys, the events a game gets, then one row per bone (with a row
 // per channel when it is expanded), slot, IK and path constraint and slot colour, and the draw order.
 std::vector<KeyRow> buildRows(const Rig& rig, const Animation& a, const std::set<int>& expandedBones)
@@ -113,6 +124,16 @@ std::vector<KeyRow> buildRows(const Rig& rig, const Animation& a, const std::set
       appendKeys(row, Channel::PathMix, constraint, t.mix);
       rows.push_back(row);
    }
+   for (const auto& [constraint, t] : a.physics)
+   {
+      KeyRow row{physicsRowLabel(rig, constraint), {}, RowKind::Physics, constraint};
+      for (size_t p = 0; p < physicsProperties.size(); ++p)
+      {
+         appendKeys(row, physicsChannel(p), constraint, t.*(physicsProperties[p].keys));
+      }
+      appendKeys(row, Channel::PhysicsReset, constraint, t.resets);
+      rows.push_back(row);
+   }
    for (const auto& [slot, keys] : a.colors)
    {
       KeyRow row{rig.slots[slot].name + " colour", {}, RowKind::Color, slot};
@@ -155,6 +176,8 @@ const char* rowIcon(RowKind kind)
          return ICON_FA_LINK;
       case RowKind::Path:
          return ICON_FA_BEZIER_CURVE;
+      case RowKind::Physics:
+         return ICON_FA_WIND;
       case RowKind::Color:
          return ICON_FA_PALETTE;
       case RowKind::DrawOrder:

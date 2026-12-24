@@ -127,7 +127,19 @@ struct PhysicsValue
 // Spine's damping is the share of speed kept per 1/60 second, whatever the simulation step.
 constexpr double physicsDampingRate = 60.0;
 
-// Keys of the physics settings. On a reset frame the sway starts over from rest.
+// A physics reset key: on its frame the sway starts over from rest (Spine's physics reset
+// timeline). It holds no value.
+struct PhysicsReset
+{
+   friend bool operator==(const PhysicsReset&, const PhysicsReset&) = default;
+};
+
+inline PhysicsReset interpolate(PhysicsReset a, PhysicsReset, double)
+{
+   return a;
+}
+
+// Keys of the physics settings, and the frames on which the sway starts over.
 struct PhysicsTimelines
 {
    Keys<double> inertia;
@@ -137,7 +149,7 @@ struct PhysicsTimelines
    Keys<double> wind;
    Keys<double> gravity;
    Keys<double> mix;
-   std::vector<int> resets;
+   Keys<PhysicsReset> resets;
 
    bool isEmpty() const
    {
@@ -247,6 +259,10 @@ struct Animation
    std::vector<int> playbackFrames() const;
 };
 
+// The (fractional) frame shown `position` frames into playing `animation`: a loop starts over, a
+// ping-pong turns back at its last frame, a once-only animation holds its last frame.
+double frameAtPosition(const Animation& animation, double position);
+
 // Calls `visit(keys)` on every key list of `animation`: the rotate, translate, scale and shear keys of
 // each bone, then the attachment, IK, path, colour, draw order, event, physics and deform keys.
 // Takes const and mutable animations.
@@ -289,6 +305,7 @@ void forEachKeyList(AnimationType& animation, Visit&& visit)
       {
          visit(timelines.*(property.keys));
       }
+      visit(timelines.resets);
    }
    for (auto& [target, keys] : animation.deforms)
    {

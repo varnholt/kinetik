@@ -9,8 +9,8 @@
 // Dopesheet editing: selecting single keys across bones and frames, and moving, copying,
 // deleting and retiming them.
 
-// The key lists an animation holds for one bone, slot, IK or path constraint or event, and the
-// draw order.
+// The key lists an animation holds for one bone, slot, IK, path or physics constraint or event,
+// and the draw order.
 enum class Channel
 {
    Rotate,
@@ -25,8 +25,21 @@ enum class Channel
    Color,
    DrawOrder,  // one list for the whole rig: its target is always 0
    Event,
-   Deform  // pushed mesh points; the target is the slot, and stands for every mesh of it
+   Deform,  // pushed mesh points; the target is the slot, and stands for every mesh of it
+   // A physics setting, as in physicsProperties; the target is the physics constraint, or
+   // allPhysicsConstraints for the keys of the whole skeleton.
+   PhysicsInertia,
+   PhysicsStrength,
+   PhysicsDamping,
+   PhysicsMass,
+   PhysicsWind,
+   PhysicsGravity,
+   PhysicsMix,
+   PhysicsReset  // the sway starts over from rest
 };
+
+// The channel of physicsProperties[property].
+Channel physicsChannel(size_t property);
 
 // One key: its channel, the bone, slot, constraint or event that channel belongs to, and its
 // frame.

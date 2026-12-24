@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Sway (physics) keys show in the timeline, one row per swaying bone, and are selected, moved, copied, pasted, deleted and undone like other keys. AI agents list and delete them with `list_keys` and `delete_keys` (`sway`, `sway_wind` and so on).
+- Sway works as in Spine's runtime: each physics constraint runs in its place among the IK and path constraints, in steps of 1/fps of the constraint. A sway made in Kinetik runs after all IK, and IK no longer pulls swayed bones back when a frame is drawn. Spine files keep the order of their physics constraints; they used to be moved after all others on save.
+- The mix preview and mix GIFs work the sway out on the mixed movement, as a game does: hair swings through a crossfade and carries on when the mix starts over. Hitboxes on the stage follow the sway of the frame shown.
 - Closing the window, opening another project, example or recent file, dropping a project file or starting a new character asks **Save**, **Discard** or **Cancel** when the open project has unsaved changes. They used to be lost without a word.
 - Plugins reach further. Scripts key the image a part shows, its colour and events, and add or remove skins, give a part its own image in a skin and add events; `app.project()` also reads part images and colours, events, and the image, colour and event keys. Compiled add-ons (plugin interface 2) add commands, importers and panels, and read and change the project with the same calls; add-ons made for interface 1 still load. New examples: `hit_flash.lua` and the `rotation_csv` add-on.
 - Meshes: **Rig > Bend > Bones** lists the bones a mesh follows, with buttons to add and remove one. Select points with the mesh tool (click, Shift+click) to see and type each bone's exact weight. The weight brush lists only the mesh's bones and can pick one on the stage (crosshair button or Alt+click). AI agents get `set_mesh_bones` and `set_mesh_weight`.

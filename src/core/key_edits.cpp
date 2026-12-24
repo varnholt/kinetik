@@ -1,6 +1,7 @@
 #include "core/key_edits.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <functional>
 #include <iterator>
@@ -11,6 +12,17 @@
 
 namespace
 {
+// The channels of physicsProperties, in their order.
+constexpr std::array<Channel, physicsProperties.size()> physicsChannels{
+   Channel::PhysicsInertia,
+   Channel::PhysicsStrength,
+   Channel::PhysicsDamping,
+   Channel::PhysicsMass,
+   Channel::PhysicsWind,
+   Channel::PhysicsGravity,
+   Channel::PhysicsMix
+};
+
 // Calls `visit(channel, target, keys)` on every key list of `animation`.
 template <typename AnimationType, typename Visit>
 void forEachChannel(AnimationType& animation, Visit&& visit)
@@ -51,6 +63,14 @@ void forEachChannel(AnimationType& animation, Visit&& visit)
    for (auto& [target, keys] : animation.deforms)
    {
       visit(Channel::Deform, target.slot, keys);
+   }
+   for (auto& [constraint, timelines] : animation.physics)
+   {
+      for (size_t p = 0; p < physicsProperties.size(); ++p)
+      {
+         visit(physicsChannels[p], constraint, timelines.*(physicsProperties[p].keys));
+      }
+      visit(Channel::PhysicsReset, constraint, timelines.resets);
    }
 }
 
@@ -105,6 +125,21 @@ void visitChannel(Animation& animation, Channel channel, int target, Visit&& vis
                visit(keys);
             }
          }
+         return;
+      case Channel::PhysicsInertia:
+      case Channel::PhysicsStrength:
+      case Channel::PhysicsDamping:
+      case Channel::PhysicsMass:
+      case Channel::PhysicsWind:
+      case Channel::PhysicsGravity:
+      case Channel::PhysicsMix:
+      {
+         const auto property = std::ranges::find(physicsChannels, channel) - physicsChannels.begin();
+         visit(animation.physics[target].*(physicsProperties[static_cast<size_t>(property)].keys));
+         return;
+      }
+      case Channel::PhysicsReset:
+         visit(animation.physics[target].resets);
          return;
    }
 }
@@ -242,6 +277,11 @@ KeySelection moveSelectedKeysWithinLoop(Animation& animation, const KeySelection
    return retimeSelectedKeys(animation, selection, [offset](int frame) { return frame + offset; });
 }
 }  // namespace
+
+Channel physicsChannel(size_t property)
+{
+   return physicsChannels[property];
+}
 
 bool isBoneChannel(Channel channel)
 {
@@ -419,7 +459,7 @@ KeySelection pasteKeys(Animation& animation, const KeyClipboard& clipboard, int 
 {
    const Animation& copied = clipboard.keys;
    const bool isFromOneBone = (copied.bones.size() == 1) && copied.attachments.empty() && copied.ik.empty() && copied.paths.empty() &&
-                              copied.colors.empty() && copied.drawOrder.empty() && copied.events.empty();
+                              copied.colors.empty() && copied.drawOrder.empty() && copied.events.empty() && copied.physics.empty();
    const bool isRetargeted = ontoBone.has_value() && isFromOneBone;
    KeySelection pasted;
    forEachChannel(
