@@ -2,6 +2,7 @@
 
 #include <cstdio>
 
+#include <IconsFontAwesome6.h>
 #include <imgui_internal.h>
 
 #include "editor/theme.h"
@@ -25,6 +26,16 @@ ImVec2 iconButtonSize()
 void scrollIntoView()
 {
    ImGui::ScrollToItem(ImGuiScrollFlags_KeepVisibleEdgeY);
+}
+
+void keyMarker(bool isKeyed)
+{
+   ImGui::AlignTextToFramePadding();
+   ImGui::PushStyleColor(ImGuiCol_Text, isKeyed ? theme::key : theme::textFaint);
+   ImGui::TextUnformatted(ICON_FA_DIAMOND);
+   ImGui::PopStyleColor();
+   tooltip(isKeyed ? "Keyed on this frame: a change edits this key" : "No key on this frame: the value comes from the keys around it");
+   ImGui::SameLine();
 }
 
 void keycap(const char* shortcut)

@@ -41,6 +41,10 @@ void verticalSeparator();
 // Scrolls the list being drawn just far enough to show the item drawn last.
 void scrollIntoView();
 
+// A diamond before a keyable value: bright when the current frame holds its key, faint when the
+// value comes from the keys around it. Followed by SameLine.
+void keyMarker(bool isKeyed);
+
 // A collapsible section header in the panel's bold font. Returns true while it is open.
 bool section(const char* label, bool defaultOpen = true);
 
