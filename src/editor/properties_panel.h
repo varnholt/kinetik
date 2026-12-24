@@ -31,6 +31,7 @@ public:
 
 private:
    void drawBone(Editor& editor);
+   void drawInherit(Editor& editor, int bone);
    void drawAttachments(Editor& editor);
    void drawIk(Editor& editor);
    void drawIkOptions(Editor& editor, int constraint, IkValue value);

@@ -95,6 +95,8 @@ add_library(
     src/core/animation.h
     src/core/animation_mixer.cpp
     src/core/animation_mixer.h
+    src/core/bone_transform.cpp
+    src/core/bone_transform.h
     src/core/curves.cpp
     src/core/curves.h
     src/core/cycle_tools.cpp
@@ -574,6 +576,7 @@ if(KINETIK_BUILD_TESTS)
         tests/motion_tests.h
         tests/test_act_out.cpp
         tests/test_auto_rig.cpp
+        tests/test_bone_transforms.cpp
         tests/test_live_link.cpp
         tests/test_main.cpp
         tests/test_meshes.cpp
