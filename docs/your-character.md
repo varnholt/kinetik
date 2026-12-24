@@ -31,7 +31,9 @@ Press **R** (or the **Rig** button) to build or fix the character.
 
 **Inherits** in Properties sets what a bone takes from its parent besides the position. **No scale**
 keeps a boot its size under a squashed shin; **Position only** keeps a head upright while the body
-leans. These are Spine's transform modes and are saved as such.
+leans. These are Spine's transform modes and are saved as such. The two bones of a leg or arm IK should inherit
+everything: Spine 4.2 games skip the IK otherwise. To squash such a leg, scale a bone above it
+(a hip), as the player example does.
 
 **Copy transform** in Properties makes the selected bone copy another bone's movement, like a sword
 that stays in a hand. Nothing jumps: the bone follows the other one's changes from where it is.
