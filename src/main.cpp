@@ -40,11 +40,11 @@ constexpr int framesAfterInput = 40;
 // A recording runs on this clock however long the editor takes to draw a frame, so it plays at the
 // editor's real speed even where a big character draws slower than the screen.
 constexpr float recordedFramesPerSecond = 60.0f;
-Editor* droppedFilesTarget = nullptr;
+Editor* windowEditor = nullptr;  // gets the window's dropped files and close requests
 
 void onDrop(GLFWwindow*, int count, const char** paths)
 {
-   if (droppedFilesTarget == nullptr)
+   if (windowEditor == nullptr)
    {
       return;
    }
@@ -53,7 +53,18 @@ void onDrop(GLFWwindow*, int count, const char** paths)
    {
       files.push_back(utf8Path(paths[i]));
    }
-   droppedFilesTarget->openDroppedFiles(files);
+   windowEditor->openDroppedFiles(files);
+}
+
+// Closing the window with unsaved changes asks first; the window closes once they are saved or let go.
+void onCloseRequest(GLFWwindow* window)
+{
+   if ((windowEditor == nullptr) || !windowEditor->hasUnsavedChanges())
+   {
+      return;
+   }
+   glfwSetWindowShouldClose(window, GLFW_FALSE);
+   windowEditor->closeProjectThen([window] { glfwSetWindowShouldClose(window, GLFW_TRUE); });
 }
 
 float displayScale(GLFWwindow* window)
@@ -494,8 +505,9 @@ int main(int argc, char** argv)
       }
       return image;
    };
-   droppedFilesTarget = &editor;
+   windowEditor = &editor;
    glfwSetDropCallback(window, onDrop);
+   glfwSetWindowCloseCallback(window, onCloseRequest);
    if (argc > 1)
    {
       editor.openFile(utf8Path(argv[1]));
@@ -553,7 +565,7 @@ int main(int argc, char** argv)
       }
    }
 
-   droppedFilesTarget = nullptr;
+   windowEditor = nullptr;
    ImGui_ImplOpenGL3_Shutdown();
    ImGui_ImplGlfw_Shutdown();
    ImGui::DestroyContext();
