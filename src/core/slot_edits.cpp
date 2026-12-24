@@ -139,6 +139,20 @@ void reorderSlots(Project& project, const DrawOrder& order)
    applySlotRemap(project, newIndex);
 }
 
+std::vector<int> slotsToKeyAttachments(const Rig& rig, int selectedBone)
+{
+   std::vector<int> slots;
+   for (int slot = 0; slot < static_cast<int>(rig.slots.size()); ++slot)
+   {
+      const size_t count = rig.attachmentNames(slot).size();
+      if ((count > 1) || ((count == 1) && (rig.slots[slot].bone == selectedBone)))
+      {
+         slots.push_back(slot);
+      }
+   }
+   return slots;
+}
+
 std::vector<int> slotsOfBone(const Rig& rig, int bone)
 {
    std::vector<int> result;
