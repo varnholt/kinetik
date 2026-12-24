@@ -12,6 +12,7 @@
 - Rig mode shows parts with their blend modes (Add, Screen, Multiply), so glow and shadows look as they do when animating.
 - Smooth exports start no more threads than there are processor cores: each frame is drawn in one pass while the frames render side by side. The pictures are the same.
 - `kinetik_cli frame` with a frame that is not a number, or not in the animation, says which frames there are. It used to crash without a message, or draw a frame from the next loop.
+- `kinetik_cli export` with an animation name the project does not have says `no animation <name>` and writes nothing. It used to replace the exported sprite sheet data with empty files.
 - Exported GIFs loop forever, also the GIFs of the mix preview. They used to play once and stop.
 - GIF exports are repeatable: exporting the same animation twice gives the same file. Frames with few colours used to carry random bytes in their colour table.
 

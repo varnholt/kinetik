@@ -109,6 +109,15 @@ bool chooseFormats(ExportSettings& settings, const std::string& ids)
 
 int runExport(const Project& project, const std::vector<std::string>& names, const std::vector<int>& skins)
 {
+   // Checked before anything is written: an export without animations still rewrites the sheets.
+   for (const std::string& name : names)
+   {
+      if (findAnimation(project, name) == nullptr)
+      {
+         std::fprintf(stderr, "no animation %s\n", name.c_str());
+         return 1;
+      }
+   }
    std::vector<const Animation*> animations;
    for (const Animation& a : project.spine.animations)
    {
