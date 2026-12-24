@@ -162,7 +162,7 @@ void Editor::importLayeredFile(const std::filesystem::path& path)
    const auto drawing = loadLayeredFile(path);
    if (!drawing)
    {
-      showStatus(drawing.error());
+      showError(drawing.error());
       return;
    }
    const bool isNewProject = ensureProjectFor(path);

@@ -28,6 +28,7 @@
 - While you drag or play a large character, the quick stand-in picture on the stage is half size instead of a quarter, so it is much less blurry and still quick.
 - Rig mode shows parts with their blend modes (Add, Screen, Multiply), so glow and shadows look as they do when animating.
 - Smooth exports start no more threads than there are processor cores: each frame is drawn in one pass while the frames render side by side. The pictures are the same.
+- Errors in the status bar (a file that will not open, a failed save or export) stay in red until you dismiss them or a new message comes. The clock button next to the message lists the recent messages.
 - After **Save As** to another folder, **Update parts from the layered file** still finds the PSD or Aseprite file, and a palette file is still found. Both used to be looked for in the new folder.
 - `kinetik_cli frame` with a frame that is not a number, or not in the animation, says which frames there are. It used to crash without a message, or draw a frame from the next loop.
 - `kinetik_cli export` with an animation name the project does not have says `no animation <name>` and writes nothing. It used to replace the exported sprite sheet data with empty files.
