@@ -231,7 +231,7 @@ void TimelinePanel::draw(Editor& editor)
    Animation* a = editor.animation();
    if (a == nullptr)
    {
-      ui::emptyState(ICON_FA_FILM, "Setup pose", "Pick an animation on the left, or create a new cycle (Ctrl+N), to animate.");
+      ui::emptyState(ICON_FA_FILM, "Setup pose", "Pick an animation on the left, or create a new cycle (Ctrl+Shift+N), to animate.");
       ImGui::End();
       return;
    }
