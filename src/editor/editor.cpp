@@ -379,6 +379,7 @@ void Editor::drawFrame()
    }
    drawOpenPopup();
    drawRigPathPopup();
+   endSettingsWidgets("change settings");  // a field still held when its dialog closed
    drawStatusBar();
    if (hasProject())
    {

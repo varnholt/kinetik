@@ -104,8 +104,15 @@ void tidy(Weights& weights)
    weights = std::move(kept);
 }
 
-// Gives the mesh the new weights; every point keeps its place in the setup pose.
-void bind(Mesh& mesh, const WorldPose& world, const std::vector<Vec2>& points, const std::vector<Weights>& weights)
+// Gives the mesh the new weights; every point keeps its place in the setup pose. The bones in
+// `bound` stay bound, with a weight of 0 where a point does not follow them.
+void bind(
+   Mesh& mesh,
+   const WorldPose& world,
+   const std::vector<Vec2>& points,
+   const std::vector<Weights>& weights,
+   const std::vector<int>& bound = {}
+)
 {
    for (size_t point = 0; point < mesh.influences.size(); ++point)
    {
@@ -114,11 +121,48 @@ void bind(Mesh& mesh, const WorldPose& world, const std::vector<Vec2>& points, c
       {
          influences.push_back({bone, world.bones[bone].inverse().apply(points[point]), weight});
       }
-      if (!influences.empty())
+      if (influences.empty())
       {
-         mesh.influences[point] = std::move(influences);
+         continue;
+      }
+      for (int bone : bound)
+      {
+         if (!weights[point].contains(bone))
+         {
+            influences.push_back({bone, world.bones[bone].inverse().apply(points[point]), 0.0});
+         }
+      }
+      mesh.influences[point] = std::move(influences);
+   }
+}
+
+// Of `candidates`, the bone whose line runs closest to `point`; -1 if there are none.
+int nearestBone(const Rig& rig, const WorldPose& world, Vec2 point, const std::vector<int>& candidates)
+{
+   int nearest = -1;
+   double nearestDistance = 0;
+   for (int bone : candidates)
+   {
+      const double length = std::max(0.0, rig.bones[bone].length);
+      const double distance = distanceToSegment(point, world.origin(bone), world.tip(bone, length));
+      if ((nearest < 0) || (distance < nearestDistance))
+      {
+         nearest = bone;
+         nearestDistance = distance;
       }
    }
+   return nearest;
+}
+
+bool isAmong(const std::vector<int>& bones, int bone)
+{
+   return std::ranges::find(bones, bone) != bones.end();
+}
+
+std::vector<int> without(std::vector<int> bones, int bone)
+{
+   std::erase(bones, bone);
+   return bones;
 }
 
 std::vector<std::set<int>> neighbours(const Mesh& mesh)
@@ -326,7 +370,85 @@ void paintWeights(const Rig& rig, int slot, Mesh& mesh, const WeightDab& dab)
       }
       tidy(after[point]);
    }
-   bind(mesh, world, points, after);
+   bind(mesh, world, points, after, boundBones(mesh));
+}
+
+std::vector<int> boundBones(const Mesh& mesh)
+{
+   std::set<int> bones;
+   for (const auto& point : mesh.influences)
+   {
+      for (const BoneInfluence& influence : point)
+      {
+         bones.insert(influence.bone);
+      }
+   }
+   return {bones.begin(), bones.end()};
+}
+
+void bindBone(const Rig& rig, Mesh& mesh, int bone)
+{
+   if ((bone < 0) || (bone >= static_cast<int>(rig.bones.size())) || isAmong(boundBones(mesh), bone))
+   {
+      return;
+   }
+   std::vector<int> bound = boundBones(mesh);
+   bound.push_back(bone);
+   const WorldPose world = setupWorld(rig);
+   bind(mesh, world, meshWorldPoints(mesh, world), currentWeights(mesh), bound);
+}
+
+bool unbindBone(const Rig& rig, Mesh& mesh, int bone)
+{
+   const std::vector<int> others = without(boundBones(mesh), bone);
+   if (others.empty())
+   {
+      return false;
+   }
+   const WorldPose world = setupWorld(rig);
+   const std::vector<Vec2> points = meshWorldPoints(mesh, world);
+   std::vector<Weights> weights = currentWeights(mesh);
+   for (size_t point = 0; point < weights.size(); ++point)
+   {
+      weights[point].erase(bone);
+      std::erase_if(weights[point], [](const auto& entry) { return entry.second <= 0.0; });
+      if (weights[point].empty())
+      {
+         weights[point][nearestBone(rig, world, points[point], others)] = 1.0;
+      }
+      tidy(weights[point]);
+   }
+   bind(mesh, world, points, weights, others);
+   return true;
+}
+
+int nearestBoneTo(const Rig& rig, Vec2 point, const std::vector<int>& candidates)
+{
+   return nearestBone(rig, setupWorld(rig), point, candidates);
+}
+
+void setWeight(const Rig& rig, Mesh& mesh, const std::vector<int>& points, int bone, double weight)
+{
+   const std::vector<int> bound = boundBones(mesh);
+   if (!isAmong(bound, bone))
+   {
+      return;
+   }
+   const WorldPose world = setupWorld(rig);
+   const std::vector<Vec2> places = meshWorldPoints(mesh, world);
+   std::vector<Weights> weights = currentWeights(mesh);
+   const std::vector<int> others = without(bound, bone);
+   for (int point : points)
+   {
+      if ((point < 0) || (point >= static_cast<int>(weights.size())))
+      {
+         continue;
+      }
+      const int fallback = nearestBone(rig, world, places[point], others);
+      weights[point] = withWeight(weights[point], bone, std::clamp(weight, 0.0, 1.0), fallback);
+      std::erase_if(weights[point], [](const auto& entry) { return entry.second <= 0.0; });
+   }
+   bind(mesh, world, places, weights, bound);
 }
 
 std::vector<double> weightsOf(const Mesh& mesh, int bone)

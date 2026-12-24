@@ -37,7 +37,7 @@ with his front hand. Render a few frames and check them."
 - **Examples**: list the sample characters that ship with Kinetik and open a copy of one in a
   new folder, to start from or learn from.
 - **Rig**: add part images, place joints, move and turn bones, hang parts on each other, draw
-  bones, rename.
+  bones, rename; make parts bend, choose the bones a mesh follows and set exact weights.
 - **Animation**: new animations, keys for turning, moving and scaling bones, colour, pictures,
   IK, draw order and events, with easing; list and delete keys.
 - **Every command** of the command palette (Ctrl+K), like mirror pose, flip a bend, close the
