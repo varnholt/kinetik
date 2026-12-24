@@ -77,8 +77,8 @@ thread at 640 pixels and takes the newest available picture to avoid building up
 
 ## Screenshots without a person at the screen
 
-The editor can save its window and quit, to check the look from scripts. Every picture in these
-docs is made this way, from `examples/player`.
+The editor can save its window and quit, to check the look from scripts. The editor pictures in
+these docs are made this way, from the examples.
 
 | Variable | Meaning |
 |---|---|

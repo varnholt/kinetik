@@ -10,26 +10,26 @@ by its hands and feet, and get smooth frames, game files, videos or pixel-art sp
 install. Projects save as a zip download. Motion from video, the live camera, the live game link, MP4 and WebM
 export and compiled add-ons need the desktop version.
 
-[![Kinetik in 18 seconds: the dragon breathing fire, its tail on a path, its second skin, the player's animations, the walk copied onto the robot and the pixel-art sprite](docs/media/demo.gif)](docs/media/demo.mp4)
+[![Kinetik in 16 seconds: the dragon breathing fire, its tail on a path, its second skin, the player's animations, the walk copied onto the robot and the pixel-art sprite](docs/media/demo.gif)](docs/media/demo.mp4)
 
 The clip is also a [sharper video](docs/media/demo.mp4). Every frame of it was exported from the examples with
 `kinetik_cli`.
 
-![The dragon mid-roar in the editor: bones, the spine path, foot IK, hit boxes and keys in the timeline](docs/media/dragon/editor-roar.png)
+![The dragon mid-roar in the editor: bones, the spine path, foot IK and keys in the timeline](docs/media/dragon/editor-roar.png)
 
 ## What you can do
 
 <table>
-<tr><td width="60%"><a href="docs/your-character.md#rig-mode"><img src="docs/media/clips/ik.gif" alt="The dragon: a foot dragged forward, then the body lowered while the claws stay planted"></a></td><td><b><a href="docs/your-character.md#rig-mode">IK</a></b><br>Drag a hand or foot, the arm or leg follows. Move the body and the claws stay on the ground.</td></tr>
+<tr><td width="60%"><a href="docs/your-character.md#rig-mode"><img src="docs/media/clips/ik.gif" alt="The player: hands and a foot dragged, the arms and the leg follow"></a></td><td><b><a href="docs/your-character.md#rig-mode">IK</a></b><br>Drag a hand or foot, the arm or leg follows.</td></tr>
 <tr><td width="60%"><a href="docs/paths.md"><img src="docs/media/clips/paths.gif" alt="One path point dragged: the whole neck of the dragon follows"></a></td><td><b><a href="docs/paths.md">Paths</a></b><br>A neck, tail or rope follows a curve. Drag one point and the whole neck bends.</td></tr>
 <tr><td width="60%"><a href="docs/meshes.md"><img src="docs/media/clips/meshes.gif" alt="The wing bone turned: the wing bends smoothly"></a></td><td><b><a href="docs/meshes.md">Meshes</a></b><br>Parts bend over several bones: the wing folds smoothly as its bone turns.</td></tr>
-<tr><td width="60%"><a href="docs/follow-through.md"><img src="docs/media/clips/follow-through.gif" alt="The dragon flinches; its spines and wing tips settle by themselves"></a></td><td><b><a href="docs/follow-through.md">Follow-through</a></b><br>Spines, wing tips, hair and cloth swing behind the move and settle by themselves.</td></tr>
-<tr><td width="60%"><a href="docs/skins.md"><img src="docs/media/clips/skins.gif" alt="One click on phase2 in the Skins list: the dragon gets glowing cracks"></a></td><td><b><a href="docs/skins.md">Skins</a></b><br>One click swaps a whole set of parts: an outfit, a variant, a boss phase.</td></tr>
-<tr><td width="60%"><a href="docs/part-keys.md#colour"><img src="docs/media/clips/blend-modes.gif" alt="The dragon breathing fire: the fire and the glow brighten the parts behind"></a></td><td><b><a href="docs/part-keys.md#colour">Blend modes</a></b><br>Fire and glow brighten what is behind them.</td></tr>
+<tr><td width="60%"><a href="docs/follow-through.md"><img src="docs/media/clips/follow-through.gif" alt="The same wing gust without and with follow-through: with it, the spines and wing tips swing behind and settle"></a></td><td><b><a href="docs/follow-through.md">Follow-through</a></b><br>Spines, wing tips, hair and cloth swing behind the move and settle by themselves.</td></tr>
+<tr><td width="60%"><a href="docs/skins.md"><img src="docs/media/clips/skins.gif" alt="The dragon's idle in the default skin, then in the phase2 skin with glowing cracks"></a></td><td><b><a href="docs/skins.md">Skins</a></b><br>One click swaps a whole set of parts: an outfit, a variant, a boss phase.</td></tr>
+<tr><td width="60%"><a href="docs/part-keys.md#colour"><img src="docs/media/clips/blend-modes.gif" alt="The fire breath with the fire drawn normally (top) and with Add (bottom): Add brightens what is behind it"></a></td><td><b><a href="docs/part-keys.md#colour">Blend modes</a></b><br>Fire and glow brighten what is behind them.</td></tr>
 <tr><td width="60%"><a href="docs/act-it-out.md"><img src="docs/media/clips/act-it-out.gif" alt="After the count-in, the hand is dragged while the walk plays; the next loop plays the recorded wave"></a></td><td><b><a href="docs/act-it-out.md">Act it out</a></b><br>Drag a hand while the animation plays. Kinetik records the move as keys.</td></tr>
-<tr><td width="60%"><a href="docs/pixel-art.md"><img src="docs/media/clips/pixel-art.gif" alt="The walk on the stage and as a pixel-art sprite in the Pixel preview"></a></td><td><b><a href="docs/pixel-art.md">Pixel art</a></b><br>The pixel preview shows the game sprite of every frame; export sprite sheets and GIFs.</td></tr>
-<tr><td width="60%"><a href="docs/ai-agents.md"><img src="docs/media/clips/ai-agents.gif" alt="An AI agent keys the raised hand and the head through the live link; the open editor shows it at once"></a></td><td><b><a href="docs/ai-agents.md">AI agents</a></b><br>Claude Code and other agents build and animate with you. Their keys show in your open editor at once.</td></tr>
-<tr><td width="60%"><a href="docs/copy-animations.md"><img src="docs/media/clips/copy-animations.gif" alt="Player and Relay walking side by side in the copy preview"></a></td><td><b><a href="docs/copy-animations.md">Copy animations</a></b><br>Give the robot the player's walk. Its longer legs take a longer stride.</td></tr>
+<tr><td width="60%"><a href="docs/pixel-art.md"><img src="docs/media/clips/pixel-art.gif" alt="The walk and the run as smooth frames and as the pixel-art sprite, scaled up 6 times"></a></td><td><b><a href="docs/pixel-art.md">Pixel art</a></b><br>The pixel preview shows the game sprite of every frame; export sprite sheets and GIFs.</td></tr>
+<tr><td width="60%"><a href="docs/ai-agents.md"><img src="docs/media/clips/ai-agents.gif" alt="An AI agent makes a greeting through the live link: each call shows in the open editor at once"></a></td><td><b><a href="docs/ai-agents.md">AI agents</a></b><br>Claude Code and other agents build and animate with you. Their keys show in your open editor at once.</td></tr>
+<tr><td width="60%"><a href="docs/copy-animations.md"><img src="docs/media/clips/copy-animations.gif" alt="Player and Relay walking side by side: the robot has the player's walk"></a></td><td><b><a href="docs/copy-animations.md">Copy animations</a></b><br>Give the robot the player's walk in one step.</td></tr>
 </table>
 
 Also: [your own character and auto-rig](docs/your-character.md), [motion from video](docs/motion-from-video.md),

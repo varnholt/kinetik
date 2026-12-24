@@ -3,7 +3,7 @@
 Kinetik can turn your smooth animation into pixel-art sprites. You animate the large art as
 usual; Kinetik draws the sprite for every frame.
 
-![The walk on the stage and as a pixel-art sprite in the Pixel preview](media/clips/pixel-art.gif)
+![The walk and the run as smooth frames and as the pixel-art sprite, scaled up 6 times](media/clips/pixel-art.gif)
 
 ## Switch it on
 
