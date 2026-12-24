@@ -44,7 +44,8 @@ with his front hand. Render a few frames and check them."
   loop or make a hand or foot; undo and redo.
 - **Look**: a picture of any frame or of the rig, with the bones drawn on it, so the agent
   sees what it did.
-- **Export**: the same formats as [the command line](exporting.md#command-line).
+- **Export**: the same formats as [the command line](exporting.md#command-line), with the Spine
+  version (`spine_version`) and the length videos loop to (`video_seconds`).
 
 For programmers: the tools are in `src/agent`; the live link carries them to the open editor
 ([protocol](../link/PROTOCOL.md)).
