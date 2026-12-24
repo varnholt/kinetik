@@ -109,7 +109,7 @@ void PluginManager::loadFile(const std::filesystem::path& file)
    }
    else
    {
-      plugin = std::make_unique<NativePlugin>(file);
+      plugin = std::make_unique<NativePlugin>(file, _host);
    }
    if (!_disabledNames.contains(plugin->name()))
    {
