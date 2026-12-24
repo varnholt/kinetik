@@ -32,6 +32,8 @@
 - After **Save As** to another folder, **Update parts from the layered file** still finds the PSD or Aseprite file, and a palette file is still found. Both used to be looked for in the new folder.
 - `kinetik_cli frame` with a frame that is not a number, or not in the animation, says which frames there are. It used to crash without a message, or draw a frame from the next loop.
 - `kinetik_cli export` with an animation name the project does not have says `no animation <name>` and writes nothing. It used to replace the exported sprite sheet data with empty files.
+- macOS and Linux use the system's open and save dialogs, with the same file kinds as on Windows. Linux needs zenity or kdialog; without them Kinetik still asks for the path itself.
+- **Show folder** after an export opens the folder on macOS and Linux too. Where the system cannot open folders, the link is hidden.
 - Exported GIFs loop forever, also the GIFs of the mix preview. They used to play once and stop.
 - GIF exports are repeatable: exporting the same animation twice gives the same file. Frames with few colours used to carry random bytes in their colour table.
 

@@ -5,16 +5,10 @@
 #include <string>
 #include <vector>
 
-#ifdef _WIN32
-// windows.h must come first: the other Windows headers rely on its definitions
-#include <windows.h>
-
-#include <shellapi.h>
-#endif
-
 #include <IconsFontAwesome6.h>
 
 #include "editor/editor.h"
+#include "editor/file_dialog.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
 #include "exporters/export_all.h"
@@ -76,14 +70,6 @@ int matchingPreset(const ExportSettings& e)
    return -1;
 }
 
-void showInExplorer(const std::filesystem::path& folder)
-{
-#ifdef _WIN32
-   ShellExecuteW(nullptr, L"open", folder.wstring().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
-#else
-   (void)folder;
-#endif
-}
 }  // namespace
 
 void ExportDialog::setLastReport(const ExportReport& report)
@@ -406,10 +392,13 @@ void ExportDialog::drawResult(Editor& editor)
       ImGui::PushStyleColor(ImGuiCol_Text, theme::success);
       ImGui::TextWrapped(ICON_FA_CIRCLE_CHECK "  Exported %d files.", _written);
       ImGui::PopStyleColor();
-      ImGui::SameLine();
-      if (ImGui::TextLink("Show folder"))
+      if (canShowFolder())
       {
-         showInExplorer(editor.project().resolve(editor.project().settings.exports.folder));
+         ImGui::SameLine();
+         if (ImGui::TextLink("Show folder"))
+         {
+            showFolder(editor.project().resolve(editor.project().settings.exports.folder));
+         }
       }
    }
 }
