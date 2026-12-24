@@ -603,15 +603,22 @@ void MotionFromVideoDialog::drawButtons(Editor& editor)
    ImGui::Separator();
    ImGui::Spacing();
    const float width = theme::px(buttonWidth);
-   ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - width * 2 - ImGui::GetStyle().ItemSpacing.x);
+   // Without a tracked clip there is nothing to apply: the button stays away instead of looking
+   // dim, and Cancel moves to the right edge in its place.
+   const bool canApply = _clip && (_mapping.mappedCount() > 0);
+   const float buttonsWidth = canApply ? (width * 2 + ImGui::GetStyle().ItemSpacing.x) : width;
+   ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - buttonsWidth);
    if (ImGui::Button("Cancel", {width, 0}) || ImGui::IsKeyPressed(ImGuiKey_Escape))
    {
       close();
       return;
    }
+   if (!canApply)
+   {
+      return;
+   }
    ImGui::SameLine();
-   // Without a tracked clip there is nothing to apply: the button stays away instead of looking dim.
-   if (_clip && (_mapping.mappedCount() > 0) && ui::primaryButton("Apply", {width, 0}))
+   if (ui::primaryButton("Apply", {width, 0}))
    {
       apply(editor);
       close();

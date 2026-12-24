@@ -38,6 +38,10 @@ float segmentedWidth(std::span<const Segment> segments);
 // A thin vertical line between groups of items on one row.
 void verticalSeparator();
 
+// A diamond before a keyable value: bright when the current frame holds its key, faint when the
+// value comes from the keys around it. Followed by SameLine.
+void keyMarker(bool isKeyed);
+
 // A collapsible section header in the panel's bold font. Returns true while it is open.
 bool section(const char* label, bool defaultOpen = true);
 
