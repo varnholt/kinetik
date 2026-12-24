@@ -24,10 +24,63 @@ enum class BodyPart
    RightShin,
    LeftFoot,
    RightFoot,
+   // The hands, from the wrist to the middle finger's knuckle, and each finger's three segments
+   // from the palm out. They follow the video only where the fingers were tracked.
+   LeftHand,
+   RightHand,
+   LeftThumb1,
+   LeftThumb2,
+   LeftThumb3,
+   LeftIndex1,
+   LeftIndex2,
+   LeftIndex3,
+   LeftMiddle1,
+   LeftMiddle2,
+   LeftMiddle3,
+   LeftRing1,
+   LeftRing2,
+   LeftRing3,
+   LeftLittle1,
+   LeftLittle2,
+   LeftLittle3,
+   RightThumb1,
+   RightThumb2,
+   RightThumb3,
+   RightIndex1,
+   RightIndex2,
+   RightIndex3,
+   RightMiddle1,
+   RightMiddle2,
+   RightMiddle3,
+   RightRing1,
+   RightRing2,
+   RightRing3,
+   RightLittle1,
+   RightLittle2,
+   RightLittle3,
    Count
 };
 
 constexpr int bodyPartCount = static_cast<int>(BodyPart::Count);
+constexpr int segmentsPerFinger = jointsPerFinger - 1;
+
+constexpr BodyPart handPart(Hand hand)
+{
+   return (hand == Hand::Left) ? BodyPart::LeftHand : BodyPart::RightHand;
+}
+
+// A finger's segment, counted from the palm (0) out.
+constexpr BodyPart fingerPart(Hand hand, Finger finger, int segment)
+{
+   const int handStart = static_cast<int>(BodyPart::LeftThumb1) + ((hand == Hand::Left) ? 0 : fingerCount * segmentsPerFinger);
+   return static_cast<BodyPart>(handStart + static_cast<int>(finger) * segmentsPerFinger + segment);
+}
+
+// True for the hands and fingers, which only a finger track moves.
+constexpr bool isHandPart(BodyPart part)
+{
+   return static_cast<int>(part) >= static_cast<int>(BodyPart::LeftHand);
+}
 
 // How a bone's drawn direction relates to the body part when the person stands straight.
 enum class RestDirection
@@ -70,6 +123,9 @@ struct BodyMapping
 
    int mappedCount() const;
 
+   // True if a hand or a finger has a bone: then tracking the fingers pays off.
+   bool mapsHands() const;
+
    friend bool operator==(const BodyMapping&, const BodyMapping&) = default;
 };
 
@@ -80,7 +136,8 @@ enum class NearSide
    Right
 };
 
-// Matches bones to body parts by their names (head, torso, upper arm, forearm, thigh, shin, foot,
-// with left/right or front/back), then by the hierarchy for limbs whose lower bones have other
-// names. Front limbs follow the near side.
+// Matches bones to body parts by their names (head, torso, upper arm, forearm, hand, thigh, shin,
+// foot, with left/right or front/back), then by the hierarchy for limbs whose lower bones have other
+// names. Front limbs follow the near side. A finger (thumb, index, middle, ring, little or pinky)
+// belongs to the hand or arm it hangs from, and its child bones are its further segments.
 BodyMapping autoMapBody(const Rig& rig, NearSide nearSide);

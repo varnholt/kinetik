@@ -7,7 +7,7 @@ TrackingJob::~TrackingJob()
    cancel();
 }
 
-void TrackingJob::start(const std::filesystem::path& video)
+void TrackingJob::start(const std::filesystem::path& video, FingerTracking fingers)
 {
    cancel();
    _progress.framesDone = 0;
@@ -19,9 +19,9 @@ void TrackingJob::start(const std::filesystem::path& video)
    }
    _isCancelled = false;
    _thread = std::thread(
-      [this, video]
+      [this, video, fingers]
       {
-         auto result = trackVideo(video, _progress, _isCancelled);
+         auto result = trackVideo(video, fingers, _progress, _isCancelled);
          std::scoped_lock lock(_mutex);
          _result = std::move(result);
          _isRunning = false;

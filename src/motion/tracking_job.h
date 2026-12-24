@@ -19,7 +19,7 @@ public:
    TrackingJob(const TrackingJob&) = delete;
    TrackingJob& operator=(const TrackingJob&) = delete;
 
-   void start(const std::filesystem::path& video);
+   void start(const std::filesystem::path& video, FingerTracking fingers);
    void cancel();
 
    bool isRunning() const;

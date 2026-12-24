@@ -8,6 +8,7 @@
 
 #include "core/image.h"
 #include "motion/body_track.h"
+#include "motion/pose_detector.h"
 
 // Reads a video and tracks the person in it, frame by frame. Slow (a few seconds for a short
 // clip), so it is meant to run on its own thread.
@@ -33,4 +34,4 @@ struct TrackedClip
 
 // Stops early, with an error, once `isCancelled` turns true.
 std::expected<TrackedClip, std::string>
-trackVideo(const std::filesystem::path& path, TrackingProgress& progress, const std::atomic<bool>& isCancelled);
+trackVideo(const std::filesystem::path& path, FingerTracking fingers, TrackingProgress& progress, const std::atomic<bool>& isCancelled);

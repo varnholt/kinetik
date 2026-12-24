@@ -11,7 +11,7 @@
 
 // Puts a rig into the pose of a filmed person, frame by frame: the mapped bones turn like the
 // body parts, hands and feet on IK chains are placed by their IK targets, and the hips carry the
-// body up, down and (optionally) along.
+// body up, down and (optionally) along. Hand and finger bones turn where the fingers were tracked.
 
 enum class Facing
 {
@@ -60,8 +60,9 @@ struct RetargetPlan
    double travelSlope = 0;                           // its average drift per second, removed when the person stays in place
    std::array<double, bodyPartCount> restOffsets{};  // drawn tilt against the part's rest direction
    std::vector<IkLimb> ikLimbs;
-   std::vector<int> turnedBones;  // keyed by rotation
-   std::vector<int> movedBones;   // keyed by position: the hips and IK targets
+   std::vector<int> turnedBones;           // keyed by rotation
+   std::vector<BodyPart> turnedHandParts;  // hands and fingers, when the track has fingers
+   std::vector<int> movedBones;            // keyed by position: the hips and IK targets
    std::vector<int> ikConstraints;
 };
 
