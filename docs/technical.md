@@ -61,7 +61,9 @@ Events and hitboxes go into each frame of the sheet JSON: `events` (name and opt
 Pose tracking runs RTMPose-m (OpenMMLab, Halpe 26 keypoints) with ONNX Runtime; fingers come
 from a second RTMPose-m model (hand5, 21 keypoints) run on a square beyond each wrist, only when
 the character has hand or finger bones. CMake downloads the runtime and both models (`KINETIK_POSE_TRACKING`, on by default). Windows reads videos with Media
-Foundation, macOS and Linux with the `ffmpeg` and `ffprobe` programs.
+Foundation, macOS and Linux with the `ffmpeg` and `ffprobe` programs: the copy in the `ffmpeg/bin`
+folder next to the Kinetik executable first (the Windows and Linux downloads include one, built by
+`tools/fetch_ffmpeg.py`), else the one on the PATH.
 
 The live camera uses Media Foundation on Windows, AVFoundation on macOS and Video4Linux2
 on Linux. Linux prefers YUYV and falls back to JPEG frames. Tracking runs on a separate

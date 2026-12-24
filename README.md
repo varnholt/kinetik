@@ -147,6 +147,9 @@ Rig format, project file, pixel conversion and scripting details: [technical not
   [portable-file-dialogs](https://github.com/samhocevar/portable-file-dialogs).
 - Motion from video: [RTMPose](https://github.com/open-mmlab/mmpose/tree/main/projects/rtmpose)
   by OpenMMLab (Apache 2.0), run by [ONNX Runtime](https://onnxruntime.ai/) (MIT).
+- The Windows and Linux downloads include [FFmpeg](https://ffmpeg.org/) 9.1 (LGPL v2.1 or later),
+  a build by [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds), to read and write videos.
+  Its notice and source links are in `ffmpeg/FFMPEG-LICENSE.txt`.
 - Fonts: [Inter](https://rsms.me/inter/) and [Font Awesome Free](https://fontawesome.com/)
   (SIL Open Font License 1.1), icon names from
   [IconFontCppHeaders](https://github.com/juliettef/IconFontCppHeaders) (zlib).

@@ -1,8 +1,16 @@
 #include "io/program_pipe.h"
 
+#include "io/executable_folder.h"
+
 namespace
 {
 constexpr size_t readChunk = 4096;
+
+#ifdef _WIN32
+constexpr const char* programExtension = ".exe";
+#else
+constexpr const char* programExtension = "";
+#endif
 }  // namespace
 
 #ifdef _WIN32
@@ -28,7 +36,9 @@ CommandText discardOutput()
 
 FILE* openPipe(const CommandText& command, PipeDirection direction)
 {
-   return _wpopen(command.c_str(), (direction == PipeDirection::Read) ? L"rb" : L"wb");
+   // cmd.exe drops the first and the last quote of a command that holds more than two; the extra
+   // pair keeps a quoted program path and quoted file names intact.
+   return _wpopen((L"\"" + command + L"\"").c_str(), (direction == PipeDirection::Read) ? L"rb" : L"wb");
 }
 
 int closePipe(FILE* pipe)
@@ -71,6 +81,13 @@ int closePipe(FILE* pipe)
    return pclose(pipe);
 }
 #endif
+
+CommandText programCommand(const char* name)
+{
+   const std::filesystem::path shipped = executableFolder() / "ffmpeg" / "bin" / (std::string(name) + programExtension);
+   std::error_code error;
+   return std::filesystem::is_regular_file(shipped, error) ? quoted(shipped) : commandText(name);
+}
 
 std::string readAll(const CommandText& command)
 {
