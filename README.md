@@ -114,6 +114,25 @@ Needs CMake 3.25+ and a C++23 compiler (Visual Studio 2022 or newer on Windows).
 
 CMake downloads everything else.
 
+### In the browser
+
+Kinetik also runs as a web page (WebAssembly and WebGL 2). Every CI run of the `wasm` job
+uploads it as the `browser-page` artifact. To try it locally, build it with
+[Emscripten](https://emscripten.org) 6.0.1 and serve the folder with any web server:
+
+    emcmake cmake -S . -B build-wasm -G Ninja -DCMAKE_BUILD_TYPE=Release
+    cmake --build build-wasm --target kinetik
+    python -m http.server -d build-wasm 8000
+
+Then open http://localhost:8000/kinetik.html in Chrome, Edge or Firefox. Opening asks the
+browser's file picker for files; saving and exporting download them (a saved project comes as a
+zip, which opens again). Motion from video, the live link, video export and compiled add-ons
+need the desktop version.
+
+To publish the page on GitHub Pages: in the repository settings set **Pages > Source** to
+**GitHub Actions**, and add the repository variable `PUBLISH_BROWSER_PAGE` with the value
+`true`. The `pages` job then publishes the page of every push to `main`.
+
 Rig format, project file, pixel conversion and scripting details: [technical notes](docs/technical.md).
 
 ## Credits
