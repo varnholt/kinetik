@@ -119,6 +119,12 @@ void AnimationsPanel::drawRow(Editor& editor, int index)
       }
    }
    ImGui::PopStyleColor();
+   // An animation opened from elsewhere (a command, an agent, Undo) scrolls into view once.
+   if (selected && (index != _scrolledTo))
+   {
+      ui::scrollIntoView();
+      _scrolledTo = index;
+   }
    if (!isSetup && ImGui::IsItemClicked(ImGuiMouseButton_Right))
    {
       editor.selectAnimation(index);

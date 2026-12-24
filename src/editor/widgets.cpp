@@ -23,6 +23,11 @@ ImVec2 iconButtonSize()
 }
 }  // namespace
 
+void scrollIntoView()
+{
+   ImGui::ScrollToItem(ImGuiScrollFlags_KeepVisibleEdgeY);
+}
+
 void keyMarker(bool isKeyed)
 {
    ImGui::AlignTextToFramePadding();
