@@ -532,6 +532,13 @@ private:
          }
          to.colors[targetSlot] = keys;
       }
+      for (const auto& [sourceSlot, keys] : from.darkColors)
+      {
+         if (const int targetSlot = slotNamed(_target, _source, sourceSlot); targetSlot >= 0)
+         {
+            to.darkColors[targetSlot] = keys;  // a missing slot was noted with its colour keys
+         }
+      }
       for (const Key<DrawOrder>& key : from.drawOrder)
       {
          Key<DrawOrder> converted = key;

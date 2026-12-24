@@ -255,6 +255,11 @@ public:
    void setSlotColor(int slot, const Color& color);
    // The same without an undo step, for a colour picker that recorded one with beginEdit.
    void applySlotColor(int slot, const Color& color);
+   // Keys a slot's tint black (the colour its black pixels take; RGB) the same way, without an
+   // undo step. In an animation the light colour is keyed on the same frame, as Spine keys both.
+   void applySlotDarkColor(int slot, const Color& color);
+   // Turns a slot's tint black on (black: no change yet) or off; off drops its tint black keys.
+   void setSlotTintBlack(int slot, bool isOn);
    // How the slot's part is laid over the parts behind it (part of the rig, not keyed).
    void setSlotBlend(int slot, BlendMode blend);
    // Keys the draw order on this frame, or makes it the setup order (that renumbers the slots).

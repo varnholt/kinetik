@@ -1,6 +1,7 @@
 // Tests for slot colours, blend modes, draw order, events and hitboxes: how they render, key, round-trip
 // through Spine JSON and reach the sheet exports.
 
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -305,6 +306,71 @@ void testSpineSlotTimelines(const Check& check)
    check(!saved["animations"]["swing"]["events"][1].contains("string"), "an event key leaves out its definition's values");
 }
 
+// Tint black is keyed per slot and frame, with the light colour, as Spine's two-colour keys.
+void testTintBlackKeys(const Check& check)
+{
+   Rig rig = makeTwoSlotRig();
+   rig.slots[1].dark = Color{0, 0, 0, 1};
+   Animation flash;
+   flash.frameCount = 10;
+   setKeyHoldingBefore(flash.darkColors[1], 4, Color{1, 0, 0, 1}, Color{0, 0, 0, 1});
+   check(centreOf(rig, samplePose(rig, flash, 3)) == blue, "before a tint black key the setup tint black holds");
+   check(centreOf(rig, samplePose(rig, flash, 4)) == (Rgba{255, 0, 255, 255}), "a tint black key turns the black of the part red");
+   setKey(flash.darkColors[1], 8, Color{0, 0, 0, 1});
+   check(near(samplePose(rig, flash, 6).darkColors[1]->r, 0.5), "tint black keys fade into each other");
+
+   const KeySelection moved = moveSelectedKeys(flash, {{Channel::DarkColor, 1, 8}}, 1);
+   check(moved == KeySelection{{Channel::DarkColor, 1, 9}}, "tint black keys move in the dopesheet like other keys");
+   deleteKeys(flash, moved);
+   check(flash.darkColors.at(1).back().frame == 4, "and are deleted like them");
+
+   std::vector<Animation> animations{flash};
+   const Pose mixed = mixTracks(rig, animations, {{{{0, 0.2}}, 1.0}}, 5 * flash.frameMilliseconds / millisecondsPerSecond);
+   check(centreOf(rig, mixed) == (Rgba{255, 0, 255, 255}), "the mix preview plays tint black keys");
+
+   const std::string json = R"({
+      "skeleton": {"spine": "4.2.00"},
+      "bones": [{"name": "root"}],
+      "slots": [{"name": "body", "bone": "root", "attachment": "body", "dark": "000000"}],
+      "skins": [{"name": "default", "attachments": {"body": {"body": {"width": 10, "height": 10}}}}],
+      "animations": {"hit": {"slots": {"body": {"rgba2": [
+         {"light": "ffffffff", "dark": "000000", "curve": "stepped"},
+         {"time": 0.1, "light": "ff8080ff", "dark": "ff0000"},
+         {"time": 0.2, "light": "ffffffff", "dark": "000000"}
+      ]}}}}
+   })";
+   const SpineLoadResult loaded = loadSpineJson(writeTemporary("tint_black.json", json), {});
+   check(loaded.ok, "a skeleton with two-colour keys loads");
+   if (!loaded.ok)
+   {
+      return;
+   }
+   const Animation& hit = loaded.document.animations.at(0);
+   const Pose flashed = samplePose(loaded.document.rig, hit, 3);
+   check(
+      (hit.darkColors.at(0).size() == 3) && near(flashed.darkColors[0]->r, 1) && near(flashed.colors[0].g, 128.0 / 255.0),
+      "two-colour keys play their tint black and light colour"
+   );
+   check(hit.darkColors.at(0)[0].curve.type == CurveType::Stepped, "two-colour keys keep their easing");
+   const OrderedJson saved = toSpineJson(loaded.document);
+   const OrderedJson& keys = saved["animations"]["hit"]["slots"]["body"]["rgba2"];
+   check(
+      (keys.size() == 3) && (keys[1]["dark"] == "ff0000") && (keys[1]["light"] == "ff8080ff"), "tint black keys save as two-colour keys"
+   );
+   check(!saved["animations"]["hit"]["slots"]["body"].contains("rgba"), "the light colour is saved once, with the tint black");
+   const SpineLoadResult again = loadSpineJson(writeTemporary("tint_black_saved.json", saved.dump()), {});
+   const auto sameKeys = [](const Keys<Color>& x, const Keys<Color>& y) {
+      return std::ranges::equal(
+         x, y, [](const Key<Color>& k, const Key<Color>& l) { return (k.frame == l.frame) && (k.value == l.value); }
+      );
+   };
+   check(
+      again.ok && sameKeys(again.document.animations.at(0).darkColors.at(0), hit.darkColors.at(0)) &&
+         sameKeys(again.document.animations.at(0).colors.at(0), hit.colors.at(0)),
+      "tint black keys survive a save"
+   );
+}
+
 // A project with one bone and its 40 x 20 image, at four art pixels per sprite pixel.
 Project makeHitboxProject()
 {
@@ -454,5 +520,6 @@ void testSlotKeys(const Check& check)
    testDrawOrderMoves(check);
    testEventKeys(check);
    testSpineSlotTimelines(check);
+   testTintBlackKeys(check);
    testHitboxes(check);
 }

@@ -30,13 +30,15 @@ constexpr int pathMixCurveChannels = 3;                // rotate, x and y
 constexpr int rgbaCurveChannels = 4;
 constexpr int rgbCurveChannels = 3;
 constexpr int alphaCurveChannels = 1;
+constexpr int rgba2CurveChannels = 7;  // light r, g, b, a, then dark r, g, b
+constexpr int rgb2CurveChannels = 6;   // light r, g, b, then dark r, g, b
 constexpr double colorChannelMaximum = 255.0;
 constexpr size_t rgbHexDigits = 6;
 constexpr size_t rgbaHexDigits = 8;
 
-// The values of one key that a curve eases: one per channel, up to a colour's four.
-constexpr int transformMixCurveChannels = 6;                        // rotate, x, y, scale x, scale y, shear y
-using CurveValues = std::array<double, transformMixCurveChannels>;  // room for the most channels a key has
+// The values of one key that a curve eases: one per channel.
+constexpr int transformMixCurveChannels = 6;                 // rotate, x, y, scale x, scale y, shear y
+using CurveValues = std::array<double, rgba2CurveChannels>;  // room for the most channels a key has
 
 double roundedTime(double seconds)
 {
@@ -953,6 +955,41 @@ Keys<Color> readColorKeys(const OrderedJson& timelines, const Color& setup, doub
    return merged;
 }
 
+// A light colour and a tint black, as one of Spine's two-colour keys holds them.
+struct TwoColor
+{
+   Color light;
+   Color dark;
+};
+
+// Spine's two-colour keys of one slot: "rgba2", or "rgb2" (the light colour without alpha). The
+// light colours go to `light`, the tint blacks to `dark`; both ease the same way.
+void readTwoColorKeys(const OrderedJson& timelines, const SlotData& setup, double frameMs, Keys<Color>& light, Keys<Color>& dark)
+{
+   const bool hasAlpha = timelines.contains("rgba2");
+   const OrderedJson& keys = hasAlpha ? timelines["rgba2"] : timelines["rgb2"];
+   const Color setupDark = setup.dark.value_or(Color{0, 0, 0, 1});
+   auto read = [&](const OrderedJson& k, CurveValues& raw)
+   {
+      TwoColor c{parseColor(k.contains("light") ? k["light"] : OrderedJson(), setup.color), Color{}};
+      c.dark = parseColor(k.contains("dark") ? k["dark"] : OrderedJson(), setupDark);
+      c.dark.a = 1;
+      if (hasAlpha)
+      {
+         raw = {c.light.r, c.light.g, c.light.b, c.light.a, c.dark.r, c.dark.g, c.dark.b};
+      }
+      else
+      {
+         c.light.a = setup.color.a;
+         raw = {c.light.r, c.light.g, c.light.b, c.dark.r, c.dark.g, c.dark.b};
+      }
+      return c;
+   };
+   const int channels = hasAlpha ? rgba2CurveChannels : rgb2CurveChannels;
+   light = readKeys<Color>(keys, frameMs, channels, [&](const OrderedJson& k, CurveValues& raw) { return read(k, raw).light; });
+   dark = readKeys<Color>(keys, frameMs, channels, [&](const OrderedJson& k, CurveValues& raw) { return read(k, raw).dark; });
+}
+
 void readColorTimelines(const OrderedJson& a, const Rig& rig, double frameMs, Animation& animation)
 {
    for (const auto& [slotName, timelines] : memberOrEmptyObject(a, "slots").items())
@@ -962,11 +999,28 @@ void readColorTimelines(const OrderedJson& a, const Rig& rig, double frameMs, An
       {
          continue;
       }
-      Keys<Color> keys = readColorKeys(timelines, rig.slots[slot].color, frameMs);
-      holdSetupBeforeFirstKey(keys, rig.slots[slot].color);
+      const SlotData& setup = rig.slots[slot];
+      Keys<Color> keys = readColorKeys(timelines, setup.color, frameMs);
+      Keys<Color> darkKeys;
+      if (timelines.contains("rgba2") || timelines.contains("rgb2"))
+      {
+         // Light colour keys of their own come first; the two-colour keys then hold only the dark.
+         Keys<Color> twoColorLight;
+         readTwoColorKeys(timelines, setup, frameMs, twoColorLight, darkKeys);
+         if (keys.empty())
+         {
+            keys = std::move(twoColorLight);
+         }
+      }
+      holdSetupBeforeFirstKey(keys, setup.color);
+      holdSetupBeforeFirstKey(darkKeys, setup.dark.value_or(Color{0, 0, 0, 1}));
       if (!keys.empty())
       {
          animation.colors[slot] = std::move(keys);
+      }
+      if (!darkKeys.empty())
+      {
+         animation.darkColors[slot] = std::move(darkKeys);
       }
    }
 }
@@ -1325,8 +1379,35 @@ void writeBoneTimelines(const Animation& animation, const Rig& rig, OrderedJson&
    }
 }
 
-// Attachment and colour keys replace the original ones; other slot timelines (two-colour tint)
-// stay, except those of slots that are gone.
+// Keys of the light colour and the tint black of a slot, together, on every frame either has a
+// key, with the easing of the key there (the light colour's where both have one).
+Keys<TwoColor> twoColorKeys(const Animation& animation, const SlotData& setup, int slot)
+{
+   const Keys<Color> none;
+   const auto light = animation.colors.find(slot);
+   const Keys<Color>& lightKeys = (light != animation.colors.end()) ? light->second : none;
+   const Keys<Color>& darkKeys = animation.darkColors.at(slot);
+   const Color setupDark = setup.dark.value_or(Color{0, 0, 0, 1});
+   Keys<TwoColor> keys;
+   for (const Keys<Color>* source : {&darkKeys, &lightKeys})
+   {
+      for (const Key<Color>& key : *source)
+      {
+         const TwoColor value{sampleKeys(lightKeys, key.frame).value_or(setup.color), sampleKeys(darkKeys, key.frame).value_or(setupDark)};
+         const auto at = std::ranges::lower_bound(keys, key.frame, {}, &Key<TwoColor>::frame);
+         if ((at != keys.end()) && (at->frame == key.frame))
+         {
+            at->curve = key.curve;
+            continue;
+         }
+         keys.insert(at, Key<TwoColor>{key.frame, value, key.curve});
+      }
+   }
+   return keys;
+}
+
+// Attachment, colour and two-colour keys replace the original ones; other slot timelines stay,
+// except those of slots that are gone.
 void writeSlotTimelines(const Animation& animation, const Rig& rig, OrderedJson& a)
 {
    const double frameMs = animation.frameMilliseconds;
@@ -1338,7 +1419,7 @@ void writeSlotTimelines(const Animation& animation, const Rig& rig, OrderedJson&
          continue;
       }
       slots[slotName] = timelines;
-      for (const char* replaced : {"attachment", "rgba", "rgb", "alpha", "color"})
+      for (const char* replaced : {"attachment", "rgba", "rgb", "alpha", "color", "rgba2", "rgb2"})
       {
          slots[slotName].erase(replaced);
       }
@@ -1359,8 +1440,25 @@ void writeSlotTimelines(const Animation& animation, const Rig& rig, OrderedJson&
       }
       slots[rig.slots[slot].name]["attachment"] = out;
    }
+   for (const auto& [slot, keys] : animation.darkColors)
+   {
+      slots[rig.slots[slot].name]["rgba2"] = writeKeys(
+         twoColorKeys(animation, rig.slots[slot], slot),
+         frameMs,
+         [](OrderedJson& k, const TwoColor& c)
+         {
+            k["light"] = colorHex(c.light);
+            k["dark"] = colorHex(c.dark).substr(0, rgbHexDigits);
+            return std::vector<double>{c.light.r, c.light.g, c.light.b, c.light.a, c.dark.r, c.dark.g, c.dark.b};
+         }
+      );
+   }
    for (const auto& [slot, keys] : animation.colors)
    {
+      if (animation.darkColors.contains(slot))
+      {
+         continue;  // written with the tint black as two-colour keys
+      }
       slots[rig.slots[slot].name]["rgba"] = writeKeys(
          keys,
          frameMs,

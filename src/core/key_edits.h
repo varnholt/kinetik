@@ -24,6 +24,7 @@ enum class Channel
    PathMix,
    TransformMix,  // the mixes of a transform constraint
    Color,
+   DarkColor,  // tint black of a slot
    DrawOrder,  // one list for the whole rig: its target is always 0
    Event,
    Deform,    // pushed mesh or path points; the target is the slot, and stands for every mesh and path of it

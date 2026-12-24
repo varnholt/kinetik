@@ -502,7 +502,8 @@ void forEachDrawn(
       {
          continue;
       }
-      const PartLook look{(s < pose.colors.size()) ? pose.colors[s] : Color{}, rig.slots[s].blend, rig.slots[s].dark};
+      const std::optional<Color> dark = (s < pose.darkColors.size()) ? pose.darkColors[s] : rig.slots[s].dark;
+      const PartLook look{(s < pose.colors.size()) ? pose.colors[s] : Color{}, rig.slots[s].blend, dark};
       const Affine imageToCanvas = attachmentToCanvas(*attachment, *image, world.bones[rig.slots[s].bone], options.view);
       if (!attachment->mesh)
       {

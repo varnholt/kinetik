@@ -263,6 +263,7 @@ struct Animation
    std::map<int, PathTimelines> paths;               // by path constraint index
    std::map<int, Keys<TransformMix>> transforms;     // by transform constraint index
    std::map<int, Keys<Color>> colors;                // by slot index
+   std::map<int, Keys<Color>> darkColors;            // by slot index: tint black, RGB (Spine's two-colour keys)
    Keys<DrawOrder> drawOrder;
    std::map<int, Keys<EventValue>> events;               // by event index (Rig::events); a key fires on its frame
    std::map<int, PhysicsTimelines> physics;              // by physics constraint index, or allPhysicsConstraints
@@ -281,7 +282,8 @@ struct Animation
 double frameAtPosition(const Animation& animation, double position);
 
 // Calls `visit(keys)` on every key list of `animation`: the rotate, translate, scale and shear keys of
-// each bone, then the attachment, IK, path, transform, colour, draw order, event, physics and deform keys.
+// each bone, then the attachment, IK, path, transform, colour, tint black, draw order, event, physics and deform
+// keys.
 // Takes const and mutable animations.
 template <typename AnimationType, typename Visit>
 void forEachKeyList(AnimationType& animation, Visit&& visit)
@@ -312,6 +314,10 @@ void forEachKeyList(AnimationType& animation, Visit&& visit)
       visit(keys);
    }
    for (auto& [slot, keys] : animation.colors)
+   {
+      visit(keys);
+   }
+   for (auto& [slot, keys] : animation.darkColors)
    {
       visit(keys);
    }

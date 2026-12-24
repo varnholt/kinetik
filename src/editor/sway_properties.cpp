@@ -55,9 +55,11 @@ void SwayProperties::draw(Editor& editor)
    {
       return;
    }
-   if (swayConstraintsFrom(editor.rig(), bone).empty())
+   // Only a bone that sways itself shows the controls; they tune it and the bones below it.
+   if (editor.rig().physicsConstraintOn(bone) < 0)
    {
       drawStart(editor, bone);
+      drawStrandsBelow(editor, bone);
       return;
    }
    drawStyles(editor, bone);
@@ -76,6 +78,28 @@ void SwayProperties::drawStart(Editor& editor, int bone)
    if (ui::primaryButton(ICON_FA_WIND "  Sway"))
    {
       editor.runCommand(swayCommand::add);
+   }
+   ImGui::Spacing();
+}
+
+void SwayProperties::drawStrandsBelow(Editor& editor, int bone)
+{
+   const Rig& rig = editor.rig();
+   const std::vector<int> strands = swayingStrandsBelow(rig, bone);
+   if (strands.empty())
+   {
+      return;
+   }
+   ui::hint("Swaying below this bone; pick one to tune or stop it:");
+   for (size_t i = 0; i < strands.size(); ++i)
+   {
+      const std::string label = std::string(ICON_FA_WIND "  ") + rig.bones[strands[i]].name;
+      placeNextButton(label.c_str(), i == 0);
+      if (ImGui::Button(label.c_str()))
+      {
+         editor.selectBone(strands[i]);
+      }
+      ui::tooltip("Select this strand");
    }
    ImGui::Spacing();
 }
