@@ -52,6 +52,16 @@ Json placeBone(Editor& editor, const std::string& label, const Json& arguments, 
    return textResult(describeBone(project.spine.rig, bone).dump());
 }
 
+Json transformModeNames()
+{
+   Json names = Json::array();
+   for (TransformMode mode : allTransformModes)
+   {
+      names.push_back(transformModeName(mode));
+   }
+   return names;
+}
+
 Json boneAndPoint(const char* pointName, const std::string& pointDescription)
 {
    return objectSchema(
@@ -260,6 +270,27 @@ void AgentTools::addRigTools()
             }
          );
          return textResult(describeBone(project.spine.rig, added).dump());
+      }
+   );
+   add(
+      {"set_bone_inherit",
+       "Sets what a bone takes from its parent besides the position, as Spine's inherit (transform) mode: normal (everything), "
+       "onlyTranslation, noRotationOrReflection, noScale (e.g. a boot under a squashed shin) or noScaleOrReflection.",
+       objectSchema(
+          {{"bone", stringProperty("The bone")}, {"inherit", {{"type", "string"}, {"enum", transformModeNames()}}}}, {"bone", "inherit"}
+       )},
+      [this](const Json& arguments)
+      {
+         const Rig& rig = openProject(_editor).spine.rig;
+         const int bone = boneNamed(rig, arguments.at("bone").get<std::string>());
+         const std::string name = arguments.at("inherit").get<std::string>();
+         const TransformMode mode = transformModeNamed(name);
+         if (transformModeName(mode) != name)
+         {
+            throw ToolError("unknown inherit mode " + name);
+         }
+         _editor.setBoneTransformMode(bone, mode);
+         return textResult(rig.bones[bone].name + " inherits " + name);
       }
    );
    add(

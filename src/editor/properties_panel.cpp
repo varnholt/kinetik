@@ -5,6 +5,7 @@
 
 #include <IconsFontAwesome6.h>
 
+#include "core/bone_transform.h"
 #include "editor/editor.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
@@ -13,6 +14,43 @@ namespace
 {
 constexpr float labelWidth = 84.0f;
 constexpr float maxSoftness = 100.0f;  // pixels of the large art; more is rarely useful
+
+// What each transform mode means to an artist: what the bone takes from its parent besides the position.
+const char* inheritLabel(TransformMode mode)
+{
+   switch (mode)
+   {
+      case TransformMode::OnlyTranslation:
+         return "Position only";
+      case TransformMode::NoRotationOrReflection:
+         return "No rotation";
+      case TransformMode::NoScale:
+         return "No scale";
+      case TransformMode::NoScaleOrReflection:
+         return "No scale, no mirroring";
+      case TransformMode::Normal:
+         break;
+   }
+   return "Everything";
+}
+
+const char* inheritHelp(TransformMode mode)
+{
+   switch (mode)
+   {
+      case TransformMode::OnlyTranslation:
+         return "Moves with its parent but keeps its own rotation and size, like a head that stays upright";
+      case TransformMode::NoRotationOrReflection:
+         return "Moves and grows with its parent but does not turn or flip with it";
+      case TransformMode::NoScale:
+         return "Moves, turns and flips with its parent but keeps its size, like a boot under a squashed shin";
+      case TransformMode::NoScaleOrReflection:
+         return "Moves and turns with its parent but keeps its size and is never flipped";
+      case TransformMode::Normal:
+         break;
+   }
+   return "Moves, turns, grows and flips with its parent";
+}
 }  // namespace
 
 void PropertiesPanel::draw(Editor& editor)
@@ -66,6 +104,10 @@ void PropertiesPanel::drawBone(Editor& editor)
       ui::property("Scale");
       changed |= ImGui::DragFloat2("##scale", scale, 0.01f, -4, 4, "%.2f");
       active |= ImGui::IsItemActive();
+      if (setup.parent >= 0)
+      {
+         drawInherit(editor, bone);
+      }
       ui::endProperties();
    }
    if (changed)
@@ -95,6 +137,26 @@ void PropertiesPanel::drawBone(Editor& editor)
    }
    ui::tooltip("Puts this bone back where the rig has it, on this frame");
    ImGui::Spacing();
+}
+
+// What the bone takes from its parent: a rig setting, the same on every frame.
+void PropertiesPanel::drawInherit(Editor& editor, int bone)
+{
+   const TransformMode current = editor.rig().bones[bone].transform;
+   ui::property("Inherits", "What this bone takes from its parent besides the position (the same on every frame)");
+   if (ImGui::BeginCombo("##inherit", inheritLabel(current)))
+   {
+      for (TransformMode mode : allTransformModes)
+      {
+         if (ImGui::Selectable(inheritLabel(mode), mode == current) && (mode != current))
+         {
+            editor.setBoneTransformMode(bone, mode);
+         }
+         ui::tooltip(inheritHelp(mode));
+      }
+      ImGui::EndCombo();
+   }
+   ui::tooltip(inheritHelp(current));
 }
 
 void PropertiesPanel::drawAttachments(Editor& editor)
