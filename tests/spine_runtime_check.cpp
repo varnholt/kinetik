@@ -4,8 +4,9 @@
 // the draw order and the mesh points.
 //
 // Built only with KINETIK_SPINE_RUNTIME_CHECK, once per runtime version: the Spine Runtimes are
-// under their own license, so they are used here to test and never shipped with Kinetik. A file
-// is checked by the runtime of the Spine version it is written for.
+// under their own license, so they are used here to test and never shipped with Kinetik. Each
+// character is exported for the runtime's version; one that needs a newer Spine (physics needs
+// 4.2) is skipped.
 
 #include <spine/spine.h>
 
@@ -18,6 +19,7 @@
 #include <memory>
 #include <random>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "core/mesh_binding.h"
@@ -51,22 +53,31 @@ constexpr int maxReportsPerAnimation = 6;
 constexpr double millisecondsPerSecond = 1000.0;
 constexpr const char* exporterId = "spine";
 
-// Differences that have an issue of their own: reported, but they do not fail the check.
+// Differences that have an issue of their own: reported, but they do not fail the check. An
+// empty animation or runtime version stands for all of them.
 struct KnownDifference
 {
-   const char* character;
-   const char* animation;
+   std::string_view runtime;
+   std::string_view character;
+   std::string_view animation;
    const char* issue;
 };
 
 constexpr std::array knownDifferences{
-   KnownDifference{"player", "idle", "#157: two-bone IK under an unevenly scaled upper bone"},
+   KnownDifference{"4.1", "player", "idle", "#157: two-bone IK under an unevenly scaled upper bone"},
+   KnownDifference{"4.2", "player", "", "#160: Spine 4.2 skips IK on bones that inherit no scale"},
+   KnownDifference{"4.2", "relay", "", "#160: Spine 4.2 skips IK on bones that inherit no scale"},
 };
 
 const KnownDifference* knownDifference(const std::string& character, const std::string& animation)
 {
+   const auto matches = [](std::string_view pattern, std::string_view value) { return pattern.empty() || (pattern == value); };
    const auto known = std::ranges::find_if(
-      knownDifferences, [&](const KnownDifference& entry) { return (character == entry.character) && (animation == entry.animation); }
+      knownDifferences,
+      [&](const KnownDifference& entry) {
+         return matches(entry.runtime, KINETIK_SPINE_RUNTIME_VERSION) && (entry.character == character) &&
+                matches(entry.animation, animation);
+      }
    );
    return (known != knownDifferences.end()) ? &*known : nullptr;
 }
@@ -375,6 +386,7 @@ void checkCharacter(const std::filesystem::path& projectFile, const std::filesys
       return;
    }
    project->moveTo(folder / character / projectFile.filename(), character);
+   project->settings.exports.spineVersion = KINETIK_SPINE_RUNTIME_VERSION;
    std::vector<const Animation*> animations;
    for (const Animation& animation : project->spine.animations)
    {
@@ -384,6 +396,10 @@ void checkCharacter(const std::filesystem::path& projectFile, const std::filesys
    const ExportReport report = exportAnimations(*project, animations, {defaultSkin}, {spineExporter()}, progress);
    const std::filesystem::path exported = skinExportFolder(*project, defaultSkin);
    const std::string name = runtimeSkeletonName(*project);
+   for (const std::string& note : report.notes)
+   {
+      std::printf("  note %s: %s\n", character.c_str(), note.c_str());
+   }
    if (!report.errors.empty())
    {
       std::printf("  FAIL %s: the export reports: %s\n", character.c_str(), report.errors.front().c_str());

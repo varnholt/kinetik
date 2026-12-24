@@ -1,5 +1,8 @@
 #pragma once
 
+#include <string>
+#include <vector>
+
 #include "exporters/exporter.h"
 #include "io/spine_json.h"
 
@@ -24,6 +27,10 @@ std::string runtimeSkeletonName(const Project& project);
 // The image file of atlas page `page` (from 0): `<name>.png`, `<name>_2.png`, ...
 std::string atlasPageFileName(const std::string& name, size_t page);
 
-// The skeleton as a game sees it: the pixel grid marker, an editing aid, starts hidden, and every
+// The Spine runtime versions the export can be loaded with, newest first.
+const std::vector<std::string>& runtimeSpineVersions();
+
+// The skeleton as a game sees it, in the Spine version of the export settings (4.2 when it has
+// physics constraints, which 4.1 lacks). The pixel grid marker, an editing aid, starts hidden, and every
 // timeline holds its first key from the start of the animation, as in the editor.
 OrderedJson runtimeSkeleton(const Project& project);

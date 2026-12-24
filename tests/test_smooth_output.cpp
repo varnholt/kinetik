@@ -472,6 +472,27 @@ void testSpineRuntimeExport(const Check& check)
       "a timeline that starts late holds its first key from the start in games, as in the editor"
    );
    check(arm["rotate"].size() == 2, "a timeline that starts at the start keeps its keys");
+   check(runtime["skeleton"]["spine"].get<std::string>().starts_with("4.2."), "games get Spine 4.2 files unless asked otherwise");
+   project->settings.exports.spineVersion = "4.1";
+   check(
+      runtimeSkeleton(*project)["skeleton"]["spine"].get<std::string>().starts_with("4.1."),
+      "a game on a Spine 4.1 runtime gets a 4.1 file, which that runtime loads"
+   );
+
+   Rig& rig = project->spine.rig;
+   rig.bones.push_back({.name = "hand", .parent = 1, .position = {64, 0}, .length = 20, .transform = TransformMode::NoScale});
+   rig.ikConstraints.push_back({.name = "reach", .bones = {1, 2}, .target = 0});
+   const auto mentionsReach = [](const ExportReport& exported)
+   { return std::ranges::any_of(exported.notes, [](const std::string& note) { return note.find("reach") != std::string::npos; }); };
+   check(
+      !mentionsReach(exportAnimations(*project, {&project->spine.animations[0]}, {defaultSkin})),
+      "Spine 4.1 games solve an IK whose bone inherits no scale, so the export says nothing"
+   );
+   project->settings.exports.spineVersion = "4.2";
+   check(
+      mentionsReach(exportAnimations(*project, {&project->spine.animations[0]}, {defaultSkin})),
+      "the export warns that Spine 4.2 games skip an IK whose bone inherits no scale"
+   );
 }
 
 // The mix preview's smooth canvas fits every animation the mix plays, at the size the panel has.
