@@ -23,6 +23,11 @@ struct Pose
    DrawOrder drawOrder;                            // every slot, back to front
    std::map<DeformTarget, VertexOffsets> deforms;  // meshes and paths without an entry are not pushed
    std::map<DeformTarget, int> sequenceIndices;    // sequence pictures without an entry show their setup image
+
+   // The local transforms already hold what the constraints and the sway did (see
+   // solveWithPhysics): solving such a pose only runs forward kinematics, so IK does not pull the
+   // bones again after the sway moved them.
+   bool isSolved = false;
 };
 
 // World transforms of all bones (y up, root at the origin) after IK.
@@ -54,6 +59,21 @@ Pose bakeIk(const Rig& rig, const Pose& pose, int skin = defaultSkin);
 
 // solveWorld and bakeIk in one go: `pose` receives the local rotations the IK left.
 WorldPose solveAndBakeIk(const Rig& rig, Pose& pose, int skin = defaultSkin);
+
+// What the physics constraints do to a pose while it is solved.
+class PhysicsStep
+{
+public:
+   virtual ~PhysicsStep() = default;
+
+   // Called in the constraints' order with the pose and the world transforms solved so far;
+   // changes both.
+   virtual void run(int constraint, Pose& pose, WorldPose& world) = 0;
+};
+
+// solveAndBakeIk with the physics constraints in their place among the others, run by
+// `physicsStep` (Spine's update order). `pose` is marked as solved.
+WorldPose solveWithPhysics(const Rig& rig, Pose& pose, PhysicsStep& physicsStep);
 
 // Recomputes the world transforms of `bone` and the bones below it from the local transforms of
 // `pose`, without IK (e.g. after one bone of a pose solved with solveAndBakeIk changed).

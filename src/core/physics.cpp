@@ -6,7 +6,8 @@
 
 namespace
 {
-constexpr double stepsPerSecond = 60.0;
+// A game's update rate: the sway gets the animation's movement this often a second.
+constexpr double updatesPerSecond = 60.0;
 // A loop is played at most this often before its frames are taken; a sway that never settles
 // (no damping) is taken from there.
 constexpr int maxPrerollLoops = 12;
@@ -16,6 +17,8 @@ constexpr double repeatTolerance = 1e-5;
 constexpr double lightestMass = 1e-3;
 // Step times may land a rounding error after a frame's time.
 constexpr double timeTolerance = 1e-9;
+// The step of a constraint without a valid fps: Spine's default.
+constexpr int defaultPhysicsFps = 60;
 
 // How far one constraint's bone has swayed from its animated pose, in world space.
 struct Sway
@@ -37,183 +40,198 @@ double wrapRadians(double radians)
    return radians - std::ceil(radians / fullTurn - 0.5) * fullTurn;
 }
 
-// The state of one physics constraint between steps: Spine 4.2's PhysicsConstraint, stepped once
-// per call at a fixed time step.
-class ConstraintSway
+double stepSeconds(const PhysicsConstraintData& data)
 {
-public:
-   void reset()
-   {
-      *this = ConstraintSway{};
-   }
+   return 1.0 / ((data.fps > 0) ? data.fps : defaultPhysicsFps);
+}
 
-   // Moves time on by `seconds` while the bone's animated world transform is `world`, and returns
-   // the sway to add to it.
-   Sway step(
-      const PhysicsConstraintData& data,
-      const PhysicsValue& value,
-      const Affine& world,
-      double length,
-      double seconds,
-      double referenceScale
-   )
-   {
-      const Vec2 origin{world.tx, world.ty};
-      if (_isAtRest)
-      {
-         _isAtRest = false;
-         _lastOrigin = origin;
-      }
-      else
-      {
-         const double limit = data.limit * seconds;
-         const double kept = std::pow(value.damping, physicsDampingRate * seconds);
-         const double massInverse = 1.0 / std::max(value.mass, lightestMass);
-         stepMove(data, value, origin, limit, kept, massInverse * seconds, seconds, referenceScale);
-         const Vec2 swayedOrigin = origin + current(data, value).move;
-         stepTurnAndStretch(data, value, world, swayedOrigin, length, limit, kept, massInverse * seconds, seconds, referenceScale);
-      }
-      const Sway sway = current(data, value);
-      _previousOrigin = origin + sway.move;
-      _tip = swayedAxis(world, sway) * length;
-      return sway;
-   }
+bool turns(const PhysicsConstraintData& data)
+{
+   return (data.rotate > 0) || (data.shearX > 0);
+}
 
-   // The sway as it is now, without moving time on.
-   Sway current(const PhysicsConstraintData& data, const PhysicsValue& value) const
-   {
-      Sway sway;
-      sway.move = {_moveOffset.x * value.mix * data.x, _moveOffset.y * value.mix * data.y};
-      sway.turnRadians = _turnOffset * value.mix * (data.rotate + data.shearX);
-      sway.stretch = 1.0 + _stretchOffset * value.mix * data.scaleX;
-      return sway;
-   }
+// The sway of a state as it is now.
+Sway currentSway(const PhysicsState& state, const PhysicsConstraintData& data, const PhysicsValue& value)
+{
+   Sway sway;
+   sway.move = {state.moveOffset.x * value.mix * data.x, state.moveOffset.y * value.mix * data.y};
+   sway.turnRadians = state.turnOffset * value.mix * (data.rotate + data.shearX);
+   sway.stretch = 1.0 + state.stretchOffset * value.mix * data.scaleX;
+   return sway;
+}
 
-   // How different this state is from `other`, the largest difference of any value.
-   double differenceFrom(const ConstraintSway& other) const
-   {
-      const double values[] = {
-         _moveOffset.x - other._moveOffset.x,
-         _moveOffset.y - other._moveOffset.y,
-         _moveVelocity.x - other._moveVelocity.x,
-         _moveVelocity.y - other._moveVelocity.y,
-         _turnOffset - other._turnOffset,
-         _turnVelocity - other._turnVelocity,
-         _stretchOffset - other._stretchOffset,
-         _stretchVelocity - other._stretchVelocity
-      };
-      double largest = 0;
-      for (double v : values)
-      {
-         largest = std::max(largest, std::abs(v));
-      }
-      return largest;
-   }
+Vec2 swayedAxis(const Affine& world, const Sway& sway)
+{
+   const double c = std::cos(sway.turnRadians);
+   const double s = std::sin(sway.turnRadians);
+   return Vec2{c * world.a - s * world.c, s * world.a + c * world.c} * sway.stretch;
+}
 
-private:
-   static Vec2 swayedAxis(const Affine& world, const Sway& sway)
-   {
-      const double c = std::cos(sway.turnRadians);
-      const double s = std::sin(sway.turnRadians);
-      return Vec2{c * world.a - s * world.c, s * world.a + c * world.c} * sway.stretch;
-   }
-
-   // The bone's origin stays behind by `inertia` of how far it moved and springs back.
-   void stepMove(
-      const PhysicsConstraintData& data,
-      const PhysicsValue& value,
-      Vec2 origin,
-      double limit,
-      double kept,
-      double massStep,
-      double seconds,
-      double referenceScale
-   )
-   {
-      if (data.x > 0)
-      {
-         _moveOffset.x += clampToLimit((_lastOrigin.x - origin.x) * value.inertia, limit);
-         _moveVelocity.x += (value.wind * referenceScale - _moveOffset.x * value.strength) * massStep;
-         _moveOffset.x += _moveVelocity.x * seconds;
-         _moveVelocity.x *= kept;
-      }
-      if (data.y > 0)
-      {
-         _moveOffset.y += clampToLimit((_lastOrigin.y - origin.y) * value.inertia, limit);
-         _moveVelocity.y -= (value.gravity * referenceScale + _moveOffset.y * value.strength) * massStep;
-         _moveOffset.y += _moveVelocity.y * seconds;
-         _moveVelocity.y *= kept;
-      }
-      _lastOrigin = origin;
-   }
-
-   // The bone's tip stays behind when its origin moves, and the bone turns (and stretches) back.
-   void stepTurnAndStretch(
-      const PhysicsConstraintData& data,
-      const PhysicsValue& value,
-      const Affine& world,
-      Vec2 origin,
-      double length,
-      double limit,
-      double kept,
-      double massStep,
-      double seconds,
-      double referenceScale
-   )
-   {
-      const bool turns = (data.rotate > 0) || (data.shearX > 0);
-      const bool stretches = data.scaleX > 0;
-      if (!turns && !stretches)
-      {
-         return;
-      }
-      const double angle = std::atan2(world.c, world.a);
-      const double dx = clampToLimit(_previousOrigin.x - origin.x, limit);
-      const double dy = clampToLimit(_previousOrigin.y - origin.y, limit);
-      const double span = length * std::hypot(world.a, world.c);
-      double direction = angle;
-      if (turns)
-      {
-         const double turnShare = (data.rotate + data.shearX) * value.mix;
-         const double behind = std::atan2(dy + _tip.y, dx + _tip.x) - angle - _turnOffset * turnShare;
-         _turnOffset += wrapRadians(behind) * value.inertia;
-         direction = _turnOffset * turnShare + angle;
-      }
-      const double c = std::cos(direction);
-      const double s = std::sin(direction);
-      if (stretches && (span > 0))
-      {
-         _stretchOffset += (dx * c + dy * s) * value.inertia / span;
-      }
-      if (stretches)
-      {
-         _stretchVelocity += (value.wind * c - value.gravity * s - _stretchOffset * value.strength) * massStep;
-         _stretchOffset += _stretchVelocity * seconds;
-         _stretchVelocity *= kept;
-      }
-      if (turns)
-      {
-         const double lever = length / referenceScale;
-         _turnVelocity -= ((value.wind * s + value.gravity * c) * lever + _turnOffset * value.strength) * massStep;
-         _turnOffset += _turnVelocity * seconds;
-         _turnVelocity *= kept;
-      }
-   }
-
-   bool _isAtRest = true;
-   Vec2 _lastOrigin;      // the animated origin at the last step, for the inertia of the move
-   Vec2 _previousOrigin;  // the swayed origin at the last step
-   Vec2 _tip;             // the swayed bone's axis times its length at the last step
-   Vec2 _moveOffset;
-   Vec2 _moveVelocity;
-   double _turnOffset = 0;
-   double _turnVelocity = 0;
-   double _stretchOffset = 0;
-   double _stretchVelocity = 0;
+// What one update of a constraint works with.
+struct UpdateInput
+{
+   const PhysicsConstraintData& data;
+   const PhysicsValue& value;
+   const Affine& world;  // the bone's animated world transform
+   double length = 0;
+   double limit = 0;  // the largest distance followed in this update
+   int steps = 0;     // simulation steps of 1 / fps in this update
+   double step = 0;
+   double kept = 1;      // the share of the speed kept per step
+   double massStep = 0;  // a step divided by the mass
+   double referenceScale = 1;
 };
 
-// Adds a bone's world sway to its local transform in `pose`.
-void addSway(const Rig& rig, const WorldPose& world, int bone, const Sway& sway, Pose& pose)
+// The bone's origin stays behind by `inertia` of how far it moved and springs back.
+void updateMove(PhysicsState& state, const UpdateInput& in, Vec2 origin)
+{
+   const PhysicsValue& value = in.value;
+   if (in.data.x > 0)
+   {
+      state.moveOffset.x += clampToLimit((state.lastOrigin.x - origin.x) * value.inertia, in.limit);
+      state.lastOrigin.x = origin.x;
+   }
+   if (in.data.y > 0)
+   {
+      state.moveOffset.y += clampToLimit((state.lastOrigin.y - origin.y) * value.inertia, in.limit);
+      state.lastOrigin.y = origin.y;
+   }
+   for (int i = 0; i < in.steps; ++i)
+   {
+      if (in.data.x > 0)
+      {
+         state.moveVelocity.x += (value.wind * in.referenceScale - state.moveOffset.x * value.strength) * in.massStep;
+         state.moveOffset.x += state.moveVelocity.x * in.step;
+         state.moveVelocity.x *= in.kept;
+      }
+      if (in.data.y > 0)
+      {
+         state.moveVelocity.y -= (value.gravity * in.referenceScale + state.moveOffset.y * value.strength) * in.massStep;
+         state.moveOffset.y += state.moveVelocity.y * in.step;
+         state.moveVelocity.y *= in.kept;
+      }
+   }
+}
+
+// The bone's tip stays behind when its origin moves, and the bone turns (and stretches) back.
+// `origin` is the origin after the move's sway.
+void updateTurnAndStretch(PhysicsState& state, const UpdateInput& in, Vec2 origin)
+{
+   const PhysicsValue& value = in.value;
+   const bool isTurning = turns(in.data);
+   const bool isStretching = in.data.scaleX > 0;
+   if (!isTurning && !isStretching)
+   {
+      return;
+   }
+   const double angle = std::atan2(in.world.c, in.world.a);
+   const double dx = clampToLimit(state.previousOrigin.x - origin.x, in.limit);
+   const double dy = clampToLimit(state.previousOrigin.y - origin.y, in.limit);
+   const double turnShare = (in.data.rotate + in.data.shearX) * value.mix;
+   double direction = angle;
+   if (isTurning)
+   {
+      const double behind = std::atan2(dy + state.tip.y, dx + state.tip.x) - angle - state.turnOffset * turnShare;
+      state.turnOffset += wrapRadians(behind) * value.inertia;
+      direction = state.turnOffset * turnShare + angle;
+   }
+   double c = std::cos(direction);
+   double s = std::sin(direction);
+   const double span = in.length * std::hypot(in.world.a, in.world.c);
+   if (isStretching && (span > 0))
+   {
+      state.stretchOffset += (dx * c + dy * s) * value.inertia / span;
+   }
+   const double lever = in.length / in.referenceScale;
+   for (int i = 0; i < in.steps; ++i)
+   {
+      if (isStretching)
+      {
+         state.stretchVelocity += (value.wind * c - value.gravity * s - state.stretchOffset * value.strength) * in.massStep;
+         state.stretchOffset += state.stretchVelocity * in.step;
+         state.stretchVelocity *= in.kept;
+      }
+      if (isTurning)
+      {
+         state.turnVelocity -= ((value.wind * s + value.gravity * c) * lever + state.turnOffset * value.strength) * in.massStep;
+         state.turnOffset += state.turnVelocity * in.step;
+         state.turnVelocity *= in.kept;
+         // The pull of wind and gravity follows the bone as it turns, step by step.
+         direction = state.turnOffset * turnShare + angle;
+         c = std::cos(direction);
+         s = std::sin(direction);
+      }
+   }
+}
+
+// Spine 4.2's PhysicsConstraint.update: time moves on by `seconds` while the bone's animated world
+// transform is `world`; the inertia is taken once, the springs move in whole steps of 1 / fps and
+// the rest of the time waits for the next update. Returns the sway to add to the bone.
+Sway updateState(
+   PhysicsState& state,
+   const PhysicsConstraintData& data,
+   const PhysicsValue& value,
+   const Affine& world,
+   double length,
+   double seconds,
+   double referenceScale
+)
+{
+   const Vec2 origin{world.tx, world.ty};
+   if (state.isAtRest)
+   {
+      state.isAtRest = false;
+      state.lastOrigin = origin;
+   }
+   else
+   {
+      const double step = stepSeconds(data);
+      state.remaining += seconds;
+      const int steps = static_cast<int>(std::floor((state.remaining + timeTolerance) / step));
+      state.remaining = std::max(0.0, state.remaining - steps * step);
+      const UpdateInput in{
+         data,
+         value,
+         world,
+         length,
+         data.limit * seconds,
+         steps,
+         step,
+         std::pow(value.damping, physicsDampingRate * step),
+         step / std::max(value.mass, lightestMass),
+         referenceScale
+      };
+      updateMove(state, in, origin);
+      updateTurnAndStretch(state, in, origin + currentSway(state, data, value).move);
+   }
+   const Sway sway = currentSway(state, data, value);
+   state.previousOrigin = origin + sway.move;
+   state.tip = swayedAxis(world, sway) * length;
+   return sway;
+}
+
+double differenceBetween(const PhysicsState& a, const PhysicsState& b)
+{
+   const double values[] = {
+      a.moveOffset.x - b.moveOffset.x,
+      a.moveOffset.y - b.moveOffset.y,
+      a.moveVelocity.x - b.moveVelocity.x,
+      a.moveVelocity.y - b.moveVelocity.y,
+      a.turnOffset - b.turnOffset,
+      a.turnVelocity - b.turnVelocity,
+      a.stretchOffset - b.stretchOffset,
+      a.stretchVelocity - b.stretchVelocity
+   };
+   double largest = 0;
+   for (double v : values)
+   {
+      largest = std::max(largest, std::abs(v));
+   }
+   return largest;
+}
+
+// Adds a bone's world sway to its local transform in `pose` and moves the bones below it along.
+void addSway(const Rig& rig, WorldPose& world, int bone, const Sway& sway, Pose& pose)
 {
    const int parent = rig.bones[bone].parent;
    const Affine parentWorld = (parent < 0) ? Affine{} : world.bones[parent];
@@ -221,6 +239,7 @@ void addSway(const Rig& rig, const WorldPose& world, int bone, const Sway& sway,
    local.position = local.position + parentWorld.inverse().applyToDirection(sway.move);
    local.rotation += radiansToDegrees(sway.turnRadians) * (parentWorld.isMirrored() ? -1.0 : 1.0);
    local.scale.x *= sway.stretch;
+   updateWorldBelow(rig, pose, world, bone);
 }
 
 bool isSwaying(const PhysicsConstraintData& data, const PhysicsValue& value)
@@ -228,129 +247,30 @@ bool isSwaying(const PhysicsConstraintData& data, const PhysicsValue& value)
    return (value.mix != 0.0) && (data.bone >= 0);
 }
 
-// Every physics constraint of a rig, simulated together.
-class Simulation
-{
-public:
-   explicit Simulation(const Rig& rig) : _rig(rig), _constraints(rig.physicsConstraints.size())
-   {
-   }
-
-   // Moves time on by one step while the animation shows `pose` with `values`, and adds the sway.
-   void step(Pose& pose, const std::vector<PhysicsValue>& values, double seconds)
-   {
-      Pose solved = pose;
-      WorldPose world = solveAndBakeIk(_rig, solved);
-      for (size_t i = 0; i < _constraints.size(); ++i)
-      {
-         const PhysicsConstraintData& data = _rig.physicsConstraints[i];
-         if (!isSwaying(data, values[i]))
-         {
-            continue;
-         }
-         const Sway sway =
-            _constraints[i].step(data, values[i], world.bones[data.bone], _rig.bones[data.bone].length, seconds, _rig.referenceScale);
-         addSway(_rig, world, data.bone, sway, solved);
-         addSway(_rig, world, data.bone, sway, pose);
-         updateWorldBelow(_rig, solved, world, data.bone);
-      }
-   }
-
-   // Adds the sway as it is now to `pose`, without moving time on.
-   void apply(Pose& pose, const std::vector<PhysicsValue>& values) const
-   {
-      Pose solved = pose;
-      WorldPose world = solveAndBakeIk(_rig, solved);
-      for (size_t i = 0; i < _constraints.size(); ++i)
-      {
-         const PhysicsConstraintData& data = _rig.physicsConstraints[i];
-         if (!isSwaying(data, values[i]))
-         {
-            continue;
-         }
-         const Sway sway = _constraints[i].current(data, values[i]);
-         addSway(_rig, world, data.bone, sway, solved);
-         addSway(_rig, world, data.bone, sway, pose);
-         updateWorldBelow(_rig, solved, world, data.bone);
-      }
-   }
-
-   void reset(int constraint)
-   {
-      _constraints[constraint].reset();
-   }
-
-   double differenceFrom(const Simulation& other) const
-   {
-      double largest = 0;
-      for (size_t i = 0; i < _constraints.size(); ++i)
-      {
-         largest = std::max(largest, _constraints[i].differenceFrom(other._constraints[i]));
-      }
-      return largest;
-   }
-
-private:
-   const Rig& _rig;
-   std::vector<ConstraintSway> _constraints;
-};
-
-// How an animation's time maps to its frames while it plays, for the simulation.
-struct Timeline
-{
-   const Animation& animation;
-   double frameSeconds;
-   double playFrames;  // frames of one playthrough (ping-pong: there and back)
-
-   explicit Timeline(const Animation& a)
-       : animation(a), frameSeconds(a.frameMilliseconds / millisecondsPerSecond), playFrames(static_cast<double>(a.playbackFrames().size()))
-   {
-   }
-
-   bool repeats() const
-   {
-      return animation.loopMode != LoopMode::Once;
-   }
-
-   // The (fractional) frame shown `position` frames into a playthrough.
-   double frameAt(double position) const
-   {
-      const double last = static_cast<double>(animation.frameCount - 1);
-      switch (animation.loopMode)
-      {
-         case LoopMode::Loop:
-            return std::fmod(position, playFrames);
-         case LoopMode::PingPong:
-         {
-            const double inRound = std::fmod(position, playFrames);
-            return (inRound <= last) ? inRound : (playFrames - inRound);
-         }
-         case LoopMode::Once:
-            break;
-      }
-      return std::min(position, last);
-   }
-};
-
 bool isResetBetween(const PhysicsTimelines& timelines, double fromFrame, double toFrame)
 {
    const bool wrapped = toFrame < fromFrame;
    return std::ranges::any_of(
       timelines.resets,
-      [&](int reset) { return wrapped ? ((reset > fromFrame) || (reset <= toFrame)) : ((reset > fromFrame) && (reset <= toFrame)); }
+      [&](const Key<PhysicsReset>& reset)
+      {
+         const double at = reset.frame;
+         return wrapped ? ((at > fromFrame) || (at <= toFrame)) : ((at > fromFrame) && (at <= toFrame));
+      }
    );
 }
 
-// Runs the simulation of one animation step by step, from rest.
+// Runs the simulation of one animation update by update, from rest.
 class AnimationRun
 {
 public:
-   AnimationRun(const Rig& rig, const Animation& animation) : _rig(rig), _timeline(animation), _simulation(rig)
+   AnimationRun(const Rig& rig, const Animation& animation)
+       : _rig(rig), _animation(animation), _frameSeconds(animation.frameMilliseconds / millisecondsPerSecond), _simulation(rig)
    {
-      const double playSeconds = _timeline.playFrames * _timeline.frameSeconds;
-      // A whole number of steps per playthrough, so every round steps on the same times.
-      _stepsPerRound = std::max(1, static_cast<int>(std::lround(playSeconds * stepsPerSecond)));
-      _stepSeconds = _timeline.repeats() ? (playSeconds / _stepsPerRound) : (1.0 / stepsPerSecond);
+      const double playSeconds = static_cast<double>(animation.playbackFrames().size()) * _frameSeconds;
+      // A whole number of updates per playthrough, so every round updates on the same times.
+      _updatesPerRound = std::max(1, static_cast<int>(std::lround(playSeconds * updatesPerSecond)));
+      _updateSeconds = repeats() ? (playSeconds / _updatesPerRound) : (1.0 / updatesPerSecond);
    }
 
    // Plays rounds until the sway at the start of a round repeats, so the next round loops cleanly.
@@ -358,10 +278,10 @@ public:
    {
       for (int round = 0; round < maxPrerollLoops; ++round)
       {
-         const Simulation before = _simulation;
-         for (int i = 0; i < _stepsPerRound; ++i)
+         const SwaySimulation before = _simulation;
+         for (int i = 0; i < _updatesPerRound; ++i)
          {
-            step();
+            update();
          }
          if (_simulation.differenceFrom(before) <= repeatTolerance)
          {
@@ -373,61 +293,49 @@ public:
    // The pose of each frame of one playthrough's first pass, from the current state on.
    std::vector<Pose> recordFrames()
    {
-      const Animation& animation = _timeline.animation;
       std::vector<Pose> poses;
-      poses.reserve(animation.frameCount);
-      const long long firstStep = _step;
-      for (int frame = 0; frame < animation.frameCount; ++frame)
+      poses.reserve(_animation.frameCount);
+      const long long firstUpdate = _update;
+      for (int frame = 0; frame < _animation.frameCount; ++frame)
       {
-         const double frameTime = frame * _timeline.frameSeconds;
-         while ((_step - firstStep) * _stepSeconds <= frameTime + timeTolerance)
+         const double frameTime = frame * _frameSeconds;
+         while ((_update - firstUpdate) * _updateSeconds <= frameTime + timeTolerance)
          {
-            step();
+            update();
          }
-         Pose pose = samplePose(_rig, animation, frame);
-         _simulation.apply(pose, samplePhysics(_rig, animation, frame));
-         poses.push_back(std::move(pose));
+         poses.push_back(_simulation.apply(samplePose(_rig, _animation, frame), samplePhysics(_rig, _animation, frame)));
       }
       return poses;
    }
 
 private:
-   void step()
+   bool repeats() const
    {
-      const double position = (_step * _stepSeconds) / _timeline.frameSeconds;
-      const double frame = _timeline.frameAt(position);
-      for (const auto& [constraint, timelines] : _timeline.animation.physics)
+      return _animation.loopMode != LoopMode::Once;
+   }
+
+   void update()
+   {
+      const double frame = frameAtPosition(_animation, (_update * _updateSeconds) / _frameSeconds);
+      for (const auto& [constraint, timelines] : _animation.physics)
       {
          if (isResetBetween(timelines, _previousFrame, frame))
          {
-            resetConstraint(constraint);
+            _simulation.reset(constraint);
          }
       }
       _previousFrame = frame;
-      Pose pose = samplePose(_rig, _timeline.animation, frame);
-      _simulation.step(pose, samplePhysics(_rig, _timeline.animation, frame), _stepSeconds);
-      ++_step;
-   }
-
-   void resetConstraint(int constraint)
-   {
-      if (constraint != allPhysicsConstraints)
-      {
-         _simulation.reset(constraint);
-         return;
-      }
-      for (size_t i = 0; i < _rig.physicsConstraints.size(); ++i)
-      {
-         _simulation.reset(static_cast<int>(i));
-      }
+      _simulation.update(samplePose(_rig, _animation, frame), samplePhysics(_rig, _animation, frame), _updateSeconds);
+      ++_update;
    }
 
    const Rig& _rig;
-   Timeline _timeline;
-   Simulation _simulation;
-   int _stepsPerRound = 1;
-   double _stepSeconds = 1.0 / stepsPerSecond;
-   long long _step = 0;
+   const Animation& _animation;
+   double _frameSeconds;
+   SwaySimulation _simulation;
+   int _updatesPerRound = 1;
+   double _updateSeconds = 1.0 / updatesPerSecond;
+   long long _update = 0;
    double _previousFrame = -1;
 };
 
@@ -456,16 +364,10 @@ void applyKeys(const Keys<double>& keys, double frame, double& value)
       value = *keyed;
    }
 }
-}  // namespace
 
-std::vector<PhysicsValue> samplePhysics(const Rig& rig, const Animation& animation, double frame)
+// Changes `values` (one per constraint) by the physics keys `animation` has at `frame`.
+void applyPhysicsKeys(const Rig& rig, const Animation& animation, double frame, std::vector<PhysicsValue>& values)
 {
-   std::vector<PhysicsValue> values;
-   values.reserve(rig.physicsConstraints.size());
-   for (const PhysicsConstraintData& data : rig.physicsConstraints)
-   {
-      values.push_back(data.setup);
-   }
    for (const auto& [constraint, timelines] : animation.physics)
    {
       for (size_t p = 0; p < physicsProperties.size(); ++p)
@@ -482,20 +384,109 @@ std::vector<PhysicsValue> samplePhysics(const Rig& rig, const Animation& animati
          }
       }
    }
+}
+}  // namespace
+
+std::vector<PhysicsValue> samplePhysics(const Rig& rig, const Animation& animation, double frame)
+{
+   std::vector<PhysicsValue> values;
+   values.reserve(rig.physicsConstraints.size());
+   for (const PhysicsConstraintData& data : rig.physicsConstraints)
+   {
+      values.push_back(data.setup);
+   }
+   applyPhysicsKeys(rig, animation, frame, values);
    return values;
 }
 
-std::vector<int> swayingBones(const Rig& rig, const Animation& animation)
+SwaySimulation::SwaySimulation(const Rig& rig) : _rig(&rig), _states(rig.physicsConstraints.size())
 {
-   std::vector<int> bones;
-   for (size_t i = 0; i < rig.physicsConstraints.size(); ++i)
+}
+
+Pose SwaySimulation::update(Pose pose, const std::vector<PhysicsValue>& values, double seconds)
+{
+   // Each swaying constraint moves time on where it runs among the constraints.
+   class Update : public PhysicsStep
    {
-      if (swaysIn(rig, animation, static_cast<int>(i)))
+   public:
+      Update(const Rig& rig, std::vector<PhysicsState>& states, const std::vector<PhysicsValue>& values, double seconds)
+          : _rig(rig), _states(states), _values(values), _seconds(seconds)
       {
-         bones.push_back(rig.physicsConstraints[i].bone);
       }
+
+      void run(int constraint, Pose& pose, WorldPose& world) override
+      {
+         const PhysicsConstraintData& data = _rig.physicsConstraints[constraint];
+         const PhysicsValue& value = _values[constraint];
+         if (isSwaying(data, value))
+         {
+            const Sway sway = updateState(
+               _states[constraint], data, value, world.bones[data.bone], _rig.bones[data.bone].length, _seconds, _rig.referenceScale
+            );
+            addSway(_rig, world, data.bone, sway, pose);
+         }
+      }
+
+   private:
+      const Rig& _rig;
+      std::vector<PhysicsState>& _states;
+      const std::vector<PhysicsValue>& _values;
+      double _seconds;
+   };
+   Update update(*_rig, _states, values, seconds);
+   solveWithPhysics(*_rig, pose, update);
+   return pose;
+}
+
+Pose SwaySimulation::apply(Pose pose, const std::vector<PhysicsValue>& values) const
+{
+   // Each swaying constraint adds the sway it has now, where it runs among the constraints.
+   class Apply : public PhysicsStep
+   {
+   public:
+      Apply(const Rig& rig, const std::vector<PhysicsState>& states, const std::vector<PhysicsValue>& values)
+          : _rig(rig), _states(states), _values(values)
+      {
+      }
+
+      void run(int constraint, Pose& pose, WorldPose& world) override
+      {
+         const PhysicsConstraintData& data = _rig.physicsConstraints[constraint];
+         const PhysicsValue& value = _values[constraint];
+         if (isSwaying(data, value))
+         {
+            addSway(_rig, world, data.bone, currentSway(_states[constraint], data, value), pose);
+         }
+      }
+
+   private:
+      const Rig& _rig;
+      const std::vector<PhysicsState>& _states;
+      const std::vector<PhysicsValue>& _values;
+   };
+   Apply apply(*_rig, _states, values);
+   solveWithPhysics(*_rig, pose, apply);
+   return pose;
+}
+
+void SwaySimulation::reset(int constraint)
+{
+   if (constraint != allPhysicsConstraints)
+   {
+      _states[constraint] = PhysicsState{};
+      return;
    }
-   return bones;
+   std::ranges::fill(_states, PhysicsState{});
+}
+
+double SwaySimulation::differenceFrom(const SwaySimulation& other) const
+{
+   double largest = 0;
+   for (size_t i = 0; i < _states.size(); ++i)
+   {
+      largest = std::max(largest, differenceBetween(_states[i], other._states[i]));
+   }
+   return largest;
 }
 
 bool hasSway(const Rig& rig, const Animation& animation)

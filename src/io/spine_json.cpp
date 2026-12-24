@@ -1172,6 +1172,7 @@ void readPhysics(const OrderedJson& root, Rig& rig)
       physics.shearX = numberOr(c, "shearX", physics.shearX);
       physics.limit = numberOr(c, "limit", physics.limit);
       physics.fps = c.value("fps", physics.fps);
+      physics.order = c.value("order", rig.nextConstraintOrder());
       for (size_t p = 0; p < physicsProperties.size(); ++p)
       {
          const PhysicsProperty& property = physicsProperties[p];
@@ -1205,7 +1206,7 @@ void readPhysicsTimelines(const OrderedJson& a, const Rig& rig, double frameMs, 
       }
       for (const auto& k : timelines.value("reset", OrderedJson::array()))
       {
-         physics.resets.push_back(toFrame(numberOr(k, "time", 0), frameMs));
+         setKey(physics.resets, toFrame(numberOr(k, "time", 0), frameMs), PhysicsReset{});
       }
    }
 }
@@ -1565,9 +1566,9 @@ void writePhysicsTimelines(const Animation& animation, const Rig& rig, OrderedJs
       if (!timelines.resets.empty())
       {
          OrderedJson resets = OrderedJson::array();
-         for (int frame : timelines.resets)
+         for (const Key<PhysicsReset>& reset : timelines.resets)
          {
-            resets.push_back({{"time", keyTime(frame, frameMs)}});
+            resets.push_back({{"time", keyTime(reset.frame, frameMs)}});
          }
          out["reset"] = resets;
       }
@@ -1718,10 +1719,7 @@ void writePhysicsSetup(const Rig& rig, OrderedJson& root)
    {
       const PhysicsConstraintData& physics = rig.physicsConstraints[i];
       OrderedJson out = entryNamed(original, physics.name);
-      if (!out.contains("order"))
-      {
-         out["order"] = rig.ikConstraints.size() + i;
-      }
+      out["order"] = physics.order;
       writeIfChanged(out, "bone", rig.bones[physics.bone].name, std::string());
       writeIfChanged(out, "x", physics.x, neutral.x);
       writeIfChanged(out, "y", physics.y, neutral.y);

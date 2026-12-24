@@ -26,6 +26,7 @@ enum class RowKind
    Ik,
    Path,
    Transform,  // the mixes of a transform constraint
+   Physics,    // the physics keys (sway settings and resets) of one constraint
    Color,
    DrawOrder,
    Event,

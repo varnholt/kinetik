@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "core/animation.h"
+#include "core/physics.h"
 #include "core/pose.h"
 #include "core/rig.h"
 
@@ -46,7 +47,33 @@ double playthroughSeconds(const Animation& animation);
 // Seconds until the last step of `track` has played once.
 double trackSeconds(const std::vector<Animation>& animations, const MixTrack& track);
 
-// The pose of all tracks `seconds` after they started. Track 0 plays over the setup pose.
+// Plays a mix over time the way a game runtime does: the tracks are mixed first, then the physics
+// constraints sway on the mixed movement, so the sway carries through crossfades and from the end
+// of the mix into its start. The same times asked in the same order give the same poses.
+class MixPlayer
+{
+public:
+   MixPlayer(const Rig& rig, const std::vector<Animation>& animations, const std::vector<MixTrack>& tracks);
+
+   // The pose `seconds` after the tracks started. Time runs on from the last pose asked for: an
+   // earlier `seconds` means the mix started over after its end, and the sway carries on.
+   Pose poseAt(double seconds);
+
+private:
+   // Moves the sway on to `seconds` into the current round, in updates of 1/60 s.
+   void advanceTo(double seconds);
+
+   const Rig& _rig;
+   const std::vector<Animation>& _animations;
+   std::vector<MixTrack> _tracks;
+   SwaySimulation _sway;
+   long long _updates = 0;    // sway updates since the first round started
+   double _roundStart = 0;    // when the current round started, in seconds since the first
+   double _roundSeconds = 0;  // the last time asked for, into the current round
+};
+
+// The pose of all tracks `seconds` after they started, the sway from rest at the start. Track 0
+// plays over the setup pose.
 Pose mixTracks(const Rig& rig, const std::vector<Animation>& animations, const std::vector<MixTrack>& tracks, double seconds);
 
 // Seconds until the longest track has played once: then the mix starts over.

@@ -37,6 +37,14 @@ constexpr ChannelInfo channelNames[]{
    {Channel::Event, "event"},
    {Channel::Deform, "mesh"},
    {Channel::Sequence, "images"},
+   {Channel::PhysicsInertia, "sway_inertia"},
+   {Channel::PhysicsStrength, "sway_strength"},
+   {Channel::PhysicsDamping, "sway_damping"},
+   {Channel::PhysicsMass, "sway_mass"},
+   {Channel::PhysicsWind, "sway_wind"},
+   {Channel::PhysicsGravity, "sway_gravity"},
+   {Channel::PhysicsMix, "sway_mix"},
+   {Channel::PhysicsReset, "sway_reset"},
 };
 
 const char* channelName(Channel channel)
@@ -49,7 +57,11 @@ Channel channelNamed(const std::string& name)
    const auto found = std::ranges::find_if(channelNames, [&name](const ChannelInfo& info) { return name == info.name; });
    if (found == std::end(channelNames))
    {
-      throw ToolError("no channel " + name + "; channels are rotate, move, scale, picture, ik, color, draw_order, event, mesh, images");
+      throw ToolError(
+         "no channel " + name +
+         "; channels are rotate, move, scale, shear, picture, ik, copy, path_position, path_spacing, path_mix, color, draw_order, "
+         "event, mesh, images, sway_inertia, sway_strength, sway_damping, sway_mass, sway_wind, sway_gravity, sway_mix, sway_reset"
+      );
    }
    return found->channel;
 }
@@ -62,6 +74,30 @@ bool isPartChannel(Channel channel)
 bool isPathChannel(Channel channel)
 {
    return (channel == Channel::PathPosition) || (channel == Channel::PathSpacing) || (channel == Channel::PathMix);
+}
+
+// The physics setting a channel keys, or nullopt (also for resets).
+std::optional<size_t> physicsPropertyOf(Channel channel)
+{
+   for (size_t p = 0; p < physicsProperties.size(); ++p)
+   {
+      if (physicsChannel(p) == channel)
+      {
+         return p;
+      }
+   }
+   return std::nullopt;
+}
+
+bool isPhysicsChannel(Channel channel)
+{
+   return physicsPropertyOf(channel).has_value() || (channel == Channel::PhysicsReset);
+}
+
+// The swaying bone a physics key belongs to, or "all" for the whole skeleton's keys.
+std::string swayName(const Rig& rig, int constraint)
+{
+   return (constraint == allPhysicsConstraints) ? std::string("all") : rig.bones[rig.physicsConstraints[constraint].bone].name;
 }
 
 std::string targetName(const Rig& rig, const KeyRef& key)
@@ -77,6 +113,10 @@ std::string targetName(const Rig& rig, const KeyRef& key)
    if (isPathChannel(key.channel))
    {
       return rig.pathConstraints[key.target].name;
+   }
+   if (isPhysicsChannel(key.channel))
+   {
+      return swayName(rig, key.target);
    }
    switch (key.channel)
    {
@@ -404,8 +444,14 @@ Json describeKeyValue(const Rig& rig, const Animation& animation, const KeyRef& 
          return {{"int", value.intValue}, {"float", value.floatValue}, {"string", value.stringValue}};
       }
       default:
-         return {};
+         break;
    }
+   if (const auto property = physicsPropertyOf(key.channel))
+   {
+      const Keys<double>& keys = animation.physics.at(key.target).*(physicsProperties[*property].keys);
+      return readable(std::ranges::find(keys, key.frame, &Key<double>::frame)->value);
+   }
+   return {};
 }
 
 // Whether a key belongs to the bone, part, IK constraint or event the arguments name.
@@ -426,6 +472,10 @@ bool matchesTarget(const Rig& rig, const KeyRef& key, const Json& arguments)
    if (arguments.contains("event"))
    {
       return (key.channel == Channel::Event) && (rig.events[key.target].name == arguments["event"].get<std::string>());
+   }
+   if (arguments.contains("sway"))
+   {
+      return isPhysicsChannel(key.channel) && (swayName(rig, key.target) == arguments["sway"].get<std::string>());
    }
    return true;
 }
@@ -457,9 +507,12 @@ Json keyFilterProperties()
       {"part", stringProperty("Optional: only this part's keys (colour, picture, mesh or path points)")},
       {"ik", stringProperty("Optional: only this IK constraint's keys")},
       {"event", stringProperty("Optional: only this event's keys")},
+      {"sway", stringProperty("Optional: only the sway (physics) keys of this swaying bone, or \"all\" for the whole skeleton's")},
       {"channel",
-       stringProperty("Optional: only rotate, move, scale, shear, picture, ik, copy, color, draw_order, event or mesh keys (mesh: "
-                      "pushed points of a bending part or a path)")}
+       stringProperty(
+          "Optional: only rotate, move, scale, shear, picture, ik, copy, color, draw_order, event, mesh (pushed points of a bending "
+          "part or a path), images or sway_* (inertia, strength, damping, mass, wind, gravity, mix, reset) keys"
+       )}
    };
 }
 
@@ -619,7 +672,7 @@ void AgentTools::addKeyTools()
          );
          if (!hasFilter)
          {
-            throw ToolError("give a frame, bone, part, ik, event or channel, so not every key goes");
+            throw ToolError("give a frame, bone, part, ik, event, sway or channel, so not every key goes");
          }
          Animation& animation = project.spine.animations[index];
          const KeySelection picked = pickedKeys(project.spine.rig, animation, arguments);
