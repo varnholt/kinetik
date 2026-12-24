@@ -117,6 +117,15 @@ struct SkinAttachment
    RegionAttachment attachment;
 };
 
+// A path a skin puts into a slot in place of the default skin's path of the same name.
+struct SkinPath
+{
+   friend bool operator==(const SkinPath&, const SkinPath&) = default;
+
+   int slot = 0;
+   PathAttachment path;
+};
+
 // A named set of parts that replaces some images of the default skin: an outfit, a team
 // colour, a variant. Parts the skin does not hold show the default skin's.
 struct Skin
@@ -125,8 +134,10 @@ struct Skin
 
    std::string name;
    std::vector<SkinAttachment> attachments;
+   std::vector<SkinPath> paths;
 
    const RegionAttachment* find(int slot, const std::string& attachmentName) const;
+   const PathAttachment* findPath(int slot, const std::string& pathName) const;
 
    // Puts `attachment` into `slot`, replacing the skin's attachment of the same name.
    void set(int slot, const RegionAttachment& attachment);
@@ -229,6 +240,9 @@ struct Rig
 
    // The default skin's path `name` of `slot`.
    const PathAttachment* findPath(int slot, const std::string& name) const;
+
+   // The path `name` of `slot` as `skin` shows it: the skin's own, else the default one.
+   const PathAttachment* resolvePath(int slot, const std::string& name, int skin) const;
 
    // Every attachment name `slot` knows, in the default skin or any other, without repeats.
    std::vector<std::string> attachmentNames(int slot) const;

@@ -35,7 +35,7 @@ ImageLookup projectImages(const Project& project)
 Image renderPoseOnCanvas(const Project& project, const Pose& pose, const SmoothFraming& framing, const RenderOptions& options)
 {
    Image canvas(framing.width, framing.height);
-   renderPose(project.spine.rig, pose, solveWorld(project.spine.rig, pose), projectImages(project), options, canvas);
+   renderPose(project.spine.rig, pose, solveWorld(project.spine.rig, pose, options.skin), projectImages(project), options, canvas);
    return canvas;
 }
 }  // namespace
@@ -56,7 +56,8 @@ SmoothFraming frameAnimations(const Project& project, const std::vector<const An
    {
       for (const Pose& pose : framePoses(project.spine.rig, *animation))
       {
-         const auto bounds = drawnBounds(project.spine.rig, pose, solveWorld(project.spine.rig, pose), projectImages(project), options);
+         const auto bounds =
+            drawnBounds(project.spine.rig, pose, solveWorld(project.spine.rig, pose, skin), projectImages(project), options);
          if (bounds)
          {
             all = all ? united(*all, *bounds) : *bounds;

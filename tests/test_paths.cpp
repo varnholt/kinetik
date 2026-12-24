@@ -1,6 +1,6 @@
 // Tests for paths: bones land where Spine's runtime puts them (positions, spacing, rotation
 // modes, mixes, closed paths, the order with IK), paths drawn and followed in Rig mode, keys,
-// and the Spine JSON round trip.
+// path deform keys, paths in skins, and the Spine JSON round trip.
 
 #include <cmath>
 #include <filesystem>
@@ -10,6 +10,7 @@
 
 #include "check.h"
 #include "core/cycle_tools.h"
+#include "core/path_attachments.h"
 #include "core/path_edits.h"
 #include "core/pose.h"
 #include "core/rig_building.h"
@@ -373,7 +374,7 @@ void testDrawAndFollow(const Check& check)
    bent.bones[endBone].position = {180, 90};
    check(solveWorld(rig, bent).origin(3).y > 1, "moving a point's bone reshapes the path and the chain follows");
 
-   movePathVertex(rig, slot, "path", 2, {60, 60}, false);
+   movePathVertex(rig, slot, "path", defaultSkin, 2, {60, 60}, false);
    const std::vector<Vec2> vertices = pathWorldVertices(rig.slots[slot].paths[0], solved(rig).bones, 0);
    check(
       near(vertices[0].x, -60 / std::sqrt(2.0), 1e-6) && near(vertices[0].y, -60 / std::sqrt(2.0), 1e-6),
@@ -502,6 +503,123 @@ void testRoundTrip(const Check& check)
       near(before.origin(2).x, after.origin(2).x, 1e-6) && near(before.origin(2).y, after.origin(2).y, 1e-6), "the saved rig moves the same"
    );
 }
+
+// The offsets that push every vertex of `path` (plain, on the root at the origin) by `push`.
+VertexOffsets pushedBy(const PathAttachment& path, Vec2 push)
+{
+   const std::vector<Affine> bones{Affine{}};
+   VertexOffsets offsets;
+   const std::vector<Vec2> vertices = pathWorldVertices(path, bones, 0);
+   for (int v = 0; v < static_cast<int>(vertices.size()); ++v)
+   {
+      pushPathVertexTo(path, bones, 0, v, vertices[v], vertices[v] + push, offsets);
+   }
+   return offsets;
+}
+
+void testPathDeformKeys(const Check& check)
+{
+   Rig rig = makeChainRig(straightPath());
+   rig.pathConstraints[0].rotateMode = PathRotateMode::Tangent;
+   Animation animation;
+   const DeformTarget target{defaultSkinName, 0, "line"};
+   setKey(animation.deforms[target], 0, VertexOffsets{});
+   setKey(animation.deforms[target], 10, pushedBy(straightPath(), {0, 40}));
+   check(near(solveWorld(rig, samplePose(rig, animation, 0)).origin(firstLink).y, 0, 1e-6), "a path without a push keeps its shape");
+   check(
+      near(solveWorld(rig, samplePose(rig, animation, 10)).origin(firstLink).y, 40, 1e-6), "a path deform key moves the path and the chain"
+   );
+   check(near(solveWorld(rig, samplePose(rig, animation, 5)).origin(firstLink).y, 20, 1e-6), "between deform keys the path eases over");
+
+   // A vertex bound to a turned bone lands where it is pushed to.
+   PathAttachment bound = straightPath();
+   bound.vertices[1] = {{}, {{1, {10, 0}, 0.5}, {0, {0, 0}, 0.5}}};
+   std::vector<Affine> bones(2);
+   bones[1] = Affine::fromTransform({5, 3}, 30, {1, 1});
+   const std::vector<Vec2> before = pathWorldVertices(bound, bones, 0);
+   VertexOffsets offsets;
+   pushPathVertexTo(bound, bones, 0, 1, before[1], {25, -15}, offsets);
+   const std::vector<Vec2> after = pathWorldVertices(bound, bones, 0, offsets);
+   check(
+      (static_cast<int>(offsets.size()) == bound.influenceCount()) && near(after[1].x, 25, 1e-9) && near(after[1].y, -15, 1e-9) &&
+         near(after[2].x, before[2].x, 1e-9),
+      "pushing a bound path vertex moves it, and only it, to where it is dragged"
+   );
+   check(isPathVertexPushed(bound, offsets, 1) && !isPathVertexPushed(bound, offsets, 2), "a pushed path vertex is told apart");
+}
+
+// A rope path along x on the root, a two-bone chain following it, a skin "wavy" whose rope
+// runs 100 higher, and deform keys for both skins' ropes.
+const std::string skinnedRopeJson = R"({
+   "skeleton": {"spine": "4.1.00"},
+   "bones": [
+      {"name": "root"},
+      {"name": "tail1", "parent": "root", "length": 50},
+      {"name": "tail2", "parent": "tail1", "x": 50, "length": 50}
+   ],
+   "slots": [{"name": "rope", "bone": "root", "attachment": "rope"}],
+   "path": [{"name": "rope_follow", "bones": ["tail1", "tail2"], "target": "rope"}],
+   "skins": [
+      {"name": "default", "attachments": {"rope": {"rope": {"type": "path", "lengths": [300, 300], "vertexCount": 6,
+         "vertices": [-100, 0, 0, 0, 100, 0, 200, 0, 300, 0, 400, 0]}}}},
+      {"name": "wavy", "attachments": {"rope": {"rope": {"type": "path", "lengths": [300, 300], "vertexCount": 6,
+         "vertices": [-100, 100, 0, 100, 100, 100, 200, 100, 300, 100, 400, 100]}}}}
+   ],
+   "animations": {"whip": {"attachments": {
+      "default": {"rope": {"rope": {"deform": [{"time": 0}, {"time": 0.5, "vertices": [0, 40, 0, 40, 0, 40, 0, 40, 0, 40, 0, 40]}]}}},
+      "wavy": {"rope": {"rope": {"deform": [{"time": 0.5, "offset": 1, "vertices": [-20, 0, -20, 0, -20, 0, -20, 0, -20, 0, -20]}]}}}
+   }}}
+})";
+
+// Where tail1 starts on `frame` of the first animation, wearing `skin`.
+double tailHeight(const SpineDocument& document, int skin, double frame)
+{
+   const Rig& rig = document.rig;
+   return solveWorld(rig, samplePose(rig, document.animations.at(0), frame), skin).origin(firstLink).y;
+}
+
+void testSkinsAndDeformRoundTrip(const Check& check)
+{
+   const SpineLoadResult loaded = loadSpineJson(writeTemporary("path_skins.json", skinnedRopeJson), {});
+   check(loaded.ok && (loaded.document.rig.skins.size() == 1), "a skeleton with a path in a skin loads");
+   if (!loaded.ok || loaded.document.rig.skins.empty())
+   {
+      return;
+   }
+   const SpineDocument& document = loaded.document;
+   const int wavy = 0;
+   check(near(tailHeight(document, defaultSkin, 0), 0, 1e-6), "the chain follows the default skin's path");
+   check(
+      near(tailHeight(document, wavy, 0), 100, 1e-6),
+      "the chain follows the path of the skin shown, unpushed before the first deform key of that path"
+   );
+   check(near(tailHeight(document, defaultSkin, 15), 40, 1e-6), "path deform keys from Spine play");
+   check(near(tailHeight(document, wavy, 15), 80, 1e-6), "a skin's path plays its own deform keys");
+
+   const OrderedJson saved = toSpineJson(document);
+   check(
+      saved["skins"][1]["attachments"]["rope"]["rope"]["type"] == "path" &&
+         saved["animations"]["whip"]["attachments"]["wavy"]["rope"]["rope"].contains("deform"),
+      "a skin's path and its deform keys are saved in Spine's layout"
+   );
+   const SpineLoadResult again = loadSpineJson(writeTemporary("path_skins_saved.json", saved.dump()), {});
+   check(again.ok, "the saved skeleton loads again");
+   if (!again.ok)
+   {
+      return;
+   }
+   const Pose before = samplePose(document.rig, document.animations.at(0), 15);
+   const Pose after = samplePose(again.document.rig, again.document.animations.at(0), 15);
+   check(
+      (again.document.rig.skins.at(0).paths == document.rig.skins.at(0).paths) && (after.deforms == before.deforms) &&
+         (again.document.animations.at(0).deforms.size() == 2),
+      "skin paths and path deform keys survive a save"
+   );
+   check(
+      near(tailHeight(again.document, defaultSkin, 15), 40, 1e-6) && near(tailHeight(again.document, wavy, 15), 80, 1e-6),
+      "the saved rig moves the same in every skin"
+   );
+}
 }  // namespace
 
 void testPaths(const Check& check)
@@ -517,4 +635,6 @@ void testPaths(const Check& check)
    testDrawAndFollow(check);
    testChainEnd(check);
    testRoundTrip(check);
+   testPathDeformKeys(check);
+   testSkinsAndDeformRoundTrip(check);
 }

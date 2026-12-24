@@ -16,6 +16,13 @@ const RegionAttachment* Skin::find(int slot, const std::string& attachmentName) 
    return (it == attachments.end()) ? nullptr : &it->attachment;
 }
 
+const PathAttachment* Skin::findPath(int slot, const std::string& pathName) const
+{
+   const auto it =
+      std::ranges::find_if(paths, [&](const SkinPath& entry) { return (entry.slot == slot) && (entry.path.name == pathName); });
+   return (it == paths.end()) ? nullptr : &it->path;
+}
+
 void Skin::set(int slot, const RegionAttachment& attachment)
 {
    const auto it = std::ranges::find_if(attachments, isSkinEntry(slot, attachment.name));
@@ -105,6 +112,18 @@ const PathAttachment* Rig::findPath(int slot, const std::string& name) const
    const auto& paths = slots[slot].paths;
    const auto it = std::ranges::find(paths, name, &PathAttachment::name);
    return (it == paths.end()) ? nullptr : &*it;
+}
+
+const PathAttachment* Rig::resolvePath(int slot, const std::string& name, int skin) const
+{
+   if ((skin >= 0) && (skin < static_cast<int>(skins.size())))
+   {
+      if (const PathAttachment* own = skins[skin].findPath(slot, name))
+      {
+         return own;
+      }
+   }
+   return findPath(slot, name);
 }
 
 std::optional<int> Rig::findSkin(const std::string& name) const

@@ -10,6 +10,7 @@
 #include <IconsFontAwesome6.h>
 
 #include "core/cycle_tools.h"
+#include "core/path_attachments.h"
 #include "editor/act_out_panel.h"
 #include "editor/editor.h"
 #include "editor/theme.h"
@@ -132,7 +133,8 @@ std::vector<KeyRow> buildRows(const Rig& rig, const Animation& a, const std::set
          appendKeys(rows.back(), Channel::Deform, target.slot, keys);  // another mesh of the same slot
          continue;
       }
-      KeyRow row{rig.slots[target.slot].name + " mesh", {}, RowKind::Deform, target.slot};
+      const char* shape = (deformedPath(rig, target) != nullptr) ? " path" : " mesh";
+      KeyRow row{rig.slots[target.slot].name + shape, {}, RowKind::Deform, target.slot};
       appendKeys(row, Channel::Deform, target.slot, keys);
       rows.push_back(row);
    }

@@ -3,6 +3,7 @@
 #include <cmath>
 #include <limits>
 
+#include "core/path_attachments.h"
 #include "core/rig_building.h"
 #include "editor/editor.h"
 #include "editor/theme.h"
@@ -26,13 +27,6 @@ const ImU32 handleColor = IM_COL32(255, 200, 150, 200);
 float distance(ImVec2 a, ImVec2 b)
 {
    return std::hypot(a.x - b.x, a.y - b.y);
-}
-
-// The path `slot` shows on this frame, or null.
-const PathAttachment* shownPath(const Rig& rig, const Pose& pose, int slot)
-{
-   const AttachmentName& name = pose.attachments[slot];
-   return name ? rig.findPath(slot, *name) : nullptr;
 }
 
 // An open path never uses the handle before its first point nor the one after its last.
@@ -61,7 +55,7 @@ void PathOverlay::draw(Editor& editor, ImDrawList* draw, const StageMapping& sta
    const Pose& pose = editor.pose();
    for (int slot = 0; slot < static_cast<int>(rig.slots.size()); ++slot)
    {
-      if (const PathAttachment* path = shownPath(rig, pose, slot))
+      if (const PathAttachment* path = shownPath(rig, pose, slot, editor.shownSkin()))
       {
          drawPath(editor, draw, stage, slot, *path);
       }
@@ -72,7 +66,9 @@ void PathOverlay::draw(Editor& editor, ImDrawList* draw, const StageMapping& sta
 void PathOverlay::drawPath(Editor& editor, ImDrawList* draw, const StageMapping& stage, int slot, const PathAttachment& path) const
 {
    const Rig& rig = editor.rig();
-   const std::vector<Vec2> vertices = pathWorldVertices(path, solveWorld(rig, editor.pose()).bones, rig.slots[slot].bone);
+   const Pose& pose = editor.pose();
+   const int skin = editor.shownSkin();
+   const std::vector<Vec2> vertices = shownPathVertices(rig, pose, solveWorld(rig, pose, skin), slot, skin, path);
    for (const PathCurve& curve : pathCurves(vertices, path.closed))
    {
       addCurve(draw, stage, curve, pathColor);
@@ -236,7 +232,8 @@ bool PathOverlay::handleVertexDrag(Editor& editor, const StageMapping& stage, bo
    }
    const Grab grab = _drag;
    const Vec2 target = stage.toRig(io.MousePos);
-   editor.changeRig([&] { movePathVertex(editor.project().spine.rig, grab.slot, grab.path, grab.vertex, target, io.KeyAlt); });
+   const int skin = editor.shownSkin();
+   editor.changeRig([&] { movePathVertex(editor.project().spine.rig, grab.slot, grab.path, skin, grab.vertex, target, io.KeyAlt); });
    return true;
 }
 
@@ -244,18 +241,19 @@ PathOverlay::Grab PathOverlay::vertexUnderMouse(Editor& editor, const StageMappi
 {
    const Rig& rig = editor.rig();
    const Pose& pose = editor.pose();
-   const WorldPose world = solveWorld(rig, pose);
+   const int skin = editor.shownSkin();
+   const WorldPose world = solveWorld(rig, pose, skin);
    const ImVec2 mouse = ImGui::GetMousePos();
    Grab best;
    float bestDistance = theme::px(hitDistance);
    for (int slot = 0; slot < static_cast<int>(rig.slots.size()); ++slot)
    {
-      const PathAttachment* path = shownPath(rig, pose, slot);
+      const PathAttachment* path = shownPath(rig, pose, slot, skin);
       if (path == nullptr)
       {
          continue;
       }
-      const std::vector<Vec2> vertices = pathWorldVertices(*path, world.bones, rig.slots[slot].bone);
+      const std::vector<Vec2> vertices = shownPathVertices(rig, pose, world, slot, skin, *path);
       for (int v = 0; v < static_cast<int>(vertices.size()); ++v)
       {
          const float d = distance(mouse, stage.toScreen(vertices[v]));

@@ -22,8 +22,11 @@ struct PathPointPlacement
 // reshapes the path, so a path is animated with the usual tools. Returns the path's slot.
 int addPath(Project& project, int parent, const std::vector<PathPointPlacement>& points, bool isClosed);
 
-// The slots that hold a path, back to front.
+// The slots that hold a path (in any skin), back to front.
 std::vector<int> pathSlots(const Rig& rig);
+
+// True when `slot` holds a path in any skin.
+bool isPathSlot(const Rig& rig, int slot);
 
 // The bones that carry the points of any path.
 std::vector<int> pathPointBones(const Rig& rig);
@@ -61,11 +64,12 @@ void renumberPathBones(Rig& rig, const std::vector<int>& newIndex);
 // gone are removed, the others point at the same slot as before.
 void renumberPathSlots(Project& project, const std::vector<int>& newIndex);
 
-// Moves vertex `vertex` of the path `name` of `slot` to `target` (rig space, setup pose).
-// Moving a point brings its handles along (a point with a bone of its own moves that bone);
-// moving a handle turns the opposite one with it, so the curve stays smooth, unless `isCorner`.
-void movePathVertex(Rig& rig, int slot, const std::string& name, int vertex, Vec2 target, bool isCorner);
+// Moves vertex `vertex` of the path `name` of `slot`, as `skin` shows it, to `target` (rig space,
+// setup pose). Moving a point brings its handles along (a point with a bone of its own moves
+// that bone); moving a handle turns the opposite one with it, so the curve stays smooth, unless
+// `isCorner`.
+void movePathVertex(Rig& rig, int slot, const std::string& name, int skin, int vertex, Vec2 target, bool isCorner);
 
-// Stores the curve lengths of the path `name` of `slot` as the setup pose has them, which
-// Spine reads for paths that are not constant speed.
-void measurePath(Rig& rig, int slot, const std::string& name);
+// Stores the curve lengths of the path `name` of `slot`, as `skin` shows it, as the setup pose
+// has them, which Spine reads for paths that are not constant speed.
+void measurePath(Rig& rig, int slot, const std::string& name, int skin);

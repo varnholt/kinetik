@@ -9,6 +9,7 @@
 #include <IconsFontAwesome6.h>
 
 #include "core/mesh_weights.h"
+#include "core/path_edits.h"
 #include "core/rig_building.h"
 #include "editor/editor.h"
 #include "editor/theme.h"
@@ -130,7 +131,7 @@ void RigPanel::drawPartRow(Editor& editor, int slot)
 {
    const Rig& rig = editor.rig();
    ImGui::PushID(slot);
-   const char* icon = rig.slots[slot].paths.empty() ? boneIcon(rig, rig.slots[slot].bone) : ICON_FA_BEZIER_CURVE;
+   const char* icon = isPathSlot(rig, slot) ? ICON_FA_BEZIER_CURVE : boneIcon(rig, rig.slots[slot].bone);
    const std::string label = std::string(icon) + "   " + rig.slots[slot].name;
    if (ImGui::Selectable(label.c_str(), editor.selectedPart() == slot))
    {

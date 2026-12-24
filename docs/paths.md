@@ -14,6 +14,11 @@ A chain of bones can follow a curve you draw: a tail, a rope, a chain, a snake.
 - In **Paths** in Properties: where the chain starts on the path, the spacing of the bones, how
   strongly they follow and turn. Key them to slide a rope along or let a tail curl.
 - Drag the path's points and handles in Rig mode to change its shape.
+- To change the shape on some frames only (a rope that whips, a tail that curls), pick the
+  **Push tool** (D) while animating and drag a point or handle of the path. The chain follows,
+  and the frame gets a key in the dopesheet row "<path> path".
+- A skin can have its own version of a path (Spine files can hold one per skin). The chain
+  follows the path of the skin shown, and dragging points in Rig mode changes that skin's path.
 
 ![A path drawn in Rig mode, ready for a tail to follow](media/paths.png)
 

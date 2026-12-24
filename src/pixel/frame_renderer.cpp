@@ -17,7 +17,7 @@ Image renderThroughView(const Project& project, const Pose& pose, const Affine& 
    options.view = view;
    options.hiddenSlot = hiddenSlot;
    options.skin = skin;
-   const WorldPose world = solveWorld(project.spine.rig, pose);
+   const WorldPose world = solveWorld(project.spine.rig, pose, skin);
    renderPose(project.spine.rig, pose, world, [&project](const std::string& name) { return project.image(name); }, options, canvas);
    return canvas;
 }

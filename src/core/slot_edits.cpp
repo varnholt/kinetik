@@ -38,6 +38,23 @@ DrawOrder remapped(const DrawOrder& order, const SlotRemap& newIndex)
    return result;
 }
 
+// Deform keys follow their mesh or path to its new slot; those of a removed slot go.
+template <typename Value>
+std::map<DeformTarget, Value> remapped(const std::map<DeformTarget, Value>& byTarget, const SlotRemap& newIndex)
+{
+   std::map<DeformTarget, Value> result;
+   for (const auto& [target, value] : byTarget)
+   {
+      if ((target.slot < static_cast<int>(newIndex.size())) && (newIndex[target.slot] != removedSlot))
+      {
+         DeformTarget moved = target;
+         moved.slot = newIndex[target.slot];
+         result[moved] = value;
+      }
+   }
+   return result;
+}
+
 template <typename Value>
 std::vector<Value> remapped(const std::vector<Value>& bySlot, const SlotRemap& newIndex, size_t slotCount)
 {
@@ -64,12 +81,18 @@ void applySlotRemap(Project& project, const SlotRemap& newIndex)
       {
          entry.slot = newIndex[entry.slot];
       }
+      std::erase_if(skin.paths, [&newIndex](const SkinPath& entry) { return newIndex[entry.slot] == removedSlot; });
+      for (SkinPath& entry : skin.paths)
+      {
+         entry.slot = newIndex[entry.slot];
+      }
    }
    renumberPathSlots(project, newIndex);
    for (Animation& animation : project.spine.animations)
    {
       animation.attachments = remapped(animation.attachments, newIndex);
       animation.colors = remapped(animation.colors, newIndex);
+      animation.deforms = remapped(animation.deforms, newIndex);
       for (auto& key : animation.drawOrder)
       {
          key.value = remapped(key.value, newIndex);
@@ -79,6 +102,7 @@ void applySlotRemap(Project& project, const SlotRemap& newIndex)
    {
       saved.pose.attachments = remapped(saved.pose.attachments, newIndex, slotCount);
       saved.pose.colors = remapped(saved.pose.colors, newIndex, slotCount);
+      saved.pose.deforms = remapped(saved.pose.deforms, newIndex);
       saved.pose.drawOrder = completeDrawOrder(remapped(saved.pose.drawOrder, newIndex), static_cast<int>(slotCount));
    }
 }

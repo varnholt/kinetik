@@ -1,17 +1,21 @@
 #pragma once
 
+#include <functional>
+
 #include <nlohmann/json.hpp>
 
 #include "core/rig.h"
 
-// Spine JSON for paths: path attachments in the default skin, path constraints, and the order
-// all constraints run in.
+// Spine JSON for paths: path attachments in any skin, path constraints, and the order all
+// constraints run in.
 
-// Reads the path attachments of the default skin's `attachments` (slot name to attachments).
-void readPathAttachments(const nlohmann::ordered_json& attachments, Rig& rig);
+// Reads the path attachments of a skin's `attachments` (slot name to attachments) and hands
+// each to `add` with its slot.
+void readPathAttachments(const nlohmann::ordered_json& attachments, const Rig& rig, const std::function<void(int, PathAttachment)>& add);
 
-// Writes the rig's paths into the default skin's `attachments`; paths that were deleted go.
-void writePathAttachments(const Rig& rig, nlohmann::ordered_json& attachments);
+// Writes the paths of `skin` (`defaultSkin` or a skin's index) into that skin's `attachments`;
+// paths that were deleted go.
+void writePathAttachments(const Rig& rig, int skin, nlohmann::ordered_json& attachments);
 
 void readPathConstraints(const nlohmann::ordered_json& root, Rig& rig);
 

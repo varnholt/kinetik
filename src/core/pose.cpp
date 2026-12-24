@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 
+#include "core/path_attachments.h"
 #include "core/path_constraint.h"
 
 namespace
@@ -199,27 +200,17 @@ void updateBelow(const Rig& rig, const Pose& pose, WorldPose& world, const std::
    }
 }
 
-// The path the constraint's slot shows in this pose, or null.
-const PathAttachment* shownPath(const Rig& rig, const Pose& pose, int slot)
-{
-   if ((slot < 0) || (slot >= static_cast<int>(pose.attachments.size())) || !pose.attachments[slot])
-   {
-      return nullptr;
-   }
-   return rig.findPath(slot, *pose.attachments[slot]);
-}
-
-void applyPathConstraint(const Rig& rig, Pose& pose, WorldPose& world, int constraint)
+void applyPathConstraint(const Rig& rig, Pose& pose, WorldPose& world, int constraint, int skin)
 {
    const PathConstraintData& data = rig.pathConstraints[constraint];
-   const PathAttachment* path = shownPath(rig, pose, data.target);
+   const PathAttachment* path = shownPath(rig, pose, data.target, skin);
    if (path == nullptr)
    {
       return;
    }
    const int slotBone = rig.slots[data.target].bone;
    const PathValue& value = (constraint < static_cast<int>(pose.paths.size())) ? pose.paths[constraint] : data.setup;
-   const std::vector<Vec2> vertices = pathWorldVertices(*path, world.bones, slotBone);
+   const std::vector<Vec2> vertices = shownPathVertices(rig, pose, world, data.target, skin, *path);
    const std::vector<Affine> placed = solvePathConstraint(rig, data, value, *path, vertices, world.bones, slotBone);
    for (size_t i = 0; i < data.bones.size(); ++i)
    {
@@ -233,7 +224,7 @@ void applyPathConstraint(const Rig& rig, Pose& pose, WorldPose& world, int const
 }
 
 // Runs FK and all constraints; `pose` receives the constrained local transforms.
-WorldPose solveInPlace(const Rig& rig, Pose& pose)
+WorldPose solveInPlace(const Rig& rig, Pose& pose, int skin)
 {
    WorldPose world;
    world.bones.resize(rig.bones.size());
@@ -246,7 +237,7 @@ WorldPose solveInPlace(const Rig& rig, Pose& pose)
       }
       else
       {
-         applyPathConstraint(rig, pose, world, step.index);
+         applyPathConstraint(rig, pose, world, step.index, skin);
       }
    }
    return world;
@@ -366,22 +357,22 @@ Pose samplePose(const Rig& rig, const Animation& animation, double frame)
    return pose;
 }
 
-WorldPose solveWorld(const Rig& rig, const Pose& pose)
+WorldPose solveWorld(const Rig& rig, const Pose& pose, int skin)
 {
    Pose working = pose;
-   return solveInPlace(rig, working);
+   return solveInPlace(rig, working, skin);
 }
 
-Pose bakeIk(const Rig& rig, const Pose& pose)
+Pose bakeIk(const Rig& rig, const Pose& pose, int skin)
 {
    Pose working = pose;
-   solveInPlace(rig, working);
+   solveInPlace(rig, working, skin);
    return working;
 }
 
-WorldPose solveAndBakeIk(const Rig& rig, Pose& pose)
+WorldPose solveAndBakeIk(const Rig& rig, Pose& pose, int skin)
 {
-   return solveInPlace(rig, pose);
+   return solveInPlace(rig, pose, skin);
 }
 
 void updateWorldBelow(const Rig& rig, const Pose& pose, WorldPose& world, int bone)

@@ -139,7 +139,7 @@ int orderOf(const Json& entry, size_t index)
 }
 }  // namespace
 
-void readPathAttachments(const Json& attachments, Rig& rig)
+void readPathAttachments(const Json& attachments, const Rig& rig, const std::function<void(int, PathAttachment)>& add)
 {
    for (const auto& [slotName, entries] : attachments.items())
    {
@@ -157,21 +157,24 @@ void readPathAttachments(const Json& attachments, Rig& rig)
          PathAttachment path = readPath(name, a);
          if (path.pointCount() > 0)
          {
-            rig.slots[slot].paths.push_back(std::move(path));
+            add(slot, std::move(path));
          }
       }
    }
 }
 
-void writePathAttachments(const Rig& rig, Json& attachments)
+void writePathAttachments(const Rig& rig, int skin, Json& attachments)
 {
+   const bool isOtherSkin = (skin >= 0) && (skin < static_cast<int>(rig.skins.size()));
+   auto pathOf = [&](int slot, const std::string& name)
+   { return isOtherSkin ? rig.skins[skin].findPath(slot, name) : rig.findPath(slot, name); };
    for (auto& [slotName, entries] : attachments.items())
    {
       const int slot = rig.findSlot(slotName);
       std::vector<std::string> deleted;
       for (const auto& [name, a] : entries.items())
       {
-         if ((a.value("type", "") == pathType) && (rig.findPath(slot, name) == nullptr))
+         if ((a.value("type", "") == pathType) && (pathOf(slot, name) == nullptr))
          {
             deleted.push_back(name);
          }
@@ -181,18 +184,30 @@ void writePathAttachments(const Rig& rig, Json& attachments)
          entries.erase(name);
       }
    }
-   for (const SlotData& slot : rig.slots)
+   auto write = [&](int slot, const PathAttachment& path)
    {
-      for (const PathAttachment& path : slot.paths)
+      Json& out = attachments[rig.slots[slot].name][path.name];
+      out["type"] = pathType;
+      writeIfChanged(out, "closed", path.closed, false);
+      writeIfChanged(out, "constantSpeed", path.constantSpeed, true);
+      out["lengths"] = path.lengths;
+      out["vertexCount"] = path.vertices.size();
+      out["vertices"] = writeVertices(path, rig.slots[slot].bone);
+      writeIfChanged(out, "color", path.color, std::string());
+   };
+   if (isOtherSkin)
+   {
+      for (const SkinPath& entry : rig.skins[skin].paths)
       {
-         Json& out = attachments[slot.name][path.name];
-         out["type"] = pathType;
-         writeIfChanged(out, "closed", path.closed, false);
-         writeIfChanged(out, "constantSpeed", path.constantSpeed, true);
-         out["lengths"] = path.lengths;
-         out["vertexCount"] = path.vertices.size();
-         out["vertices"] = writeVertices(path, slot.bone);
-         writeIfChanged(out, "color", path.color, std::string());
+         write(entry.slot, entry.path);
+      }
+      return;
+   }
+   for (size_t slot = 0; slot < rig.slots.size(); ++slot)
+   {
+      for (const PathAttachment& path : rig.slots[slot].paths)
+      {
+         write(static_cast<int>(slot), path);
       }
    }
 }
