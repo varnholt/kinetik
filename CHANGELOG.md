@@ -30,6 +30,7 @@
 - Live camera supports AVFoundation on macOS and cameras that deliver MJPEG on Linux.
 - MCP adds `show_skin`, `set_mesh`, `add_path`, `follow_path` and `editor_screenshot`. The screenshot requires a visible editor with live editing enabled.
 
+- **Save As** to another folder keeps the reference sheet and its animation list linked, through relative paths. Images in subfolders (`arms/left`) are saved along too; the save used to fail on them.
 - **Motion from video** keys ease: keys sit at the turns of a move, and a bezier curve between them follows the video. A swing needs less than half as many keys as before, and they are easier to edit by hand.
 
 - Zooming the stage with the mouse wheel keeps the point under the cursor in place.
