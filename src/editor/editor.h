@@ -472,6 +472,19 @@ public:
    void makePickedPartBend();
    void makePickedPartRigid();
    void autoWeightPickedPart();
+   // The bones the picked mesh follows: binding one (its weight starts at 0) and unbinding one
+   // (its share goes to the other bones), each one undoable step.
+   void bindBoneToPickedMesh(int bone);
+   void unbindBoneFromPickedMesh(int bone);
+   // Sets the weight of `bone` on `points` of the picked mesh as one undoable step; the other
+   // bones share the rest.
+   void setWeightOnPickedMesh(const std::vector<int>& points, int bone, double weight);
+   // The bone the weight brush paints on the picked mesh: the chosen one if the mesh is bound to it,
+   // else the part's own bone or the mesh's first bone.
+   int brushBone();
+   // The mesh tool's chosen points on the picked mesh; empty when they belong to another part.
+   std::vector<int> selectedMeshPoints();
+   void selectMeshPoints(std::vector<int> points);
    // Changes the picked part's mesh within a gesture whose undo step `beginEdit` has recorded;
    // deform keys and linked meshes follow.
    void changePickedMesh(const std::function<void(Mesh&)>& change);

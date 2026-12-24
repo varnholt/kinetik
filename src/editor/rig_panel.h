@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <vector>
 
 #include "editor/panel.h"
 
@@ -47,6 +48,9 @@ private:
    void drawBend(Editor& editor);
    void drawDetail(Editor& editor, const Mesh& mesh);
    void drawCutAgainQuestion(Editor& editor);
+   void drawMeshBones(Editor& editor, const Mesh& mesh);
+   void drawTypedWeight(Editor& editor, const Mesh& mesh, const std::vector<int>& points, int bone, float rightSpace);
+   void drawAddMeshBone(Editor& editor, const std::vector<int>& bound);
    void drawMeshTools(Editor& editor);
    void drawWeightBrush(Editor& editor);
    void attach(Editor& editor, int bone, int parent);
