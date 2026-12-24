@@ -81,6 +81,9 @@ void keyBoneChannels(
    }
    keyChannel(timelines.translate, frame, local.position - setup.position, differs(local.position, before.position), scope);
    keyChannel(timelines.scale, frame, scaleRatio(local.scale, setup.scale), differs(local.scale, before.scale), scope);
+   // Most bones are never sheared: keying the full pose leaves their shear out.
+   const KeyScope shearScope = differs(local.shear, setup.shear) ? scope : KeyScope::ChangedOnly;
+   keyChannel(timelines.shear, frame, local.shear - setup.shear, differs(local.shear, before.shear), shearScope);
 }
 
 void keyPathChannels(PathTimelines& timelines, int frame, const PathValue& value, const PathValue& before, KeyScope scope)
@@ -276,6 +279,7 @@ Pose mirroredPose(const Rig& rig, const Pose& pose)
       result.bones[i].scale = {
          mine.scale.x * scaleRatio(source.scale, theirs.scale).x, mine.scale.y * scaleRatio(source.scale, theirs.scale).y
       };
+      result.bones[i].shear = mine.shear + (source.shear - theirs.shear);
    }
    for (size_t i = 0; i < rig.ikConstraints.size(); ++i)
    {
