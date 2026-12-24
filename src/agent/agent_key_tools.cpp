@@ -30,6 +30,7 @@ constexpr ChannelInfo channelNames[]{
    {Channel::DrawOrder, "draw_order"},
    {Channel::Event, "event"},
    {Channel::Deform, "mesh"},
+   {Channel::Sequence, "images"},
 };
 
 const char* channelName(Channel channel)
@@ -42,14 +43,14 @@ Channel channelNamed(const std::string& name)
    const auto found = std::ranges::find_if(channelNames, [&name](const ChannelInfo& info) { return name == info.name; });
    if (found == std::end(channelNames))
    {
-      throw ToolError("no channel " + name + "; channels are rotate, move, scale, picture, ik, color, draw_order, event, mesh");
+      throw ToolError("no channel " + name + "; channels are rotate, move, scale, picture, ik, color, draw_order, event, mesh, images");
    }
    return found->channel;
 }
 
 bool isPartChannel(Channel channel)
 {
-   return (channel == Channel::Attachment) || (channel == Channel::Color) || (channel == Channel::Deform);
+   return (channel == Channel::Attachment) || (channel == Channel::Color) || (channel == Channel::Deform) || (channel == Channel::Sequence);
 }
 
 bool isPathChannel(Channel channel)
@@ -132,6 +133,7 @@ struct KeyItem
    int part = -1;
    std::optional<Color> color;
    std::optional<AttachmentName> picture;
+   Json images;  // a sequence picture's image: index, plays, frames_each
    int ik = -1;
    Json ikValues;
    std::optional<DrawOrder> drawOrder;
@@ -171,6 +173,7 @@ KeyItem readKeyItem(const Rig& rig, const Animation& animation, const Json& entr
    {
       item.part = partNamed(rig, entry["part"].get<std::string>());
       item.color = entry.contains("color") ? std::optional(colorFrom(entry["color"])) : std::nullopt;
+      item.images = entry.value("images", Json());
       if (entry.contains("picture"))
       {
          const Json& picture = entry["picture"];
@@ -250,6 +253,19 @@ KeySelection applyKeyItem(Editor& editor, const KeyItem& item)
    if ((item.part >= 0) && item.picture)
    {
       editor.setAttachment(item.part, *item.picture);
+   }
+   if ((item.part >= 0) && item.images.is_object())
+   {
+      if (editor.shownSequence(item.part) == nullptr)
+      {
+         throw ToolError(editor.rig().slots[item.part].name + " shows no sequence picture on that frame");
+      }
+      SequenceKey key = editor.currentSequenceKey(item.part);
+      key.index = item.images.value("index", key.index + 1) - 1;
+      key.mode = sequenceModeNamed(item.images.value("plays", std::string(sequenceModeName(key.mode))));
+      key.delay = item.images.value("frames_each", key.delay);
+      editor.setSequenceKey(item.part, key);
+      keyedOn(Channel::Sequence, item.part);
    }
    if (item.ik >= 0)
    {
@@ -420,6 +436,11 @@ Json keyEntrySchema()
        {"color", {{"type", "array"}, {"items", {{"type", "number"}}}, {"description", "The part's tint [r, g, b] or [r, g, b, a], 0 to 1"}}
        },
        {"picture", {{"type", {"string", "null"}}, {"description", "The picture the part shows, or null to hide it"}}},
+       {"images",
+        {{"type", "object"},
+         {"description",
+          "A sequence picture the part shows (one that plays numbered images): index (from 1), plays (hold, once, loop, "
+          "pingpong, onceReverse, loopReverse, pingpongReverse) and frames_each (animation frames per image)"}}},
        {"ik", stringProperty("An IK constraint (hand or foot) to key")},
        {"mix", numberProperty("IK: how strongly it pulls, 0 to 1")},
        {"softness", numberProperty("IK: how far before full reach the limb eases out")},

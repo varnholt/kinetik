@@ -29,6 +29,9 @@ void testMeshes(const Check& check);
 // Paths and path constraints (test_paths.cpp).
 void testPaths(const Check& check);
 
+// Pictures playing a list of images: Spine's sequence attachments (test_sequences.cpp).
+void testSequences(const Check& check);
+
 // Follow-through: physics constraints, their simulation, baking and Spine files (test_physics.cpp).
 void testPhysics(const Check& check);
 

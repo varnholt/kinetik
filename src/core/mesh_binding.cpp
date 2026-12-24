@@ -116,6 +116,16 @@ VertexOffsets poseDeformOf(const Rig& rig, const Pose& pose, int slot, int skin,
    return fits ? it->second : VertexOffsets{};
 }
 
+std::string poseImageOf(const Rig& rig, const Pose& pose, int slot, int skin, const RegionAttachment& attachment)
+{
+   if (!attachment.sequence)
+   {
+      return attachment.imageName();
+   }
+   const auto it = pose.sequenceIndices.find(deformTargetOf(rig, slot, attachment.name, skin));
+   return (it != pose.sequenceIndices.end()) ? attachment.imageNameAt(it->second) : attachment.imageName();
+}
+
 void renumberMeshBones(Rig& rig, const std::vector<int>& newIndex)
 {
    const WorldPose world = setupWorld(rig);

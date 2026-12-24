@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Pictures that play a list of images (Spine 4.2 sequence attachments: a flame, a blinking eye, a spinning coin) load with all their images and play on the stage, in previews and in exports. **Properties > Attachments** picks the image a sequence shows; while animating it keys the image and how it plays on from there (hold, once, loop, ping-pong, also backwards) and how many frames each image shows. The keys show in the dopesheet, and sequences and their keys are saved for Spine. Agents key them with `set_keys` (`images`).
 - Bones support all of Spine's transform modes: everything, position only, no rotation, no scale, and no scale or mirroring. Pick one under **Inherits** in Properties, or with the agent tool `set_bone_inherit`. Spine files keep them on save, under `inherit` for Spine 4.2 and `transform` for older files. Before, only "no scale" worked: "no scale or mirroring" was drawn as "no scale", and the other modes as normal bones. "No scale" bones now follow Spine's math exactly, which can turn them slightly differently under a parent with uneven scale.
 - **Export** lists the animations with checkboxes: untick the ones you do not need, to export one changed animation without rewriting the others. All are ticked at first.
 - The mix preview keeps every track control in view: each track's name, strength, **Then** and remove button share one row, and the stage takes the room that is left. A pixel art character is shown cropped to the area its animations cover, so it is drawn several times larger.

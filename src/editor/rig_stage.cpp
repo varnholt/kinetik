@@ -188,12 +188,13 @@ void RigStage::drawParts(Editor& editor, const StageView& stage, ImDrawList* dra
    for (int slot = 0; slot < static_cast<int>(rig.slots.size()); ++slot)
    {
       const RegionAttachment* attachment = shownAttachment(rig, pose, slot, editor.shownSkin());
-      const Image* image = (attachment != nullptr) ? editor.project().image(attachment->imageName()) : nullptr;
+      const std::string imageName = (attachment != nullptr) ? poseImageOf(rig, pose, slot, editor.shownSkin(), *attachment) : std::string();
+      const Image* image = (attachment != nullptr) ? editor.project().image(imageName) : nullptr;
       if ((slot == hiddenSlot) || (image == nullptr) || image->isEmpty())
       {
          continue;
       }
-      const ImTextureID texture = textureOf(attachment->imageName(), *image)->id();
+      const ImTextureID texture = textureOf(imageName, *image)->id();
       const BlendMode blend = rig.slots[slot].blend;
       if (blend != BlendMode::Normal)
       {
@@ -221,7 +222,8 @@ void RigStage::drawPartOutline(Editor& editor, const StageView& stage, ImDrawLis
 {
    const Rig& rig = editor.rig();
    const RegionAttachment* attachment = shownAttachment(rig, editor.pose(), slot, editor.shownSkin());
-   const Image* image = (attachment != nullptr) ? editor.project().image(attachment->imageName()) : nullptr;
+   const Image* image =
+      (attachment != nullptr) ? editor.project().image(poseImageOf(rig, editor.pose(), slot, editor.shownSkin(), *attachment)) : nullptr;
    if (image == nullptr)
    {
       return;
@@ -329,7 +331,8 @@ int RigStage::partAt(Editor& editor, const StageView& stage, ImVec2 screen, int 
    for (int slot = static_cast<int>(rig.slots.size()) - 1; slot >= 0; --slot)
    {
       const RegionAttachment* attachment = shownAttachment(rig, pose, slot, editor.shownSkin());
-      const Image* image = (attachment != nullptr) ? editor.project().image(attachment->imageName()) : nullptr;
+      const Image* image =
+         (attachment != nullptr) ? editor.project().image(poseImageOf(rig, pose, slot, editor.shownSkin(), *attachment)) : nullptr;
       const bool isSkipped = (skippedBone >= 0) && rig.isDescendant(rig.slots[slot].bone, skippedBone);
       if ((slot == hiddenSlot) || (image == nullptr) || image->isEmpty() || isSkipped)
       {

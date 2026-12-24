@@ -21,6 +21,7 @@ struct Pose
    std::vector<Color> colors;                      // by slot
    DrawOrder drawOrder;                            // every slot, back to front
    std::map<DeformTarget, VertexOffsets> deforms;  // meshes without an entry are not pushed
+   std::map<DeformTarget, int> sequenceIndices;    // sequence pictures without an entry show their setup image
 };
 
 // World transforms of all bones (y up, root at the origin) after IK.

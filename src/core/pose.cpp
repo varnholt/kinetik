@@ -294,6 +294,14 @@ void samplePathTimelines(const PathTimelines& timelines, double frame, PathValue
       value.mix = *mix;
    }
 }
+
+// The attachment a deform or sequence timeline names: its skin's own, or the default one.
+const RegionAttachment* attachmentOf(const Rig& rig, const DeformTarget& target)
+{
+   const auto skin = std::ranges::find(rig.skins, target.skin, &Skin::name);
+   const RegionAttachment* own = (skin != rig.skins.end()) ? skin->find(target.slot, target.attachment) : nullptr;
+   return (own != nullptr) ? own : rig.findAttachment(target.slot, target.attachment);
+}
 }  // namespace
 
 Pose samplePose(const Rig& rig, const Animation& animation, double frame)
@@ -357,6 +365,16 @@ Pose samplePose(const Rig& rig, const Animation& animation, double frame)
       if (const auto offsets = sampleKeys(keys, frame))
       {
          pose.deforms[target] = *offsets;
+      }
+   }
+   for (const auto& [target, keys] : animation.sequences)
+   {
+      const RegionAttachment* attachment = attachmentOf(rig, target);
+      const auto after = std::ranges::upper_bound(keys, static_cast<int>(std::floor(frame)), {}, &Key<SequenceKey>::frame);
+      if ((attachment != nullptr) && attachment->sequence && (after != keys.begin()))
+      {
+         const Key<SequenceKey>& key = *std::prev(after);
+         pose.sequenceIndices[target] = sequenceIndexAt(key.value, attachment->sequence->count, frame - key.frame);
       }
    }
    return pose;
@@ -476,6 +494,7 @@ Pose blendPoses(const Pose& a, const Pose& b, double t)
    if (t >= 0.5)
    {
       result.attachments = b.attachments;
+      result.sequenceIndices = b.sequenceIndices;
       result.drawOrder = b.drawOrder;
       for (size_t i = 0; (i < result.ik.size()) && (i < b.ik.size()); ++i)
       {

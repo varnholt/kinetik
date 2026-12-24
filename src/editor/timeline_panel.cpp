@@ -131,6 +131,17 @@ std::vector<KeyRow> buildRows(const Rig& rig, const Animation& a, const std::set
       appendKeys(row, Channel::Deform, target.slot, keys);
       rows.push_back(row);
    }
+   for (const auto& [target, keys] : a.sequences)
+   {
+      if (!rows.empty() && (rows.back().kind == RowKind::Sequence) && (rows.back().index == target.slot))
+      {
+         appendKeys(rows.back(), Channel::Sequence, target.slot, keys);  // another sequence of the same slot
+         continue;
+      }
+      KeyRow row{rig.slots[target.slot].name + " images", {}, RowKind::Sequence, target.slot};
+      appendKeys(row, Channel::Sequence, target.slot, keys);
+      rows.push_back(row);
+   }
    return rows;
 }
 
@@ -158,6 +169,8 @@ const char* rowIcon(RowKind kind)
          return ICON_FA_FLAG;
       case RowKind::Deform:
          return ICON_FA_DRAW_POLYGON;
+      case RowKind::Sequence:
+         return ICON_FA_FILM;
    }
    return "";
 }
