@@ -58,6 +58,8 @@ void SlotProperties::drawColors(Editor& editor)
       ui::endProperties();
    }
    ui::hint("Light tint and transparency can be keyed. Tint black changes shadows across all frames.");
+   ImGui::Spacing();
+   ui::heading("Blend mode");
    if (ui::beginProperties("blends", labelWidth))
    {
       for (int slot : slots)
@@ -66,7 +68,7 @@ void SlotProperties::drawColors(Editor& editor)
       }
       ui::endProperties();
    }
-   ui::hint("Blend: Add and Screen brighten what is behind (fire, glow), Multiply darkens it (shadow).");
+   ui::hint("Add and Screen brighten what is behind (fire, glow), Multiply darkens it (shadow).");
    ImGui::Spacing();
 }
 
