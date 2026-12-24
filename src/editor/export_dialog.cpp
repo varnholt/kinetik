@@ -31,6 +31,7 @@ constexpr float smallestPercent = 10.0f;
 constexpr float largestPercent = 400.0f;
 constexpr float percent = 100.0f;
 constexpr int largestPadding = 8;
+constexpr float longestVideoSeconds = 60.0f;
 constexpr std::array<int, 4> pageSizes{512, 1024, 2048, 4096};
 constexpr int animationColumns = 3;
 constexpr float animationListRows = 6.5f;  // rows shown before the list scrolls
@@ -267,6 +268,7 @@ void ExportDialog::drawFormats(ExportSettings& e, bool isSmooth)
    if (isSmooth)
    {
       drawSmoothSize(e);
+      drawVideoLength(e);
    }
    else
    {
@@ -429,6 +431,31 @@ void ExportDialog::drawSmoothSize(ExportSettings& e)
    if (ImGui::SliderFloat("##smoothsize", &size, smallestPercent, largestPercent, "%.0f%%"))
    {
       e.smoothScale = size / percent;
+   }
+   ui::endProperties();
+}
+
+// How long each video lasts: one playthrough, or the animation looped for some seconds.
+void ExportDialog::drawVideoLength(ExportSettings& e)
+{
+   if (!e.videos)
+   {
+      return;
+   }
+   if (!ui::beginProperties("videolength", labelWidth))
+   {
+      return;
+   }
+   ui::property(
+      "Video length",
+      "Loops each animation for this many seconds, so a short walk cycle becomes a longer clip. At the far left: each animation "
+      "plays once. An animation set to play once holds its last frame."
+   );
+   float seconds = static_cast<float>(e.videoSeconds);
+   const char* shown = (seconds > 0) ? "Loop for %.1f s" : "Play once";
+   if (ImGui::SliderFloat("##videoseconds", &seconds, 0.0f, longestVideoSeconds, shown))
+   {
+      e.videoSeconds = std::max(0.0, static_cast<double>(seconds));
    }
    ui::endProperties();
 }

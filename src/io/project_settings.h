@@ -62,6 +62,7 @@ struct ExportSettings
    Rgba gifBackground{40, 40, 52, 255};
    double smoothScale = 1.0;  // size of the smooth output; 1: the art's own size
    std::string videoFormat = "mp4";
+   double videoSeconds = 0;  // how long each video lasts, looping the animation; 0: one playthrough
    AtlasSettings atlas;
    std::set<std::string> pluginFormats;  // the ids of the plugin export formats chosen
 };
