@@ -1,6 +1,9 @@
 #include "exporters/spine_runtime_exporter.h"
 
+#include <algorithm>
+#include <array>
 #include <fstream>
+#include <string_view>
 
 #include "core/mesh_binding.h"
 #include "exporters/texture_atlas.h"
@@ -9,6 +12,65 @@
 namespace
 {
 constexpr const char* unnamedSkeleton = "skeleton";
+// Runtimes compare only major.minor; the rest is the Spine editor's patch number.
+constexpr const char* versionPatch = ".00";
+constexpr const char* firstVersionSkippingIk = "4.2";
+// Lists of moments rather than keys: nothing holds between them. Sequence pictures show their
+// setup image before their first key in Kinetik too.
+constexpr std::array<std::string_view, 3> momentLists{"events", "reset", "sequence"};
+
+// Kinetik holds a timeline's first key from the start of the animation; a Spine runtime shows the
+// setup pose until the first key. A key at the start with the first key's value makes the game
+// show what the editor shows.
+void holdFromStart(OrderedJson& keys)
+{
+   if (keys.empty() || !keys.front().is_object() || (keys.front().value("time", 0.0) <= 0.0))
+   {
+      return;
+   }
+   OrderedJson start = keys.front();
+   start.erase("time");
+   start.erase("curve");  // the value stays the same up to the first key
+   keys.insert(keys.begin(), start);
+}
+
+// Spine 4.2 runtimes leave a two-bone IK alone when one of its bones does not inherit everything
+// from its parent (Spine 4.1 still solves it): the artist should know before the game shows it.
+void noteIkSkippedByRuntime(ExportJob& job, const std::string& writtenVersion)
+{
+   if (writtenVersion < firstVersionSkippingIk)
+   {
+      return;
+   }
+   const Rig& rig = job.project().spine.rig;
+   for (const IkConstraintData& ik : rig.ikConstraints)
+   {
+      const auto partial = std::ranges::find_if(ik.bones, [&rig](int bone) { return rig.bones[bone].transform != TransformMode::Normal; });
+      if ((ik.bones.size() == 2) && (partial != ik.bones.end()))
+      {
+         job.addNote(
+            "Spine " + writtenVersion.substr(0, 3) + " games skip the IK " + ik.name + ", because " + rig.bones[*partial].name +
+            " does not inherit everything (Properties > Inherits). Let it inherit everything, or export for Spine 4.1."
+         );
+      }
+   }
+}
+
+// Calls holdFromStart on every list of keys below `node` (an animation, or a part of one).
+void holdFirstKeys(OrderedJson& node)
+{
+   for (auto& [name, value] : node.items())
+   {
+      if (value.is_object())
+      {
+         holdFirstKeys(value);
+      }
+      else if (value.is_array() && (std::ranges::find(momentLists, name) == momentLists.end()))
+      {
+         holdFromStart(value);
+      }
+   }
+}
 
 // Every part image any skin uses: the runtime needs all of them in the atlas.
 std::vector<NamedImage> partImages(ExportJob& job)
@@ -40,10 +102,25 @@ std::string atlasPageFileName(const std::string& name, size_t page)
    return (page == 0) ? (name + ".png") : (name + "_" + std::to_string(page + 1) + ".png");
 }
 
-// The skeleton as a game sees it: the pixel grid marker, an editing aid, starts hidden.
+const std::vector<std::string>& runtimeSpineVersions()
+{
+   static const std::vector<std::string> versions{"4.2", "4.1"};
+   return versions;
+}
+
 OrderedJson runtimeSkeleton(const Project& project)
 {
-   OrderedJson json = toSpineJson(project.spine);
+   // A runtime refuses a skeleton written for another version, so the file says the game's one.
+   SpineDocument document = project.spine;
+   document.original["skeleton"]["spine"] = project.settings.exports.spineVersion + versionPatch;
+   OrderedJson json = toSpineJson(document);
+   if (json.contains("animations"))
+   {
+      for (auto& [name, animation] : json["animations"].items())
+      {
+         holdFirstKeys(animation);
+      }
+   }
    const int marker = project.markerSlot();
    if ((marker < 0) || !json.contains("slots"))
    {
@@ -117,5 +194,7 @@ void SpineRuntimeExporter::exportSkin(ExportJob& job) const
       job.addError("The export folder holds the project's own skeleton file; choose another folder so it is not overwritten");
       return;
    }
-   job.writeJson(skeletonPath, runtimeSkeleton(project));
+   const OrderedJson skeleton = runtimeSkeleton(project);
+   job.writeJson(skeletonPath, skeleton);
+   noteIkSkippedByRuntime(job, skeleton["skeleton"].value("spine", ""));
 }

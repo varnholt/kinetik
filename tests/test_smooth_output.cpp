@@ -18,6 +18,7 @@
 #include "exporters/animated_png.h"
 #include "exporters/export_all.h"
 #include "exporters/exporter_registry.h"
+#include "exporters/spine_runtime_exporter.h"
 #include "exporters/texture_atlas.h"
 #include "io/spine_json.h"
 #include "pixel/frame_renderer.h"
@@ -460,6 +461,37 @@ void testSpineRuntimeExport(const Check& check)
       skeleton.ok && (skeleton.document.rig.bones.size() == 2) && (skeleton.document.rig.skins.size() == 1) &&
          (skeleton.document.animations.size() == 1),
       "the Spine JSON next to the atlas holds the rig, its skins and its animations"
+   );
+
+   setKey(project->spine.animations[0].bones[1].translate, 3, Vec2{5, 0});
+   const OrderedJson runtime = runtimeSkeleton(*project);
+   const OrderedJson& arm = runtime["animations"]["swing"]["bones"]["arm"];
+   const OrderedJson& moves = arm["translate"];
+   check(
+      (moves.size() == 2) && !moves[0].contains("time") && (moves[0]["x"] == moves[1]["x"]),
+      "a timeline that starts late holds its first key from the start in games, as in the editor"
+   );
+   check(arm["rotate"].size() == 2, "a timeline that starts at the start keeps its keys");
+   check(runtime["skeleton"]["spine"].get<std::string>().starts_with("4.2."), "games get Spine 4.2 files unless asked otherwise");
+   project->settings.exports.spineVersion = "4.1";
+   check(
+      runtimeSkeleton(*project)["skeleton"]["spine"].get<std::string>().starts_with("4.1."),
+      "a game on a Spine 4.1 runtime gets a 4.1 file, which that runtime loads"
+   );
+
+   Rig& rig = project->spine.rig;
+   rig.bones.push_back({.name = "hand", .parent = 1, .position = {64, 0}, .length = 20, .transform = TransformMode::NoScale});
+   rig.ikConstraints.push_back({.name = "reach", .bones = {1, 2}, .target = 0});
+   const auto mentionsReach = [](const ExportReport& exported)
+   { return std::ranges::any_of(exported.notes, [](const std::string& note) { return note.find("reach") != std::string::npos; }); };
+   check(
+      !mentionsReach(exportAnimations(*project, {&project->spine.animations[0]}, {defaultSkin})),
+      "Spine 4.1 games solve an IK whose bone inherits no scale, so the export says nothing"
+   );
+   project->settings.exports.spineVersion = "4.2";
+   check(
+      mentionsReach(exportAnimations(*project, {&project->spine.animations[0]}, {defaultSkin})),
+      "the export warns that Spine 4.2 games skip an IK whose bone inherits no scale"
    );
 }
 
