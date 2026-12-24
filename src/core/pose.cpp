@@ -13,6 +13,8 @@ namespace
 {
 constexpr double minimumBoneLength = 1e-3;
 constexpr int chainIterations = 32;
+// Spine's limit below which the two scales of a bone count as the same.
+constexpr double evenScaleTolerance = 1e-4;
 
 // The world transform of a root bone's parent: the rig's own space.
 const Affine rigSpace{};
@@ -110,15 +112,133 @@ Vec2 softenedTarget(Vec2 root, Vec2 target, double reach, double softness)
    return target - (target - root) * pullBack;
 }
 
+// How the Spine runtimes picture the lower bone of a two-bone IK: it takes the upper bone's
+// scale, whatever it really inherits. Its tip then lies on an ellipse around the joint, with
+// these half axes along and across the upper bone (circle when the upper bone scales evenly).
+struct AssumedChild
+{
+   double along = 0;
+   double across = 0;
+};
+
+AssumedChild assumedChild(const Rig& rig, const Pose& pose, const WorldPose& world, int parentBone, int childBone)
+{
+   const double ownLength = std::max(rig.bones[childBone].length, minimumBoneLength) * std::abs(pose.bones[childBone].scale.x);
+   const Affine& parent = world.bones[parentBone];
+   return {ownLength * lengthOf(parent.applyToDirection({1, 0})), ownLength * lengthOf(parent.applyToDirection({0, 1}))};
+}
+
+bool isEvenlyScaled(const BoneLocal& bone)
+{
+   return std::abs(std::abs(bone.scale.x) - std::abs(bone.scale.y)) <= evenScaleTolerance;
+}
+
+// The point of an ellipse around (`first`, 0) with half axes `along` and `across` at distance
+// `distance` from the origin, on its upper half; if none is, the nearest or the farthest point,
+// whichever distance `distance` is closer to (in squares, as the runtimes compare). Returns the
+// point and the ellipse's angle there.
+struct EllipsePoint
+{
+   Vec2 point;
+   double angle = 0;  // radians, 0 = straight on along the upper bone
+};
+
+EllipsePoint pointOnEllipse(double first, double along, double across, double distance)
+{
+   const auto at = [&](double angle) { return EllipsePoint{{first + along * std::cos(angle), across * std::sin(angle)}, angle}; };
+   const double dd = distance * distance;
+   const double aa = along * along;
+   const double bb = across * across;
+
+   // Circle x^2 + y^2 = dd meets the ellipse where (bb - aa) x^2 - 2 bb first x + bb first^2 + aa dd - aa bb = 0.
+   const double c2 = bb - aa;
+   const double c1 = -2.0 * bb * first;
+   const double c0 = bb * first * first + aa * dd - aa * bb;
+   const double discriminant = c1 * c1 - 4.0 * c2 * c0;
+   if (discriminant >= 0.0)
+   {
+      // The smaller root in size, computed without cancellation.
+      const double q = -0.5 * (c1 + std::copysign(std::sqrt(discriminant), c1));
+      const double x = (std::abs(c2) > minimumBoneLength)
+                          ? std::min({q / c2, c0 / q}, [](double l, double r) { return std::abs(l) < std::abs(r); })
+                          : c0 / q;
+      if (x * x <= dd)
+      {
+         const double y = std::sqrt(dd - x * x);
+         return {{x, y}, std::atan2(y / across, (x - first) / along)};
+      }
+   }
+
+   EllipsePoint nearest = at(std::numbers::pi);
+   EllipsePoint farthest = at(0.0);
+   const auto squared = [](const EllipsePoint& p) { return p.point.x * p.point.x + p.point.y * p.point.y; };
+   // Where the distance turns between the two ends, if the ellipse is tall enough to have such a place.
+   const double turn = along * first / c2;
+   if ((std::abs(c2) > minimumBoneLength) && (std::abs(turn) <= 1.0))
+   {
+      const EllipsePoint between = at(std::acos(turn));
+      nearest = (squared(between) < squared(nearest)) ? between : nearest;
+      farthest = (squared(between) > squared(farthest)) ? between : farthest;
+   }
+   return (dd <= (squared(nearest) + squared(farthest)) * 0.5) ? nearest : farthest;
+}
+
+// Solves a two-bone IK whose upper bone is scaled unevenly, as the Spine runtimes do: the lower
+// bone is taken to be squashed by the upper bone too (see AssumedChild), and when the target is
+// out of reach of that ellipse the limb takes its nearest or farthest pose. This is what a game
+// shows, so the editor shows it too, even where the real lower bone could reach.
+void applyUnevenTwoBoneIk(const Rig& rig, Pose& pose, WorldPose& world, const IkConstraintData& ik, Vec2 target, const IkValue& value)
+{
+   const int parentBone = ik.bones[0];
+   const int childBone = ik.bones[1];
+   const Vec2 root = world.origin(parentBone);
+   const Vec2 axis = world.bones[parentBone].applyToDirection({1, 0});
+   const double axisLength = lengthOf(axis);
+   // The runtimes put the joint on the upper bone's axis here, ignoring an offset across it.
+   const double first = std::abs(pose.bones[childBone].position.x) * axisLength;
+   const AssumedChild child = assumedChild(rig, pose, world, parentBone, childBone);
+   if ((first < minimumBoneLength) || (child.along < minimumBoneLength) || (child.across < minimumBoneLength))
+   {
+      return;
+   }
+   target = softenedTarget(root, target, first + child.along, value.softness);
+
+   const EllipsePoint solved = pointOnEllipse(first, child.along, child.across, lengthOf(target - root));
+   const double bend = value.bendPositive ? 1.0 : -1.0;
+   const Vec2 along = axis * (1.0 / axisLength);
+   const Vec2 across = leftNormal(along);
+   const Vec2 tip = along * solved.point.x + across * (solved.point.y * bend);
+   pose.bones[parentBone].rotation += value.mix * localRotationDelta(world, rig, parentBone, tip, target - root);
+   updateWorld(rig, pose, world, parentBone);
+
+   // The lower bone turns by the ellipse's angle within the upper bone's own (unscaled) frame.
+   const Affine toParent = world.bones[parentBone].inverse();
+   const Vec2 turnedAlong = world.bones[parentBone].applyToDirection({1, 0}) * (1.0 / axisLength);
+   const Vec2 wanted =
+      turnedAlong * (child.along * std::cos(solved.angle)) + leftNormal(turnedAlong) * (child.across * std::sin(solved.angle) * bend);
+   const Vec2 current = world.bones[childBone].applyToDirection({1, 0});
+   const double turn =
+      wrapDegrees(directionDegrees(toParent.applyToDirection(wanted)) - directionDegrees(toParent.applyToDirection(current)));
+   pose.bones[childBone].rotation += value.mix * turn;
+   updateWorld(rig, pose, world, childBone);
+}
+
 void applyTwoBoneIk(const Rig& rig, Pose& pose, WorldPose& world, const IkConstraintData& ik, Vec2 target, const IkValue& value)
 {
    const int parentBone = ik.bones[0];
    const int childBone = ik.bones[1];
+   if (!isEvenlyScaled(pose.bones[parentBone]))
+   {
+      applyUnevenTwoBoneIk(rig, pose, world, ik, target, value);
+      return;
+   }
    const double childLength = std::max(rig.bones[childBone].length, minimumBoneLength);
    const Vec2 root = world.origin(parentBone);
    const Vec2 joint = world.origin(childBone);
    const double first = lengthOf(joint - root);
-   const double second = lengthOf(world.tip(childBone, childLength) - joint);
+   // As in the runtimes, the lower bone counts as scaled like the upper one, also when it does
+   // not inherit scale.
+   const double second = assumedChild(rig, pose, world, parentBone, childBone).along;
    if ((first < minimumBoneLength) || (second < minimumBoneLength))
    {
       return;
