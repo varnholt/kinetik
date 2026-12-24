@@ -8,6 +8,8 @@ Hair, cloth, tails and ears swing behind the movement and settle by themselves.
   now sway whenever an animation plays.
 - Pick a style: **Soft hair**, **Stiff cloth**, **Heavy chain**, **Bouncy**. Fine-tune with the
   sliders (stiff or floppy, how fast it settles, light or heavy).
+- The sway controls show on a bone that sways. Selecting a bone above it (a head with two
+  braids) lists the strands that sway below it; click one to select it.
 - It looks the same in every export.
 - Want to edit the motion by hand? **Bake the sway to keys** (Ctrl+K finds it) turns it into keys.
 - Sway keys (wind, gravity, mix and the other settings, and resets that let the sway start over)

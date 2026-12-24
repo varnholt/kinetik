@@ -1,5 +1,7 @@
 #include "motion_tests.h"
 
+#include "check.h"
+
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -747,7 +749,7 @@ void testLiveCameraMatchesVideo()
 // Writes a short test clip with FFmpeg when it is installed, and reads it back.
 void testVideoReader()
 {
-   const std::filesystem::path clip = std::filesystem::temp_directory_path() / "kinetik_motion_test.mp4";
+   const std::filesystem::path clip = testTempRoot() / "kinetik_motion_test.mp4";
    const std::string command =
       "ffmpeg -v error -y -f lavfi -i testsrc=size=160x120:rate=10 -t 1 -pix_fmt yuv420p \"" + clip.string() + "\"";
    if (std::system(command.c_str()) != 0)

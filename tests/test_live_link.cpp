@@ -101,7 +101,7 @@ void testServerAndClient(const Check& check)
    check(snapshot->name == "player" && !snapshot->pages.empty(), "the snapshot holds the skeleton's name and atlas pages");
    check(snapshot->pages[0].bytes.substr(1, 3) == "PNG", "the pages arrive as PNG files");
 
-   const auto folder = std::filesystem::temp_directory_path() / "kinetik_tests" / "live_link";
+   const auto folder = testTempRoot() / "live_link";
    std::filesystem::remove_all(folder);
    check(live_link::writeSnapshot(*snapshot, folder), "the client writes the snapshot");
    check(

@@ -1,17 +1,34 @@
 #pragma once
 
+#include <chrono>
 #include <filesystem>
 #include <functional>
+#include <random>
 #include <string>
 
 // Records one test result: whether it held, and what was checked.
 using Check = std::function<void(bool condition, const std::string& what)>;
 
+// The folder this test run writes its files into: its own, so test runs at the same time (CI jobs,
+// several worktrees) never write over each other's files. main removes it at the end.
+inline const std::filesystem::path& testTempRoot()
+{
+   static const std::filesystem::path root = []
+   {
+      const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+      const std::string unique = std::to_string(std::random_device{}()) + "_" + std::to_string(stamp);
+      auto folder = std::filesystem::temp_directory_path() / ("kinetik_tests_" + unique);
+      std::filesystem::create_directories(folder);
+      return folder;
+   }();
+   return root;
+}
+
 // An empty folder for one test's files, e.g. the settings of an editor, so tests never write into
 // the working folder.
 inline std::filesystem::path emptyTestFolder(const std::string& name)
 {
-   const auto folder = std::filesystem::temp_directory_path() / "kinetik_tests" / name;
+   const auto folder = testTempRoot() / name;
    std::filesystem::remove_all(folder);
    std::filesystem::create_directories(folder);
    return folder;

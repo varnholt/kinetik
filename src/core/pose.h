@@ -1,6 +1,7 @@
 #pragma once
 
 #include <map>
+#include <optional>
 #include <vector>
 
 #include "core/affine.h"
@@ -23,6 +24,7 @@ struct Pose
    DrawOrder drawOrder;                            // every slot, back to front
    std::map<DeformTarget, VertexOffsets> deforms;  // meshes without an entry are not pushed
    std::map<DeformTarget, int> sequenceIndices;    // sequence pictures without an entry show their setup image
+   std::vector<std::optional<Color>> darkColors;   // by slot: tint black (RGB), none without it
 
    // The local transforms already hold what the constraints and the sway did (see
    // solveWithPhysics): solving such a pose only runs forward kinematics, so IK does not pull the
@@ -91,6 +93,11 @@ void moveBoneTo(const Rig& rig, Pose& pose, int bone, Vec2 target);
 // Blends two poses (t = 0 gives a, 1 gives b). Colours and pushed mesh points blend; attachments,
 // the draw order and IK switches (bend, stretch, compress) change at the halfway point.
 Pose blendPoses(const Pose& a, const Pose& b, double t);
+
+// Blends the tint black of two poses (t = 0 gives a, 1 gives b); a slot with tint black in only
+// one of them switches at the halfway point.
+std::vector<std::optional<Color>>
+blendDarkColors(const std::vector<std::optional<Color>>& a, const std::vector<std::optional<Color>>& b, double t);
 
 // Blends pushed mesh points (t = 0 gives a, 1 gives b); a mesh pushed in only one of them blends
 // with no push.
