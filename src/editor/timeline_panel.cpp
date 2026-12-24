@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <climits>
 #include <cmath>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -425,9 +426,12 @@ void TimelinePanel::drawViewControls()
 TimelinePanel::SheetLayout TimelinePanel::computeLayout(Editor& editor, const Animation& a) const
 {
    SheetLayout layout;
-   layout.origin = ImGui::GetCursorScreenPos();
-   layout.visible = ImGui::GetContentRegionAvail();
    layout.scroll = {ImGui::GetScrollX(), ImGui::GetScrollY()};
+   // The cursor starts scrolled; the layout scrolls the rows and frames itself, and keeps the
+   // header and the row names in place.
+   const ImVec2 cursor = ImGui::GetCursorScreenPos();
+   layout.origin = {cursor.x + layout.scroll.x, cursor.y + layout.scroll.y};
+   layout.visible = ImGui::GetContentRegionAvail();
    layout.labelWidth = theme::px(labelWidth);
    layout.rulerHeight = theme::px(rulerHeight);
    layout.rowHeight = theme::px(rowHeight);
@@ -463,6 +467,7 @@ void TimelinePanel::drawSheet(Editor& editor, Animation& a)
       shownSelection = applyKeyDrag(dragged, editor.selectedKeys, keyDragFrame(a, layout));
    }
    const std::vector<KeyRow> rows = buildRows(editor.rig(), isDraggingKeys ? dragged : a, _expandedBones);
+   scrollToSelectedRow(editor, rows, layout);
 
    // The scrolled content, then one button over the visible part for the mouse.
    const ImVec2 content{layout.labelWidth + layout.cellWidth * (a.frameCount + 1), layout.headerHeight + layout.rowHeight * rows.size()};
@@ -497,6 +502,37 @@ void TimelinePanel::drawSheet(Editor& editor, Animation& a)
    drawKeyMenu(editor, a);
    ImGui::EndChild();
    ImGui::PopStyleColor();
+}
+
+// When another bone is selected, or the selected bone's row first appears (with its first key),
+// the sheet scrolls just far enough to show the row.
+void TimelinePanel::scrollToSelectedRow(const Editor& editor, const std::vector<KeyRow>& rows, const SheetLayout& layout)
+{
+   const auto row =
+      std::ranges::find_if(rows, [&editor](const KeyRow& r) { return (r.kind == RowKind::Bone) && (r.index == editor.selectedBone()); });
+   const int shownBone = (row == rows.end()) ? -1 : editor.selectedBone();
+   if (shownBone == _scrolledToBone)
+   {
+      return;
+   }
+   _scrolledToBone = shownBone;
+   if (shownBone < 0)
+   {
+      return;
+   }
+   // In the sheet's content: the row's top and bottom, and the part the rows are visible in.
+   const float top = layout.headerHeight + static_cast<float>(std::distance(rows.begin(), row)) * layout.rowHeight;
+   const float bottom = top + layout.rowHeight;
+   const float visibleTop = layout.scroll.y + layout.headerHeight;
+   const float visibleBottom = layout.scroll.y + layout.visible.y;
+   if (top < visibleTop)
+   {
+      ImGui::SetScrollY(top - layout.headerHeight);
+   }
+   else if (bottom > visibleBottom)
+   {
+      ImGui::SetScrollY(bottom - layout.visible.y);
+   }
 }
 
 void TimelinePanel::drawRows(
@@ -906,9 +942,10 @@ void TimelinePanel::drawKeyMenu(Editor& editor, Animation& a)
       return;
    }
    ImGui::TextDisabled("Easing of the selected keys");
+   const std::optional<Curve> current = sharedEasing(a, editor.selectedKeys);
    for (const EasingPreset& preset : easingPresets())
    {
-      if (ImGui::MenuItem(preset.label))
+      if (ImGui::MenuItem(preset.label, nullptr, current == preset.curve))
       {
          const Curve curve = preset.curve;
          editor.edit("set easing", [&] { setEasing(a, editor.selectedKeys, curve); });
