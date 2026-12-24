@@ -28,6 +28,8 @@
 #ifdef __EMSCRIPTEN__
 #include <GLFW/emscripten_glfw3.h>
 #include <emscripten/emscripten.h>
+
+#include "editor/browser_files.h"
 #endif
 
 namespace
@@ -598,7 +600,17 @@ int main(int argc, char** argv)
    // The browser calls one frame at a time from its animation callback and keeps the page until it
    // is closed: the call below does not return, so the frames' state must outlive main.
    static FrameLoop loop{*editorOwner.release(), std::move(snapshot), window, snapshotFrame};
-   emscripten_set_main_loop_arg([](void* state) { runFrame(*static_cast<FrameLoop*>(state)); }, &loop, 0, true);
+   emscripten_set_main_loop_arg(
+      [](void* state)
+      {
+         FrameLoop& frameLoop = *static_cast<FrameLoop*>(state);
+         runFrame(frameLoop);
+         browser_files::update(frameLoop.editor.isExporting());
+      },
+      &loop,
+      0,
+      true
+   );
 #else
    FrameLoop loop{editor, std::move(snapshot), window, snapshotFrame};
    while (!glfwWindowShouldClose(window))
