@@ -1683,6 +1683,50 @@ void testExamples()
    check(!copyExample(hero, copies / "mine"), "a copy never goes into a folder that holds files");
 }
 
+// The player example's fists stay clear of the head in every frame of every animation: a front
+// fist there is pressed into the face, a back one is hidden behind the head.
+void testExampleHandsClearOfHead()
+{
+   const auto example = Project::open(EXAMPLE_PROJECT_FILE);
+   check(example.has_value(), "the player example opens");
+   if (!example)
+   {
+      return;
+   }
+   const Rig& rig = example->spine.rig;
+   const int head = rig.findBone("head");
+   const int forearms[] = {rig.findBone("forearm_front"), rig.findBone("forearm_back")};
+   check((head >= 0) && (forearms[0] >= 0) && (forearms[1] >= 0), "the player has a head and two forearms");
+   if ((head < 0) || (forearms[0] < 0) || (forearms[1] < 0))
+   {
+      return;
+   }
+   // The middle of the face in the head bone's space, and how close a fist may come to it.
+   constexpr Vec2 faceCentre{100, 0};
+   constexpr double closest = 170;
+   std::string touching;
+   for (const Animation& animation : example->spine.animations)
+   {
+      double nearest = 1e9;
+      for (const Pose& pose : framePoses(rig, animation))
+      {
+         const WorldPose world = solveWorld(rig, pose);
+         const Vec2 face = world.bones[head].apply(faceCentre);
+         for (const int forearm : forearms)
+         {
+            // The fist sits just past the wrist, at the forearm's tip.
+            const Vec2 fist = world.tip(forearm, rig.bones[forearm].length + 20);
+            nearest = std::min(nearest, lengthOf(fist - face));
+         }
+      }
+      if (nearest < closest)
+      {
+         touching += " " + animation.name;
+      }
+   }
+   check(touching.empty(), "the player's fists stay clear of the head" + (touching.empty() ? std::string() : " (not in" + touching + ")"));
+}
+
 // A project folder goes into a zip and comes out the same; zips made by other tools open too.
 void testZipArchives()
 {
@@ -2065,6 +2109,7 @@ int main(int argc, char** argv)
    testAsepriteFrames();
    testLayerImport();
    testExamples();
+   testExampleHandsClearOfHead();
    testZipArchives();
    testSlotKeys(check);
    testBoneTransforms(check);
