@@ -35,6 +35,7 @@ class PixelPanel;
 class AnimationsPanel;
 class MainToolbar;
 class ExportDialog;
+class PreferencesDialog;
 class ExportTask;
 struct ExportReport;
 class CommandPalette;
@@ -93,6 +94,8 @@ public:
    // Exports every animation with the last settings, on a thread of its own unless a script
    // format is chosen; the status bar shows how far it got.
    void exportAll();
+   // Exports the animations of these names, like exportAll.
+   void exportOnly(const std::set<std::string>& animationNames);
    bool isExporting() const;
    void cancelExport();
    // Takes the report of a finished export; called once per frame.
@@ -112,6 +115,12 @@ public:
    const std::vector<std::string>& recentFiles() const
    {
       return _recentFiles;
+   }
+   void clearRecentFiles();
+   // Where the user settings and the recent files are kept.
+   const std::filesystem::path& settingsFolder() const
+   {
+      return _settingsFolder;
    }
    void drawFrame();
    std::function<Image()> captureWindow;
@@ -367,6 +376,7 @@ public:
 
    void openCommandPalette(const std::string& query = {});
    void openExportDialog();
+   void openPreferences();
    // Shows the Graph (curves) in the timeline's place, or the Timeline (keys) again.
    void toggleGraph();
    // Brings a panel's tab to the front of its dock, e.g. the tab the status bar talks about.
@@ -621,6 +631,7 @@ private:
    EventPopup* _eventPopup = nullptr;
    RigPanel* _rigPanel = nullptr;
    ExportDialog* _exportDialog = nullptr;
+   PreferencesDialog* _preferencesDialog = nullptr;
    MotionFromVideoDialog* _motionFromVideoDialog = nullptr;
    CopyAnimationsDialog* _copyAnimationsDialog = nullptr;
    AutoRigDialog* _autoRigDialog = nullptr;
