@@ -57,6 +57,9 @@ void testClipping(const Check& check);
 // Follow-through: physics constraints, their simulation, baking and Spine files (test_physics.cpp).
 void testPhysics(const Check& check);
 
+// Finger tracking: hand crops, finger bones and how they follow a track (test_fingers.cpp).
+void testFingerTracking(const Check& check);
+
 // Motion paths: arcs of bone tips and editing by moving their points (test_motion_path.cpp).
 void testMotionPath(const Check& check);
 

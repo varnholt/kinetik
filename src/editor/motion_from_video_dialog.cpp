@@ -143,7 +143,9 @@ void MotionFromVideoDialog::startTracking(Editor& editor)
    _clip.reset();
    _message.clear();
    _isPlaying = false;
-   _job->start(std::filesystem::path(reinterpret_cast<const char8_t*>(_path)));
+   // fingers take two more looks per frame: only worth it for a character with hands to move
+   const bool hasHands = autoMapBody(editor.rig(), NearSide::Left).mapsHands();
+   _job->start(std::filesystem::path(reinterpret_cast<const char8_t*>(_path)), hasHands ? FingerTracking::On : FingerTracking::Off);
    const std::string stem = std::filesystem::path(reinterpret_cast<const char8_t*>(_path)).stem().string();
    std::snprintf(_name, sizeof(_name), "%s", stem.c_str());
    _framesPerSecond = (editor.animation() != nullptr)
@@ -173,7 +175,8 @@ void MotionFromVideoDialog::collectTracking(Editor& editor)
    _videoTextureFrame = -1;
    _isBakeStale = true;
    _loopMessage.clear();
-   _message = "Tracked " + std::to_string(_clip->track.frames.size()) + " frames. " + std::to_string(_mapping.mappedCount()) + " of " +
+   _message = "Tracked " + std::to_string(_clip->track.frames.size()) +
+              (hasFingers(_clip->track) ? " frames, with fingers. " : " frames. ") + std::to_string(_mapping.mappedCount()) + " of " +
               std::to_string(bodyPartCount) + " body parts found a bone.";
    if (hasCameraMoved(_clip->track))
    {
@@ -315,6 +318,10 @@ void MotionFromVideoDialog::drawVideoPane(ImVec2 size)
    {
       const BodyPart part = static_cast<BodyPart>(i);
       const BodyPartInfo& info = bodyPartInfo(part);
+      if (isHandPart(part) && (!isJointSeen(body, info.from) || !isJointSeen(body, info.to)))
+      {
+         continue;  // fingers that were not tracked have no place to show
+      }
       const ImVec2 a = view.toScreen(jointPosition(body, info.from));
       const ImVec2 b = view.toScreen(jointPosition(body, (part == BodyPart::Hips) ? info.from : info.to));
       const bool isPicked = _pickedPart == part;
@@ -327,8 +334,13 @@ void MotionFromVideoDialog::drawVideoPane(ImVec2 size)
          hoveredDistance = distance;
       }
    }
-   for (const JointSample& joint : body.joints)
+   for (int j = 0; j < jointCount; ++j)
    {
+      const JointSample& joint = body.joints[j];
+      if ((j >= bodyJointCount) && !isSeen(joint))
+      {
+         continue;  // fingers that were not tracked
+      }
       const ImVec4 colour = isSeen(joint) ? theme::text : theme::danger;
       draw->AddCircleFilled(view.toScreen(joint.position), theme::px(jointRadius), theme::color(colour));
    }
@@ -562,18 +574,30 @@ void MotionFromVideoDialog::drawMotionSettings()
 
 void MotionFromVideoDialog::drawBodyParts(Editor& editor)
 {
-   if (!ui::section("Body parts"))
+   const std::string choices = boneChoices(editor.rig(), "(none)");
+   if (ui::section("Body parts"))
+   {
+      ui::hint("Click a body part on the video, then the bone that should follow it. Or pick the bone here.");
+      drawPartRows("parts", choices, 0, static_cast<int>(BodyPart::LeftHand));
+   }
+   if (ui::section("Hands and fingers", _mapping.mapsHands()))
+   {
+      ui::hint(
+         hasFingers(_clip->track) ? "Hand and finger bones follow the tracked fingers."
+                                  : "The fingers were not tracked: Kinetik tracks them when the character has a bone named "
+                                    "hand, thumb, index, middle, ring or little (pinky). Track again after naming them."
+      );
+      drawPartRows("hands", choices, static_cast<int>(BodyPart::LeftHand), bodyPartCount);
+   }
+}
+
+void MotionFromVideoDialog::drawPartRows(const char* id, const std::string& choices, int first, int end)
+{
+   if (!ui::beginProperties(id, labelWidth))
    {
       return;
    }
-   ui::hint("Click a body part on the video, then the bone that should follow it. Or pick the bone here.");
-   if (!ui::beginProperties("parts", labelWidth))
-   {
-      return;
-   }
-   const Rig& rig = editor.rig();
-   const std::string choices = boneChoices(rig, "(none)");
-   for (int i = 0; i < bodyPartCount; ++i)
+   for (int i = first; i < end; ++i)
    {
       const BodyPart part = static_cast<BodyPart>(i);
       ui::property(bodyPartInfo(part).label);

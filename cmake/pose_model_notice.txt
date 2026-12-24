@@ -1,10 +1,14 @@
-Pose model used by Motion from video
+Pose models used by Motion from video
 
 models/rtmpose-m-body7-halpe26.onnx is RTMPose-m (body7, Halpe 26 keypoints) by OpenMMLab,
 from the MMPose project: https://github.com/open-mmlab/mmpose/tree/main/projects/rtmpose
 Downloaded from https://download.openmmlab.com/mmpose/v1/projects/rtmposev1/onnx_sdk/
+
+models/rtmpose-m-hand5.onnx is RTMPose-m (hand5, 21 hand keypoints) by OpenMMLab, from the same
+project and download folder. It finds the fingers.
+
 MMPose and its released models are licensed under the Apache License 2.0:
 https://www.apache.org/licenses/LICENSE-2.0
 
-The model runs with ONNX Runtime (MIT licence, see onnxruntime.txt and
+The models run with ONNX Runtime (MIT licence, see onnxruntime.txt and
 onnxruntime_third_party_notices.txt in this folder).
