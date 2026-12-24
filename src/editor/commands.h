@@ -29,6 +29,14 @@ struct Command
    // A command on the same shortcut that this one deliberately goes before while it is enabled,
    // like copying the picked keys before copying the pose; it must be added first.
    std::string goesBefore;
+   // A second key for the same action, like Ctrl+Shift+Z next to Ctrl+Y for Redo.
+   ImGuiKeyChord secondChord = 0;
+
+   // True when this key runs the command.
+   bool hasShortcut(ImGuiKeyChord key) const
+   {
+      return (key != 0) && ((key == chord) || (key == secondChord));
+   }
 };
 
 // True when commands of these contexts can be run at the same time.

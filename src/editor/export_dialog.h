@@ -1,6 +1,7 @@
 #pragma once
 
 #include <optional>
+#include <set>
 #include <string>
 
 #include "editor/panel.h"
@@ -33,6 +34,8 @@ private:
    void drawDestination(Editor& editor);
    void drawFiles(Editor& editor);
    void drawPresets(ExportSettings& e);
+   void drawAnimationChoice(Editor& editor);
+   std::set<std::string> chosenAnimations(Editor& editor) const;
    void drawFormats(ExportSettings& e, bool isSmooth);
    void drawFormatExtras(ExportSettings& e, const Exporter& exporter);
    void drawGifScale(ExportSettings& e);
@@ -45,6 +48,7 @@ private:
    void drawButtons(Editor& editor);
 
    bool _openRequested = false;
+   std::set<std::string> _leftOut;  // animations the artist unticked; new ones are exported
    int _written = -1;
    std::string _lastError;
    std::string _lastNote;

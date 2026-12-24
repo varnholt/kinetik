@@ -60,7 +60,7 @@ void AnimationsPanel::drawHeader(Editor& editor)
       editor.openCopyAnimations();
    }
    ImGui::SameLine();
-   if (ui::iconButton(ICON_FA_CIRCLE_PLUS, "New cycle", "Ctrl+N"))
+   if (ui::iconButton(ICON_FA_CIRCLE_PLUS, "New cycle", "Ctrl+Shift+N"))
    {
       editor.openNewCyclePopup();
    }

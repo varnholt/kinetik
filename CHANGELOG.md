@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Closing the window, opening another project, example or recent file, dropping a project file or starting a new character asks **Save**, **Discard** or **Cancel** when the open project has unsaved changes. They used to be lost without a word.
+- **Export** lists the animations with checkboxes: untick the ones you do not need, to export one changed animation without rewriting the others. All are ticked at first.
 - The mix preview keeps every track control in view: each track's name, strength, **Then** and remove button share one row, and the stage takes the room that is left. A pixel art character is shown cropped to the area its animations cover, so it is drawn several times larger.
 - Lists scroll to what is selected: the animation list to the open animation, the dopesheet to the selected bone's row (also when posing gives it its first key), and the draw order list to the selected bone's parts.
 - The dopesheet scrolls correctly: the frame numbers and the row names stay in place, and the rows move with the scroll bar. They used to move twice as far.
@@ -25,6 +26,10 @@
 - MCP adds `show_skin`, `set_mesh`, `add_path`, `follow_path` and `editor_screenshot`. The screenshot requires a visible editor with live editing enabled.
 
 - Zooming the stage with the mouse wheel keeps the point under the cursor in place.
+- **Ctrl+N** starts a new character, as on the start screen and in the File menu. **New cycle** moved to **Ctrl+Shift+N**.
+- **Z** fits the character into the stage wherever the mouse is, not only over the stage.
+- The command palette shows one **Redo** with both of its shortcuts (Ctrl+Y and Ctrl+Shift+Z) instead of two almost identical entries.
+- The last places that said "puppet" say "character" now.
 
 - While you drag or play a large character, the quick stand-in picture on the stage is half size instead of a quarter, so it is much less blurry and still quick.
 - Rig mode shows parts with their blend modes (Add, Screen, Multiply), so glow and shadows look as they do when animating.
@@ -37,6 +42,7 @@
 - **Show folder** after an export opens the folder on macOS and Linux too. Where the system cannot open folders, the link is hidden.
 - Exported GIFs loop forever, also the GIFs of the mix preview. They used to play once and stop.
 - GIF exports are repeatable: exporting the same animation twice gives the same file. Frames with few colours used to carry random bytes in their colour table.
+- **Edit > Preferences** (Ctrl+,) gathers the settings that apply to every project: the live link's port and who may connect, which plugins are on, and the recent files, which you can clear there.
 
 ## 1.1.1
 
