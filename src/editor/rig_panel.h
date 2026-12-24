@@ -44,6 +44,7 @@ private:
    void drawParentChoice(Editor& editor, int bone);
    void drawLimbSwitch(Editor& editor, int bone);
    void drawBend(Editor& editor);
+   void drawMeshTools(Editor& editor);
    void drawWeightBrush(Editor& editor);
    void attach(Editor& editor, int bone, int parent);
 

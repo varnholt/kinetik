@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The Bend section of the Rig panel has **Edit points** and **Paint weights** buttons for a bending part. They used to be reachable only through M and Shift+W or the unlabeled toolbar icons.
+
 - Actions bring forward the tab they talk about: **New character** shows the Rig tab with **Add images**, **New skin** shows the Skins tab with the new skin's name ready to type, and Properties is the first tab in the lower right instead of Plugins.
 - The left panel is wide enough for its tab names, so "Animations" and "Pose library" are no longer cut off. In **Motion from video**, Cancel sits at the right edge when there is nothing to apply yet.
 - **Properties > Colour** has a **Blend mode** heading above the blend dropdowns.
