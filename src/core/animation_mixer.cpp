@@ -90,11 +90,15 @@ TrackPose sampleAnimation(const Rig& rig, const Animation& animation, double sec
          sampled.attachmentWeights[slot] = keyedWeight(!keys.empty());
       }
    }
-   for (const auto& [slot, keys] : animation.colors)
+   // Light and dark (tint black) colours mix together, as Spine's two-colour keys.
+   for (const auto* timelines : {&animation.colors, &animation.darkColors})
    {
-      if (slot < static_cast<int>(rig.slots.size()))
+      for (const auto& [slot, keys] : *timelines)
       {
-         sampled.colorWeights[slot] = keyedWeight(!keys.empty());
+         if ((slot < static_cast<int>(rig.slots.size())) && !keys.empty())
+         {
+            sampled.colorWeights[slot] = 1.0;
+         }
       }
    }
    for (const auto& [constraint, keys] : animation.ik)
@@ -112,6 +116,12 @@ TrackPose sampleAnimation(const Rig& rig, const Animation& animation, double sec
       }
    }
    return sampled;
+}
+
+// The tint black of `slot` between `a`'s (t = 0) and `b`'s (t = 1).
+std::optional<Color> mixedDarkColor(const Pose& a, const Pose& b, size_t slot, double t)
+{
+   return blendDarkColors({a.darkColors.at(slot)}, {b.darkColors.at(slot)}, t).front();
 }
 
 // Crossfades `to` over `from` (progress 0: only `from`, 1: only `to`). A value keyed by both
@@ -164,6 +174,7 @@ TrackPose crossfade(const TrackPose& from, const TrackPose& to, double progress)
    {
       mixWeights(from.colorWeights[i], to.colorWeights[i], mixed.colorWeights[i], share);
       mixed.pose.colors[i] = interpolate(from.pose.colors[i], mixed.pose.colors[i], share);
+      mixed.pose.darkColors[i] = mixedDarkColor(from.pose, mixed.pose, i, share);
    }
    mixWeights(from.drawOrderWeight, to.drawOrderWeight, mixed.drawOrderWeight, share);
    if (share < switchThreshold)
@@ -239,6 +250,7 @@ void layer(Pose& lower, const TrackPose& upper, double alpha)
    for (size_t i = 0; i < lower.colors.size(); ++i)
    {
       lower.colors[i] = interpolate(lower.colors[i], upper.pose.colors[i], alpha * upper.colorWeights[i]);
+      lower.darkColors[i] = mixedDarkColor(lower, upper.pose, i, alpha * upper.colorWeights[i]);
    }
    if (alpha * upper.drawOrderWeight >= switchThreshold)
    {

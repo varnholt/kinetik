@@ -125,6 +125,12 @@ std::vector<KeyRow> buildRows(const Rig& rig, const Animation& a, const std::set
       appendKeys(row, Channel::Color, slot, keys);
       rows.push_back(row);
    }
+   for (const auto& [slot, keys] : a.darkColors)
+   {
+      KeyRow row{rig.slots[slot].name + " tint black", {}, RowKind::Color, slot};
+      appendKeys(row, Channel::DarkColor, slot, keys);
+      rows.push_back(row);
+   }
    if (!a.drawOrder.empty())
    {
       KeyRow row{"Draw order", {}, RowKind::DrawOrder, 0};

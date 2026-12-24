@@ -44,6 +44,10 @@ void forEachChannel(AnimationType& animation, Visit&& visit)
    {
       visit(Channel::Color, slot, keys);
    }
+   for (auto& [slot, keys] : animation.darkColors)
+   {
+      visit(Channel::DarkColor, slot, keys);
+   }
    if (!animation.drawOrder.empty())
    {
       visit(Channel::DrawOrder, 0, animation.drawOrder);
@@ -100,6 +104,9 @@ void visitChannel(Animation& animation, Channel channel, int target, Visit&& vis
          return;
       case Channel::Color:
          visit(animation.colors[target]);
+         return;
+      case Channel::DarkColor:
+         visit(animation.darkColors[target]);
          return;
       case Channel::DrawOrder:
          visit(animation.drawOrder);
@@ -439,7 +446,8 @@ KeySelection pasteKeys(Animation& animation, const KeyClipboard& clipboard, int 
 {
    const Animation& copied = clipboard.keys;
    const bool isFromOneBone = (copied.bones.size() == 1) && copied.attachments.empty() && copied.ik.empty() && copied.paths.empty() &&
-                              copied.transforms.empty() && copied.colors.empty() && copied.drawOrder.empty() && copied.events.empty();
+                              copied.transforms.empty() && copied.colors.empty() && copied.darkColors.empty() && copied.drawOrder.empty() &&
+                              copied.events.empty();
    const bool isRetargeted = ontoBone.has_value() && isFromOneBone;
    KeySelection pasted;
    forEachChannel(

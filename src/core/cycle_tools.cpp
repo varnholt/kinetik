@@ -189,6 +189,7 @@ void dropEmptyTimelines(Animation& animation)
    std::erase_if(animation.paths, [](const auto& entry) { return entry.second.isEmpty(); });
    std::erase_if(animation.transforms, [](const auto& entry) { return entry.second.empty(); });
    std::erase_if(animation.colors, [](const auto& entry) { return entry.second.empty(); });
+   std::erase_if(animation.darkColors, [](const auto& entry) { return entry.second.empty(); });
    std::erase_if(animation.events, [](const auto& entry) { return entry.second.empty(); });
    std::erase_if(animation.physics, [](const auto& entry) { return entry.second.isEmpty(); });
    std::erase_if(animation.deforms, [](const auto& entry) { return entry.second.empty(); });
@@ -233,6 +234,14 @@ void keyPose(const Rig& rig, Animation& animation, int frame, const Pose& pose, 
    for (size_t i = 0; (i < rig.slots.size()) && (i < pose.colors.size()); ++i)
    {
       keyChannel(animation.colors[static_cast<int>(i)], frame, pose.colors[i], differs(pose.colors[i], current.colors[i]), scope);
+   }
+   for (size_t i = 0; (i < pose.darkColors.size()) && (i < current.darkColors.size()); ++i)
+   {
+      if (pose.darkColors[i] && current.darkColors[i])
+      {
+         const bool isChanged = differs(*pose.darkColors[i], *current.darkColors[i]);
+         keyChannel(animation.darkColors[static_cast<int>(i)], frame, *pose.darkColors[i], isChanged, scope);
+      }
    }
    if (pose.drawOrder.size() == rig.slots.size())
    {

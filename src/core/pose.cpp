@@ -289,6 +289,20 @@ WorldPose solveInPlace(const Rig& rig, Pose& pose)
 }
 }  // namespace
 
+std::vector<std::optional<Color>>
+blendDarkColors(const std::vector<std::optional<Color>>& a, const std::vector<std::optional<Color>>& b, double t)
+{
+   std::vector<std::optional<Color>> result = (t < 0.5) ? a : b;
+   for (size_t i = 0; (i < a.size()) && (i < b.size()); ++i)
+   {
+      if (a[i] && b[i])
+      {
+         result[i] = interpolate(*a[i], *b[i], t);
+      }
+   }
+   return result;
+}
+
 Pose setupPose(const Rig& rig)
 {
    Pose pose;
@@ -300,6 +314,7 @@ Pose setupPose(const Rig& rig)
    {
       pose.attachments.push_back(slot.setupAttachment);
       pose.colors.push_back(slot.color);
+      pose.darkColors.push_back(slot.dark);
    }
    pose.drawOrder = setupDrawOrder(static_cast<int>(rig.slots.size()));
    for (const IkConstraintData& ik : rig.ikConstraints)
@@ -405,6 +420,13 @@ Pose samplePose(const Rig& rig, const Animation& animation, double frame)
       if (const auto color = sampleKeys(keys, frame); color && (slot < static_cast<int>(pose.colors.size())))
       {
          pose.colors[slot] = *color;
+      }
+   }
+   for (const auto& [slot, keys] : animation.darkColors)
+   {
+      if (const auto dark = sampleKeys(keys, frame); dark && (slot < static_cast<int>(pose.darkColors.size())))
+      {
+         pose.darkColors[slot] = *dark;
       }
    }
    if (const auto order = sampleKeys(animation.drawOrder, std::floor(frame)))
@@ -546,6 +568,7 @@ Pose blendPoses(const Pose& a, const Pose& b, double t)
    {
       result.colors[i] = interpolate(a.colors[i], b.colors[i], t);
    }
+   result.darkColors = blendDarkColors(a.darkColors, b.darkColors, t);
    result.deforms = blendDeforms(a.deforms, b.deforms, t);
    if (t >= 0.5)
    {

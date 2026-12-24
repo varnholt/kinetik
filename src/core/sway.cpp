@@ -241,6 +241,22 @@ int makeSway(Rig& rig, int bone, const SwayStyle& style)
    return static_cast<int>(swayConstraintsFrom(rig, bone).size());
 }
 
+std::vector<int> swayingStrandsBelow(const Rig& rig, int bone)
+{
+   std::vector<int> strands;
+   for (size_t i = 0; i < rig.bones.size(); ++i)
+   {
+      const int below = static_cast<int>(i);
+      const int parent = rig.bones[i].parent;
+      const bool startsStrand = (rig.physicsConstraintOn(below) >= 0) && ((parent < 0) || (rig.physicsConstraintOn(parent) < 0));
+      if ((below != bone) && rig.isDescendant(below, bone) && startsStrand)
+      {
+         strands.push_back(below);
+      }
+   }
+   return strands;
+}
+
 void applySwayStyle(Rig& rig, int bone, const SwayStyle& style)
 {
    for (int constraint : swayConstraintsFrom(rig, bone))
