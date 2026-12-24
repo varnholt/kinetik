@@ -26,7 +26,8 @@ enum class Channel
    Color,
    DrawOrder,  // one list for the whole rig: its target is always 0
    Event,
-   Deform  // pushed mesh or path points; the target is the slot, and stands for every mesh and path of it
+   Deform,   // pushed mesh or path points; the target is the slot, and stands for every mesh and path of it
+   Sequence  // the images of sequence pictures; the target is the slot, for every sequence of it
 };
 
 // One key: its channel, the bone, slot, constraint or event that channel belongs to, and its

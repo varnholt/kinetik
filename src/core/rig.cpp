@@ -211,9 +211,14 @@ std::vector<std::string> Rig::imageNames() const
    std::vector<std::string> names;
    auto add = [&names](const RegionAttachment& attachment)
    {
-      if (std::ranges::find(names, attachment.imageName()) == names.end())
+      const int count = attachment.sequence ? attachment.sequence->count : 1;
+      for (int index = 0; index < count; ++index)
       {
-         names.push_back(attachment.imageName());
+         std::string name = attachment.imageNameAt(index);
+         if (std::ranges::find(names, name) == names.end())
+         {
+            names.push_back(std::move(name));
+         }
       }
    };
    for (const SlotData& slot : slots)

@@ -9,6 +9,7 @@
 
 #include "core/affine.h"
 #include "core/mesh.h"
+#include "core/sequence.h"
 #include "core/slot_values.h"
 
 // Animations are authored on a frame grid, because the result is pixel-art frames. A cycle
@@ -254,6 +255,7 @@ struct Animation
    std::map<int, Keys<EventValue>> events;               // by event index (Rig::events); a key fires on its frame
    std::map<int, PhysicsTimelines> physics;              // by physics constraint index, or allPhysicsConstraints
    std::map<DeformTarget, Keys<VertexOffsets>> deforms;  // mesh and path points pushed on frames
+   std::map<DeformTarget, Keys<SequenceKey>> sequences;  // the images sequence pictures show
 
    int lastKeyFrame() const;
    bool hasKeyAt(int frame) const;
@@ -310,6 +312,10 @@ void forEachKeyList(AnimationType& animation, Visit&& visit)
       }
    }
    for (auto& [target, keys] : animation.deforms)
+   {
+      visit(keys);
+   }
+   for (auto& [target, keys] : animation.sequences)
    {
       visit(keys);
    }

@@ -38,7 +38,7 @@ DrawOrder remapped(const DrawOrder& order, const SlotRemap& newIndex)
    return result;
 }
 
-// Deform keys follow their mesh or path to its new slot; those of a removed slot go.
+// Deform and sequence keys follow their attachment to its new slot; those of a removed slot go.
 template <typename Value>
 std::map<DeformTarget, Value> remapped(const std::map<DeformTarget, Value>& byTarget, const SlotRemap& newIndex)
 {
@@ -100,6 +100,7 @@ void applySlotRemap(Project& project, const SlotRemap& newIndex)
       animation.attachments = remapped(animation.attachments, newIndex);
       animation.colors = remapped(animation.colors, newIndex);
       animation.deforms = remapped(animation.deforms, newIndex);
+      animation.sequences = remapped(animation.sequences, newIndex);
       for (auto& key : animation.drawOrder)
       {
          key.value = remapped(key.value, newIndex);
@@ -110,6 +111,7 @@ void applySlotRemap(Project& project, const SlotRemap& newIndex)
       saved.pose.attachments = remapped(saved.pose.attachments, newIndex, slotCount);
       saved.pose.colors = remapped(saved.pose.colors, newIndex, slotCount);
       saved.pose.deforms = remapped(saved.pose.deforms, newIndex);
+      saved.pose.sequenceIndices = remapped(saved.pose.sequenceIndices, newIndex);
       saved.pose.drawOrder = completeDrawOrder(remapped(saved.pose.drawOrder, newIndex), static_cast<int>(slotCount));
    }
 }
