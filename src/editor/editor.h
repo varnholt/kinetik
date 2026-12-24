@@ -533,9 +533,9 @@ public:
    // Changes the picked part's mesh within a gesture whose undo step `beginEdit` has recorded;
    // deform keys and linked meshes follow.
    void changePickedMesh(const std::function<void(Mesh&)>& change);
-   // Pushes mesh points on the frame shown: keyed (auto key), unkeyed until K, like a pose change.
-   // The drag that does it records the undo step (beginEdit).
-   void pushMeshPoints(const DeformTarget& target, const VertexOffsets& offsets);
+   // Pushes the points of a mesh or path on the frame shown: keyed (auto key), unkeyed until K,
+   // like a pose change. The drag that does it records the undo step (beginEdit).
+   void pushPoints(const DeformTarget& target, const VertexOffsets& offsets);
 
    // Adds PNG files, and the PNGs in folders, as parts around `centre` (rig space).
    void addParts(const std::vector<std::filesystem::path>& files, Vec2 centre);

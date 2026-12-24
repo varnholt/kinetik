@@ -56,7 +56,7 @@ int Editor::selectedPathConstraint() const
 int Editor::selectedPathSlot() const
 {
    const bool isPath = hasProject() && (_selectedPathSlot >= 0) && (_selectedPathSlot < static_cast<int>(rig().slots.size())) &&
-                       !rig().slots[_selectedPathSlot].paths.empty();
+                       isPathSlot(rig(), _selectedPathSlot);
    return isPath ? _selectedPathSlot : -1;
 }
 

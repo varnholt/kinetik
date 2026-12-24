@@ -161,6 +161,7 @@ void SkinsPanel::addSkin(Editor& editor, bool copyShown)
    if (copyShown && (shown != defaultSkin))
    {
       skin.attachments = rig.skins[shown].attachments;
+      skin.paths = rig.skins[shown].paths;
    }
    editor.edit(copyShown ? "duplicate skin" : "new skin", [&] { editor.project().spine.rig.skins.push_back(skin); });
    const int added = static_cast<int>(editor.rig().skins.size()) - 1;

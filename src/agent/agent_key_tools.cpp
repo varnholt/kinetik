@@ -5,12 +5,16 @@
 #include "agent/agent_arguments.h"
 #include "agent/agent_tools.h"
 #include "core/key_edits.h"
+#include "core/path_attachments.h"
 #include "editor/editor.h"
 
-// Keys: setting them the way posing in the editor does (auto key on), deleting and listing them.
+// Keys: setting them the way posing in the editor does (auto key on), pushing path points,
+// deleting and listing them.
 
 namespace
 {
+constexpr int pointVertex = 1;  // a path point's own vertex sits between its two handles
+
 struct ChannelInfo
 {
    Channel channel;
@@ -515,14 +519,15 @@ Json keyFilterProperties()
       {"animation", stringProperty("The animation")},
       {"frame", integerProperty("Optional: only keys on this frame")},
       {"bone", stringProperty("Optional: only this bone's keys")},
-      {"part", stringProperty("Optional: only this part's keys (colour, picture, mesh)")},
+      {"part", stringProperty("Optional: only this part's keys (colour, picture, mesh or path points)")},
       {"ik", stringProperty("Optional: only this IK constraint's keys")},
       {"event", stringProperty("Optional: only this event's keys")},
       {"sway", stringProperty("Optional: only the sway (physics) keys of this swaying bone, or \"all\" for the whole skeleton's")},
       {"channel",
-       stringProperty("Optional: only rotate, move, scale, shear, picture, ik, copy, color, tint_black, draw_order, event, mesh, images or "
-                      "sway_* (inertia, "
-                      "strength, damping, mass, wind, gravity, mix, reset) keys")}
+       stringProperty(
+          "Optional: only rotate, move, scale, shear, picture, ik, copy, color, tint_black, draw_order, event, mesh (pushed points of "
+          "a bending part or a path), images or sway_* (inertia, strength, damping, mass, wind, gravity, mix, reset) keys"
+       )}
    };
 }
 
@@ -615,6 +620,60 @@ void AgentTools::addKeyTools()
          );
          const std::string entries = std::to_string(items.size()) + ((items.size() == 1) ? " entry" : " entries");
          return textResult("Keyed " + entries + " in " + project.spine.animations[index].name + "." + ikNotes(rig, items));
+      }
+   );
+   add(
+      {"push_path_point",
+       std::string("Pushes a point or handle of a path on one frame of an animation and keys it, like dragging it with the "
+                   "push tool (Spine's path deform keys); the path's chain follows. One undo step. "
+       ) + rigSpaceNote,
+       objectSchema(
+          {{"animation", stringProperty("The animation")},
+           {"frame", integerProperty("The frame")},
+           {"path", stringProperty("The part (slot) that shows the path")},
+           {"point", integerProperty("The path's point, counted from 0")},
+           {"handle", stringProperty("Optional: before or after, to push that handle of the point instead of the point")},
+           {"to", pointProperty("Where the point or handle goes, in rig space")}},
+          {"animation", "frame", "path", "point", "to"}
+       )},
+      [this](const Json& arguments)
+      {
+         Project& project = openProject(_editor);
+         const int index = animationNamed(project, arguments.at("animation").get<std::string>());
+         const Rig& rig = project.spine.rig;
+         const int slot = partNamed(rig, arguments.at("path").get<std::string>());
+         const int frame = arguments.at("frame").get<int>();
+         const int skin = _editor.shownSkin();
+         Animation& animation = project.spine.animations[index];
+         const Pose pose = samplePose(rig, animation, frame);
+         const PathAttachment* path = shownPath(rig, pose, slot, skin);
+         if (path == nullptr)
+         {
+            throw ToolError(rig.slots[slot].name + " shows no path on frame " + std::to_string(frame));
+         }
+         const int point = arguments.at("point").get<int>();
+         if ((point < 0) || (point >= path->pointCount()))
+         {
+            throw ToolError("the path has points 0 to " + std::to_string(path->pointCount() - 1));
+         }
+         const std::string handle = arguments.value("handle", "");
+         if (!handle.empty() && (handle != "before") && (handle != "after"))
+         {
+            throw ToolError("handle is before or after");
+         }
+         const int side = handle.empty() ? 0 : ((handle == "before") ? -1 : 1);
+         const int vertex = (point * verticesPerPathPoint) + pointVertex + side;
+         const WorldPose world = solveWorld(rig, pose, skin);
+         const std::vector<Vec2> vertices = shownPathVertices(rig, pose, world, slot, skin, *path);
+         VertexOffsets offsets = posePathDeformOf(rig, pose, slot, skin, *path);
+         pushPathVertexTo(*path, world.bones, rig.slots[slot].bone, vertex, vertices[vertex], pointFrom(arguments.at("to")), offsets);
+         const DeformTarget target = pathDeformTargetOf(rig, slot, path->name, skin);
+         _editor.selectAnimation(index);
+         _editor.edit("push path point", [&] { setKeyHoldingBefore(animation.deforms[target], frame, offsets, VertexOffsets{}); });
+         _editor.setFrame(frame);
+         return textResult(
+            "Pushed point " + std::to_string(point) + " of " + rig.slots[slot].name + " on frame " + std::to_string(frame) + "."
+         );
       }
    );
    add(
