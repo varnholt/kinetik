@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Closing the window, opening another project, example or recent file, dropping a project file or starting a new character asks **Save**, **Discard** or **Cancel** when the open project has unsaved changes. They used to be lost without a word.
+- Plugins reach further. Scripts key the image a part shows, its colour and events, and add or remove skins, give a part its own image in a skin and add events; `app.project()` also reads part images and colours, events, and the image, colour and event keys. Compiled add-ons (plugin interface 2) add commands, importers and panels, and read and change the project with the same calls; add-ons made for interface 1 still load. New examples: `hit_flash.lua` and the `rotation_csv` add-on.
 - Meshes: **Rig > Bend > Bones** lists the bones a mesh follows, with buttons to add and remove one. Select points with the mesh tool (click, Shift+click) to see and type each bone's exact weight. The weight brush lists only the mesh's bones and can pick one on the stage (crosshair button or Alt+click). AI agents get `set_mesh_bones` and `set_mesh_weight`.
 - Changes in the **Export** dialog and in the pixel preview settings (pixel conversion, reference sheet) can be undone, mark the project unsaved, and are written by **Save**. They used to be lost when the window closed without saving, and Undo skipped them.
 - **Rig > Bend > Detail** shows the detail the picked mesh was cut at, and it is saved with the project. A mesh with points placed by hand or read from a Spine file shows "hand-placed points", and letting go of the slider asks before cutting it again. It used to show one value for every mesh and replace hand-placed points without a word.
@@ -29,6 +30,9 @@
 - In **Properties > Colour**, enable **Tint black** and pick a shadow colour for a part. It applies across all frames and saves as Spine's `dark` slot colour.
 - Live camera supports AVFoundation on macOS and cameras that deliver MJPEG on Linux.
 - MCP adds `show_skin`, `set_mesh`, `add_path`, `follow_path` and `editor_screenshot`. The screenshot requires a visible editor with live editing enabled.
+
+- **Save As** to another folder keeps the reference sheet and its animation list linked, through relative paths. Images in subfolders (`arms/left`) are saved along too; the save used to fail on them.
+- **Motion from video** keys ease: keys sit at the turns of a move, and a bezier curve between them follows the video. A swing needs less than half as many keys as before, and they are easier to edit by hand.
 
 - Zooming the stage with the mouse wheel keeps the point under the cursor in place.
 - **Ctrl+N** starts a new character, as on the start screen and in the File menu. **New cycle** moved to **Ctrl+Shift+N**.
