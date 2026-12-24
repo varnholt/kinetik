@@ -115,6 +115,7 @@ private:
    void drawViewControls();
    SheetLayout computeLayout(Editor& editor, const Animation& animation) const;
    void drawSheet(Editor& editor, Animation& animation);
+   void scrollToSelectedRow(const Editor& editor, const std::vector<KeyRow>& rows, const SheetLayout& layout);
    void drawRows(
       Editor& editor,
       const Animation& animation,
@@ -148,6 +149,7 @@ private:
    int _stretchPivotFrame = 0;
    ImVec2 _marqueeStart;  // in sheet coordinates, so it stays put while the sheet scrolls
    std::set<int> _expandedBones;
+   int _scrolledToBone = -1;  // the bone whose row the sheet last scrolled to
    const Animation* _selectionAnimation = nullptr;
    float _cellWidth = 0;  // 0: the frames fill the panel's width
    Filmstrip _filmstrip;

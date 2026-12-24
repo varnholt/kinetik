@@ -4,6 +4,11 @@
 
 - Meshes: **Rig > Bend > Bones** lists the bones a mesh follows, with buttons to add and remove one. Select points with the mesh tool (click, Shift+click) to see and type each bone's exact weight. The weight brush lists only the mesh's bones and can pick one on the stage (crosshair button or Alt+click). AI agents get `set_mesh_bones` and `set_mesh_weight`.
 - **Rig > Bend > Detail** shows the detail the picked mesh was cut at, and it is saved with the project. A mesh with points placed by hand or read from a Spine file shows "hand-placed points", and letting go of the slider asks before cutting it again. It used to show one value for every mesh and replace hand-placed points without a word.
+- The mix preview keeps every track control in view: each track's name, strength, **Then** and remove button share one row, and the stage takes the room that is left. A pixel art character is shown cropped to the area its animations cover, so it is drawn several times larger.
+- Lists scroll to what is selected: the animation list to the open animation, the dopesheet to the selected bone's row (also when posing gives it its first key), and the draw order list to the selected bone's parts.
+- The dopesheet scrolls correctly: the frame numbers and the row names stay in place, and the rows move with the scroll bar. They used to move twice as far.
+- The easing menu of a key ticks the easing the selected keys have.
+
 - **Properties > Attachments** offers every part of the selected bone, also a part with a single image, so a muzzle flash or a trail can be keyed shown on some frames and hidden on others.
 - The Colour and Attachments rows show a diamond: bright when the current frame holds a key, faint when the value comes from the keys around it.
 
