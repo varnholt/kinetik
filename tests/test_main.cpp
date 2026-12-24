@@ -151,6 +151,22 @@ void testIkUnderSquashedThigh()
    check(std::abs(wrapDegrees(shinTurn - thighTurn)) > 10, "a squashed leg bends for a target within its squashed reach");
 }
 
+// A leg below a hip that squashes it along its length (the player's idle): the runtimes solve the
+// IK in the hip's own space, where the leg is not squashed, so the foot still lands on its target.
+void testIkBelowSquashingHip()
+{
+   Rig rig;
+   rig.bones.push_back({"root", -1, {0, 0}, 0, {1, 1}, 0, ""});
+   rig.bones.push_back({"hip", 0, {0, 100}, -90, {0.6, 1}, 0, ""});
+   rig.bones.push_back({"thigh", 1, {0, 0}, 0, {1, 1}, 50, ""});
+   rig.bones.push_back({"shin", 2, {50, 0}, 30, {1, 1}, 50, ""});
+   rig.bones.push_back({"target", 0, {15, 50}, 0, {1, 1}, 0, ""});
+   rig.ikConstraints.push_back({.name = "leg_ik", .bones = {2, 3}, .target = 4, .setup = {.bendPositive = true}});
+   const WorldPose world = solveWorld(rig, setupPose(rig));
+   const Vec2 foot = world.tip(3, 50);
+   check(near(foot.x, 15, 0.01) && near(foot.y, 50, 0.01), "a leg below a squashing hip still puts the foot on its target");
+}
+
 // The pictures of an animation's frames are redrawn only where a changed key changes the pose.
 void testStaleFrames()
 {
@@ -1957,6 +1973,7 @@ int main(int argc, char** argv)
    testFigureInCell();
    testIkOptions();
    testIkUnderSquashedThigh();
+   testIkBelowSquashingHip();
    testNoScale();
    testPoseTool();
    testCurves();

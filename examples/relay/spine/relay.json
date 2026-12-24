@@ -77,8 +77,7 @@
    "x": 106.425,
    "y": 0.0,
    "rotation": -16.587,
-   "length": 80.289,
-   "transform": "noScale"
+   "length": 80.289
   },
   {
    "name": "boot_front",
@@ -140,8 +139,7 @@
    "x": 108.85,
    "y": 0.0,
    "rotation": -4.399,
-   "length": 83.49,
-   "transform": "noScale"
+   "length": 83.49
   },
   {
    "name": "boot_back",
