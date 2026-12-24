@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <limits>
 #include <map>
 #include <optional>
 #include <set>
@@ -139,10 +140,44 @@ struct SideReading
    bool isFrontLegLeft = true;
 };
 
-// A bone name reduced to its meaning: sorted words with one spelling for each side and body part.
-std::string canonicalName(const std::string& name, const SideReading& sides)
+// Limbs whose left and right the target names the other way round than the source, judged by
+// where they are drawn.
+struct SwappedSides
 {
-   std::vector<std::string> words = nameMeanings(name);
+   bool isArmSwapped = false;
+   bool isLegSwapped = false;
+
+   bool has(Limb limb) const
+   {
+      return ((limb == Limb::Arm) && isArmSwapped) || ((limb == Limb::Leg) && isLegSwapped);
+   }
+};
+
+bool hasSide(const std::vector<std::string>& meanings)
+{
+   return hasMeaning(meanings, "left") || hasMeaning(meanings, "right");
+}
+
+// The meanings of a target bone name as the source names that side.
+std::vector<std::string> withSidesSwapped(std::vector<std::string> meanings, const SwappedSides& swapped)
+{
+   if (!swapped.has(limbOf(meanings)))
+   {
+      return meanings;
+   }
+   for (std::string& meaning : meanings)
+   {
+      if ((meaning == "left") || (meaning == "right"))
+      {
+         meaning = (meaning == "left") ? "right" : "left";
+      }
+   }
+   return meanings;
+}
+
+// Bone name meanings in one string: sorted words with one spelling for each side and body part.
+std::string canonicalName(std::vector<std::string> words, const SideReading& sides)
+{
    if (sides.isFrontAsSide)
    {
       const Limb limb = limbOf(words);
@@ -215,25 +250,40 @@ int sideOrder(const Rig& rig, Limb limb, const std::string& first, const std::st
 }
 
 // The front limb is the left one, by convention, unless the drawings show it on the right's side.
-bool isFrontLeft(const Rig& source, const Rig& target, Limb limb)
+// A mirrored source is compared as its mirror image.
+bool isFrontLeft(const Rig& source, const Rig& target, Limb limb, bool isMirrored)
 {
-   int frontOrder = sideOrder(source, limb, "front", "back");
+   const int sourceSign = isMirrored ? -1 : 1;
+   int frontOrder = sourceSign * sideOrder(source, limb, "front", "back");
    int leftOrder = sideOrder(target, limb, "left", "right");
    if ((frontOrder == 0) || (leftOrder == 0))
    {
       frontOrder = sideOrder(target, limb, "front", "back");
-      leftOrder = sideOrder(source, limb, "left", "right");
+      leftOrder = sourceSign * sideOrder(source, limb, "left", "right");
    }
    return (frontOrder == 0) || (leftOrder == 0) || (frontOrder == leftOrder);
 }
 
-SideReading frontAsSide(const Rig& source, const Rig& target)
+SideReading frontAsSide(const Rig& source, const Rig& target, bool isMirrored)
 {
    return {
       .isFrontAsSide = true,
-      .isFrontArmLeft = isFrontLeft(source, target, Limb::Arm),
-      .isFrontLegLeft = isFrontLeft(source, target, Limb::Leg)
+      .isFrontArmLeft = isFrontLeft(source, target, Limb::Arm, isMirrored),
+      .isFrontLegLeft = isFrontLeft(source, target, Limb::Leg, isMirrored)
    };
+}
+
+// A limb is swapped when its left lies on the other side of its right than on the (mirrored) source.
+SwappedSides swappedSides(const Rig& source, const Rig& target, bool isMirrored)
+{
+   const int sourceSign = isMirrored ? -1 : 1;
+   const auto isSwapped = [&](Limb limb)
+   {
+      const int sourceOrder = sourceSign * sideOrder(source, limb, "left", "right");
+      const int targetOrder = sideOrder(target, limb, "left", "right");
+      return (sourceOrder != 0) && (targetOrder != 0) && (sourceOrder != targetOrder);
+   };
+   return {.isArmSwapped = isSwapped(Limb::Arm), .isLegSwapped = isSwapped(Limb::Leg)};
 }
 
 bool isSourceBoneTaken(const BoneMapping& mapping, int sourceBone)
@@ -241,7 +291,9 @@ bool isSourceBoneTaken(const BoneMapping& mapping, int sourceBone)
    return std::ranges::find(mapping.sourceOf, sourceBone) != mapping.sourceOf.end();
 }
 
-void matchByName(const Rig& source, const Rig& target, BoneMapping& mapping, std::optional<SideReading> sides)
+// Equal names, or with `sides`, names that mean the same. Target sides in `swapped` limbs are read
+// the other way round.
+void matchByName(const Rig& source, const Rig& target, BoneMapping& mapping, std::optional<SideReading> sides, const SwappedSides& swapped)
 {
    for (size_t t = 0; t < target.bones.size(); ++t)
    {
@@ -249,11 +301,14 @@ void matchByName(const Rig& source, const Rig& target, BoneMapping& mapping, std
       {
          continue;
       }
+      const std::vector<std::string> targetMeanings = nameMeanings(target.bones[t].name);
+      const bool isSideSwapped = swapped.has(limbOf(targetMeanings)) && hasSide(targetMeanings);
+      const std::string targetName = sides ? canonicalName(withSidesSwapped(targetMeanings, swapped), *sides) : target.bones[t].name;
       for (size_t s = 0; s < source.bones.size(); ++s)
       {
          const int sourceBone = static_cast<int>(s);
-         const bool isSame = sides ? (canonicalName(source.bones[s].name, *sides) == canonicalName(target.bones[t].name, *sides))
-                                   : (source.bones[s].name == target.bones[t].name);
+         const bool isSame = sides ? (canonicalName(nameMeanings(source.bones[s].name), *sides) == targetName)
+                                   : (!isSideSwapped && (source.bones[s].name == targetName));
          if (isSame && !isSourceBoneTaken(mapping, sourceBone))
          {
             mapping.sourceOf[t] = sourceBone;
@@ -263,6 +318,271 @@ void matchByName(const Rig& source, const Rig& target, BoneMapping& mapping, std
       }
    }
 }
+
+// --- facing and places ------------------------------------------------------------------------
+
+// Below this, bones point too little sideways to tell which way a character faces.
+constexpr double facingEvidence = 0.25;
+// A target faces the other way when its mirrored picture lies this much closer to the source's.
+constexpr double mirroredShare = 0.5;
+// Bones whose parents' matches do not hold them are this much further away, in character heights.
+constexpr double otherBranchDistance = 0.3;
+// How much a different place in the draw order (back 0 to front 1) counts, in character heights.
+constexpr double drawDepthWeight = 0.1;
+// Bones further apart than this, in character heights, are not matched by their place.
+constexpr double maximumPlaceDistance = 0.4;
+
+const std::set<std::string>& sideWords()
+{
+   static const std::set<std::string> sides{"left", "right", "front", "back", "ik"};
+   return sides;
+}
+
+// The body part a bone name names, without its side ("foot" for foot_L and RightFoot); empty for
+// names of no known body part.
+std::string bodyPartOf(const std::string& name)
+{
+   std::vector<std::string> parts;
+   for (const std::string& meaning : nameMeanings(name))
+   {
+      const bool isBodyPart = std::ranges::any_of(wordSynonyms(), [&](const auto& synonym) { return synonym.second == meaning; });
+      if (isBodyPart && !sideWords().contains(meaning))
+      {
+         parts.push_back(meaning);
+      }
+   }
+   std::ranges::sort(parts);
+   std::string part;
+   for (const std::string& word : parts)
+   {
+      part += word + " ";
+   }
+   return part;
+}
+
+// How far each named body part points to the right in the setup pose (-1 left .. 1 right), the
+// mean over its sides, so the two arms of a front view cancel out and the feet of a side view do not.
+std::map<std::string, double> partDirections(const Rig& rig)
+{
+   const WorldPose world = solveWorld(rig, setupPose(rig));
+   std::map<std::string, std::pair<double, int>> sums;
+   for (size_t b = 0; b < rig.bones.size(); ++b)
+   {
+      const int bone = static_cast<int>(b);
+      const double length = rig.bones[b].length;
+      const std::string part = bodyPartOf(rig.bones[b].name);
+      if (part.empty() || (length <= minimumLength))
+      {
+         continue;
+      }
+      const Vec2 along = world.tip(bone, length) - world.origin(bone);
+      auto& [sum, count] = sums[part];
+      sum += along.x / std::max(lengthOf(along), minimumLength);
+      ++count;
+   }
+   std::map<std::string, double> directions;
+   for (const auto& [part, sum] : sums)
+   {
+      directions[part] = sum.first / sum.second;
+   }
+   return directions;
+}
+
+// Whether the body parts both rigs name point the other way on the target; nullopt when they
+// point too little sideways to tell.
+std::optional<bool> facesOtherWayByParts(const Rig& source, const Rig& target)
+{
+   const std::map<std::string, double> targetDirections = partDirections(target);
+   double agreement = 0;
+   for (const auto& [part, direction] : partDirections(source))
+   {
+      const auto other = targetDirections.find(part);
+      if (other != targetDirections.end())
+      {
+         agreement += direction * other->second;
+      }
+   }
+   if (std::abs(agreement) < facingEvidence)
+   {
+      return std::nullopt;
+   }
+   return agreement < 0;
+}
+
+// Where a rig's bones are drawn in its setup pose, in its height from the middle bottom of its
+// picture, so characters of any size compare; mirrored ones from right to left.
+struct BonePlaces
+{
+   std::vector<Vec2> origins;
+   std::vector<Vec2> tips;
+};
+
+BonePlaces bonePlaces(const Rig& rig, bool isMirrored)
+{
+   const WorldPose world = solveWorld(rig, setupPose(rig));
+   BonePlaces places;
+   Vec2 low{std::numeric_limits<double>::max(), std::numeric_limits<double>::max()};
+   Vec2 high{std::numeric_limits<double>::lowest(), std::numeric_limits<double>::lowest()};
+   for (size_t b = 0; b < rig.bones.size(); ++b)
+   {
+      places.origins.push_back(world.origin(static_cast<int>(b)));
+      places.tips.push_back(world.tip(static_cast<int>(b), rig.bones[b].length));
+      for (const Vec2 point : {places.origins.back(), places.tips.back()})
+      {
+         low = {std::min(low.x, point.x), std::min(low.y, point.y)};
+         high = {std::max(high.x, point.x), std::max(high.y, point.y)};
+      }
+   }
+   const double height = std::max(high.y - low.y, minimumLength);
+   const double middle = (low.x + high.x) * 0.5;
+   const double sign = isMirrored ? -1.0 : 1.0;
+   for (std::vector<Vec2>* points : {&places.origins, &places.tips})
+   {
+      for (Vec2& point : *points)
+      {
+         point = {sign * (point.x - middle) / height, (point.y - low.y) / height};
+      }
+   }
+   return places;
+}
+
+// How far apart two bones are drawn, in character heights: their pivots and their tips.
+double placeDistance(const BonePlaces& a, int boneA, const BonePlaces& b, int boneB)
+{
+   const auto ia = static_cast<size_t>(boneA);
+   const auto ib = static_cast<size_t>(boneB);
+   return (lengthOf(a.origins[ia] - b.origins[ib]) + lengthOf(a.tips[ia] - b.tips[ib])) * 0.5;
+}
+
+// The mean distance from each bone of one picture to the nearest bone of the other, both ways.
+double pictureDistance(const BonePlaces& a, const BonePlaces& b)
+{
+   const auto nearestSum = [](const BonePlaces& from, const BonePlaces& to)
+   {
+      double sum = 0;
+      for (size_t i = 0; i < from.origins.size(); ++i)
+      {
+         double nearest = std::numeric_limits<double>::max();
+         for (size_t j = 0; j < to.origins.size(); ++j)
+         {
+            nearest = std::min(nearest, placeDistance(from, static_cast<int>(i), to, static_cast<int>(j)));
+         }
+         sum += nearest;
+      }
+      return sum;
+   };
+   const size_t count = a.origins.size() + b.origins.size();
+   return (count > 0) ? ((nearestSum(a, b) + nearestSum(b, a)) / static_cast<double>(count)) : 0.0;
+}
+
+// A target faces the other way when its named body parts point the other way, or, without such
+// names, when its picture is clearly closer to the source's mirror image than to the source.
+bool facesOtherWay(const Rig& source, const Rig& target)
+{
+   if (const std::optional<bool> byParts = facesOtherWayByParts(source, target))
+   {
+      return *byParts;
+   }
+   const BonePlaces targetPlaces = bonePlaces(target, false);
+   const double straight = pictureDistance(bonePlaces(source, false), targetPlaces);
+   const double mirrored = pictureDistance(bonePlaces(source, true), targetPlaces);
+   return (straight > minimumLength) && (mirrored < mirroredShare * straight);
+}
+
+// By bone: where its first part is drawn, from 0 at the back to 1 at the front; -1 without parts.
+std::vector<double> drawDepths(const Rig& rig)
+{
+   std::vector<double> depths(rig.bones.size(), -1.0);
+   const double last = std::max(static_cast<double>(rig.slots.size()) - 1.0, 1.0);
+   for (size_t slot = 0; slot < rig.slots.size(); ++slot)
+   {
+      double& depth = depths[static_cast<size_t>(rig.slots[slot].bone)];
+      if (depth < 0)
+      {
+         depth = static_cast<double>(slot) / last;
+      }
+   }
+   return depths;
+}
+
+// The nearest ancestor of `bone` with a match, or -1.
+int matchedAncestor(const Rig& rig, const BoneMapping& mapping, int bone)
+{
+   for (int b = rig.bones[static_cast<size_t>(bone)].parent; b >= 0; b = rig.bones[static_cast<size_t>(b)].parent)
+   {
+      if (mapping.sourceOf[static_cast<size_t>(b)] >= 0)
+      {
+         return b;
+      }
+   }
+   return -1;
+}
+
+// Bones of any names drawn in the same place: the closest pair first, each below the match of its
+// parent (or far closer than any other), in the same place of the draw order, IK targets with IK targets.
+void matchByPlace(const Rig& source, const Rig& target, BoneMapping& mapping)
+{
+   const BonePlaces sourcePlaces = bonePlaces(source, mapping.isMirrored);
+   const BonePlaces targetPlaces = bonePlaces(target, false);
+   const std::vector<double> sourceDepths = drawDepths(source);
+   const std::vector<double> targetDepths = drawDepths(target);
+   std::vector<char> isTaken(source.bones.size(), 0);
+   for (const int sourceBone : mapping.sourceOf)
+   {
+      if (sourceBone >= 0)
+      {
+         isTaken[static_cast<size_t>(sourceBone)] = 1;
+      }
+   }
+   const auto distance = [&](int t, int s)
+   {
+      const int ancestor = matchedAncestor(target, mapping, t);
+      const int sourceAncestor = (ancestor >= 0) ? mapping.sourceOf[static_cast<size_t>(ancestor)] : -1;
+      const bool isSameBranch = (sourceAncestor < 0) || ((s != sourceAncestor) && source.isDescendant(s, sourceAncestor));
+      const double sourceDepth = sourceDepths[static_cast<size_t>(s)];
+      const double targetDepth = targetDepths[static_cast<size_t>(t)];
+      const double depth = ((sourceDepth >= 0) && (targetDepth >= 0)) ? std::abs(sourceDepth - targetDepth) : 0.0;
+      return placeDistance(targetPlaces, t, sourcePlaces, s) + (isSameBranch ? 0.0 : otherBranchDistance) + (drawDepthWeight * depth);
+   };
+   while (true)
+   {
+      int bestTarget = -1;
+      int bestSource = -1;
+      double bestDistance = maximumPlaceDistance;
+      for (size_t t = 0; t < target.bones.size(); ++t)
+      {
+         const int targetBone = static_cast<int>(t);
+         if (mapping.sourceOf[t] >= 0)
+         {
+            continue;
+         }
+         for (size_t s = 0; s < source.bones.size(); ++s)
+         {
+            const int sourceBone = static_cast<int>(s);
+            if ((isTaken[s] != 0) || (source.isIkTarget(sourceBone) != target.isIkTarget(targetBone)))
+            {
+               continue;
+            }
+            const double candidate = distance(targetBone, sourceBone);
+            if (candidate < bestDistance)
+            {
+               bestTarget = targetBone;
+               bestSource = sourceBone;
+               bestDistance = candidate;
+            }
+         }
+      }
+      if (bestTarget < 0)
+      {
+         return;
+      }
+      mapping.sourceOf[static_cast<size_t>(bestTarget)] = bestSource;
+      mapping.reasons[static_cast<size_t>(bestTarget)] = BoneMatchReason::Position;
+      isTaken[static_cast<size_t>(bestSource)] = 1;
+   }
+}
+
+// --- IK and hierarchy -------------------------------------------------------------------------
 
 // The source IK constraint that drives the same bones as target constraint `targetIk`, or -1.
 int matchingIkConstraint(const Rig& source, const Rig& target, const BoneMapping& mapping, int targetIk)
@@ -414,7 +734,7 @@ std::vector<Affine> moveConversions(const Rig& source, const Rig& target, const 
       const Affine fromSource = (sourceParent >= 0) ? linearPart(sourceWorld.bones[static_cast<size_t>(sourceParent)]) : Affine{};
       const Affine toTarget = (targetParent >= 0) ? linearPart(targetWorld.bones[static_cast<size_t>(targetParent)]).inverse() : Affine{};
       Affine scale;
-      scale.a = ratio;
+      scale.a = mapping.isMirrored ? -ratio : ratio;  // a mirror image moves the other way across
       scale.d = ratio;
       conversions[t] = toTarget * scale * fromSource;
    }
@@ -464,7 +784,7 @@ public:
       to.frameCount = from.frameCount;
       to.frameMilliseconds = from.frameMilliseconds;
       to.loopMode = from.loopMode;
-      to.facesRight = from.facesRight;
+      to.facesRight = (from.facesRight != _mapping.isMirrored);
       to.cell = from.cell;  // a jump or a kick that needed a larger sprite cell needs it on the target too
       transferBones(from, to);
       transferSlots(from, to);
@@ -505,6 +825,18 @@ private:
          for (Key<Vec2>& key : converted.translate)
          {
             key.value = conversion.applyToDirection(key.value);
+         }
+         if (_mapping.isMirrored)
+         {
+            // In a mirror image every turn goes the other way.
+            for (Key<double>& key : converted.rotate)
+            {
+               key.value = -key.value;
+            }
+            for (Key<Vec2>& key : converted.shear)
+            {
+               key.value = key.value * -1.0;
+            }
          }
          to.bones[targetBone] = std::move(converted);
       }
@@ -557,7 +889,12 @@ private:
             note(from, "IK " + _source.ikConstraints[static_cast<size_t>(sourceIk)].name + " has no match, its keys were skipped");
             continue;
          }
-         to.ik[targetIk] = keys;
+         Keys<IkValue> converted = keys;
+         for (Key<IkValue>& key : converted)
+         {
+            key.value.bendPositive = (key.value.bendPositive != _mapping.isMirrored);
+         }
+         to.ik[targetIk] = std::move(converted);
       }
       keepSourceBends(from, to);
    }
@@ -569,7 +906,8 @@ private:
    }
 
    // Knees and elbows bend the way the motion was made for: a walk on knees that bend backwards
-   // falls apart. Moved chains whose bend the animation does not key get the source's setup bend.
+   // falls apart. Moved chains whose bend the animation does not key get the source's setup bend,
+   // mirrored with the motion.
    void keepSourceBends(const Animation& from, Animation& to)
    {
       for (size_t i = 0; i < _target.ikConstraints.size(); ++i)
@@ -582,7 +920,7 @@ private:
             continue;
          }
          const IkConstraintData& source = _source.ikConstraints[static_cast<size_t>(sourceIk)];
-         const bool sourceBend = source.setup.bendPositive;
+         const bool sourceBend = (source.setup.bendPositive != _mapping.isMirrored);
          if ((sourceBend != target.setup.bendPositive) && isChainAnimated(from, source))
          {
             Key<IkValue> bend;
@@ -674,19 +1012,23 @@ void BoneMapping::pick(int targetBone, int sourceBone)
    }
 }
 
-BoneMapping matchBones(const Rig& source, const Rig& target)
+BoneMapping matchBones(const Rig& source, const Rig& target, std::optional<bool> isMirrored)
 {
    BoneMapping mapping;
    mapping.sourceOf.assign(target.bones.size(), -1);
    mapping.reasons.assign(target.bones.size(), BoneMatchReason::None);
-   matchByName(source, target, mapping, std::nullopt);
-   matchByName(source, target, mapping, SideReading{});
-   matchByName(source, target, mapping, frontAsSide(source, target));
+   mapping.isMirrored = isMirrored.value_or(facesOtherWay(source, target));
+   const SwappedSides swapped = swappedSides(source, target, mapping.isMirrored);
+   matchByName(source, target, mapping, std::nullopt, swapped);
+   matchByName(source, target, mapping, SideReading{}, swapped);
+   matchByName(source, target, mapping, frontAsSide(source, target, mapping.isMirrored), {});
    if (!source.bones.empty() && !target.bones.empty() && (mapping.sourceOf[0] < 0) && !isSourceBoneTaken(mapping, 0))
    {
       mapping.sourceOf[0] = 0;  // both roots carry the whole character
       mapping.reasons[0] = BoneMatchReason::Hierarchy;
    }
+   matchIkTargets(source, target, mapping);
+   matchByPlace(source, target, mapping);
    // Limbs found by hierarchy can complete IK chains and the other way round.
    for (int pass = 0; pass < 2; ++pass)
    {
