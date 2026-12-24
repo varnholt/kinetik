@@ -19,6 +19,8 @@ public:
 
 private:
    void drawStart(Editor& editor, int bone);
+   // Buttons that select each swaying strand below a bone that does not sway itself.
+   void drawStrandsBelow(Editor& editor, int bone);
    void drawStyles(Editor& editor, int bone);
    void drawSliders(Editor& editor, int bone);
    void drawActions(Editor& editor);

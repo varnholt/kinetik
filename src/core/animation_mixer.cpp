@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 
 #include "core/physics.h"
 #include "core/slot_values.h"
@@ -31,14 +32,17 @@ enum class FrameTiming
 struct TrackPose
 {
    Pose pose;
-   std::vector<PhysicsValue> physics;      // by physics constraint
-   std::vector<double> rotateWeights;      // by bone
-   std::vector<double> translateWeights;   // by bone
-   std::vector<double> scaleWeights;       // by bone
-   std::vector<double> attachmentWeights;  // by slot
-   std::vector<double> ikWeights;          // by IK constraint
-   std::vector<double> pathWeights;        // by path constraint
-   std::vector<double> colorWeights;       // by slot
+   std::vector<PhysicsValue> physics;               // by physics constraint
+   std::vector<double> rotateWeights;               // by bone
+   std::vector<double> translateWeights;            // by bone
+   std::vector<double> scaleWeights;                // by bone
+   std::vector<double> shearWeights;                // by bone
+   std::vector<double> attachmentWeights;           // by slot
+   std::vector<double> ikWeights;                   // by IK constraint
+   std::vector<double> pathWeights;                 // by path constraint
+   std::vector<double> transformWeights;            // by transform constraint
+   std::vector<double> colorWeights;                // by slot
+   std::map<DeformTarget, double> sequenceWeights;  // sequence pictures the track shows an image of
    double drawOrderWeight = 0;
    double physicsWeight = 0;
 };
@@ -51,6 +55,12 @@ bool isPlayable(const std::vector<Animation>& animations, const MixStep& step)
 double keyedWeight(bool isKeyed)
 {
    return isKeyed ? 1.0 : 0.0;
+}
+
+double weightOf(const std::map<DeformTarget, double>& weights, const DeformTarget& target)
+{
+   const auto it = weights.find(target);
+   return (it != weights.end()) ? it->second : 0.0;
 }
 
 double interpolateDegrees(double a, double b, double t)
@@ -100,13 +110,15 @@ double frameIn(const Animation& animation, double seconds, FrameTiming timing)
 TrackPose sampleAnimation(const Rig& rig, const Animation& animation, double seconds, FrameTiming timing)
 {
    const double frame = frameIn(animation, seconds, timing);
-   TrackPose sampled{samplePose(rig, animation, frame), samplePhysics(rig, animation, frame), {}, {}, {}, {}, {}, {}, {}, 0, 0};
+   TrackPose sampled{.pose = samplePose(rig, animation, frame), .physics = samplePhysics(rig, animation, frame)};
    sampled.rotateWeights.assign(rig.bones.size(), 0.0);
    sampled.translateWeights.assign(rig.bones.size(), 0.0);
    sampled.scaleWeights.assign(rig.bones.size(), 0.0);
+   sampled.shearWeights.assign(rig.bones.size(), 0.0);
    sampled.attachmentWeights.assign(rig.slots.size(), 0.0);
    sampled.ikWeights.assign(rig.ikConstraints.size(), 0.0);
    sampled.pathWeights.assign(rig.pathConstraints.size(), 0.0);
+   sampled.transformWeights.assign(rig.transformConstraints.size(), 0.0);
    sampled.colorWeights.assign(rig.slots.size(), 0.0);
    sampled.drawOrderWeight = keyedWeight(!animation.drawOrder.empty());
    for (const auto& [bone, timelines] : animation.bones)
@@ -116,6 +128,7 @@ TrackPose sampleAnimation(const Rig& rig, const Animation& animation, double sec
          sampled.rotateWeights[bone] = keyedWeight(!timelines.rotate.empty());
          sampled.translateWeights[bone] = keyedWeight(!timelines.translate.empty());
          sampled.scaleWeights[bone] = keyedWeight(!timelines.scale.empty());
+         sampled.shearWeights[bone] = keyedWeight(!timelines.shear.empty());
       }
    }
    sampled.physicsWeight = keyedWeight(!animation.physics.empty());
@@ -126,11 +139,15 @@ TrackPose sampleAnimation(const Rig& rig, const Animation& animation, double sec
          sampled.attachmentWeights[slot] = keyedWeight(!keys.empty());
       }
    }
-   for (const auto& [slot, keys] : animation.colors)
+   // Light and dark (tint black) colours mix together, as Spine's two-colour keys.
+   for (const auto* timelines : {&animation.colors, &animation.darkColors})
    {
-      if (slot < static_cast<int>(rig.slots.size()))
+      for (const auto& [slot, keys] : *timelines)
       {
-         sampled.colorWeights[slot] = keyedWeight(!keys.empty());
+         if ((slot < static_cast<int>(rig.slots.size())) && !keys.empty())
+         {
+            sampled.colorWeights[slot] = 1.0;
+         }
       }
    }
    for (const auto& [constraint, keys] : animation.ik)
@@ -147,7 +164,25 @@ TrackPose sampleAnimation(const Rig& rig, const Animation& animation, double sec
          sampled.pathWeights[constraint] = keyedWeight(!timelines.isEmpty());
       }
    }
+   for (const auto& [constraint, keys] : animation.transforms)
+   {
+      if (constraint < static_cast<int>(rig.transformConstraints.size()))
+      {
+         sampled.transformWeights[constraint] = keyedWeight(!keys.empty());
+      }
+   }
+   // Only sequence pictures past their first key have an image in the sampled pose.
+   for (const auto& [target, index] : sampled.pose.sequenceIndices)
+   {
+      sampled.sequenceWeights[target] = 1.0;
+   }
    return sampled;
+}
+
+// The tint black of `slot` between `a`'s (t = 0) and `b`'s (t = 1).
+std::optional<Color> mixedDarkColor(const Pose& a, const Pose& b, size_t slot, double t)
+{
+   return blendDarkColors({a.darkColors.at(slot)}, {b.darkColors.at(slot)}, t).front();
 }
 
 // Crossfades `to` over `from` (progress 0: only `from`, 1: only `to`). A value keyed by both
@@ -173,6 +208,8 @@ TrackPose crossfade(const TrackPose& from, const TrackPose& to, double progress)
       bone.position = interpolate(fromBone.position, bone.position, share);
       mixWeights(from.scaleWeights[i], to.scaleWeights[i], mixed.scaleWeights[i], share);
       bone.scale = interpolate(fromBone.scale, bone.scale, share);
+      mixWeights(from.shearWeights[i], to.shearWeights[i], mixed.shearWeights[i], share);
+      bone.shear = interpolate(fromBone.shear, bone.shear, share);
    }
    for (size_t i = 0; i < mixed.pose.attachments.size(); ++i)
    {
@@ -196,10 +233,29 @@ TrackPose crossfade(const TrackPose& from, const TrackPose& to, double progress)
       mixWeights(from.pathWeights[i], to.pathWeights[i], mixed.pathWeights[i], share);
       mixed.pose.paths[i] = interpolate(from.pose.paths[i], mixed.pose.paths[i], share);
    }
+   for (size_t i = 0; i < mixed.pose.transforms.size(); ++i)
+   {
+      mixWeights(from.transformWeights[i], to.transformWeights[i], mixed.transformWeights[i], share);
+      mixed.pose.transforms[i] = interpolate(from.pose.transforms[i], mixed.pose.transforms[i], share);
+   }
+   // A sequence shows one image at a time: it switches like an attachment.
+   for (const auto& [target, fromWeight] : from.sequenceWeights)
+   {
+      mixed.sequenceWeights.try_emplace(target, 0.0);
+   }
+   for (auto& [target, weight] : mixed.sequenceWeights)
+   {
+      mixWeights(weightOf(from.sequenceWeights, target), weightOf(to.sequenceWeights, target), weight, share);
+      if (share < switchThreshold)
+      {
+         mixed.pose.sequenceIndices[target] = from.pose.sequenceIndices.at(target);
+      }
+   }
    for (size_t i = 0; i < mixed.pose.colors.size(); ++i)
    {
       mixWeights(from.colorWeights[i], to.colorWeights[i], mixed.colorWeights[i], share);
       mixed.pose.colors[i] = interpolate(from.pose.colors[i], mixed.pose.colors[i], share);
+      mixed.pose.darkColors[i] = mixedDarkColor(from.pose, mixed.pose, i, share);
    }
    mixWeights(from.drawOrderWeight, to.drawOrderWeight, mixed.drawOrderWeight, share);
    if (share < switchThreshold)
@@ -257,6 +313,7 @@ void layer(MixedPose& mixed, const TrackPose& upper, double alpha)
       bone.rotation = interpolateDegrees(bone.rotation, over.rotation, alpha * upper.rotateWeights[i]);
       bone.position = interpolate(bone.position, over.position, alpha * upper.translateWeights[i]);
       bone.scale = interpolate(bone.scale, over.scale, alpha * upper.scaleWeights[i]);
+      bone.shear = interpolate(bone.shear, over.shear, alpha * upper.shearWeights[i]);
    }
    for (size_t i = 0; i < lower.attachments.size(); ++i)
    {
@@ -278,9 +335,21 @@ void layer(MixedPose& mixed, const TrackPose& upper, double alpha)
    {
       lower.paths[i] = interpolate(lower.paths[i], upper.pose.paths[i], alpha * upper.pathWeights[i]);
    }
+   for (size_t i = 0; i < lower.transforms.size(); ++i)
+   {
+      lower.transforms[i] = interpolate(lower.transforms[i], upper.pose.transforms[i], alpha * upper.transformWeights[i]);
+   }
+   for (const auto& [target, weight] : upper.sequenceWeights)
+   {
+      if (alpha * weight >= switchThreshold)
+      {
+         lower.sequenceIndices[target] = upper.pose.sequenceIndices.at(target);
+      }
+   }
    for (size_t i = 0; i < lower.colors.size(); ++i)
    {
       lower.colors[i] = interpolate(lower.colors[i], upper.pose.colors[i], alpha * upper.colorWeights[i]);
+      lower.darkColors[i] = mixedDarkColor(lower, upper.pose, i, alpha * upper.colorWeights[i]);
    }
    if (alpha * upper.drawOrderWeight >= switchThreshold)
    {

@@ -274,7 +274,7 @@ void testAtlasPacking(const Check& check)
 
 void testAnimatedPng(const Check& check)
 {
-   const auto path = std::filesystem::temp_directory_path() / "kinetik_tests" / "smooth" / "three.png";
+   const auto path = testTempRoot() / "smooth" / "three.png";
    std::filesystem::remove(path);
    const std::vector<Image> frames{filled(8, 6, {255, 0, 0, 255}), filled(8, 6, {0, 255, 0, 128}), filled(8, 6, {0, 0, 255, 0})};
    check(saveAnimatedPng(path, frames, 100), "an animated PNG is written");
@@ -346,7 +346,7 @@ int softEdgePixels(const Image& image)
 
 void testSmoothRender(const Check& check)
 {
-   auto project = makeSwingProject(std::filesystem::temp_directory_path() / "kinetik_tests" / "smooth_render");
+   auto project = makeSwingProject(testTempRoot() / "smooth_render");
    check(project.has_value(), "a project for smooth rendering opens");
    if (!project)
    {
@@ -380,7 +380,7 @@ void testSmoothRender(const Check& check)
 
 void testSmoothExports(const Check& check)
 {
-   const auto folder = std::filesystem::temp_directory_path() / "kinetik_tests" / "smooth_export";
+   const auto folder = testTempRoot() / "smooth_export";
    auto project = makeSwingProject(folder);
    check(project.has_value(), "a project for the smooth exports opens");
    if (!project)
@@ -438,7 +438,7 @@ void testSmoothExports(const Check& check)
 
 void testSpineRuntimeExport(const Check& check)
 {
-   const auto folder = std::filesystem::temp_directory_path() / "kinetik_tests" / "spine_runtime";
+   const auto folder = testTempRoot() / "spine_runtime";
    auto project = makeSwingProject(folder);
    check(project.has_value(), "a project for the runtime export opens");
    if (!project)

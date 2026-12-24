@@ -63,6 +63,10 @@ std::vector<int> swayableBones(const Rig& rig, int bone);
 // The physics constraints of `bone` and the bones below it, in rig order.
 std::vector<int> swayConstraintsFrom(const Rig& rig, int bone);
 
+// The first swaying bone of each strand below `bone`: those that sway while their parent does not
+// (e.g. each whisker of a head), in rig order.
+std::vector<int> swayingStrandsBelow(const Rig& rig, int bone);
+
 // Makes `bone` and every swayable bone below it sway in `style`'s way; bones that already sway
 // take the style. Returns how many bones sway now.
 int makeSway(Rig& rig, int bone, const SwayStyle& style);

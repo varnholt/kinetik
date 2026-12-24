@@ -8,9 +8,11 @@
 #include <string>
 
 #include "check.h"
+#include "core/animation_mixer.h"
 #include "core/mesh_binding.h"
 #include "core/rasterizer.h"
 #include "core/rig_building.h"
+#include "core/slot_edits.h"
 #include "io/spine_json.h"
 
 namespace
@@ -86,6 +88,56 @@ void testPosesAndFrames(const Check& check)
    check(canvas.at(10, 10).r == 150, "a rendered frame shows the image the keys reached");
 }
 
+// An animation of `frames` frames at 10 per second that holds the coin on image `index`.
+Animation holdingImage(int index, int frames = 10)
+{
+   Animation animation;
+   animation.frameCount = frames;
+   animation.frameMilliseconds = 100;
+   setKey(animation.sequences[coinTarget], 0, SequenceKey{SequenceMode::Hold, index, 1});
+   return animation;
+}
+
+int mixedImage(const Rig& rig, const std::vector<Animation>& animations, const std::vector<MixTrack>& tracks, double seconds)
+{
+   const Pose pose = mixTracks(rig, animations, tracks, seconds);
+   const auto index = pose.sequenceIndices.find(coinTarget);
+   return (index != pose.sequenceIndices.end()) ? index->second : rig.slots[0].attachments[0].sequence->setupIndex;
+}
+
+void testMixPreview(const Check& check)
+{
+   const Rig rig = coinRig();
+   Animation still;
+   still.frameCount = 10;
+   still.frameMilliseconds = 100;
+   const std::vector<Animation> animations{holdingImage(3), holdingImage(0), still};
+   const std::vector<MixTrack> spinThenStop{{{{0, 0.4}, {1, 0.4}}, 1.0}};
+   check(mixedImage(rig, animations, spinThenStop, 1.1) == 3, "early in a crossfade the mix preview shows the old image");
+   check(mixedImage(rig, animations, spinThenStop, 1.3) == 0, "late in a crossfade it shows the new one");
+   const std::vector<MixTrack> layered{{{{2, 0.2}}, 1.0}, {{{0, 0.2}}, 1.0}};
+   check(mixedImage(rig, animations, layered, 0.5) == 3, "a higher track shows its sequence image over the track below");
+   const std::vector<MixTrack> faint{{{{2, 0.2}}, 1.0}, {{{0, 0.2}}, 0.25}};
+   check(mixedImage(rig, animations, faint, 0.5) == 1, "a faint track leaves the image below");
+}
+
+void testPartEdits(const Check& check)
+{
+   Project project;
+   project.spine.rig = coinRig();
+   project.spine.animations.push_back(holdingImage(3));
+   const std::map<DeformTarget, Keys<SequenceKey>>& keys = project.spine.animations[0].sequences;
+   SlotData shadow;
+   shadow.name = "shadow";
+   insertSlot(project, 0, shadow);
+   const DeformTarget moved{defaultSkinName, 1, "coin"};
+   check(keys.contains(moved) && (keys.size() == 1), "a part put behind the coin moves its sequence keys along");
+   removeSlot(project, 0);
+   check(keys.contains(coinTarget) && (keys.size() == 1), "deleting a part below moves them back");
+   deletePart(project, coinSlot);
+   check(project.spine.animations[0].sequences.empty(), "deleting the coin takes its sequence keys along");
+}
+
 std::filesystem::path writeTemporary(const std::string& name, const std::string& text)
 {
    const auto path = emptyTestFolder("sequences") / name;
@@ -138,5 +190,7 @@ void testSequences(const Check& check)
 {
    testNamesAndModes(check);
    testPosesAndFrames(check);
+   testMixPreview(check);
+   testPartEdits(check);
    testSpineFiles(check);
 }
