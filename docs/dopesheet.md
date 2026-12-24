@@ -10,7 +10,7 @@ The timeline is a dopesheet: every diamond is a key. Selected keys turn blue.
 | pick many | drag a box on empty space |
 | pick a bone's keys | click its name |
 | pick a frame's keys | double-click the frame number |
-| see rotate, translate, scale | click the arrow before a bone |
+| see rotate, translate, scale, shear | click the arrow before a bone |
 | move | drag the keys, or **Alt+,** / **Alt+.** one frame |
 | slower or faster | **Alt**+drag the first or last selected key |
 | copy, paste | **Ctrl+C**, then **Ctrl+V** on another frame (or with another bone selected) |
