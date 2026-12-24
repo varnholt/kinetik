@@ -66,6 +66,9 @@ void testMotionPath(const Check& check);
 // Texture atlases, smooth frames, PNG sequences and videos (test_smooth_output.cpp).
 void testSmoothOutput(const Check& check);
 
+// Work spread over helper threads that are kept between calls (test_parallel.cpp).
+void testParallel(const Check& check);
+
 // Script and compiled plugins: loading, exporting, editing, panels and errors (test_plugins.cpp).
 void testPlugins(const Check& check);
 

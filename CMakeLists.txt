@@ -145,6 +145,8 @@ add_library(
     src/core/mesh_weights.h
     src/core/motion_path.cpp
     src/core/motion_path.h
+    src/core/parallel.cpp
+    src/core/parallel.h
     src/core/path_attachments.cpp
     src/core/path_attachments.h
     src/core/path_constraint.cpp
@@ -680,6 +682,7 @@ if(KINETIK_BUILD_TESTS)
         tests/test_main.cpp
         tests/test_meshes.cpp
         tests/test_motion_path.cpp
+        tests/test_parallel.cpp
         tests/test_paths.cpp
         tests/test_physics.cpp
         tests/test_plugins.cpp

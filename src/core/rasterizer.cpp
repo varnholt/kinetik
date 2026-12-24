@@ -3,12 +3,12 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <future>
 #include <optional>
 #include <vector>
 
 #include "core/clipping.h"
 #include "core/mesh_binding.h"
+#include "core/parallel.h"
 #include "core/thread_count.h"
 
 namespace
@@ -572,17 +572,7 @@ void renderPose(
    };
    const int bandCount =
       options.isSplitIntoBands ? std::clamp(canvas.height / minimumBandRows, 1, static_cast<int>(usableThreadCount())) : 1;
-   std::vector<std::future<void>> bands;
-   for (int band = 1; band < bandCount; ++band)
-   {
-      const Rows rows{canvas.height * band / bandCount, canvas.height * (band + 1) / bandCount};
-      bands.push_back(std::async(std::launch::async, drawBand, rows));
-   }
-   drawBand({0, canvas.height / bandCount});
-   for (std::future<void>& band : bands)
-   {
-      band.get();
-   }
+   runInParallel(bandCount, [&](int band) { drawBand({canvas.height * band / bandCount, canvas.height * (band + 1) / bandCount}); });
 }
 
 CanvasBounds united(const CanvasBounds& l, const CanvasBounds& r)
