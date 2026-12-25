@@ -180,13 +180,37 @@ void ViewportPanel::fitWhenNeeded(Editor& editor, ImVec2 available, ImVec2 size)
    {
       return;
    }
-   _zoom = std::max(minimumZoom, std::min(available.x / size.x, available.y / size.y) * fitMargin);
-   _pan = {0, 0};
+   const CanvasBounds box = fitBox(editor, size);
+   const float boxWidth = static_cast<float>(box.maxX - box.minX);
+   const float boxHeight = static_cast<float>(box.maxY - box.minY);
+   _zoom = std::max(minimumZoom, std::min(available.x / boxWidth, available.y / boxHeight) * fitMargin);
+   // The canvas is drawn centred; the pan moves the box's middle to the middle of the area.
+   _pan = {
+      (size.x * 0.5f - static_cast<float>(box.minX + box.maxX) * 0.5f) * _zoom,
+      (size.y * 0.5f - static_cast<float>(box.minY + box.maxY) * 0.5f) * _zoom
+   };
    _fitRequested = false;
    _userZoomed = false;
    _fittedArea = available;
    _fittedSize = size;
    _fittedAnimation = editor.animationIndex();
+}
+
+CanvasBounds ViewportPanel::fitBox(Editor& editor, ImVec2 size) const
+{
+   const CanvasBounds cell{0, 0, size.x, size.y};
+   // Rig mode draws the parts also where they reach past the sprite cell, and parts that were
+   // just added are often laid out beyond it.
+   if (!editor.isRigMode())
+   {
+      return cell;
+   }
+   const Rig& rig = editor.rig();
+   const Pose& pose = editor.pose();
+   const auto images = [&editor](const std::string& name) { return editor.project().image(name); };
+   const RenderOptions options{.view = _view, .skin = editor.shownSkin()};
+   const std::optional<CanvasBounds> parts = drawnBounds(rig, pose, solveWorld(rig, pose, editor.shownSkin()), images, options);
+   return parts ? united(cell, *parts) : cell;
 }
 
 void ViewportPanel::drawCanvas(Editor& editor, ImDrawList* draw, ImVec2 size)
