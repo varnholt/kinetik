@@ -5,7 +5,7 @@
 Start from what you have:
 
 - **New character**: an empty stage. Drop your part images onto it (head, torso, upper arm ...).
-- **Start from a Photoshop or Aseprite file**: every visible layer becomes a part, in place and in
+- **Import layers from Photoshop or Aseprite**: every visible layer becomes a part, in place and in
   order, each with a bone. Save the drawing again later and the parts update, the rig stays.
   Photoshop files may be 8 or 16 bits, RGB, CMYK or greyscale. In an animated Aseprite file, a
   layer that looks different in a later frame brings that look along as another image of its
@@ -27,7 +27,7 @@ Press **R** (or the **Rig** button) to build or fix the character.
 
   ![The player: hands and a foot dragged, the arms and the leg follow](media/clips/ik.gif)
 
-- **Done** (or **R**) goes back to animating.
+- **Leave Rig mode** (or **R**) goes back to animating.
 
 **Inherits** in Properties sets what a bone takes from its parent besides the position. **No scale**
 keeps a boot its size under a squashed shin; **Position only** keeps a head upright while the body
