@@ -105,6 +105,15 @@ set(JSON_BuildTests
 
 FetchContent_MakeAvailable(nlohmann_json tinyik stb gifh)
 
+# On Windows, programs get their arguments and turn file paths into text in the system's code page,
+# which has no letters of other scripts. This runs a program in UTF-8 instead, so files named in any
+# script open.
+function(use_utf8_code_page target)
+    if(MSVC)
+        target_sources(${target} PRIVATE ${CMAKE_SOURCE_DIR}/resources/utf8.manifest)
+    endif()
+endfunction()
+
 # Core: rig, animation, IK, rendering, pixel conversion and exporters. No UI, so tests and command
 # line tools can use it.
 add_library(
@@ -223,8 +232,6 @@ add_library(
     src/io/aseprite_reader.cpp
     src/io/aseprite_reader.h
     src/io/byte_reader.h
-    src/io/command_line.cpp
-    src/io/command_line.h
     src/io/examples.cpp
     src/io/examples.h
     src/io/executable_folder.cpp
@@ -271,10 +278,6 @@ add_library(
 target_include_directories(kinetik_core PUBLIC src ${tinyik_SOURCE_DIR}/include ${stb_SOURCE_DIR}
                                                ${gifh_SOURCE_DIR})
 target_link_libraries(kinetik_core PUBLIC nlohmann_json::nlohmann_json)
-if(WIN32)
-    # the wide command line (src/io/command_line.cpp)
-    target_link_libraries(kinetik_core PUBLIC shell32)
-endif()
 # the version shown in the editor comes from project(VERSION) above, so a release changes one line
 target_compile_definitions(kinetik_core PUBLIC KINETIK_VERSION="${PROJECT_VERSION}")
 if(MSVC)
@@ -611,6 +614,7 @@ if(KINETIK_BUILD_EDITOR)
 
     add_executable(kinetik WIN32 src/main.cpp)
     target_link_libraries(kinetik PRIVATE kinetik_editor)
+    use_utf8_code_page(kinetik)
     if(KINETIK_POSE_TRACKING)
         add_pose_tracking_files(kinetik)
     endif()
@@ -662,6 +666,7 @@ if(KINETIK_BUILD_EDITOR AND KINETIK_IS_DESKTOP)
         src/agent/mcp_server.h
         src/mcp_main.cpp)
     target_link_libraries(kinetik_mcp PRIVATE kinetik_editor)
+    use_utf8_code_page(kinetik_mcp)
     if(KINETIK_POSE_TRACKING)
         add_pose_tracking_files(kinetik_mcp)
     endif()
@@ -673,6 +678,7 @@ endif()
 # Command line exporter: renders and exports a project without opening a window.
 add_executable(kinetik_cli src/cli.cpp)
 target_link_libraries(kinetik_cli PRIVATE kinetik_core kinetik_plugins)
+use_utf8_code_page(kinetik_cli)
 if(WIN32)
     target_sources(kinetik_cli PRIVATE resources/icon.rc)
 endif()
@@ -707,6 +713,7 @@ if(KINETIK_BUILD_TESTS)
         tests/test_transform_constraints.cpp)
     target_link_libraries(kinetik_tests PRIVATE kinetik_core kinetik_link kinetik_motion
                                                 kinetik_plugins)
+    use_utf8_code_page(kinetik_tests)
     # the C++ game client, checked against the editor's server
     target_include_directories(kinetik_tests PRIVATE link/clients/cpp)
     if(KINETIK_POSE_TRACKING)

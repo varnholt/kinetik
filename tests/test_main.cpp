@@ -1784,7 +1784,7 @@ void testZipArchives()
 
 #ifndef __EMSCRIPTEN__  // a browser page cannot start programs
 // A project in a folder and file named in Greek and Japanese opens from the command line. Windows
-// hands such arguments over in the system's code page unless the program reads the wide ones.
+// hands such arguments over in the system's code page unless the program runs in UTF-8.
 void testCommandLineFileNames()
 {
    const std::filesystem::path folder = emptyTestFolder("command_line") / u8"Ελληνικά 日本語";

@@ -24,7 +24,6 @@
 #include "core/retarget.h"
 #include "exporters/export_all.h"
 #include "exporters/exporter_registry.h"
-#include "io/command_line.h"
 #include "io/utf8_path.h"
 #include "pixel/frame_renderer.h"
 #include "plugins/plugin_manager.h"
@@ -65,8 +64,7 @@ int printReport(const ExportReport& report)
 {
    for (const auto& path : report.written)
    {
-      const std::u8string text = path.u8string();
-      std::printf("wrote %.*s\n", static_cast<int>(text.size()), reinterpret_cast<const char*>(text.data()));
+      std::printf("wrote %s\n", path.string().c_str());
    }
    for (const auto& note : report.notes)
    {
@@ -230,23 +228,22 @@ int runRetarget(const std::string& fromPath, const std::string& toPath, const st
 
 int main(int argc, char** argv)
 {
-   const std::vector<std::string> arguments = commandLineArguments(argc, argv);
-   if (arguments.size() < 3)
+   if (argc < 3)
    {
       return printUsage();
    }
-   const std::string& command = arguments[1];
-   if ((command == "retarget") && (arguments.size() >= 4))
+   const std::string command = argv[1];
+   if ((command == "retarget") && (argc >= 4))
    {
-      return runRetarget(arguments[2], arguments[3], std::vector<std::string>(arguments.begin() + 4, arguments.end()));
+      return runRetarget(argv[2], argv[3], std::vector<std::string>(argv + 4, argv + argc));
    }
-   auto project = Project::open(utf8Path(arguments[2]));
+   auto project = Project::open(utf8Path(argv[2]));
    if (!project)
    {
       std::fprintf(stderr, "%s\n", project.error().c_str());
       return 1;
    }
-   std::vector<std::string> rest(arguments.begin() + 3, arguments.end());
+   std::vector<std::string> rest(argv + 3, argv + argc);
    PluginManager plugins(nullptr);
    if (const std::optional<std::string> folder = takeOption(rest, "--plugins"))
    {
