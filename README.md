@@ -130,8 +130,10 @@ uploads it as the `browser-page` artifact. To try it locally, build it with
 
 Then open http://localhost:8000/kinetik.html in Chrome, Edge or Firefox. Opening asks the
 browser's file picker for files; saving and exporting download them (a saved project comes as a
-zip, which opens again). Motion from video, the live link, video export and compiled add-ons
-need the desktop version.
+zip, which opens again). The page keeps your work in the browser's storage: changes are kept a
+moment after you stop editing, and a reload or a later visit opens the project again. **File >
+Forget the work kept in this browser** clears it. Motion from video, the live link, video export
+and compiled add-ons need the desktop version.
 
 To publish the page on GitHub Pages: in the repository settings set **Pages > Source** to
 **GitHub Actions**, and add the repository variable `PUBLISH_BROWSER_PAGE` with the value

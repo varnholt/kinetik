@@ -24,6 +24,7 @@
 #include <emscripten/emscripten.h>
 
 #include "editor/browser_files.h"
+#include "editor/browser_session.h"
 #endif
 
 namespace
@@ -183,7 +184,17 @@ int main(int argc, char** argv)
    ImGui_ImplGlfw_InitForOpenGL(window, true);
    ImGui_ImplOpenGL3_Init(opengl::shaderVersion);
 
+#ifdef __EMSCRIPTEN__
+   // Settings, recent files and the panel layout go where the browser keeps them between visits.
+   static const std::string layoutFile = (browser_files::settingsFolder() / "imgui.ini").string();
+   if (!snapshot.isActive())
+   {
+      io.IniFilename = layoutFile.c_str();
+   }
+   auto editorOwner = std::make_unique<Editor>(browser_files::settingsFolder());
+#else
    auto editorOwner = std::make_unique<Editor>();
+#endif
    Editor& editor = *editorOwner;
    editor.captureWindow = [window]
    {
@@ -212,6 +223,10 @@ int main(int argc, char** argv)
       editor.openFile(utf8Path(argv[1]));
    }
    snapshot.applyState(editor);
+#ifdef __EMSCRIPTEN__
+   browser_session::addCommands(editor);
+   browser_session::restore(editor);
+#endif
 
    const int snapshotFrame = snapshot.frameCount();
 #ifdef __EMSCRIPTEN__
@@ -223,6 +238,7 @@ int main(int argc, char** argv)
       {
          FrameLoop& frameLoop = *static_cast<FrameLoop*>(state);
          runFrame(frameLoop);
+         browser_session::update(frameLoop.editor);
          browser_files::update(frameLoop.editor.isExporting());
       },
       &loop,
