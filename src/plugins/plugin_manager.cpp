@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdlib>
 
+#include "io/file_kinds.h"
 #include "plugins/native_plugin.h"
 #include "plugins/script_plugin.h"
 
@@ -25,7 +26,7 @@ std::vector<std::filesystem::path> pluginFilesIn(const std::filesystem::path& fo
    for (const auto& entry : std::filesystem::directory_iterator(folder, error))
    {
       const std::filesystem::path& path = entry.path();
-      if (entry.is_regular_file() && ((path.extension() == scriptKind) || NativePlugin::isLibraryFile(path)))
+      if (entry.is_regular_file() && (hasFileKind(path, {scriptKind}) || NativePlugin::isLibraryFile(path)))
       {
          files.push_back(path);
       }
@@ -103,7 +104,7 @@ void PluginManager::loadFile(const std::filesystem::path& file)
       return;
    }
    std::unique_ptr<Plugin> plugin;
-   if (file.extension() == scriptKind)
+   if (hasFileKind(file, {scriptKind}))
    {
       plugin = std::make_unique<ScriptPlugin>(file, _host);
    }
