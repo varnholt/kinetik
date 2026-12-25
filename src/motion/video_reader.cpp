@@ -1,7 +1,6 @@
 #include "motion/video_reader.h"
 
 #include <algorithm>
-#include <cctype>
 #include <cmath>
 #include <string>
 
@@ -9,13 +8,6 @@ const std::vector<std::string>& videoFileKinds()
 {
    static const std::vector<std::string> kinds{".mp4", ".mov", ".m4v", ".avi", ".wmv", ".mkv", ".webm", ".mpg"};
    return kinds;
-}
-
-bool isVideoFile(const std::filesystem::path& path)
-{
-   std::string extension = path.extension().string();
-   std::ranges::transform(extension, extension.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-   return std::ranges::find(videoFileKinds(), extension) != videoFileKinds().end();
 }
 
 std::expected<std::unique_ptr<VideoReader>, std::string> openVideo(const std::filesystem::path& path, int longestSide)

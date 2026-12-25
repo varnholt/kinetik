@@ -163,11 +163,6 @@ const char* curveChannelLabel(CurveChannel channel)
    return "";
 }
 
-bool isAxisChannel(CurveChannel channel)
-{
-   return channel != CurveChannel::Rotate;
-}
-
 std::vector<CurveChannel> keyedChannels(const BoneTimelines& timelines)
 {
    std::vector<CurveChannel> channels;

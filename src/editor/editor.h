@@ -300,9 +300,8 @@ public:
 
    // --- paths (path_commands.cpp) ---------------------------------------------------------------
    // Keys a path constraint's position, spacing or mixes like a pose change: on this frame (auto
-   // key), unkeyed (press K), or the setup.
-   void setPathValue(int constraint, const PathValue& value);
-   // The same without an undo step, for a slider that recorded one with beginEdit.
+   // key), unkeyed (press K), or the setup. Without an undo step, for a slider that recorded one
+   // with beginEdit.
    void applyPathValue(int constraint, const PathValue& value);
    // The path constraint that moves the selected bone, or -1.
    int selectedPathConstraint() const;
