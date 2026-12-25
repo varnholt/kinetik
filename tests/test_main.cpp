@@ -35,6 +35,7 @@
 #include "io/examples.h"
 #include "io/layered_file.h"
 #include "io/mix_setup_json.h"
+#include "io/program_pipe.h"
 #include "io/spine_json.h"
 #include "io/zip_archive.h"
 #include "layered_fixtures.h"
@@ -1781,6 +1782,25 @@ void testZipArchives()
    check(!extractZip(EXAMPLE_PROJECT_FILE, otherFolder), "a file that is no zip is refused");
 }
 
+#ifndef __EMSCRIPTEN__  // a browser page cannot start programs
+// A project in a folder and file named in Greek and Japanese opens from the command line. Windows
+// hands such arguments over in the system's code page unless the program runs in UTF-8.
+void testCommandLineFileNames()
+{
+   const std::filesystem::path folder = emptyTestFolder("command_line") / u8"Ελληνικά 日本語";
+   const std::filesystem::path player = std::filesystem::path(EXAMPLE_PROJECT_FILE).parent_path().parent_path();
+   std::filesystem::copy(player, folder, std::filesystem::copy_options::recursive);
+   const std::filesystem::path project = folder / "spine" / u8"プレイヤー.kinetik.json";
+   std::filesystem::rename(folder / "spine" / std::filesystem::path(EXAMPLE_PROJECT_FILE).filename(), project);
+   const std::string animation = Project::open(project)->spine.animations.front().name;
+   const std::filesystem::path sprite = folder / u8"σκίτσο.png";
+   readAll(
+      quoted(KINETIK_CLI_FILE) + commandText(" frame ") + quoted(project) + commandText((" " + animation + " 0 ").c_str()) + quoted(sprite)
+   );
+   check(loadPng(sprite).has_value(), "kinetik_cli opens a project named in Greek and Japanese and writes a frame next to it");
+}
+#endif
+
 void testPhotoshopLayers()
 {
    const Rgba red{200, 0, 0, 255};
@@ -2124,6 +2144,9 @@ int main(int argc, char** argv)
    testExamples();
    testExampleHandsClearOfHead();
    testZipArchives();
+#ifndef __EMSCRIPTEN__
+   testCommandLineFileNames();
+#endif
    testSlotKeys(check);
    testBoneTransforms(check);
    testMeshes(check);

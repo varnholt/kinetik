@@ -24,6 +24,7 @@
 #include "core/retarget.h"
 #include "exporters/export_all.h"
 #include "exporters/exporter_registry.h"
+#include "io/utf8_path.h"
 #include "pixel/frame_renderer.h"
 #include "plugins/plugin_manager.h"
 
@@ -183,18 +184,18 @@ int runFrame(const Project& project, const std::vector<std::string>& args, int s
    }
    const Pose pose = framePose(project.spine.rig, *animation, *frame);
    const CellLayout cell = project.cellOf(animation);
-   bool ok = savePng(renderSprite(project, pose, cell, skin), args[2]);
+   bool ok = savePng(renderSprite(project, pose, cell, skin), utf8Path(args[2]));
    if (args.size() > 3)
    {
-      ok = ok && savePng(renderLarge(project, pose, cell, skin), args[3]);
+      ok = ok && savePng(renderLarge(project, pose, cell, skin), utf8Path(args[3]));
    }
    return ok ? 0 : 1;
 }
 // Copies animations of one character onto another (bones matched automatically) and saves it.
 int runRetarget(const std::string& fromPath, const std::string& toPath, const std::vector<std::string>& names)
 {
-   auto from = Project::open(fromPath);
-   auto to = Project::open(toPath);
+   auto from = Project::open(utf8Path(fromPath));
+   auto to = Project::open(utf8Path(toPath));
    if (!from || !to)
    {
       std::fprintf(stderr, "%s\n", (!from ? from.error() : to.error()).c_str());
@@ -236,7 +237,7 @@ int main(int argc, char** argv)
    {
       return runRetarget(argv[2], argv[3], std::vector<std::string>(argv + 4, argv + argc));
    }
-   auto project = Project::open(argv[2]);
+   auto project = Project::open(utf8Path(argv[2]));
    if (!project)
    {
       std::fprintf(stderr, "%s\n", project.error().c_str());
@@ -246,7 +247,7 @@ int main(int argc, char** argv)
    PluginManager plugins(nullptr);
    if (const std::optional<std::string> folder = takeOption(rest, "--plugins"))
    {
-      plugins.loadFolders({*folder});
+      plugins.loadFolders({utf8Path(*folder)});
       for (const auto& plugin : plugins.plugins())
       {
          if (!plugin->error().empty())
