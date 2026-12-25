@@ -269,7 +269,8 @@ void AgentTools::addRigTools()
    add(
       {"set_pivot",
        std::string("Moves the point a bone turns around (its joint), like dragging a part's dot in Rig mode. The part stays where "
-                   "it is. "
+                   "it is. A part's bone that was not turned by hand runs from the joint straight through its picture: up from a "
+                   "neck, down from a shoulder. "
        ) + rigSpaceNote,
        boneAndPoint("at", "The pivot in rig space")},
       [this](const Json& arguments)
@@ -293,7 +294,8 @@ void AgentTools::addRigTools()
    add(
       {"hang_on",
        "Hangs a bone (and its part) on another, like dropping a part onto the one it belongs to in Rig mode: nothing moves, "
-       "and the first part hung on a limb turns that limb's bone towards the joint. A hand or foot needs two parts above it; "
+       "and the part hung on turns its bone towards the joint that continues it (an upper arm towards the elbow, a torso "
+       "towards the neck; a shoulder beside the torso leaves it as it is). A hand or foot needs two parts above it; "
        "then run_command 'Hand or foot: set up IK for the selected part' with the part makes it a hand or foot.",
        objectSchema(
           {{"bone", stringProperty("The bone or part to hang")}, {"on", stringProperty("The bone or part it hangs on")}}, {"bone", "on"}
