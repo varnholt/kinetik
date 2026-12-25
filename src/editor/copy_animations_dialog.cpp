@@ -11,6 +11,7 @@
 #include "editor/file_dialog.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
+#include "io/utf8_path.h"
 #include "pixel/frame_renderer.h"
 
 namespace
@@ -251,7 +252,7 @@ void CopyAnimationsDialog::drawSource()
       ImGui::SameLine();
       if (ImGui::Button("Open", {theme::px(buttonWidth), 0}) && (_path[0] != 0))
       {
-         loadSource(std::filesystem::path(reinterpret_cast<const char8_t*>(_path)));
+         loadSource(utf8Path(_path));
       }
    }
    if (_source && hasNativeFileDialog())
