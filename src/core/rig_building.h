@@ -17,7 +17,8 @@
 int ensureRootBone(Project& project);
 
 // Adds a part: a new bone at `centre` with a slot on top of the draw order that shows the image,
-// upright and centred there. The bone points down the image's longer side. Returns the slot.
+// upright and centred there. The bone runs down a tall image (an arm hanging) and up a wide one
+// (a head, a hip). Returns the slot.
 int addPart(Project& project, const std::string& imageName, int width, int height, Vec2 centre);
 
 // Adds a bone without an image from `start` to `end` under `parent`. Returns the bone.
@@ -26,8 +27,10 @@ int addBone(Project& project, int parent, Vec2 start, Vec2 end);
 // Moves `bone` so its origin lands on `target`; everything attached to it comes along.
 void moveBone(Rig& rig, int bone, Vec2 target);
 
-// Moves the pivot (the point the bone turns around) to `pivot`. The bone keeps pointing at its
-// tip; its images and child bones stay where they are.
+// Moves the pivot (the point the bone turns around) to `pivot`. A part's bone that still
+// follows its picture keeps following it: from the pivot straight through the picture to its far
+// edge, so a head turning at the neck points up and an arm turning at the shoulder down. Any
+// other bone keeps pointing at its tip. Its images and child bones stay where they are.
 void movePivot(Rig& rig, int bone, Vec2 pivot);
 
 // Turns `bone` towards `tip` and makes it reach there. Its images and child bones stay in place.
@@ -38,9 +41,10 @@ void aimBone(Rig& rig, int bone, Vec2 tip);
 bool setParent(Project& project, int bone, int parent);
 
 // Hangs `bone` on `parent` the way dropping a part onto another does in Rig mode: attached
-// without moving, and the first bone hung on a part that hangs on something itself turns that
-// part's bone towards its joint, as the bones of a limb point at the next joint. IK targets
-// follow. False (and no change) when `setParent` refuses.
+// without moving. A part that hangs on something itself turns its bone towards the joint of the
+// child that continues it (ahead of the bone, close to its line), as the bones of a limb point at
+// the next joint and a torso at the neck; a shoulder beside the torso leaves it as it is. IK
+// targets follow. False (and no change) when `setParent` refuses.
 bool hangOn(Project& project, int bone, int parent);
 
 // Attaches a part's image to another bone, keeping it in place.

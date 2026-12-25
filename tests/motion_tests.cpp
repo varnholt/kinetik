@@ -829,6 +829,41 @@ void testLiveCameraMatchesVideo()
 }
 
 // Writes a short test clip with FFmpeg when it is installed, and reads it back.
+// A video whose width is no multiple of 16, as cut from a photo or a GIF: decoders pad such
+// frames, and reading the padding as picture slants every row. Left half white, right half black.
+void testOddSizedVideo()
+{
+   constexpr int width = 404;
+   constexpr int height = 226;
+   const std::filesystem::path clip = testTempRoot() / "kinetik_odd_size.mp4";
+   const std::string command = "ffmpeg -v error -y -f lavfi -i color=c=black:size=" + std::to_string(width) + "x" + std::to_string(height) +
+                               ":rate=10 -vf drawbox=x=0:y=0:w=" + std::to_string(width / 2) + ":h=" + std::to_string(height) +
+                               ":color=white:t=fill -t 0.5 -pix_fmt yuv420p \"" + clip.string() + "\"";
+   if (std::system(command.c_str()) != 0)
+   {
+      return;
+   }
+   auto reader = openVideo(clip, width);
+   const std::optional<Image> frame = reader ? (*reader)->nextFrame() : std::nullopt;
+   check(frame && (frame->width == width) && (frame->height == height), "an odd-sized video keeps its size");
+   if (frame)
+   {
+      constexpr uint8_t bright = 200;
+      constexpr uint8_t dark = 50;
+      const auto isWhite = [&](int x, int y) { return frame->at(x, y).r > bright; };
+      const auto isBlack = [&](int x, int y) { return frame->at(x, y).r < dark; };
+      const int left = width / 4;
+      const int right = width * 3 / 4;
+      const int bottom = height - 4;
+      check(
+         isWhite(left, 4) && isWhite(left, bottom) && isBlack(right, 4) && isBlack(right, bottom),
+         "the rows of an odd-sized video stay straight"
+      );
+   }
+   reader = std::unexpected(std::string());
+   std::filesystem::remove(clip);
+}
+
 void testVideoReader()
 {
    const std::filesystem::path clip = testTempRoot() / "kinetik_motion_test.mp4";
@@ -855,6 +890,7 @@ void testVideoReader()
    check(frames == 10, "every frame is read (" + std::to_string(frames) + ")");
    reader->reset();
    std::filesystem::remove(clip);
+   testOddSizedVideo();
 }
 
 void testPoseDetector()

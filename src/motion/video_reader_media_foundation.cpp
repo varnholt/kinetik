@@ -91,7 +91,7 @@ public:
       MFGetAttributeRatio(current.Get(), MF_MT_FRAME_RATE, &numerator, &denominator);
       _decodedWidth = static_cast<int>(width);
       _decodedHeight = static_cast<int>(height);
-      _stride = static_cast<INT32>(MFGetAttributeUINT32(current.Get(), MF_MT_DEFAULT_STRIDE, width * bytesPerPixel));
+      _stride = strideOf(current.Get());
       const bool isSideways = (_rotation == quarterTurn) || (_rotation == threeQuarterTurn);
       _info.width = isSideways ? _decodedHeight : _decodedWidth;
       _info.height = isSideways ? _decodedWidth : _decodedHeight;
@@ -118,6 +118,10 @@ public:
          {
             return std::nullopt;
          }
+         if ((flags & MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED) != 0)
+         {
+            followDecodedLayout();
+         }
          if (sample)
          {
             return frameOf(sample.Get());
@@ -126,6 +130,25 @@ public:
    }
 
 private:
+   static INT32 strideOf(IMFMediaType* type)
+   {
+      UINT32 width = 0;
+      UINT32 height = 0;
+      MFGetAttributeSize(type, MF_MT_FRAME_SIZE, &width, &height);
+      return static_cast<INT32>(MFGetAttributeUINT32(type, MF_MT_DEFAULT_STRIDE, width * bytesPerPixel));
+   }
+
+   // Decoders work in whole blocks of 16 x 16 pixels: with the first frame, a video 404 pixels
+   // wide turns out to come in rows of 416. The picture keeps its size; only the rows grow apart.
+   void followDecodedLayout()
+   {
+      ComPtr<IMFMediaType> current;
+      if (SUCCEEDED(_reader->GetCurrentMediaType(videoStream, &current)))
+      {
+         _stride = strideOf(current.Get());
+      }
+   }
+
    double duration() const
    {
       PROPVARIANT value;
