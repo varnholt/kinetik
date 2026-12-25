@@ -65,7 +65,8 @@ FetchContent_Declare(
 
 # Editor fonts: Inter (SIL OFL 1.1) for text, Font Awesome 6 Free Solid (SIL OFL 1.1) for icons,
 # IconFontCppHeaders (zlib) for the icon code point names. The font files are embedded into the
-# editor, so it runs without them when copied elsewhere.
+# editor, so it runs without them when copied elsewhere. The single files have a second address (the
+# same files through the jsDelivr mirror, same hash), tried when GitHub does not answer.
 FetchContent_Declare(
     inter_font
     URL https://github.com/rsms/inter/releases/download/v4.1/Inter-4.1.zip
@@ -73,11 +74,13 @@ FetchContent_Declare(
 FetchContent_Declare(
     icon_font
     URL https://github.com/FortAwesome/Font-Awesome/raw/6.7.2/webfonts/fa-solid-900.ttf
+        https://cdn.jsdelivr.net/gh/FortAwesome/Font-Awesome@6.7.2/webfonts/fa-solid-900.ttf
     URL_HASH SHA256=af19d135d3a935b3ebfbd80320716ffe1202052c5f68dc2c5f1abc57005ac605
     DOWNLOAD_NO_EXTRACT TRUE)
 FetchContent_Declare(
     icon_font_headers
     URL https://raw.githubusercontent.com/juliettef/IconFontCppHeaders/210b5a399a64270674560d633638952d1e8d804d/IconsFontAwesome6.h
+        https://cdn.jsdelivr.net/gh/juliettef/IconFontCppHeaders@210b5a399a64270674560d633638952d1e8d804d/IconsFontAwesome6.h
     URL_HASH SHA256=1986b023825b269fb8c60ccc2419c4594280249596e828e573d5c8ef309e265d
     DOWNLOAD_NO_EXTRACT TRUE)
 # Native open and save dialogs on macOS and Linux (WTFPL), one header
