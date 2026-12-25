@@ -7,6 +7,7 @@
 #include "editor/editor.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
+#include "io/file_kinds.h"
 #include "io/layered_file.h"
 #include "motion/pose_detector.h"
 

@@ -1,28 +1,23 @@
 #include "io/spine_skeleton_file.h"
 
-#include <fstream>
-#include <iterator>
+#include <optional>
 #include <vector>
 
+#include "io/file_bytes.h"
 #include "io/spine_binary.h"
 
 namespace
 {
 constexpr const char* binaryExtension = ".skel";
 
-std::vector<uint8_t> readBytes(const std::filesystem::path& path)
-{
-   std::ifstream in(path, std::ios::binary);
-   return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-}
-
 SpineLoadResult loadSpineBinary(const std::filesystem::path& path, const std::map<std::string, AnimationTiming>& timings)
 {
-   if (!std::filesystem::is_regular_file(path))
+   const std::optional<std::vector<uint8_t>> bytes = std::filesystem::is_regular_file(path) ? readFileBytes(path) : std::nullopt;
+   if (!bytes)
    {
       return {.error = "Cannot open " + path.string()};
    }
-   auto root = spineJsonFromBinary(readBytes(path));
+   auto root = spineJsonFromBinary(*bytes);
    if (!root)
    {
       return {.error = path.filename().string() + " is " + root.error()};
@@ -38,9 +33,7 @@ bool saveSpineBinary(const SpineDocument& document, const std::filesystem::path&
       error = "The character " + bytes.error();
       return false;
    }
-   std::ofstream out(path, std::ios::binary);
-   out.write(reinterpret_cast<const char*>(bytes->data()), static_cast<std::streamsize>(bytes->size()));
-   if (!out)
+   if (!writeFileBytes(path, *bytes))
    {
       error = "Cannot write " + path.string();
       return false;

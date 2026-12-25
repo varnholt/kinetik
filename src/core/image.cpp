@@ -5,6 +5,8 @@
 
 #include <algorithm>
 
+#include "io/file_bytes.h"
+
 namespace
 {
 constexpr int bytesPerPixel = 4;  // RGBA8
@@ -37,11 +39,8 @@ std::optional<Image> takeStbPixels(unsigned char* data, int w, int h)
 
 std::optional<Image> loadPng(const std::filesystem::path& path)
 {
-   int w = 0;
-   int h = 0;
-   int channels = 0;
-   unsigned char* data = stbi_load(path.string().c_str(), &w, &h, &channels, 4);
-   return takeStbPixels(data, w, h);
+   const std::optional<std::vector<uint8_t>> bytes = readFileBytes(path);
+   return bytes ? decodeImage(bytes->data(), bytes->size()) : std::nullopt;
 }
 
 std::optional<Image> decodeImage(const unsigned char* bytes, std::size_t size)
@@ -55,14 +54,7 @@ std::optional<Image> decodeImage(const unsigned char* bytes, std::size_t size)
 
 bool savePng(const Image& image, const std::filesystem::path& path)
 {
-   if (path.has_parent_path())
-   {
-      std::error_code ignored;
-      std::filesystem::create_directories(path.parent_path(), ignored);
-   }
-   return stbi_write_png(
-             path.string().c_str(), image.width, image.height, bytesPerPixel, image.pixels.data(), image.width * bytesPerPixel
-          ) != 0;
+   return writeFileBytes(path, pngBytes(image));
 }
 
 std::string pngBytes(const Image& image)

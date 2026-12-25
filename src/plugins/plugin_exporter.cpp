@@ -1,9 +1,9 @@
 #include "plugins/plugin_exporter.h"
 
-#include <fstream>
 #include <memory>
 
 #include "exporters/exporter_registry.h"
+#include "io/file_bytes.h"
 
 PluginExporter::PluginExporter(PluginExporterSpec spec) : _spec(std::move(spec))
 {
@@ -108,11 +108,7 @@ bool writeJobText(ExportJob& job, const std::string& relative, const std::string
       job.addError("A plugin may write only inside the export folder: " + relative);
       return false;
    }
-   std::error_code error;
-   std::filesystem::create_directories(path.parent_path(), error);
-   std::ofstream out(path, std::ios::binary);
-   out << text;
-   const bool isWritten = out.good();
+   const bool isWritten = writeFileBytes(path, text);
    job.record(isWritten, path);
    return isWritten;
 }
