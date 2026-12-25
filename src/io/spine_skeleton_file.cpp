@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "io/file_bytes.h"
+#include "io/file_kinds.h"
 #include "io/spine_binary.h"
 
 namespace
@@ -44,7 +45,7 @@ bool saveSpineBinary(const SpineDocument& document, const std::filesystem::path&
 
 bool isSpineBinaryFile(const std::filesystem::path& path)
 {
-   return path.extension() == binaryExtension;
+   return hasFileKind(path, {binaryExtension});
 }
 
 SpineLoadResult loadSpineSkeleton(const std::filesystem::path& path, const std::map<std::string, AnimationTiming>& timings)
