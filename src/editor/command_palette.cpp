@@ -56,7 +56,7 @@ void drawHighlighted(ImDrawList* draw, ImVec2 pos, const std::string& text, cons
          ++next;
       }
       const char* c = text.c_str() + i;
-      draw->AddText(pos, matched ? theme::color(theme::accentHovered) : theme::color(theme::text), c, c + 1);
+      draw->AddText(pos, matched ? theme::color(theme::colors().accentHovered) : theme::color(theme::colors().text), c, c + 1);
       pos.x += ImGui::CalcTextSize(c, c + 1).x;
    }
 }
@@ -85,7 +85,7 @@ void CommandPalette::draw(Editor& editor)
    ImGui::SetNextWindowSize({std::min(theme::px(paletteWidth), viewport->WorkSize.x - theme::px(40)), 0});
    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {theme::px(8), theme::px(8)});
    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, theme::px(10));
-   ImGui::PushStyleColor(ImGuiCol_PopupBg, theme::raisedBackground);
+   ImGui::PushStyleColor(ImGuiCol_PopupBg, theme::colors().raisedBackground);
    _isOpen = ImGui::BeginPopup(windowName);
    ImGui::PopStyleColor();
    ImGui::PopStyleVar(2);
@@ -100,7 +100,7 @@ void CommandPalette::draw(Editor& editor)
    const Command* chosen = drawMatchList(matches);
 
    ImGui::Separator();
-   ImGui::PushStyleColor(ImGuiCol_Text, theme::textFaint);
+   ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().textFaint);
    ImGui::Text("  Up and Down to choose    Enter to run    Esc to close");
    ImGui::PopStyleColor();
 
@@ -122,10 +122,10 @@ void CommandPalette::draw(Editor& editor)
 // A magnifier and a frameless input, focused when the palette opens.
 void CommandPalette::drawSearchField()
 {
-   ImGui::PushStyleColor(ImGuiCol_FrameBg, {0, 0, 0, 0});
+   ImGui::PushStyleColor(ImGuiCol_FrameBg, theme::transparent);
    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {theme::px(8), theme::px(8)});
    ImGui::AlignTextToFramePadding();
-   ImGui::PushStyleColor(ImGuiCol_Text, theme::textDim);
+   ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().textDim);
    ImGui::TextUnformatted("  " ICON_FA_MAGNIFYING_GLASS);
    ImGui::PopStyleColor();
    ImGui::SameLine();
@@ -196,7 +196,7 @@ const Command* CommandPalette::drawMatchList(const std::vector<Match>& matches)
       const ImVec2 max{min.x + rowWidth, min.y + rowHeight};
       if (isSelected)
       {
-         draw->AddRectFilled(min, max, theme::color(theme::accentSoft), theme::px(6));
+         draw->AddRectFilled(min, max, theme::color(theme::colors().accentSoft), theme::px(6));
          if (ImGui::IsKeyPressed(ImGuiKey_DownArrow) || ImGui::IsKeyPressed(ImGuiKey_UpArrow))
          {
             ImGui::SetScrollHereY();
@@ -214,7 +214,7 @@ const Command* CommandPalette::drawMatchList(const std::vector<Match>& matches)
    }
    if (matches.empty())
    {
-      ImGui::PushStyleColor(ImGuiCol_Text, theme::textFaint);
+      ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().textFaint);
       ImGui::SetCursorPosX(theme::px(10));
       ImGui::AlignTextToFramePadding();
       ImGui::TextUnformatted("No matching command");

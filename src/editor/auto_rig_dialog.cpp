@@ -331,7 +331,7 @@ void AutoRigDialog::drawPreview(float height)
    draw->PushClipRect(cursor, {cursor.x + available.x, cursor.y + available.y}, true);
    for (const ProposedBone& bone : _base.proposal.bones)
    {
-      const ImU32 colour = theme::color(bone.isLimbEnd ? theme::key : theme::accent);
+      const ImU32 colour = theme::color(bone.isLimbEnd ? theme::colors().key : theme::colors().accent);
       draw->AddLine(toScreen(bone.start), toScreen(bone.end), colour, theme::px(boneThickness));
       draw->AddCircleFilled(toScreen(bone.start), theme::px(pivotRadius), colour);
    }

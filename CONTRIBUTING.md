@@ -46,7 +46,9 @@ ImGui, so the command line tool and the tests can use them.
   where both could run.
 - **Use the shared widgets** in `src/editor/widgets.h` (`iconButton`, `tooltip`, `section`,
   `primaryButton`, `hint`, the property rows) and sizes through `theme::px()`, so everything looks
-  and scales the same. No raw colours: they come from `src/editor/theme.h`.
+  and scales the same. No raw colours: every interface colour is a named entry of the theme's
+  palette in `src/editor/theme.h` (`theme::colors().accent`), with a value for the dark and the
+  light theme. Renders and exports never use them.
 - **Every feature reaches AI agents too**: through an agent tool (see below) or a command they
   can run, so people who work through Claude, Codex and the like can use it.
 - **Keep it simple.** Kinetik is for artists: a new feature should feel obvious without reading a

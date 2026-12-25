@@ -2,6 +2,7 @@
 
 #include "core/cycle_tools.h"
 #include "editor/animations_panel.h"
+#include "editor/appearance_controls.h"
 #include "editor/command_palette.h"
 #include "editor/editor.h"
 #include "editor/example_gallery.h"
@@ -269,6 +270,7 @@ void Editor::registerCommands()
    addCommand("Reset panel layout", "", 0, [this] { _layoutResetRequested = true; }, always);
    addCommand("Show or hide the pixel preview", "", 0, [this] { _pixelPanel->setOpen(!_pixelPanel->isOpen()); }, hasProjectCheck);
    addCommand("Preferences...", "Ctrl+,", ImGuiMod_Ctrl | ImGuiKey_Comma, [this] { openPreferences(); }, always);
+   appearance_controls::addCommands(*this);
    addCommand("Command palette", "Ctrl+K", ImGuiMod_Ctrl | ImGuiKey_K, [this] { openCommandPalette(); }, always);
    for (const EasingPreset& preset : easingPresets())
    {
@@ -447,6 +449,18 @@ void Editor::buildMainMenu()
    m.addItem("View", "Fit the character into the stage");
    m.addItem("View", "Switch between keys and curves");
    m.addItem("View", "Reset panel layout");
+   m.addSeparator("View");
+   m.addCustomItem(
+      "View",
+      [this]
+      {
+         if (ImGui::BeginMenu("Appearance"))
+         {
+            appearance_controls::drawMenu(*this);
+            ImGui::EndMenu();
+         }
+      }
+   );
 
    m.addItem("Help", "Command palette");
    m.addSeparator("Help");

@@ -105,6 +105,15 @@ set(JSON_BuildTests
 
 FetchContent_MakeAvailable(nlohmann_json tinyik stb gifh)
 
+# On Windows, programs get their arguments and turn file paths into text in the system's code page,
+# which has no letters of other scripts. This runs a program in UTF-8 instead, so files named in any
+# script open.
+function(use_utf8_code_page target)
+    if(MSVC)
+        target_sources(${target} PRIVATE ${CMAKE_SOURCE_DIR}/resources/utf8.manifest)
+    endif()
+endfunction()
+
 # Core: rig, animation, IK, rendering, pixel conversion and exporters. No UI, so tests and command
 # line tools can use it.
 add_library(
@@ -223,6 +232,8 @@ add_library(
     src/io/aseprite_reader.cpp
     src/io/aseprite_reader.h
     src/io/byte_reader.h
+    src/io/crc32.cpp
+    src/io/crc32.h
     src/io/examples.cpp
     src/io/examples.h
     src/io/executable_folder.cpp
@@ -466,6 +477,10 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/act_out_panel.h
         src/editor/animations_panel.cpp
         src/editor/animations_panel.h
+        src/editor/appearance.cpp
+        src/editor/appearance.h
+        src/editor/appearance_controls.cpp
+        src/editor/appearance_controls.h
         src/editor/command_palette.cpp
         src/editor/command_palette.h
         src/editor/commands.cpp
@@ -576,6 +591,8 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/sway_commands.cpp
         src/editor/sway_properties.cpp
         src/editor/sway_properties.h
+        src/editor/system_theme.cpp
+        src/editor/system_theme.h
         src/editor/texture.cpp
         src/editor/texture.h
         src/editor/theme.cpp
@@ -605,6 +622,7 @@ if(KINETIK_BUILD_EDITOR)
 
     add_executable(kinetik WIN32 src/main.cpp)
     target_link_libraries(kinetik PRIVATE kinetik_editor)
+    use_utf8_code_page(kinetik)
     if(KINETIK_POSE_TRACKING)
         add_pose_tracking_files(kinetik)
     endif()
@@ -618,15 +636,21 @@ if(KINETIK_BUILD_EDITOR)
         # A page with a full-window canvas and the examples in its files. Threads run on workers
         # made while the page loads, so background renders start at once (see
         # src/core/thread_count.cpp for why the page's own thread draws alone). Files come and go
-        # through the browser (src/editor/browser_files.cpp). The service worker makes the page
-        # cross-origin isolated, which threads need, on hosts that cannot send the headers.
+        # through the browser (src/editor/browser_files.cpp); the work and the settings are kept in
+        # the browser's storage between visits (src/editor/browser_session.cpp,
+        # web/browser_storage.js). The service worker makes the page cross-origin isolated, which
+        # threads need, on hosts that cannot send the headers.
         set_target_properties(kinetik PROPERTIES SUFFIX ".html")
-        target_sources(kinetik PRIVATE src/editor/browser_files.cpp src/editor/browser_files.h)
+        target_sources(kinetik PRIVATE src/editor/browser_files.cpp src/editor/browser_files.h
+                                       src/editor/browser_session.cpp src/editor/browser_session.h)
         target_link_options(
             kinetik
             PRIVATE
             --shell-file
             ${CMAKE_SOURCE_DIR}/web/shell.html
+            --pre-js
+            ${CMAKE_SOURCE_DIR}/web/browser_storage.js
+            -lidbfs.js
             --preload-file
             ${CMAKE_SOURCE_DIR}/examples@/examples
             -sPTHREAD_POOL_SIZE=navigator.hardwareConcurrency+4
@@ -634,7 +658,8 @@ if(KINETIK_BUILD_EDITOR)
         set_property(
             TARGET kinetik
             APPEND
-            PROPERTY LINK_DEPENDS ${CMAKE_SOURCE_DIR}/web/shell.html)
+            PROPERTY LINK_DEPENDS ${CMAKE_SOURCE_DIR}/web/shell.html
+                     ${CMAKE_SOURCE_DIR}/web/browser_storage.js)
         add_custom_command(
             TARGET kinetik
             POST_BUILD
@@ -656,6 +681,7 @@ if(KINETIK_BUILD_EDITOR AND KINETIK_IS_DESKTOP)
         src/agent/mcp_server.h
         src/mcp_main.cpp)
     target_link_libraries(kinetik_mcp PRIVATE kinetik_editor)
+    use_utf8_code_page(kinetik_mcp)
     if(KINETIK_POSE_TRACKING)
         add_pose_tracking_files(kinetik_mcp)
     endif()
@@ -667,6 +693,7 @@ endif()
 # Command line exporter: renders and exports a project without opening a window.
 add_executable(kinetik_cli src/cli.cpp)
 target_link_libraries(kinetik_cli PRIVATE kinetik_core kinetik_plugins)
+use_utf8_code_page(kinetik_cli)
 if(WIN32)
     target_sources(kinetik_cli PRIVATE resources/icon.rc)
 endif()
@@ -701,6 +728,7 @@ if(KINETIK_BUILD_TESTS)
         tests/test_transform_constraints.cpp)
     target_link_libraries(kinetik_tests PRIVATE kinetik_core kinetik_link kinetik_motion
                                                 kinetik_plugins)
+    use_utf8_code_page(kinetik_tests)
     # the C++ game client, checked against the editor's server
     target_include_directories(kinetik_tests PRIVATE link/clients/cpp)
     if(KINETIK_POSE_TRACKING)
@@ -726,6 +754,10 @@ if(KINETIK_BUILD_TESTS)
         target_include_directories(example_rotation_csv PRIVATE src/plugins)
         add_library(test_wrong_version MODULE tests/plugins/wrong_version.c)
         target_include_directories(test_wrong_version PRIVATE src/plugins)
+        # the command line tests run kinetik_cli as a person does
+        add_dependencies(kinetik_tests kinetik_cli)
+        target_compile_definitions(kinetik_tests
+                                   PRIVATE KINETIK_CLI_FILE="$<TARGET_FILE:kinetik_cli>")
         foreach(addon example_sprite_count example_rotation_csv test_wrong_version)
             set_target_properties(${addon} PROPERTIES PREFIX "" C_VISIBILITY_PRESET hidden)
             add_dependencies(kinetik_tests ${addon})

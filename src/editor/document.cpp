@@ -36,7 +36,9 @@ std::vector<std::string> Editor::loadRecentFiles() const
    std::ifstream in(_settingsFolder / recentFilesName);
    for (std::string line; std::getline(in, line);)
    {
-      if (!line.empty())
+      // A file that is gone, like one in a browser page's memory before a reload, is not offered.
+      std::error_code error;
+      if (!line.empty() && std::filesystem::exists(line, error))
       {
          files.push_back(line);
       }
@@ -47,6 +49,18 @@ std::vector<std::string> Editor::loadRecentFiles() const
 void Editor::saveUserSettings() const
 {
    ::saveUserSettings(_userSettings, _settingsFolder);
+}
+
+void Editor::setAppearance(const Appearance& appearance)
+{
+   Appearance kept = appearance;
+   kept.textSize = clampTextSize(appearance.textSize);
+   if (kept == _userSettings.appearance)
+   {
+      return;
+   }
+   _userSettings.appearance = kept;
+   saveUserSettings();
 }
 
 void Editor::openProject(const std::filesystem::path& path)
@@ -172,17 +186,37 @@ void Editor::saveProject()
       chooseCharacterLocation();
       return;
    }
-   _project->storeTimings();
-   if (_project->save())
+   if (writeProject())
    {
-      _savedRevision = _revision;
       showStatus("Saved " + _project->skeletonFile().string() + " and " + _project->projectFile().filename().string());
    }
-   else
+}
+
+void Editor::saveQuietly()
+{
+   if (!hasProject())
+   {
+      return;
+   }
+   if (needsSaveLocation())
+   {
+      chooseCharacterLocation();
+      return;
+   }
+   writeProject();
+}
+
+bool Editor::writeProject()
+{
+   _project->storeTimings();
+   if (!_project->save())
    {
       const std::string& reason = _project->saveError();
       showError(reason.empty() ? std::string("Saving failed: check that the files are writable") : ("Saving failed: " + reason));
+      return false;
    }
+   _savedRevision = _revision;
+   return true;
 }
 
 void Editor::exportAll()

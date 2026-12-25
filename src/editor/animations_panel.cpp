@@ -41,7 +41,7 @@ void AnimationsPanel::draw(Editor& editor)
 void AnimationsPanel::drawHeader(Editor& editor)
 {
    ImGui::AlignTextToFramePadding();
-   ImGui::PushStyleColor(ImGuiCol_Text, theme::textDim);
+   ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().textDim);
    ImGui::Text("%d animations", static_cast<int>(editor.project().spine.animations.size()));
    ImGui::PopStyleColor();
    ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::GetFrameHeight() * 4 - ImGui::GetStyle().ItemSpacing.x * 3);
@@ -75,7 +75,7 @@ void AnimationsPanel::drawList(Editor& editor)
    const float height =
       std::clamp(contentHeight, minimumListRows * rowHeight, std::max(minimumListRows * rowHeight, available * listShare));
 
-   ImGui::PushStyleColor(ImGuiCol_ChildBg, theme::appBackground);
+   ImGui::PushStyleColor(ImGuiCol_ChildBg, theme::colors().appBackground);
    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {theme::px(4), theme::px(4)});
    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0, theme::px(1)});
    ImGui::BeginChild("list", {0, height}, ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding);
@@ -106,7 +106,7 @@ void AnimationsPanel::drawRow(Editor& editor, int index)
    const float rowHeight = ImGui::GetFrameHeight() * rowHeightFactor;
    const bool selected = editor.animationIndex() == index;
 
-   ImGui::PushStyleColor(ImGuiCol_Text, isSetup ? theme::textDim : theme::text);
+   ImGui::PushStyleColor(ImGuiCol_Text, isSetup ? theme::colors().textDim : theme::colors().text);
    if (ImGui::Selectable(label.c_str(), selected, ImGuiSelectableFlags_AllowDoubleClick, {0, rowHeight}))
    {
       if (!selected)
@@ -146,7 +146,7 @@ void AnimationsPanel::drawRow(Editor& editor, int index)
    const ImVec2 size = ImGui::CalcTextSize(detail.c_str());
    ImGui::GetWindowDrawList()->AddText(
       {rowMax.x - size.x - theme::px(8), rowMin.y + (rowMax.y - rowMin.y - size.y) * 0.5f},
-      theme::color(selected ? theme::textDim : theme::textFaint),
+      theme::color(selected ? theme::colors().textDim : theme::colors().textFaint),
       detail.c_str()
    );
    ImGui::PopID();
@@ -197,7 +197,7 @@ void AnimationsPanel::drawContextMenu(Editor& editor)
    item(ICON_FA_CLONE, "Duplicate", "Duplicate animation");
    item(ICON_FA_RIGHT_LEFT, "Reverse", "Reverse animation");
    ImGui::Separator();
-   ImGui::PushStyleColor(ImGuiCol_Text, theme::danger);
+   ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().danger);
    item(ICON_FA_TRASH, "Delete", "Delete animation");
    ImGui::PopStyleColor();
    ImGui::EndPopup();
@@ -232,7 +232,7 @@ void AnimationsPanel::drawSettings(Editor& editor, Animation& a)
    }
    ui::tooltip("Drag or double-click to type. Each frame is shown for 1000 / fps milliseconds.");
    ui::property("");
-   ImGui::PushStyleColor(ImGuiCol_Text, theme::textFaint);
+   ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().textFaint);
    ImGui::Text("%.0f ms per frame", a.frameMilliseconds);
    ImGui::PopStyleColor();
 
