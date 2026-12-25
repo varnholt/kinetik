@@ -1,8 +1,6 @@
 #include "plugins/script_plugin.h"
 
 #include <exception>
-#include <fstream>
-#include <iterator>
 #include <optional>
 #include <sstream>
 
@@ -14,6 +12,7 @@
 #include <lualib.h>
 
 #include "core/project.h"
+#include "io/file_bytes.h"
 #include "plugins/plugin_api.h"
 #include "plugins/plugin_edits.h"
 #include "plugins/plugin_exporter.h"
@@ -833,13 +832,13 @@ ScriptPlugin::~ScriptPlugin()
 
 bool ScriptPlugin::start()
 {
-   std::ifstream in(file(), std::ios::binary);
-   if (!in)
+   const std::optional<std::vector<uint8_t>> bytes = readFileBytes(file());
+   if (!bytes)
    {
       reportError("Cannot read " + file().string());
       return false;
    }
-   const std::string source((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+   const std::string source(bytes->begin(), bytes->end());
    _lua = luaL_newstate();
    if (_lua == nullptr)
    {
