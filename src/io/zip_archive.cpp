@@ -1,6 +1,5 @@
 #include "io/zip_archive.h"
 
-#include <array>
 #include <cstdint>
 #include <limits>
 #include <optional>
@@ -9,6 +8,7 @@
 #include <stb_image.h>
 
 #include "io/byte_reader.h"
+#include "io/crc32.h"
 #include "io/file_bytes.h"
 
 namespace
@@ -26,30 +26,6 @@ constexpr uint16_t deflatedMethod = 8;
 constexpr uint16_t firstDosDate = (1 << 5) | 1;  // 1 January 1980, the earliest a zip can say
 
 using Bytes = std::vector<uint8_t>;
-
-uint32_t crc32(const Bytes& bytes)
-{
-   static const std::array<uint32_t, 256> table = []
-   {
-      std::array<uint32_t, 256> entries{};
-      for (uint32_t i = 0; i < entries.size(); ++i)
-      {
-         uint32_t value = i;
-         for (int bit = 0; bit < 8; ++bit)
-         {
-            value = (value & 1) ? (0xedb88320u ^ (value >> 1)) : (value >> 1);
-         }
-         entries[i] = value;
-      }
-      return entries;
-   }();
-   uint32_t crc = 0xffffffffu;
-   for (const uint8_t byte : bytes)
-   {
-      crc = table[(crc ^ byte) & 0xff] ^ (crc >> 8);
-   }
-   return crc ^ 0xffffffffu;
-}
 
 void put16(Bytes& out, uint16_t value)
 {
