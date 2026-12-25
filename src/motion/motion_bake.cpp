@@ -20,6 +20,13 @@ constexpr double cleanLoopMismatch = 0.15;
 // A full cycle comes about twice as late as a half one; a deeper valley must be clearly deeper.
 constexpr double fullCycleReach = 2.3;
 constexpr double deeperValley = 0.8;
+// A pose kept this closely (in torso lengths) for at least this long is held: the person stands.
+constexpr double heldMismatch = 0.03;
+constexpr double shortestHoldSeconds = 0.15;
+// A cycle has gone this share of the way to its farthest pose before it can return.
+constexpr double leftStartShare = 0.5;
+// The mismatch given when there is no cycle: far from clean.
+constexpr double noCycleMismatch = 1.0;
 
 constexpr Joint loopJoints[] = {
    Joint::HeadTop,
@@ -108,10 +115,7 @@ bool staysAtSetup(const std::vector<Vec2>& offsets, double tolerance)
 template <typename Value>
 void keyReduced(Keys<Value>& keys, const std::vector<Value>& values, double tolerance)
 {
-   for (const int frame : framesToKeep(std::span<const Value>(values), tolerance))
-   {
-      setKey(keys, frame, values[static_cast<size_t>(frame)]);
-   }
+   keys = easedKeys(std::span<const Value>(values), tolerance);
 }
 
 // Elbows and knees switch sides at once, so their keys hold until the next one.
@@ -186,7 +190,7 @@ Animation bakeMotion(const Rig& rig, const RetargetPlan& plan, const BodyTrack& 
    animation.frameCount = settings.isLoop ? lastFrame : lastFrame + 1;
    animation.loopMode = settings.isLoop ? LoopMode::Loop : LoopMode::Once;
 
-   Samples samples = sampleClip(rig, plan, track, settings.framesPerSecond, lastFrame);
+   Samples samples = sampleClip(rig, plan, inScene(track), settings.framesPerSecond, lastFrame);
    if (settings.isLoop)
    {
       closeLoop(samples);
@@ -198,16 +202,47 @@ Animation bakeMotion(const Rig& rig, const RetargetPlan& plan, const BodyTrack& 
 LoopMatch findLoop(const BodyTrack& track, double startSeconds, double endSeconds)
 {
    const double torso = std::max(measureBody(track).torso, 1.0);
-   const std::vector<Vec2> start = poseShape(bodyAt(track, startSeconds), torso);
    const double step = 1.0 / track.framesPerSecond;
-   std::vector<LoopMatch> candidates;
-   for (double t = startSeconds + shortestLoopSeconds; t <= endSeconds + step * 0.5; t += step)
+   const auto shapeAt = [&](double t) { return poseShape(bodyAt(track, t), torso); };
+
+   // a held first pose: start where the person sets off
+   const std::vector<Vec2> first = shapeAt(startSeconds);
+   double moving = startSeconds;
+   while ((moving + step <= endSeconds) && (shapeDistance(first, shapeAt(moving + step)) < heldMismatch))
    {
-      candidates.push_back({std::min(t, endSeconds), shapeDistance(start, poseShape(bodyAt(track, t), torso))});
+      moving += step;
+   }
+   if (moving - startSeconds >= shortestHoldSeconds)
+   {
+      startSeconds = moving;
+   }
+
+   const std::vector<Vec2> start = shapeAt(startSeconds);
+   std::vector<LoopMatch> moments;
+   for (double t = startSeconds + step; t <= endSeconds + step * 0.5; t += step)
+   {
+      const double seconds = std::min(t, endSeconds);
+      moments.push_back({startSeconds, seconds, shapeDistance(start, shapeAt(seconds))});
+   }
+   const double farthest = moments.empty() ? 0.0 : std::ranges::max_element(moments, {}, &LoopMatch::mismatch)->mismatch;
+   if (farthest < heldMismatch)
+   {
+      return {startSeconds, endSeconds, noCycleMismatch, false};
+   }
+   // the cycle returns only after it has gone at least halfway to its farthest pose
+   std::vector<LoopMatch> candidates;
+   bool hasLeftStart = false;
+   for (const LoopMatch& moment : moments)
+   {
+      hasLeftStart = hasLeftStart || (moment.mismatch > farthest * leftStartShare);
+      if (hasLeftStart && (moment.endSeconds >= startSeconds + shortestLoopSeconds))
+      {
+         candidates.push_back(moment);
+      }
    }
    if (candidates.empty())
    {
-      return {endSeconds, 0};
+      return {startSeconds, endSeconds, noCycleMismatch, false};
    }
    // Valleys of the mismatch are moments that look like the start. The first clean one may be
    // half a walk cycle (the other leg in front looks much alike from the side): a clearly deeper

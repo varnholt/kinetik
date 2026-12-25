@@ -15,6 +15,9 @@
 #include "editor/theme.h"
 #include "editor/viewport_panel.h"
 #include "editor/widgets.h"
+#include "io/layered_file.h"
+#include "io/spine_skeleton_file.h"
+#include "io/utf8_path.h"
 
 namespace
 {
@@ -34,7 +37,7 @@ std::vector<std::filesystem::path> splitPaths(const std::string& text)
       const size_t end = std::min(text.find(';', start), text.size());
       if (end > start)
       {
-         paths.emplace_back(reinterpret_cast<const char8_t*>(text.substr(start, end - start).c_str()));
+         paths.push_back(utf8Path(text.substr(start, end - start)));
       }
       start = end + 1;
    }
@@ -108,6 +111,12 @@ void Editor::addParts(const std::vector<std::filesystem::path>& files, Vec2 cent
       std::string name;
       Image image;
    };
+   // Layered drawings bring their layers in place, as File > Import layers does.
+   const std::vector<std::filesystem::path> layered = filesOfKinds(files, layeredFileKinds());
+   for (const std::filesystem::path& file : layered)
+   {
+      importLayeredFile(file);
+   }
    std::vector<Added> added;
    for (const std::filesystem::path& file : filesOfKinds(files, partImageKinds()))
    {
@@ -119,7 +128,12 @@ void Editor::addParts(const std::vector<std::filesystem::path>& files, Vec2 cent
    }
    if (added.empty())
    {
-      showError("No PNG image could be read there");
+      if (layered.empty())
+      {
+         showError(
+            "No PNG image could be read there. Photoshop and Aseprite files come in with File > Import layers from Photoshop or Aseprite"
+         );
+      }
       return;
    }
    if (!hasProject())
@@ -160,6 +174,7 @@ void Editor::addParts(const std::vector<std::filesystem::path>& files, Vec2 cent
       }
    );
    selectPart(last);
+   _viewportPanel->requestFit();  // the new parts are often laid out past the stage's edges
    showStatus(
       "Added " + std::to_string(added.size()) + ((added.size() == 1) ? " part" : " parts") +
       ". Drag the dot to the joint, then drop the part onto the one it hangs from."
@@ -173,11 +188,9 @@ void Editor::chooseImagesToAdd()
       _rigPathRequest = RigPathRequest::AddImages;
       return;
    }
-   const std::vector<std::filesystem::path> files = askForFilesToOpen(FileChoice::PartImages);
-   if (!files.empty())
-   {
-      addParts(files, _viewportPanel->partDropPoint());
-   }
+   askForFilesToOpen(
+      FileChoice::PartImages, [this](const std::vector<std::filesystem::path>& files) { addParts(files, _viewportPanel->partDropPoint()); }
+   );
 }
 
 Vec2 Editor::stageMiddle()
@@ -191,7 +204,7 @@ void Editor::newCharacter()
    setProject(Project::create(untitled, std::string(newCharacterName) + skeletonExtension));
    _isUntitled = true;
    toggleRigMode();
-   showStatus("New character: drop your part images onto the stage, or click Add images");
+   showStatus("New character: drop your part images onto the stage, or click Add images as parts");
 }
 
 void Editor::chooseCharacterLocation()
@@ -229,12 +242,22 @@ void Editor::saveCharacterAs(const std::filesystem::path& skeleton)
    {
       file /= std::string(newCharacterName) + skeletonExtension;
    }
-   if (file.extension() != skeletonExtension)
+   // A .skel name saves Spine's binary format; any other name gets the JSON extension.
+   if ((file.extension() != skeletonExtension) && !isSpineBinaryFile(file))
    {
       file += skeletonExtension;
    }
    const std::filesystem::path projectFile = file.parent_path() / (file.stem().string() + projectExtension);
    _project->moveTo(projectFile, file.filename().string());
+   // Undo must not take back what the move changed: the paths are relative to the new place now.
+   _history.changeEverySnapshot(
+      [this](DocumentSnapshot& step)
+      {
+         step.layerSource.file = _project->settings.layerSource.file;
+         step.settings.pixel.palette = _project->settings.pixel.palette;
+         step.settings.exports.sheetName = _project->settings.exports.sheetName;
+      }
+   );
    _isUntitled = false;
    saveProject();
    rememberRecentFile(_project->projectFile().string());
@@ -256,7 +279,7 @@ void Editor::drawRigPathPopup()
       return;
    }
    const bool isAddingImages = _rigPathRequest == RigPathRequest::AddImages;
-   const char* title = isAddingImages ? "Add images" : saveTitle();
+   const char* title = isAddingImages ? "Add images as parts" : saveTitle();
    if (!ImGui::IsPopupOpen(title))
    {
       ImGui::OpenPopup(title);
@@ -328,7 +351,7 @@ void Editor::deleteSelectedRigItem()
 void Editor::toggleSelectedLimbEnd()
 {
    const int bone = _selectedBone;
-   const std::string& name = rig().bones[bone].name;
+   const std::string name = rig().bones[bone].name;  // a copy: marking adds bones, which moves the list
    if (limbEndConstraint(rig(), bone) >= 0)
    {
       editRig("unmark hand or foot", [&] { unmarkLimbEnd(*_project, bone); });
@@ -361,7 +384,9 @@ void Editor::registerRigCommands()
    };
 
    addCommand("Rig mode: build the character from images", "R", ImGuiKey_R, [this] { toggleRigMode(); }, hasProjectCheck);
-   addCommand("New character", "Ctrl+N", ImGuiMod_Ctrl | ImGuiKey_N, [this] { newCharacter(); }, [] { return true; });
+   addCommand(
+      "New character", "Ctrl+N", ImGuiMod_Ctrl | ImGuiKey_N, [this] { closeProjectThen([this] { newCharacter(); }); }, [] { return true; }
+   );
    addCommand("Add images as parts...", "", 0, [this] { chooseImagesToAdd(); }, hasProjectCheck);
    addCommand(
       "Arrange tool (move parts, their joints and bones)",

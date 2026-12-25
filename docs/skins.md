@@ -1,6 +1,6 @@
 # Skins
 
-![One click on phase2 in the Skins list: the dragon gets glowing cracks](media/clips/skins.gif)
+![The dragon's idle in the default skin, then in the phase2 skin with glowing cracks](media/clips/skins.gif)
 
 A skin swaps a whole set of parts at once: an outfit, a team colour, a variant.
 

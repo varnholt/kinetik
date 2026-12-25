@@ -6,7 +6,7 @@ Stand in front of your webcam and the character copies you as you move. Record, 
 become keys. It is [motion from video](motion-from-video.md) without filming first, and it
 records like [act it out](act-it-out.md).
 
-- Pick an animation, then click the camera button above the animations list (or **Animation >
+- Pick an animation, then click the video camera button, the second one above the animations list (or **Animation >
   Live camera...**).
 - The window shows what the camera sees, with the joints found. The character on the stage takes
   your pose.

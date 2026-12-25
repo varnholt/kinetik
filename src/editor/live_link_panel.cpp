@@ -159,8 +159,8 @@ void LiveLinkPanel::runAgentTool(Editor& editor, const LinkToolRequest& request)
 void LiveLinkPanel::drawStatusButton(Editor& editor)
 {
    const std::string label = isOn() ? connectedText(_server.clientNames().size()) : "Live link off";
-   ImGui::PushStyleColor(ImGuiCol_Button, ImVec4{0, 0, 0, 0});
-   ImGui::PushStyleColor(ImGuiCol_Text, isOn() ? theme::success : theme::textDim);
+   ImGui::PushStyleColor(ImGuiCol_Button, theme::transparent);
+   ImGui::PushStyleColor(ImGuiCol_Text, isOn() ? theme::colors().success : theme::colors().textDim);
    if (ImGui::SmallButton((std::string(ICON_FA_TOWER_BROADCAST "  ") + label + "##live link button").c_str()))
    {
       ImGui::OpenPopup(popupId);
@@ -179,7 +179,7 @@ void LiveLinkPanel::drawPopup(Editor& editor)
    ImGui::PushTextWrapPos(theme::px(popupWidth));
    ui::heading("Live link");
    bool isLinkOn = isOn();
-   if (ImGui::Checkbox("Send my edits to running games", &isLinkOn))
+   if (ImGui::Checkbox("Send edits to running games", &isLinkOn))
    {
       setOn(editor, isLinkOn);
    }

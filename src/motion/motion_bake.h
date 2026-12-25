@@ -22,12 +22,16 @@ struct BakeSettings
 // bones the plan drives, keeping only the keys `detail` asks for.
 Animation bakeMotion(const Rig& rig, const RetargetPlan& plan, const BodyTrack& track, const BakeSettings& settings);
 
-// Where a clip starting at `startSeconds` best returns to its first pose, searched up to
-// `endSeconds`: the length of one cycle of a walk, run or idle.
+// One cycle of a walk, run or idle in a clip, searched from `startSeconds` up to `endSeconds`.
+// When the person holds the first pose for a moment (stands still before setting off), the
+// cycle starts where they move, so the loop does not stop at every turn. The cycle ends where
+// the clip best returns to its first pose after leaving it.
 struct LoopMatch
 {
+   double startSeconds = 0;
    double endSeconds = 0;
-   double mismatch = 0;  // how far the poses differ, in torso lengths: below 0.1 loops cleanly
+   double mismatch = 0;  // how far the poses differ, in torso lengths: below 0.15 loops cleanly
+   bool hasMove = true;  // false: the person hardly moves after the start, there is no cycle
 };
 
 LoopMatch findLoop(const BodyTrack& track, double startSeconds, double endSeconds);

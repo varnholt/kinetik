@@ -24,6 +24,7 @@
 #include "editor/live_link_panel.h"
 #include "editor/pixel_panel.h"
 #include "editor/scripted_mouse.h"
+#include "editor/viewport_panel.h"
 #include "exporters/exporter_registry.h"
 #include "layered_fixtures.h"
 
@@ -115,7 +116,7 @@ void testImporters(const Check& check, Editor& editor)
    check(importers.forFile("walk.mp4", true) != nullptr, "a video opens Motion from video in a project");
    check(importers.forFile("arm.png", true) == nullptr, "images come in together when dropped, not one by one");
 
-   const auto folder = std::filesystem::temp_directory_path() / "kinetik_tests" / "importers";
+   const auto folder = testTempRoot() / "importers";
    std::filesystem::remove_all(folder);
    std::filesystem::create_directories(folder / "parts");
    for (const char* name : {"parts/b.png", "parts/a.PNG", "parts/notes.txt", "head.png"})
@@ -127,6 +128,20 @@ void testImporters(const Check& check, Editor& editor)
       (files.size() == 3) && (files[0].filename() == "a.PNG") && (files[1].filename() == "b.png") && (files[2].filename() == "head.png"),
       "a folder stands for its images in name order"
    );
+}
+
+void testStageMenusNameCommands(const Check& check, const Editor& editor)
+{
+   for (const bool isRigMode : {false, true})
+   {
+      for (const char* command : ViewportPanel::stageMenuCommands(isRigMode))
+      {
+         if (command != nullptr)
+         {
+            check(editor.findCommand(command) != nullptr, std::string("the stage menu's ") + command + " is a command");
+         }
+      }
+   }
 }
 
 void testCopyAnimationsCommand(const Check& check, const Editor& editor)
@@ -362,7 +377,7 @@ void testLiveCameraRecording(const Check& check, Editor& editor)
 // parts on the suggested bones, as one step that undo takes back.
 void testAutoRigCommands(const Check& check)
 {
-   const auto folder = std::filesystem::temp_directory_path() / "kinetik_tests" / "auto_rig_editor";
+   const auto folder = testTempRoot() / "auto_rig_editor";
    std::filesystem::remove_all(folder);
    std::filesystem::create_directories(folder);
    Image picture(40, 120);
@@ -453,6 +468,75 @@ void testExportRunsInTheBackground(const Check& check)
    check(editor.statusMessage().starts_with("Export cancelled"), "the status bar says the export was cancelled");
 }
 
+// Opening another project asks first when the open one has unsaved changes: Cancel keeps it,
+// Discard opens the other, Save saves first.
+void testAskBeforeLosingChanges(const Check& check)
+{
+   const auto folder = emptyTestFolder("unsaved_changes");
+   const std::filesystem::path example = std::filesystem::path(EXAMPLE_PROJECT_FILE).parent_path().parent_path();
+   std::filesystem::copy(example, folder, std::filesystem::copy_options::recursive);
+   const auto projectFile = folder / "spine" / std::filesystem::path(EXAMPLE_PROJECT_FILE).filename();
+   Editor editor(folder);
+   editor.openProject(projectFile);
+   bool isClosed = false;
+   editor.closeProjectThen([&] { isClosed = true; });
+   check(isClosed && !editor.isAskingAboutUnsavedChanges(), "with nothing unsaved the project closes without a question");
+
+   editor.edit("rename", [&] { renamePart(editor.project().spine.rig, 0, "renamed_part"); });
+   editor.openFile(EXAMPLE_PROJECT_FILE);
+   check(editor.isAskingAboutUnsavedChanges(), "opening another project asks about the unsaved changes");
+   editor.answerUnsavedChanges(UnsavedChangesAnswer::Cancel);
+   check(
+      !editor.isAskingAboutUnsavedChanges() && (editor.project().projectFile() == projectFile) && editor.hasUnsavedChanges(),
+      "Cancel keeps the project open with its changes"
+   );
+
+   isClosed = false;
+   editor.closeProjectThen([&] { isClosed = true; });
+   editor.answerUnsavedChanges(UnsavedChangesAnswer::Save);
+   check(isClosed && !editor.hasUnsavedChanges(), "Save saves, then goes on");
+   Editor reopened(folder);
+   reopened.openProject(projectFile);
+   check(reopened.hasProject() && (reopened.rig().findSlot("renamed_part") >= 0), "the saved project holds the change");
+
+   editor.edit("rename again", [&] { renamePart(editor.project().spine.rig, 0, "other_name"); });
+   editor.openFile(EXAMPLE_PROJECT_FILE);
+   editor.answerUnsavedChanges(UnsavedChangesAnswer::Discard);
+   check(editor.project().projectFile() == std::filesystem::path(EXAMPLE_PROJECT_FILE), "Discard opens the other project");
+}
+
+// Changes to the project settings mark the project unsaved and can be undone; Save writes them.
+void testSettingsChangesAreUndoable(const Check& check)
+{
+   const auto folder = emptyTestFolder("settings_undo");
+   const std::filesystem::path example = std::filesystem::path(EXAMPLE_PROJECT_FILE).parent_path().parent_path();
+   std::filesystem::copy(example, folder, std::filesystem::copy_options::recursive);
+   const auto projectFile = folder / "spine" / std::filesystem::path(EXAMPLE_PROJECT_FILE).filename();
+   Editor editor(folder);
+   editor.openProject(projectFile);
+   ProjectSettings& settings = editor.project().settings;
+   const std::string folderBefore = settings.exports.folder;
+   editor.editSettings("export folder", [&] { settings.exports.folder = "elsewhere"; });
+   check(editor.hasUnsavedChanges(), "changing the export settings marks the project unsaved");
+   editor.editSettings("reference sheet", [&] { settings.reference.sheet = "game.png"; });
+   editor.undo();
+   check(settings.reference.sheet.empty() || (settings.reference.sheet != "game.png"), "undo takes the reference sheet back");
+   check(settings.exports.folder == "elsewhere", "and keeps the earlier change");
+   editor.undo();
+   check(settings.exports.folder == folderBefore, "undo takes the export folder back");
+   editor.redo();
+   check(settings.exports.folder == "elsewhere", "redo makes the change again");
+   editor.saveProject();
+   Editor reopened(folder);
+   reopened.openProject(projectFile);
+   check(reopened.hasProject() && (reopened.project().settings.exports.folder == "elsewhere"), "Save writes the changed settings");
+
+   editor.edit("rename", [&] { renamePart(editor.project().spine.rig, 0, "renamed_part"); });
+   editor.saveCharacterAs(folder / "copy" / "hero.json");
+   editor.undo();
+   check(editor.project().settings.exports.sheetName == "hero", "undo after Save As keeps the new sheet name");
+}
+
 // The Export dialog can write just the animations the artist ticks.
 void testExportOnlyChosenAnimations(const Check& check)
 {
@@ -516,6 +600,30 @@ void testRenamedPartKeepsColorKeys(const Check& check)
    const Animation& animation = reopened.project().spine.animations[0];
    const int slot = reopened.rig().findSlot("renamed_part");
    check((slot >= 0) && animation.colors.contains(slot) && !animation.colors.at(slot).empty(), "a renamed part keeps its colour keys");
+}
+
+// Picking a part's tint black while animating keys it on the frame, with the light colour, as
+// Spine keys both; turning tint black off drops its keys.
+void testTintBlackIsKeyed(const Check& check)
+{
+   Editor editor(emptyTestFolder("tint_black"));
+   editor.openProject(EXAMPLE_PROJECT_FILE);
+   editor.selectAnimation(0);
+   editor.setFrame(3);
+   editor.setSlotTintBlack(0, true);
+   editor.beginEdit("change tint black");
+   editor.applySlotDarkColor(0, Color{1, 0, 0, 1});
+   Animation& animation = editor.project().spine.animations[0];
+   check(animation.darkColors.contains(0) && (findKey(animation.darkColors[0], 3) != nullptr), "a picked tint black is keyed on the frame");
+   check(animation.colors.contains(0) && (findKey(animation.colors[0], 3) != nullptr), "the light colour is keyed with it");
+   check(editor.pose().darkColors[0] == Color{1, 0, 0, 1}, "the frame shows the keyed tint black");
+   editor.undo();
+   check(!editor.project().spine.animations[0].darkColors.contains(0), "undo takes the tint black key back");
+   editor.applySlotDarkColor(0, Color{0, 1, 0, 1});
+   editor.setSlotTintBlack(0, false);
+   check(
+      !editor.project().spine.animations[0].darkColors.contains(0) && !editor.rig().slots[0].dark, "turning tint black off drops its keys"
+   );
 }
 
 // Save as writes the character with its images to a new place, and goes on there.
@@ -614,6 +722,14 @@ void testSettingsAreRemembered(const Check& check)
    check((next.recentFiles().size() == 1), "the recent files are kept in the settings folder");
    next.clearRecentFiles();
    check(Editor(folder).recentFiles().empty(), "a cleared list of recent files stays cleared");
+
+   // Settings folders of earlier versions keep the recent files in a list of their own.
+   const auto older = emptyTestFolder("editor_settings_older");
+   std::ofstream(older / "kinetik_recent.txt") << EXAMPLE_PROJECT_FILE << '\n' << (older / "gone.kinetik.json").string() << '\n';
+   check(
+      Editor(older).recentFiles() == std::vector<std::string>{EXAMPLE_PROJECT_FILE},
+      "the recent files of an earlier version are taken over, without the files that are gone"
+   );
 }
 
 // Information fades from the status bar; an error stays until it is dismissed or replaced.
@@ -684,13 +800,17 @@ void testEditor(const Check& check)
    testExportOnlyChosenAnimations(check);
    testShownSkinIsRemembered(check);
    testRenamedPartKeepsColorKeys(check);
+   testTintBlackIsKeyed(check);
    testSaveAs(check);
+   testSettingsChangesAreUndoable(check);
+   testAskBeforeLosingChanges(check);
    testNewCharacterHasNeutralSettings(check);
    testExampleStaysUnchanged(check);
    Editor editor(emptyTestFolder("editor"));
    testEditorShortcuts(check, editor);
    testImporters(check, editor);
    testCopyAnimationsCommand(check, editor);
+   testStageMenusNameCommands(check, editor);
    testLiveLinkSendsEdits(check, editor);
    testActOutRecording(check, editor);
    testLiveCameraRecording(check, editor);

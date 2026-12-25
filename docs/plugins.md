@@ -2,7 +2,9 @@
 
 ![Three example scripts in the Plugins panel, one of them showing its own panel](media/plugins.png)
 
-Plugins add export formats, importers, panels and commands to Kinetik.
+Plugins add export formats, importers, panels and commands to Kinetik. Both scripts and compiled
+add-ons can key bones, part images and colours, fire events, and add animations, skins and
+events, each change one undo step.
 
 - Put `.lua` scripts or compiled add-ons into your plugin folder, or into a `plugins` folder next
   to the project.

@@ -114,11 +114,13 @@ void readExports(const Json& j, ExportSettings& e)
    e.spriteFrames = j.value("sprite_frames", e.spriteFrames);
    e.largeFrames = j.value("large_frames", e.largeFrames);
    e.spineRuntime = j.value("spine_runtime", e.spineRuntime);
+   e.spineVersion = j.value("spine_version", e.spineVersion);
    e.pngSequences = j.value("png_sequences", e.pngSequences);
    e.videos = j.value("videos", e.videos);
    e.gifScale = j.value("gif_scale", e.gifScale);
    e.smoothScale = j.value("smooth_scale", e.smoothScale);
    e.videoFormat = j.value("video_format", e.videoFormat);
+   e.videoSeconds = j.value("video_seconds", e.videoSeconds);
    readAtlas(j.value("atlas", Json::object()), e.atlas);
    e.pluginFormats = j.value("plugin_formats", e.pluginFormats);
    if (j.contains("gif_background"))
@@ -143,12 +145,14 @@ Json writeExports(const ExportSettings& e)
       {"sprite_frames", e.spriteFrames},
       {"large_frames", e.largeFrames},
       {"spine_runtime", e.spineRuntime},
+      {"spine_version", e.spineVersion},
       {"png_sequences", e.pngSequences},
       {"videos", e.videos},
       {"gif_scale", e.gifScale},
       {"gif_background", toHexColor(e.gifBackground)},
       {"smooth_scale", e.smoothScale},
       {"video_format", e.videoFormat},
+      {"video_seconds", e.videoSeconds},
       {"atlas", writeAtlas(e.atlas)},
    };
    if (!e.pluginFormats.empty())
@@ -263,6 +267,7 @@ std::optional<ProjectSettings> loadProjectSettings(const std::filesystem::path& 
    s.layerSource = readLayerSource(j.value("layers", Json::object()));
    s.poses = j.value("poses", Json::array());
    s.mixes = j.value("mixes", Json::array());
+   s.meshDetails = j.value("mesh_details", s.meshDetails);
    return s;
 }
 
@@ -289,6 +294,7 @@ nlohmann::ordered_json toJson(const ProjectSettings& s)
    }
    j["poses"] = s.poses;
    j["mixes"] = s.mixes;
+   j["mesh_details"] = s.meshDetails;
    return j;
 }
 

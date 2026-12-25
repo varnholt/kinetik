@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <vector>
 
 #include "core/animation_mixer.h"
@@ -61,6 +62,8 @@ private:
    void drawTrack(Editor& editor, const MixTrack& track, size_t index);
    void saveGif(Editor& editor, const MixSetup& mix);
    void advance(Editor& editor, const MixSetup& mix);
+   // The pose of `mix` at the current time, the sway carried on from the poses shown before.
+   Pose mixPose(Editor& editor, const MixSetup& mix);
 
    size_t _selectedMix = 0;
    bool _isTabSelectRequested = false;
@@ -70,6 +73,11 @@ private:
    bool _isPlaying = false;
    Texture _sprite{Texture::Filter::Pixelated};
    Texture _smoothArt;
+
+   // Plays the mix shown, with its sway, until the mix or the character changes or it starts over.
+   std::optional<MixPlayer> _player;
+   std::vector<MixTrack> _playerTracks;
+   uint64_t _playerRevision = 0;
 
    // What the stage was last rendered for: the mix, its time, the edit, the skin, the kind of art,
    // the sprite cell and the size of the stage.

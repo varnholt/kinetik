@@ -46,8 +46,5 @@ private:
 // The images that become parts: PNG.
 const std::vector<std::string>& partImageKinds();
 
-// True when the extension of `file` is one of `kinds` (lower case, with the dot), in any case.
-bool hasFileKind(const std::filesystem::path& file, const std::vector<std::string>& kinds);
-
 // The files among `files` of one of `kinds`; a folder stands for those files in it, in name order.
 std::vector<std::filesystem::path> filesOfKinds(const std::vector<std::filesystem::path>& files, const std::vector<std::string>& kinds);

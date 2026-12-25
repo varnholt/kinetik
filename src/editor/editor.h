@@ -61,10 +61,18 @@ struct RenderedFrame
    Texture spriteTexture{Texture::Filter::Pixelated};
 };
 
+// What the artist answers when unsaved changes would be lost.
+enum class UnsavedChangesAnswer
+{
+   Save,
+   Discard,
+   Cancel
+};
+
 class Editor
 {
 public:
-   // `settingsFolder` holds the recent files and the user settings; empty: the working folder.
+   // `settingsFolder` holds the user settings, with the recent files; empty: the working folder.
    explicit Editor(std::filesystem::path settingsFolder = {});
    ~Editor();
 
@@ -91,6 +99,9 @@ public:
    void importLayeredFile(const std::filesystem::path& path);
    void chooseLayeredFileToImport();
    void saveProject();
+   // Saves without a message; a project that has no place yet gets one as Save gives it. The
+   // browser page saves this way while the artist works, so the work is still there after a reload.
+   void saveQuietly();
    // Exports every animation with the last settings, on a thread of its own unless a script
    // format is chosen; the status bar shows how far it got.
    void exportAll();
@@ -114,7 +125,7 @@ public:
    }
    const std::vector<std::string>& recentFiles() const
    {
-      return _recentFiles;
+      return _userSettings.recentFiles;
    }
    void clearRecentFiles();
    // Where the user settings and the recent files are kept.
@@ -130,6 +141,14 @@ public:
    {
       return hasProject() && (_revision != _savedRevision);
    }
+   // Runs `closing`, which closes or replaces the open project, at once when nothing is unsaved;
+   // otherwise asks Save, Discard or Cancel first, and runs it unless the answer is Cancel.
+   void closeProjectThen(std::function<void()> closing);
+   bool isAskingAboutUnsavedChanges() const
+   {
+      return static_cast<bool>(_afterUnsavedChanges);
+   }
+   void answerUnsavedChanges(UnsavedChangesAnswer answer);
 
    // What the editor remembers between sessions; call saveUserSettings() after changing it.
    const UserSettings& userSettings() const
@@ -141,6 +160,12 @@ public:
       return _userSettings;
    }
    void saveUserSettings() const;
+   // How the editor looks; setting it keeps it in the user settings at once.
+   const Appearance& appearance() const
+   {
+      return _userSettings.appearance;
+   }
+   void setAppearance(const Appearance& appearance);
 
    // --- document (document.cpp) ------------------------------------------------------------------
    bool hasProject() const
@@ -210,6 +235,15 @@ public:
    // Drops unkeyed changes: the stage shows the keys again.
    void dropUnkeyedPose();
    void setAttachment(int slot, const AttachmentName& name);
+
+   // The sequence picture `slot` shows (as the shown skin has it), or null.
+   const RegionAttachment* shownSequence(int slot);
+   // The sequence key in effect at the current frame for `slot`'s shown sequence picture: the
+   // key at or before it, else holding the image shown.
+   SequenceKey currentSequenceKey(int slot);
+   // Animating: keys `key` on the current frame. In Rig mode: makes `key.index` the image shown
+   // without animation.
+   void setSequenceKey(int slot, const SequenceKey& key);
    // Keys an IK change like a pose change: on this frame (auto key), unkeyed (press K), or the setup.
    void setIkValue(int constraint, const IkValue& value);
 
@@ -230,6 +264,11 @@ public:
    void setSlotColor(int slot, const Color& color);
    // The same without an undo step, for a colour picker that recorded one with beginEdit.
    void applySlotColor(int slot, const Color& color);
+   // Keys a slot's tint black (the colour its black pixels take; RGB) the same way, without an
+   // undo step. In an animation the light colour is keyed on the same frame, as Spine keys both.
+   void applySlotDarkColor(int slot, const Color& color);
+   // Turns a slot's tint black on (black: no change yet) or off; off drops its tint black keys.
+   void setSlotTintBlack(int slot, bool isOn);
    // How the slot's part is laid over the parts behind it (part of the rig, not keyed).
    void setSlotBlend(int slot, BlendMode blend);
    // Keys the draw order on this frame, or makes it the setup order (that renumbers the slots).
@@ -247,11 +286,25 @@ public:
    // Changes a hitbox's corners while it is dragged; the drag records its undo step (beginEdit).
    void setHitboxCorners(int slot, const std::string& name, const std::vector<Vec2>& corners);
 
+   // --- transform constraints (transform_commands.cpp) -------------------------------------------
+   // Keys a transform constraint's mixes like a pose change: on this frame (auto key), unkeyed
+   // (press K), or the setup.
+   void setTransformMix(int constraint, const TransformMix& mix);
+   // Changes what a transform constraint copies and how (mode, offsets): a rig change, never keyed.
+   void setTransformConstraint(int constraint, const TransformConstraintData& data);
+   // Makes the selected bone copy `target`'s rotation, position, scale and shear. It stays where it
+   // is and follows the target's changes from there.
+   void copyTransformToSelectedBone(int target);
+   void stopCopyingTransform(int constraint);
+   // The transform constraint that moves the selected bone, or -1.
+   int selectedTransformConstraint() const;
+   // True if the selected bone can copy `target`: another bone that is not below it.
+   bool canSelectedBoneCopy(int target) const;
+
    // --- paths (path_commands.cpp) ---------------------------------------------------------------
    // Keys a path constraint's position, spacing or mixes like a pose change: on this frame (auto
-   // key), unkeyed (press K), or the setup.
-   void setPathValue(int constraint, const PathValue& value);
-   // The same without an undo step, for a slider that recorded one with beginEdit.
+   // key), unkeyed (press K), or the setup. Without an undo step, for a slider that recorded one
+   // with beginEdit.
    void applyPathValue(int constraint, const PathValue& value);
    // The path constraint that moves the selected bone, or -1.
    int selectedPathConstraint() const;
@@ -274,6 +327,13 @@ public:
    void editMixes(const std::string& label, const std::function<void()>& change);
    // The project differs from the saved file, but nothing visible in the frames changed.
    void markUnsaved();
+   // Runs `change` to the project settings (pixel conversion, export, reference sheet) as one
+   // undoable step, and marks the project unsaved.
+   void editSettings(const std::string& label, const std::function<void()>& change);
+   // Widgets that change the project settings in place sit between these two. Each change becomes
+   // one undoable step once no widget is held, so typing a name or dragging a slider is one step.
+   void beginSettingsWidgets();
+   void endSettingsWidgets(const std::string& label);
    // Counts every change to the project, saved or not; the live link sends it on when it moves.
    uint64_t revision() const
    {
@@ -465,12 +525,25 @@ public:
    void makePickedPartBend();
    void makePickedPartRigid();
    void autoWeightPickedPart();
+   // The bones the picked mesh follows: binding one (its weight starts at 0) and unbinding one
+   // (its share goes to the other bones), each one undoable step.
+   void bindBoneToPickedMesh(int bone);
+   void unbindBoneFromPickedMesh(int bone);
+   // Sets the weight of `bone` on `points` of the picked mesh as one undoable step; the other
+   // bones share the rest.
+   void setWeightOnPickedMesh(const std::vector<int>& points, int bone, double weight);
+   // The bone the weight brush paints on the picked mesh: the chosen one if the mesh is bound to it,
+   // else the part's own bone or the mesh's first bone.
+   int brushBone();
+   // The mesh tool's chosen points on the picked mesh; empty when they belong to another part.
+   std::vector<int> selectedMeshPoints();
+   void selectMeshPoints(std::vector<int> points);
    // Changes the picked part's mesh within a gesture whose undo step `beginEdit` has recorded;
    // deform keys and linked meshes follow.
    void changePickedMesh(const std::function<void(Mesh&)>& change);
-   // Pushes mesh points on the frame shown: keyed (auto key), unkeyed until K, like a pose change.
-   // The drag that does it records the undo step (beginEdit).
-   void pushMeshPoints(const DeformTarget& target, const VertexOffsets& offsets);
+   // Pushes the points of a mesh or path on the frame shown: keyed (auto key), unkeyed until K,
+   // like a pose change. The drag that does it records the undo step (beginEdit).
+   void pushPoints(const DeformTarget& target, const VertexOffsets& offsets);
 
    // Adds PNG files, and the PNGs in folders, as parts around `centre` (rig space).
    void addParts(const std::vector<std::filesystem::path>& files, Vec2 centre);
@@ -498,7 +571,7 @@ private:
    }
 
    bool isContextActive(CommandContext context) const;
-   std::vector<std::string> loadRecentFiles() const;
+   void forgetMissingRecentFiles();
    void addBuiltInPanels();
    void buildMainMenu();  // in editor_commands.cpp
    void registerCommands();
@@ -515,6 +588,8 @@ private:
    // Opens the project of an earlier import of `drawing`, or starts one; true when started.
    bool ensureProjectFor(const std::filesystem::path& drawing);
    void chooseCharacterLocation();
+   // Writes the project where it is; false, with the reason shown, when that fails.
+   bool writeProject();
    void drawRigPathPopup();
    const char* saveTitle() const;  // of the popup asking where to save
    void deleteSelectedRigItem();
@@ -533,6 +608,7 @@ private:
    void buildDefaultLayout(ImGuiID dockspace);
    float tabNamesWidth(DockPlace place) const;
    void drawOpenPopup();
+   void drawUnsavedChangesPopup();
    void drawStatusBar();
    void drawWelcome();
    void drawRecentFileRow(const std::string& file, float width);
@@ -546,6 +622,10 @@ private:
    void drawExamples(float width);
    void dropStaleFrameCache();
    void restoreSnapshot(DocumentSnapshot snapshot);
+   SettingsSnapshot settingsSnapshot() const;
+   void restoreSettings(SettingsSnapshot settings);
+   // Marks the project unsaved after its settings changed from `before`, and draws again if the sprites change.
+   void settingsChanged(const SettingsSnapshot& before);
    DocumentSnapshot snapshot(const std::string& label) const;
    void invalidateRenders();
    void invalidateCurrentFrame();
@@ -561,7 +641,9 @@ private:
    bool _isShownPoseValid = false;
 
    History _history;
-   bool _isEditingAsOne = false;  // inside editAsOne: its edits record no undo steps of their own
+   bool _isEditingAsOne = false;
+   std::optional<SettingsSnapshot>
+      _settingsBeforeWidgets;  // held while a settings widget is in use  // inside editAsOne: its edits record no undo steps of their own
    uint64_t _revision = 1;
    uint64_t _savedRevision = 1;
    uint64_t _renderRevision = 1;  // what the cached frames were rendered from
@@ -596,10 +678,11 @@ private:
    std::string _status;
    StatusLog _statusLog;
    bool _openRequested = false;
+   std::function<void()> _afterUnsavedChanges;  // waits for the answer about unsaved changes
+   bool _isUnsavedChangesPopupRequested = false;
    char _openPath[1024] = {};
    std::filesystem::path _settingsFolder;
    UserSettings _userSettings;
-   std::vector<std::string> _recentFiles;
    bool _layoutResetRequested = false;
    static constexpr int framesToBringTabToFront = 60;
    std::map<std::string, int> _tabsToBringToFront;  // window name -> frames left to try

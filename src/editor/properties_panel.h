@@ -7,6 +7,7 @@
 #include "editor/path_properties.h"
 #include "editor/slot_properties.h"
 #include "editor/sway_properties.h"
+#include "editor/transform_properties.h"
 
 class Editor;
 
@@ -33,6 +34,7 @@ private:
    void drawBone(Editor& editor);
    void drawInherit(Editor& editor, int bone);
    void drawAttachments(Editor& editor);
+   void drawSequence(Editor& editor, int slot);
    void drawIk(Editor& editor);
    void drawIkOptions(Editor& editor, int constraint, IkValue value);
 
@@ -42,6 +44,7 @@ private:
    SlotProperties _slots;
    PathProperties _paths;
    SwayProperties _sway;
+   TransformProperties _transforms;
    bool _editing = false;  // a drag on a bone value has recorded its undo step
    ImGuiID _draggedSlider = 0;
    float _draggedValue = 0;

@@ -6,16 +6,24 @@ For people building rigs, scripting exports or working on Kinetik itself.
 
 Spine 4.x JSON, read and written:
 
-- bones, slots, skins, events
-- region attachments, meshes with weights, linked meshes, paths, bounding boxes (hitboxes)
-- IK (bend, mix, softness, stretch, compress, uniform), path constraints, physics constraints
+- bones (with shear and all transform modes), slots, skins, events
+- region attachments, meshes with weights, linked meshes, paths, bounding boxes (hitboxes),
+  clipping masks (drawn, and saved as they were), sequences (pictures playing numbered images)
+- IK (bend, mix, softness, stretch, compress, uniform), transform constraints (world and local,
+  absolute and relative, offsets and mixes), path constraints, physics constraints
   (Spine 4.2)
-- timelines: rotate, translate and scale (x and y with their own curves), attachment, colour
-  (`rgba`, or `rgb` and `alpha`), draw order, deform, IK, path, physics, events; stepped and bezier
+- timelines: rotate, translate, scale (x and y with their own curves) and shear, attachment, colour
+  (`rgba`, or `rgb` and `alpha`), draw order, deform, sequence, IK, transform, path, physics, events; stepped and bezier
   curves
 
 Anything else in the file is kept on save. A new character is written as `<name>.json` with its
 images in `<name>_images` next to it.
+
+Spine binary skeletons (`.skel`) of Spine 4.2 are read and written too: Kinetik turns them into
+the same JSON document and back, so they hold everything above. Binary files of other Spine
+versions are refused with a message, because each version lays the file out differently. A mesh
+whose triangles do not cover all its points can only be kept as JSON: the binary format has no
+room for it.
 
 ## Project file
 
@@ -50,10 +58,13 @@ Events and hitboxes go into each frame of the sheet JSON: `events` (name and opt
 
 ## Motion from video
 
-Pose tracking runs RTMPose-m (OpenMMLab, Halpe 26 keypoints) with ONNX Runtime; CMake
-downloads both (`KINETIK_POSE_TRACKING`, on by default). Windows reads videos with Media
-Foundation, macOS with AVFoundation, and Linux (and kinds the system cannot read) with the
-`ffmpeg` and `ffprobe` programs.
+Pose tracking runs RTMPose-m (OpenMMLab, Halpe 26 keypoints) with ONNX Runtime; fingers come
+from a second RTMPose-m model (hand5, 21 keypoints) run on a square beyond each wrist, only when
+the character has hand or finger bones. CMake downloads the runtime and both models
+(`KINETIK_POSE_TRACKING`, on by default). Windows reads videos with Media Foundation, macOS with
+AVFoundation. Linux, and kinds the system cannot read, use the `ffmpeg` and `ffprobe` programs:
+the copy in the `ffmpeg/bin` folder next to the Kinetik executable first (the Windows and Linux
+downloads include one, built by `tools/fetch_ffmpeg.py`), else the one on the PATH.
 
 The live camera uses Media Foundation on Windows, AVFoundation on macOS and Video4Linux2
 on Linux. Linux prefers YUYV and falls back to JPEG frames. Tracking runs on a separate
@@ -67,8 +78,8 @@ thread at 640 pixels and takes the newest available picture to avoid building up
 
 ## Screenshots without a person at the screen
 
-The editor can save its window and quit, to check the look from scripts. Every picture in these
-docs is made this way, from `examples/player`.
+The editor can save its window and quit, to check the look from scripts. The editor pictures in
+these docs are made this way, from the examples.
 
 | Variable | Meaning |
 |---|---|

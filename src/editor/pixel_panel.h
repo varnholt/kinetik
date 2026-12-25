@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 #include <imgui.h>
 
 #include "editor/panel.h"
@@ -46,6 +48,7 @@ private:
    void drawHeader(Editor& editor);
    void drawReferencePicker(Editor& editor, float width);
    void drawSettings(Editor& editor);
+   void drawReferenceSettings(Editor& editor);
    void drawPreview(Editor& editor, ImVec2 size);
    void handleZoomInput(const CellLayout& cell, int panes, ImVec2 size);
    void drawSpritePane(Editor& editor, ImDrawList* draw, ImVec2 pane, ImVec2 spriteSize, ImU32 background);
@@ -57,6 +60,8 @@ private:
    ReferenceMode _referenceMode = ReferenceMode::SideBySide;
    int _zoomOverride = 0;  // 0: largest whole zoom that fits
    bool _showActualSize = true;
-   ImVec4 _background{0.16f, 0.16f, 0.21f, 1.0f};
+   // Behind the sprites: the theme's until the artist picks one.
+   ImVec4 background() const;
+   std::optional<ImVec4> _chosenBackground;
    char _filter[64] = {};
 };

@@ -8,10 +8,12 @@
 
 #include "core/bone_transform.h"
 #include "core/mesh_binding.h"
+#include "core/path_attachments.h"
 #include "io/json_fields.h"
 #include "io/json_member.h"
 #include "io/spine_mesh_json.h"
 #include "io/spine_paths.h"
+#include "io/spine_transform_constraints.h"
 
 namespace
 {
@@ -28,12 +30,15 @@ constexpr int pathMixCurveChannels = 3;                // rotate, x and y
 constexpr int rgbaCurveChannels = 4;
 constexpr int rgbCurveChannels = 3;
 constexpr int alphaCurveChannels = 1;
+constexpr int rgba2CurveChannels = 7;  // light r, g, b, a, then dark r, g, b
+constexpr int rgb2CurveChannels = 6;   // light r, g, b, then dark r, g, b
 constexpr double colorChannelMaximum = 255.0;
 constexpr size_t rgbHexDigits = 6;
 constexpr size_t rgbaHexDigits = 8;
 
-// The values of one key that a curve eases: one per channel, up to a colour's four.
-using CurveValues = std::array<double, rgbaCurveChannels>;
+// The values of one key that a curve eases: one per channel.
+constexpr int transformMixCurveChannels = 6;                 // rotate, x, y, scale x, scale y, shear y
+using CurveValues = std::array<double, rgba2CurveChannels>;  // room for the most channels a key has
 
 double roundedTime(double seconds)
 {
@@ -423,6 +428,7 @@ void readBones(const OrderedJson& root, Rig& rig)
       bone.rotation = numberOr(b, "rotation", 0);
       bone.scale = {numberOr(b, "scaleX", 1), numberOr(b, "scaleY", 1)};
       bone.length = numberOr(b, "length", 0);
+      bone.shear = {numberOr(b, "shearX", 0), numberOr(b, "shearY", 0)};
       bone.color = b.value("color", "");
       bone.transform = transformModeNamed(b.value(inheritKey, b.value(transformKey, "normal")));
       rig.bones.push_back(bone);
@@ -515,6 +521,16 @@ RegionAttachment readRegion(const std::string& name, const OrderedJson& a, int s
    region.scale = {numberOr(a, "scaleX", 1), numberOr(a, "scaleY", 1)};
    region.width = numberOr(a, "width", 0);
    region.height = numberOr(a, "height", 0);
+   if (a.contains("sequence") && a["sequence"].is_object())
+   {
+      const OrderedJson& s = a["sequence"];
+      Sequence sequence;
+      sequence.count = std::max(1, s.value("count", 1));
+      sequence.start = s.value("start", 1);
+      sequence.digits = s.value("digits", 0);
+      sequence.setupIndex = std::clamp(s.value("setup", 0), 0, sequence.count - 1);
+      region.sequence = sequence;
+   }
    readMesh(a, slotBone, region);
    return region;
 }
@@ -579,6 +595,30 @@ void readBoundingBoxes(const OrderedJson& attachments, Rig& rig)
    }
 }
 
+// The masks of the default skin, after all slots are known (a mask names the slot it ends at).
+void readClippings(const OrderedJson& attachments, Rig& rig)
+{
+   for (const auto& [slotName, entries] : attachments.items())
+   {
+      const int slot = rig.findSlot(slotName);
+      if (slot < 0)
+      {
+         continue;
+      }
+      for (const auto& [name, a] : entries.items())
+      {
+         if (a.value("type", "") != "clipping")
+         {
+            continue;
+         }
+         const OrderedJson vertices = a.value("vertices", OrderedJson::array());
+         const size_t count = a.contains("vertexCount") ? a["vertexCount"].get<size_t>() : vertices.size() / 2;
+         ClippingAttachment clipping{name, readInfluences(vertices, count, rig.slots[slot].bone), rig.findSlot(a.value("end", ""))};
+         rig.slots[slot].clippings.push_back(std::move(clipping));
+      }
+   }
+}
+
 void readSkins(const OrderedJson& root, Rig& rig)
 {
    forEachSkin(
@@ -591,12 +631,16 @@ void readSkins(const OrderedJson& root, Rig& rig)
                attachments, rig, [&rig](int slot, const RegionAttachment& region) { rig.slots[slot].attachments.push_back(region); }
             );
             readBoundingBoxes(attachments, rig);
-            readPathAttachments(attachments, rig);
+            readClippings(attachments, rig);
+            readPathAttachments(
+               attachments, rig, [&rig](int slot, PathAttachment path) { rig.slots[slot].paths.push_back(std::move(path)); }
+            );
             return;
          }
          Skin skin;
          skin.name = name;
          readRegions(attachments, rig, [&skin](int slot, const RegionAttachment& region) { skin.attachments.push_back({slot, region}); });
+         readPathAttachments(attachments, rig, [&skin](int slot, PathAttachment path) { skin.paths.push_back({slot, std::move(path)}); });
          rig.skins.push_back(std::move(skin));
       }
    );
@@ -702,6 +746,7 @@ void readBoneTimelines(const OrderedJson& a, const Rig& rig, double frameMs, Ani
       t.rotate = readKeys<double>(timelines.value("rotate", OrderedJson::array()), frameMs, 1, readRotate);
       t.translate = readKeys<Vec2>(timelines.value("translate", OrderedJson::array()), frameMs, 2, readVec(0));
       t.scale = readKeys<Vec2>(timelines.value("scale", OrderedJson::array()), frameMs, 2, readVec(1));
+      t.shear = readKeys<Vec2>(timelines.value("shear", OrderedJson::array()), frameMs, 2, readVec(0));
       if (!t.isEmpty())
       {
          animation.bones[bone] = std::move(t);
@@ -834,6 +879,34 @@ void readPathTimelines(const OrderedJson& a, const Rig& rig, double frameMs, Ani
    }
 }
 
+void readTransformTimelines(const OrderedJson& a, const Rig& rig, double frameMs, Animation& animation)
+{
+   for (const auto& [constraintName, keys] : memberOrEmptyObject(a, "transform").items())
+   {
+      const int constraint = rig.findTransformConstraint(constraintName);
+      if (constraint < 0)
+      {
+         continue;
+      }
+      Keys<TransformMix> mixes = readKeys<TransformMix>(
+         keys,
+         frameMs,
+         transformMixCurveChannels,
+         [](const OrderedJson& k, CurveValues& raw)
+         {
+            const TransformMix mix = readTransformMix(k);
+            raw = {mix.rotate, mix.x, mix.y, mix.scaleX, mix.scaleY, mix.shearY};
+            return mix;
+         }
+      );
+      holdSetupBeforeFirstKey(mixes, rig.transformConstraints[constraint].setup);
+      if (!mixes.empty())
+      {
+         animation.transforms[constraint] = std::move(mixes);
+      }
+   }
+}
+
 // The colour keys of one slot: Spine 4's "rgba", or "rgb" and "alpha" (merged), or Spine 3's "color".
 Keys<Color> readColorKeys(const OrderedJson& timelines, const Color& setup, double frameMs)
 {
@@ -882,6 +955,41 @@ Keys<Color> readColorKeys(const OrderedJson& timelines, const Color& setup, doub
    return merged;
 }
 
+// A light colour and a tint black, as one of Spine's two-colour keys holds them.
+struct TwoColor
+{
+   Color light;
+   Color dark;
+};
+
+// Spine's two-colour keys of one slot: "rgba2", or "rgb2" (the light colour without alpha). The
+// light colours go to `light`, the tint blacks to `dark`; both ease the same way.
+void readTwoColorKeys(const OrderedJson& timelines, const SlotData& setup, double frameMs, Keys<Color>& light, Keys<Color>& dark)
+{
+   const bool hasAlpha = timelines.contains("rgba2");
+   const OrderedJson& keys = hasAlpha ? timelines["rgba2"] : timelines["rgb2"];
+   const Color setupDark = setup.dark.value_or(Color{0, 0, 0, 1});
+   auto read = [&](const OrderedJson& k, CurveValues& raw)
+   {
+      TwoColor c{parseColor(k.contains("light") ? k["light"] : OrderedJson(), setup.color), Color{}};
+      c.dark = parseColor(k.contains("dark") ? k["dark"] : OrderedJson(), setupDark);
+      c.dark.a = 1;
+      if (hasAlpha)
+      {
+         raw = {c.light.r, c.light.g, c.light.b, c.light.a, c.dark.r, c.dark.g, c.dark.b};
+      }
+      else
+      {
+         c.light.a = setup.color.a;
+         raw = {c.light.r, c.light.g, c.light.b, c.dark.r, c.dark.g, c.dark.b};
+      }
+      return c;
+   };
+   const int channels = hasAlpha ? rgba2CurveChannels : rgb2CurveChannels;
+   light = readKeys<Color>(keys, frameMs, channels, [&](const OrderedJson& k, CurveValues& raw) { return read(k, raw).light; });
+   dark = readKeys<Color>(keys, frameMs, channels, [&](const OrderedJson& k, CurveValues& raw) { return read(k, raw).dark; });
+}
+
 void readColorTimelines(const OrderedJson& a, const Rig& rig, double frameMs, Animation& animation)
 {
    for (const auto& [slotName, timelines] : memberOrEmptyObject(a, "slots").items())
@@ -891,11 +999,28 @@ void readColorTimelines(const OrderedJson& a, const Rig& rig, double frameMs, An
       {
          continue;
       }
-      Keys<Color> keys = readColorKeys(timelines, rig.slots[slot].color, frameMs);
-      holdSetupBeforeFirstKey(keys, rig.slots[slot].color);
+      const SlotData& setup = rig.slots[slot];
+      Keys<Color> keys = readColorKeys(timelines, setup.color, frameMs);
+      Keys<Color> darkKeys;
+      if (timelines.contains("rgba2") || timelines.contains("rgb2"))
+      {
+         // Light colour keys of their own come first; the two-colour keys then hold only the dark.
+         Keys<Color> twoColorLight;
+         readTwoColorKeys(timelines, setup, frameMs, twoColorLight, darkKeys);
+         if (keys.empty())
+         {
+            keys = std::move(twoColorLight);
+         }
+      }
+      holdSetupBeforeFirstKey(keys, setup.color);
+      holdSetupBeforeFirstKey(darkKeys, setup.dark.value_or(Color{0, 0, 0, 1}));
       if (!keys.empty())
       {
          animation.colors[slot] = std::move(keys);
+      }
+      if (!darkKeys.empty())
+      {
+         animation.darkColors[slot] = std::move(darkKeys);
       }
    }
 }
@@ -975,6 +1100,21 @@ const Mesh* deformedMesh(const Rig& rig, const DeformTarget& target)
    return ((attachment != nullptr) && attachment->mesh) ? &*attachment->mesh : nullptr;
 }
 
+// How many offsets a deform key of `target` holds: its mesh's influences or its path's, or
+// nullopt when the rig has neither.
+std::optional<int> deformKeyLength(const Rig& rig, const DeformTarget& target)
+{
+   if (const Mesh* mesh = deformedMesh(rig, target))
+   {
+      return mesh->influenceCount();
+   }
+   if (const PathAttachment* path = deformedPath(rig, target))
+   {
+      return path->influenceCount();
+   }
+   return std::nullopt;
+}
+
 // Spine stores a deform key as floats (x, y per bone influence) from `offset` on; the rest is 0.
 VertexOffsets readDeformKey(const OrderedJson& k, int influenceCount)
 {
@@ -999,12 +1139,12 @@ void readDeformTimelines(const OrderedJson& a, const Rig& rig, double frameMs, A
       [&](const std::string& skin, const std::string& slot, const std::string& attachment, const OrderedJson& keys)
       {
          const DeformTarget target{skin, rig.findSlot(slot), attachment};
-         const Mesh* mesh = deformedMesh(rig, target);
-         if (mesh == nullptr)
+         const std::optional<int> length = deformKeyLength(rig, target);
+         if (!length)
          {
             return;
          }
-         const int count = mesh->influenceCount();
+         const int count = *length;
          Keys<VertexOffsets> read = readKeys<VertexOffsets>(
             keys,
             frameMs,
@@ -1019,6 +1159,48 @@ void readDeformTimelines(const OrderedJson& a, const Rig& rig, double frameMs, A
          animation.deforms[target] = std::move(read);
       }
    );
+}
+
+// The sequence picture a sequence timeline names, or null.
+const RegionAttachment* sequencedAttachment(const Rig& rig, const DeformTarget& target)
+{
+   if ((target.slot < 0) || (target.slot >= static_cast<int>(rig.slots.size())))
+   {
+      return nullptr;
+   }
+   const auto skin = std::ranges::find(rig.skins, target.skin, &Skin::name);
+   const RegionAttachment* own = (skin != rig.skins.end()) ? skin->find(target.slot, target.attachment) : nullptr;
+   const RegionAttachment* attachment = (own != nullptr) ? own : rig.findAttachment(target.slot, target.attachment);
+   return ((attachment != nullptr) && attachment->sequence) ? attachment : nullptr;
+}
+
+// Spine 4.2's sequence timelines: per key the image, how it plays on and how long each image shows.
+void readSequenceTimelines(const OrderedJson& a, const Rig& rig, double frameMs, Animation& animation)
+{
+   for (const auto& [skin, slots] : memberOrEmptyObject(a, "attachments").items())
+   {
+      for (const auto& [slot, attachments] : slots.items())
+      {
+         for (const auto& [attachment, timelines] : attachments.items())
+         {
+            const DeformTarget target{skin, rig.findSlot(slot), attachment};
+            if (!timelines.contains("sequence") || (sequencedAttachment(rig, target) == nullptr))
+            {
+               continue;
+            }
+            Keys<SequenceKey> keys;
+            for (const OrderedJson& k : timelines["sequence"])
+            {
+               SequenceKey key;
+               key.mode = sequenceModeNamed(k.value("mode", "hold"));
+               key.index = k.value("index", 0);
+               key.delay = numberOr(k, "delay", 0) * millisecondsPerSecond / frameMs;
+               setKey(keys, toFrame(numberOr(k, "time", 0), frameMs), key);
+            }
+            animation.sequences[target] = std::move(keys);
+         }
+      }
+   }
 }
 
 // Spine 4.2's physics constraints; absent fields take Spine's defaults.
@@ -1044,6 +1226,7 @@ void readPhysics(const OrderedJson& root, Rig& rig)
       physics.shearX = numberOr(c, "shearX", physics.shearX);
       physics.limit = numberOr(c, "limit", physics.limit);
       physics.fps = c.value("fps", physics.fps);
+      physics.order = c.value("order", rig.nextConstraintOrder());
       for (size_t p = 0; p < physicsProperties.size(); ++p)
       {
          const PhysicsProperty& property = physicsProperties[p];
@@ -1077,7 +1260,7 @@ void readPhysicsTimelines(const OrderedJson& a, const Rig& rig, double frameMs, 
       }
       for (const auto& k : timelines.value("reset", OrderedJson::array()))
       {
-         physics.resets.push_back(toFrame(numberOr(k, "time", 0), frameMs));
+         setKey(physics.resets, toFrame(numberOr(k, "time", 0), frameMs), PhysicsReset{});
       }
    }
 }
@@ -1091,10 +1274,12 @@ Animation readAnimation(const std::string& name, const OrderedJson& a, Rig& rig,
    readAttachmentTimelines(a, rig, frameMs, animation);
    readIkTimelines(a, rig, frameMs, animation);
    readPathTimelines(a, rig, frameMs, animation);
+   readTransformTimelines(a, rig, frameMs, animation);
    readColorTimelines(a, rig, frameMs, animation);
    readDrawOrderTimeline(a, rig, frameMs, animation);
    readEventTimeline(a, rig, frameMs, animation);
    readDeformTimelines(a, rig, frameMs, animation);
+   readSequenceTimelines(a, rig, frameMs, animation);
    readPhysicsTimelines(a, rig, frameMs, animation);
 
    animation.frameCount = std::max(1, animation.lastKeyFrame());
@@ -1150,6 +1335,7 @@ void writeBoneTimelines(const Animation& animation, const Rig& rig, OrderedJson&
          timelines.erase("rotate");
          timelines.erase("translate");
          timelines.erase("scale");
+         timelines.erase("shear");
       }
       if (!t.rotate.empty())
       {
@@ -1177,6 +1363,10 @@ void writeBoneTimelines(const Animation& animation, const Rig& rig, OrderedJson&
       {
          timelines["scale"] = writeKeys(t.scale, frameMs, writeVec);
       }
+      if (!t.shear.empty())
+      {
+         timelines["shear"] = writeKeys(t.shear, frameMs, writeVec);
+      }
       if (!timelines.empty())
       {
          bones[name] = timelines;
@@ -1189,8 +1379,35 @@ void writeBoneTimelines(const Animation& animation, const Rig& rig, OrderedJson&
    }
 }
 
-// Attachment and colour keys replace the original ones; other slot timelines (two-colour tint)
-// stay, except those of slots that are gone.
+// Keys of the light colour and the tint black of a slot, together, on every frame either has a
+// key, with the easing of the key there (the light colour's where both have one).
+Keys<TwoColor> twoColorKeys(const Animation& animation, const SlotData& setup, int slot)
+{
+   const Keys<Color> none;
+   const auto light = animation.colors.find(slot);
+   const Keys<Color>& lightKeys = (light != animation.colors.end()) ? light->second : none;
+   const Keys<Color>& darkKeys = animation.darkColors.at(slot);
+   const Color setupDark = setup.dark.value_or(Color{0, 0, 0, 1});
+   Keys<TwoColor> keys;
+   for (const Keys<Color>* source : {&darkKeys, &lightKeys})
+   {
+      for (const Key<Color>& key : *source)
+      {
+         const TwoColor value{sampleKeys(lightKeys, key.frame).value_or(setup.color), sampleKeys(darkKeys, key.frame).value_or(setupDark)};
+         const auto at = std::ranges::lower_bound(keys, key.frame, {}, &Key<TwoColor>::frame);
+         if ((at != keys.end()) && (at->frame == key.frame))
+         {
+            at->curve = key.curve;
+            continue;
+         }
+         keys.insert(at, Key<TwoColor>{key.frame, value, key.curve});
+      }
+   }
+   return keys;
+}
+
+// Attachment, colour and two-colour keys replace the original ones; other slot timelines stay,
+// except those of slots that are gone.
 void writeSlotTimelines(const Animation& animation, const Rig& rig, OrderedJson& a)
 {
    const double frameMs = animation.frameMilliseconds;
@@ -1202,7 +1419,7 @@ void writeSlotTimelines(const Animation& animation, const Rig& rig, OrderedJson&
          continue;
       }
       slots[slotName] = timelines;
-      for (const char* replaced : {"attachment", "rgba", "rgb", "alpha", "color"})
+      for (const char* replaced : {"attachment", "rgba", "rgb", "alpha", "color", "rgba2", "rgb2"})
       {
          slots[slotName].erase(replaced);
       }
@@ -1223,8 +1440,25 @@ void writeSlotTimelines(const Animation& animation, const Rig& rig, OrderedJson&
       }
       slots[rig.slots[slot].name]["attachment"] = out;
    }
+   for (const auto& [slot, keys] : animation.darkColors)
+   {
+      slots[rig.slots[slot].name]["rgba2"] = writeKeys(
+         twoColorKeys(animation, rig.slots[slot], slot),
+         frameMs,
+         [](OrderedJson& k, const TwoColor& c)
+         {
+            k["light"] = colorHex(c.light);
+            k["dark"] = colorHex(c.dark).substr(0, rgbHexDigits);
+            return std::vector<double>{c.light.r, c.light.g, c.light.b, c.light.a, c.dark.r, c.dark.g, c.dark.b};
+         }
+      );
+   }
    for (const auto& [slot, keys] : animation.colors)
    {
+      if (animation.darkColors.contains(slot))
+      {
+         continue;  // written with the tint black as two-colour keys
+      }
       slots[rig.slots[slot].name]["rgba"] = writeKeys(
          keys,
          frameMs,
@@ -1430,9 +1664,9 @@ void writePhysicsTimelines(const Animation& animation, const Rig& rig, OrderedJs
       if (!timelines.resets.empty())
       {
          OrderedJson resets = OrderedJson::array();
-         for (int frame : timelines.resets)
+         for (const Key<PhysicsReset>& reset : timelines.resets)
          {
-            resets.push_back({{"time", keyTime(frame, frameMs)}});
+            resets.push_back({{"time", keyTime(reset.frame, frameMs)}});
          }
          out["reset"] = resets;
       }
@@ -1483,6 +1717,21 @@ void writePathTimelines(const Animation& animation, const Rig& rig, OrderedJson&
       paths[rig.pathConstraints[constraint].name] = out;
    }
    a["path"] = paths;
+}
+
+void writeTransformTimelines(const Animation& animation, const Rig& rig, OrderedJson& a)
+{
+   a.erase("transform");
+   if (animation.transforms.empty())
+   {
+      return;
+   }
+   OrderedJson transforms = OrderedJson::object();
+   for (const auto& [constraint, keys] : animation.transforms)
+   {
+      transforms[rig.transformConstraints[constraint].name] = writeKeys(keys, animation.frameMilliseconds, writeTransformMixKey);
+   }
+   a["transform"] = transforms;
 }
 
 bool holdsNumber(const OrderedJson& out, const char* key, double value)
@@ -1568,10 +1817,7 @@ void writePhysicsSetup(const Rig& rig, OrderedJson& root)
    {
       const PhysicsConstraintData& physics = rig.physicsConstraints[i];
       OrderedJson out = entryNamed(original, physics.name);
-      if (!out.contains("order"))
-      {
-         out["order"] = rig.ikConstraints.size() + i;
-      }
+      out["order"] = physics.order;
       writeIfChanged(out, "bone", rig.bones[physics.bone].name, std::string());
       writeIfChanged(out, "x", physics.x, neutral.x);
       writeIfChanged(out, "y", physics.y, neutral.y);
@@ -1610,6 +1856,8 @@ void writeBones(const Rig& rig, OrderedJson& root)
       writeNumber(out, "rotation", b.rotation, 0);
       writeNumber(out, "scaleX", b.scale.x, 1);
       writeNumber(out, "scaleY", b.scale.y, 1);
+      writeNumber(out, "shearX", b.shear.x, 0);
+      writeNumber(out, "shearY", b.shear.y, 0);
       out.erase(isInheritNamed ? transformKey : inheritKey);
       writeIfChanged(out, modeKey, std::string(transformModeName(b.transform)), std::string(transformModeName(TransformMode::Normal)));
       if (!b.color.empty())
@@ -1750,13 +1998,50 @@ void writeBoundingBoxes(const Rig& rig, OrderedJson& root)
    }
 }
 
+// Writes the rig's masks into the default skin. An entry keeps its other fields (colour), and its
+// numbers as written when its outline did not change.
+void writeClippings(const Rig& rig, OrderedJson& root)
+{
+   const bool hasClippings = std::ranges::any_of(rig.slots, [](const SlotData& slot) { return !slot.clippings.empty(); });
+   if (!hasClippings)
+   {
+      return;
+   }
+   OrderedJson& skin = defaultSkinAttachmentsForWriting(root);
+   for (const SlotData& slot : rig.slots)
+   {
+      for (const ClippingAttachment& clipping : slot.clippings)
+      {
+         OrderedJson& out = skin[slot.name][clipping.name];
+         const OrderedJson vertices = out.value("vertices", OrderedJson::array());
+         const bool isSame = (out.value("type", "") == "clipping") &&
+                             (readInfluences(vertices, clipping.points.size(), slot.bone) == clipping.points) &&
+                             (out.value("vertexCount", vertices.size() / 2) == clipping.points.size());
+         out["type"] = "clipping";
+         if (clipping.endSlot >= 0)
+         {
+            out["end"] = rig.slots[clipping.endSlot].name;
+         }
+         else
+         {
+            out.erase("end");
+         }
+         if (!isSame)
+         {
+            out["vertexCount"] = clipping.points.size();
+            out["vertices"] = writtenVertices(clipping.points, slot.bone);
+         }
+      }
+   }
+}
+
 // Writes the rig's paths into the default skin, which a rig without paths leaves alone.
 void writePaths(const Rig& rig, OrderedJson& root)
 {
    const bool hasPaths = std::ranges::any_of(rig.slots, [](const SlotData& slot) { return !slot.paths.empty(); });
    if (hasPaths || root.contains("skins"))
    {
-      writePathAttachments(rig, defaultSkinAttachmentsForWriting(root));
+      writePathAttachments(rig, defaultSkin, defaultSkinAttachmentsForWriting(root));
    }
 }
 
@@ -1808,6 +2093,20 @@ void writePicture(const RegionAttachment& picture, const Rig& rig, int slot, Ord
    }
    writeNumber(out, "width", picture.width);
    writeNumber(out, "height", picture.height);
+   if (!picture.sequence)
+   {
+      out.erase("sequence");
+      return;
+   }
+   OrderedJson& sequence = out["sequence"];
+   if (!sequence.is_object())
+   {
+      sequence = OrderedJson::object();
+   }
+   sequence["count"] = picture.sequence->count;
+   writeIfChanged(sequence, "start", picture.sequence->start, 1);
+   writeIfChanged(sequence, "digits", picture.sequence->digits, 0);
+   writeIfChanged(sequence, "setup", picture.sequence->setupIndex, 0);
 }
 
 // Regions and meshes come from the rig; other kinds (bounding boxes, clipping) are kept as they are.
@@ -1847,11 +2146,12 @@ void writeDefaultSkin(const Rig& rig, OrderedJson& root)
    }
 }
 
-// The attachments of a non-default skin: the file's own entries in their order, region and mesh
-// entries updated or dropped as the skin has them, new ones added at the end. Entries this
-// editor does not handle (bounding boxes, clipping) stay as they are.
-OrderedJson writeSkinAttachments(const Skin& skin, const Rig& rig, const OrderedJson& original)
+// The attachments of a non-default skin: the file's own entries in their order, region, mesh
+// and path entries updated or dropped as the skin has them, new ones added at the end. Entries
+// this editor does not handle (bounding boxes, clipping) stay as they are.
+OrderedJson writeSkinAttachments(int skinIndex, const Rig& rig, const OrderedJson& original)
 {
+   const Skin& skin = rig.skins[skinIndex];
    OrderedJson out = OrderedJson::object();
    for (const auto& [slotName, entries] : original.items())
    {
@@ -1874,6 +2174,7 @@ OrderedJson writeSkinAttachments(const Skin& skin, const Rig& rig, const Ordered
       }
       writePicture(entry.attachment, rig, entry.slot, region);
    }
+   writePathAttachments(rig, skinIndex, out);
    return out;
 }
 
@@ -1894,9 +2195,10 @@ void writeSkins(const Rig& rig, OrderedJson& root)
       // Names map to attachments.
       OrderedJson skins = OrderedJson::object();
       skins[defaultSkinName] = originalAttachments.contains(defaultSkinName) ? originalAttachments[defaultSkinName] : OrderedJson::object();
-      for (const Skin& skin : rig.skins)
+      for (size_t skin = 0; skin < rig.skins.size(); ++skin)
       {
-         skins[skin.name] = writeSkinAttachments(skin, rig, originalAttachments[skin.name]);
+         const std::string& name = rig.skins[skin].name;
+         skins[name] = writeSkinAttachments(static_cast<int>(skin), rig, originalAttachments[name]);
       }
       root["skins"] = skins;
       return;
@@ -1911,10 +2213,10 @@ void writeSkins(const Rig& rig, OrderedJson& root)
    { return originalSkins.contains(name) ? originalSkins[name] : OrderedJson{{"name", name}}; };
    OrderedJson skins = OrderedJson::array();
    skins.push_back(originalOrNew(defaultSkinName));
-   for (const Skin& skin : rig.skins)
+   for (size_t skin = 0; skin < rig.skins.size(); ++skin)
    {
-      OrderedJson out = originalOrNew(skin.name);
-      out["attachments"] = writeSkinAttachments(skin, rig, memberOrEmptyObject(out, "attachments"));
+      OrderedJson out = originalOrNew(rig.skins[skin].name);
+      out["attachments"] = writeSkinAttachments(static_cast<int>(skin), rig, memberOrEmptyObject(out, "attachments"));
       skins.push_back(out);
    }
    root["skins"] = skins;
@@ -1999,14 +2301,14 @@ void removeDeformEntries(OrderedJson& bySkin, bool isNested, IsReplaced&& isRepl
    }
 }
 
-// Deform keys of the rig's meshes replace the original ones; timelines of meshes the rig does not
-// hold stay, except those of slots that are gone.
+// Deform keys of the rig's meshes and paths replace the original ones; timelines of attachments the
+// rig does not hold stay, except those of slots that are gone.
 void writeDeformTimelines(const Animation& animation, const Rig& rig, DeformLayout layout, OrderedJson& a)
 {
    auto isReplaced = [&rig](const std::string& skin, const std::string& slot, const std::string& attachment)
    {
       const int index = rig.findSlot(slot);
-      return (index < 0) || (deformedMesh(rig, {skin, index, attachment}) != nullptr);
+      return (index < 0) || deformKeyLength(rig, {skin, index, attachment}).has_value();
    };
    for (const char* group : {"attachments", "deform"})
    {
@@ -2017,7 +2319,7 @@ void writeDeformTimelines(const Animation& animation, const Rig& rig, DeformLayo
    }
    for (const auto& [target, keys] : animation.deforms)
    {
-      if (keys.empty() || (deformedMesh(rig, target) == nullptr))
+      if (keys.empty() || !deformKeyLength(rig, target))
       {
          continue;
       }
@@ -2053,6 +2355,69 @@ void writeDeformTimelines(const Animation& animation, const Rig& rig, DeformLayo
    }
 }
 
+// Sequence keys of the rig's sequence pictures replace the original ones; others stay, except
+// those of slots that are gone.
+void writeSequenceTimelines(const Animation& animation, const Rig& rig, OrderedJson& a)
+{
+   if (a.contains("attachments"))
+   {
+      for (auto& [skin, slots] : a["attachments"].items())
+      {
+         for (auto& [slot, attachments] : slots.items())
+         {
+            for (auto& [attachment, timelines] : attachments.items())
+            {
+               const int index = rig.findSlot(slot);
+               if ((index < 0) || (sequencedAttachment(rig, {skin, index, attachment}) != nullptr))
+               {
+                  timelines.erase("sequence");
+               }
+            }
+         }
+      }
+   }
+   for (const auto& [target, keys] : animation.sequences)
+   {
+      if (keys.empty() || (sequencedAttachment(rig, target) == nullptr))
+      {
+         continue;
+      }
+      OrderedJson written = OrderedJson::array();
+      for (const Key<SequenceKey>& key : keys)
+      {
+         OrderedJson k = OrderedJson::object();
+         const double time = keyTime(key.frame, animation.frameMilliseconds);
+         if (time > 0)
+         {
+            k["time"] = time;
+         }
+         if (key.value.mode != SequenceMode::Hold)
+         {
+            k["mode"] = sequenceModeName(key.value.mode);
+         }
+         if (key.value.index != 0)
+         {
+            k["index"] = key.value.index;
+         }
+         const double delay = roundedTime(key.value.delay * animation.frameMilliseconds / millisecondsPerSecond);
+         if (delay != 0)
+         {
+            k["delay"] = delay;
+         }
+         written.push_back(k);
+      }
+      a["attachments"][target.skin][rig.slots[target.slot].name][target.attachment]["sequence"] = written;
+   }
+   if (a.contains("attachments"))
+   {
+      eraseEmptyMembers(a["attachments"]);
+      if (a["attachments"].empty())
+      {
+         a.erase("attachments");
+      }
+   }
+}
+
 OrderedJson writeAnimation(const Animation& animation, const Rig& rig, DeformLayout deformLayout, const OrderedJson& original)
 {
    OrderedJson a = original.is_object() ? original : OrderedJson::object();
@@ -2060,9 +2425,11 @@ OrderedJson writeAnimation(const Animation& animation, const Rig& rig, DeformLay
    writeSlotTimelines(animation, rig, a);
    writeIkTimelines(animation, rig, a);
    writePathTimelines(animation, rig, a);
+   writeTransformTimelines(animation, rig, a);
    writeDrawOrderTimeline(animation, rig, a);
    writeEventTimeline(animation, rig, a);
    writeDeformTimelines(animation, rig, deformLayout, a);
+   writeSequenceTimelines(animation, rig, a);
    writePhysicsTimelines(animation, rig, a);
    return a;
 }
@@ -2083,13 +2450,20 @@ SpineLoadResult loadSpineJson(const std::filesystem::path& path, const std::map<
       result.error = path.string() + " is not a Spine skeleton (JSON with bones)";
       return result;
    }
+   return spineDocumentFrom(std::move(root), path, timings);
+}
 
+SpineLoadResult
+spineDocumentFrom(OrderedJson root, const std::filesystem::path& path, const std::map<std::string, AnimationTiming>& timings)
+{
+   SpineLoadResult result;
    SpineDocument& doc = result.document;
    readBones(root, doc.rig);
    readSlots(root, doc.rig);
    readSkins(root, doc.rig);
    readIk(root, doc.rig);
    readPathConstraints(root, doc.rig);
+   readTransformConstraints(root, doc.rig);
    readEventDefinitions(root, doc.rig);
    readPhysics(root, doc.rig);
    doc.skeletonFps = inferFrameRate(root);
@@ -2132,8 +2506,10 @@ OrderedJson toSpineJson(const SpineDocument& document)
    writePhysicsSetup(rig, root);
    writeSkins(rig, root);
    writeBoundingBoxes(rig, root);
+   writeClippings(rig, root);
    writePaths(rig, root);
    writePathConstraints(rig, root);
+   writeTransformConstraints(rig, root);
    writeConstraintOrder(rig, root);
    writeEventDefinitions(rig, root);
 

@@ -48,18 +48,27 @@ std::string countOf(int count, const char* thing)
 std::string describe(const LayerImportSummary& summary, const std::filesystem::path& file)
 {
    const std::string name = file.filename().string();
-   if ((summary.added == 0) && (summary.updated == 0))
+   std::vector<std::string> changes;
+   if (summary.added > 0)
+   {
+      changes.push_back(countOf(summary.added, "new part"));
+   }
+   if (summary.updated > 0)
+   {
+      changes.push_back(countOf(summary.updated, "part") + " updated");
+   }
+   if (summary.frames > 0)
+   {
+      changes.push_back(countOf(summary.frames, "frame image") + " to switch to with part keys");
+   }
+   if (changes.empty())
    {
       return "No layer of " + name + " changed";
    }
    std::string message = name + ": ";
-   if (summary.added > 0)
+   for (size_t i = 0; i < changes.size(); ++i)
    {
-      message += countOf(summary.added, "new part") + ((summary.updated > 0) ? ", " : "");
-   }
-   if (summary.updated > 0)
-   {
-      message += countOf(summary.updated, "part") + " updated";
+      message += ((i > 0) ? ", " : "") + changes[i];
    }
    return message;
 }
@@ -93,7 +102,7 @@ void Editor::registerImporters()
        .fileKinds = layeredFileKinds(),
        .import = [](Editor& editor, const std::vector<std::filesystem::path>& files) { editor.importLayeredFile(files.front()); },
        .fileMenuCommand = importLayersCommand,
-       .startButton = ICON_FA_LAYER_GROUP "  Start from a Photoshop or Aseprite file...",
+       .startButton = ICON_FA_LAYER_GROUP "  Import layers from Photoshop or Aseprite...",
        .startTooltip = "Every layer becomes a part, in place, with a bone of its own to rig from"}
    );
    _importers.add(
@@ -104,8 +113,9 @@ void Editor::registerImporters()
    );
    _importers.add(
       {.name = "Kinetik project or Spine skeleton",
-       .fileKinds = {".json"},
-       .import = [](Editor& editor, const std::vector<std::filesystem::path>& files) { editor.openProject(files.front()); }}
+       .fileKinds = {".json", ".skel"},
+       .import = [](Editor& editor, const std::vector<std::filesystem::path>& files)
+       { editor.closeProjectThen([&editor, file = files.front()] { editor.openProject(file); }); }}
    );
 }
 
@@ -118,7 +128,7 @@ void Editor::openFile(const std::filesystem::path& path)
    }
    else
    {
-      openProject(path);
+      closeProjectThen([this, path] { openProject(path); });
    }
 }
 
@@ -151,9 +161,9 @@ void Editor::chooseLayeredFileToImport()
    {
       choosePathToOpen();
    }
-   else if (const auto file = askForFileToOpen(FileChoice::LayeredDrawing))
+   else
    {
-      importLayeredFile(*file);
+      askForFileToOpen(FileChoice::LayeredDrawing, [this](const std::filesystem::path& file) { importLayeredFile(file); });
    }
 }
 
@@ -171,7 +181,7 @@ void Editor::importLayeredFile(const std::filesystem::path& path)
    Project imported = *_project;
    const std::string source = std::filesystem::proximate(path, _project->projectFile().parent_path()).generic_string();
    const LayerImportSummary summary = importLayers(imported, *drawing, source);
-   if ((summary.added > 0) || (summary.updated > 0))
+   if ((summary.added > 0) || (summary.updated > 0) || (summary.frames > 0))
    {
       _pendingPose.reset();
       edit("import layers", [this, &imported] { _project = std::move(imported); });

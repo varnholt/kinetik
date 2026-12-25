@@ -35,10 +35,16 @@ const VideoFormatInfo& videoFormatNamed(std::string_view name);
 // True if the `ffmpeg` program can be run.
 bool isFfmpegInstalled();
 
+// The frames a video shows, as indices into one playthrough of `frameCount` frames: the
+// playthrough once (`seconds` 0), or repeated until the video lasts `seconds`, rounded up to whole
+// frames and never shorter than one playthrough. An animation that plays once holds its last frame
+// for the rest of the time instead of starting over.
+std::vector<int> videoFrameOrder(int frameCount, double frameMilliseconds, double seconds, bool isPlayedOnce);
+
 // Writes the frames with FFmpeg; MP4 frames are drawn over `background`. The error, if any.
 std::optional<std::string> saveVideoWithFfmpeg(
    const std::filesystem::path& path,
-   const std::vector<Image>& frames,
+   const std::vector<const Image*>& frames,
    double frameMilliseconds,
    VideoFormat format,
    Rgba background

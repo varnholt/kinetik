@@ -36,7 +36,7 @@ Editor::Editor(std::filesystem::path settingsFolder)
 {
    addBuiltInPanels();
    _userSettings = loadUserSettings(_settingsFolder);
-   _recentFiles = loadRecentFiles();
+   forgetMissingRecentFiles();
    _exampleGallery = std::make_unique<ExampleGallery>(findExamples(defaultExampleFolders()));
    registerCommands();
    registerImporters();
@@ -152,6 +152,7 @@ void Editor::applyPose(const Pose& newPose, const std::vector<int>& changedBones
          b.position = newPose.bones[bone].position;
          b.rotation = newPose.bones[bone].rotation;
          b.scale = newPose.bones[bone].scale;
+         b.shear = newPose.bones[bone].shear;
       }
       documentChanged();
       return;
@@ -378,6 +379,8 @@ void Editor::drawFrame()
    }
    drawOpenPopup();
    drawRigPathPopup();
+   endSettingsWidgets("change settings");  // a field still held when its dialog closed
+   drawUnsavedChangesPopup();
    drawStatusBar();
    if (hasProject())
    {

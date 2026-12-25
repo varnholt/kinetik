@@ -1,5 +1,7 @@
 #include "editor/properties_panel.h"
 
+#include <algorithm>
+#include <array>
 #include <string>
 #include <vector>
 
@@ -15,6 +17,7 @@ namespace
 {
 constexpr float labelWidth = 84.0f;
 constexpr float maxSoftness = 100.0f;  // pixels of the large art; more is rarely useful
+constexpr float maxShear = 89.0f;      // degrees; at 90 the bone's axes fold onto each other
 
 // What each transform mode means to an artist: what the bone takes from its parent besides the position.
 const char* inheritLabel(TransformMode mode)
@@ -60,6 +63,7 @@ void PropertiesPanel::draw(Editor& editor)
    ImGui::Begin(windowName);
    drawBone(editor);
    _paths.draw(editor);
+   _transforms.draw(editor);
    _sway.draw(editor);
    _slots.drawColors(editor);
    drawAttachments(editor);
@@ -80,7 +84,7 @@ void PropertiesPanel::drawBone(Editor& editor)
    }
    if (bone < 0)
    {
-      ImGui::PushStyleColor(ImGuiCol_Text, theme::textFaint);
+      ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().textFaint);
       ImGui::TextUnformatted(ICON_FA_ARROW_POINTER "  Select a bone on the stage");
       ImGui::PopStyleColor();
       ImGui::Spacing();
@@ -91,6 +95,7 @@ void PropertiesPanel::drawBone(Editor& editor)
    float rotation = static_cast<float>(local.rotation - setup.rotation);
    float position[2] = {static_cast<float>(local.position.x - setup.position.x), static_cast<float>(local.position.y - setup.position.y)};
    float scale[2] = {static_cast<float>(local.scale.x), static_cast<float>(local.scale.y)};
+   float shear[2] = {static_cast<float>(local.shear.x), static_cast<float>(local.shear.y)};
    bool changed = false;
    bool active = false;
    if (ui::beginProperties("bone", labelWidth))
@@ -105,6 +110,9 @@ void PropertiesPanel::drawBone(Editor& editor)
       active |= ImGui::IsItemActive();
       ui::property("Scale");
       changed |= ImGui::DragFloat2("##scale", scale, 0.01f, -4, 4, "%.2f");
+      active |= ImGui::IsItemActive();
+      ui::property("Shear", "Leans the bone's length (x) and width (y) over, in degrees, as Spine's shear");
+      changed |= ImGui::DragFloat2("##shear", shear, 0.5f, -maxShear, maxShear, "%.1f\xc2\xb0");
       active |= ImGui::IsItemActive();
       if (setup.parent >= 0)
       {
@@ -124,6 +132,7 @@ void PropertiesPanel::drawBone(Editor& editor)
       pose.bones[bone].rotation = setup.rotation + rotation;
       pose.bones[bone].position = setup.position + Vec2{position[0], position[1]};
       pose.bones[bone].scale = {scale[0], scale[1]};
+      pose.bones[bone].shear = {shear[0], shear[1]};
       editor.applyPose(pose, {bone});
    }
    if (!active)
@@ -134,7 +143,7 @@ void PropertiesPanel::drawBone(Editor& editor)
    {
       editor.beginEdit("reset " + setup.name);
       Pose pose = editor.pose();
-      pose.bones[bone] = {setup.position, setup.rotation, setup.scale};
+      pose.bones[bone] = setupLocal(setup);
       editor.applyPose(pose, {bone});
    }
    ui::tooltip("Puts this bone back where the rig has it, on this frame");
@@ -198,6 +207,7 @@ void PropertiesPanel::drawAttachments(Editor& editor)
             }
             ImGui::EndCombo();
          }
+         drawSequence(editor, s);
          ImGui::PopID();
       }
       ui::endProperties();
@@ -207,6 +217,53 @@ void PropertiesPanel::drawAttachments(Editor& editor)
       ui::hint("Select a bone to show or hide its parts on this frame.");
    }
    ImGui::Spacing();
+}
+
+// A picture that plays a list of images: which image shows, and while animating how it plays on.
+void PropertiesPanel::drawSequence(Editor& editor, int slot)
+{
+   const RegionAttachment* sequence = editor.shownSequence(slot);
+   if (sequence == nullptr)
+   {
+      return;
+   }
+   SequenceKey key = editor.currentSequenceKey(slot);
+   const bool isAnimating = editor.animation() != nullptr;
+   ui::property("image", isAnimating ? "The image of the sequence shown from this frame on (keyed)" : "The image shown without animation");
+   int number = key.index + 1;
+   ImGui::SetNextItemWidth(-FLT_MIN);
+   if (ImGui::SliderInt("##sequenceImage", &number, 1, sequence->sequence->count, "%d"))
+   {
+      key.index = number - 1;
+      editor.setSequenceKey(slot, key);
+   }
+   if (!isAnimating)
+   {
+      return;
+   }
+   static constexpr std::array<const char*, sequenceModes.size()> modeLabels{
+      "Hold", "Play once", "Loop", "Ping-pong", "Play once backwards", "Loop backwards", "Ping-pong backwards"
+   };
+   ui::property("plays", "How the images go on from this key: hold the image, or play through them");
+   int mode = static_cast<int>(key.mode);
+   ImGui::SetNextItemWidth(-FLT_MIN);
+   if (ImGui::Combo("##sequenceMode", &mode, modeLabels.data(), static_cast<int>(modeLabels.size())))
+   {
+      key.mode = sequenceModes[static_cast<size_t>(mode)];
+      editor.setSequenceKey(slot, key);
+   }
+   if (key.mode == SequenceMode::Hold)
+   {
+      return;
+   }
+   ui::property("frames each", "How many animation frames each image shows while playing");
+   float delay = static_cast<float>(key.delay);
+   ImGui::SetNextItemWidth(-FLT_MIN);
+   if (ImGui::InputFloat("##sequenceDelay", &delay, 0.5f, 1.0f, "%.1f", ImGuiInputTextFlags_EnterReturnsTrue))
+   {
+      key.delay = std::max(0.1f, delay);
+      editor.setSequenceKey(slot, key);
+   }
 }
 
 bool PropertiesPanel::sliderOnRelease(const char* id, double& value, float min, float max, const char* format)

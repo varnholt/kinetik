@@ -2,6 +2,7 @@
 
 #include "core/cycle_tools.h"
 #include "editor/animations_panel.h"
+#include "editor/appearance_controls.h"
 #include "editor/command_palette.h"
 #include "editor/editor.h"
 #include "editor/example_gallery.h"
@@ -19,6 +20,29 @@ namespace
 std::string openExampleCommand(const Example& example)
 {
    return "Open example: " + exampleTitle(example);
+}
+
+// The Help menu's pages, opened in the web browser.
+struct HelpPage
+{
+   const char* command;
+   const char* url;
+};
+
+constexpr HelpPage helpPages[] = {
+   {"Documentation", "https://github.com/varnholt/kinetik#start-here"},
+   {"Your first animation", "https://github.com/varnholt/kinetik/blob/main/docs/first-animation.md"},
+   {"Editing keys in the timeline", "https://github.com/varnholt/kinetik/blob/main/docs/dopesheet.md"},
+   {"Report a problem", "https://github.com/varnholt/kinetik/issues/new"},
+};
+
+void openInBrowser(const char* url)
+{
+   const ImGuiPlatformIO& platform = ImGui::GetPlatformIO();
+   if (platform.Platform_OpenInShellFn != nullptr)
+   {
+      platform.Platform_OpenInShellFn(ImGui::GetCurrentContext(), url);
+   }
 }
 }  // namespace
 
@@ -86,7 +110,9 @@ void Editor::registerCommands()
    addCommand("Open project or Spine skeleton...", "Ctrl+O", ImGuiMod_Ctrl | ImGuiKey_O, [this] { choosePathToOpen(); }, always);
    for (const Example& example : examples())
    {
-      addCommand(openExampleCommand(example), "", 0, [this, example] { openExample(example); }, always);
+      addCommand(
+         openExampleCommand(example), "", 0, [this, example] { closeProjectThen([this, example] { openExample(example); }); }, always
+      );
    }
    addCommand("Save", "Ctrl+S", ImGuiMod_Ctrl | ImGuiKey_S, [this] { saveProject(); }, hasProjectCheck);
    addCommand(
@@ -244,7 +270,7 @@ void Editor::registerCommands()
    addCommand("Move tool (translate bones)", "W", ImGuiKey_W, [this] { tool = PoseTool::Move; }, always);
    addCommand("Chain tool (drag a tip, bend the bones above)", "E", ImGuiKey_E, [this] { tool = PoseTool::Chain; }, always);
    addCommand(
-      "Push tool (drag the points of bending parts on this frame)",
+      "Push tool (drag the points of bending parts and paths on this frame)",
       "D",
       ImGuiKey_D,
       [this] { tool = PoseTool::Push; },
@@ -267,7 +293,12 @@ void Editor::registerCommands()
    addCommand("Reset panel layout", "", 0, [this] { _layoutResetRequested = true; }, always);
    addCommand("Show or hide the pixel preview", "", 0, [this] { _pixelPanel->setOpen(!_pixelPanel->isOpen()); }, hasProjectCheck);
    addCommand("Preferences...", "Ctrl+,", ImGuiMod_Ctrl | ImGuiKey_Comma, [this] { openPreferences(); }, always);
+   appearance_controls::addCommands(*this);
    addCommand("Command palette", "Ctrl+K", ImGuiMod_Ctrl | ImGuiKey_K, [this] { openCommandPalette(); }, always);
+   for (const HelpPage& page : helpPages)
+   {
+      addCommand(page.command, "", 0, [url = page.url] { openInBrowser(url); }, always);
+   }
    for (const EasingPreset& preset : easingPresets())
    {
       const Curve curve = preset.curve;
@@ -310,16 +341,16 @@ void Editor::buildMainMenu()
       "File",
       [this]
       {
-         if (!ImGui::BeginMenu("Open recent", !_recentFiles.empty()))
+         if (!ImGui::BeginMenu("Open recent", !_userSettings.recentFiles.empty()))
          {
             return;
          }
          // A copy: opening a file reorders the list.
-         for (const std::string& f : std::vector<std::string>(_recentFiles))
+         for (const std::string& f : std::vector<std::string>(_userSettings.recentFiles))
          {
             if (ImGui::MenuItem(f.c_str()))
             {
-               openProject(f);
+               closeProjectThen([this, f] { openProject(f); });
             }
          }
          ImGui::EndMenu();
@@ -337,7 +368,7 @@ void Editor::buildMainMenu()
          {
             if (ImGui::MenuItem(exampleTitle(example).c_str()))
             {
-               openExample(example);
+               closeProjectThen([this, example] { openExample(example); });
             }
          }
          ImGui::EndMenu();
@@ -374,6 +405,10 @@ void Editor::buildMainMenu()
    m.addSeparator("Edit");
    m.addItem("Edit", "Copy pose");
    m.addItem("Edit", "Paste pose (keys it)");
+   m.addSeparator("Edit");
+   m.addItem("Edit", "Select the keys on this frame");
+   m.addItem("Edit", "Copy keys");
+   m.addItem("Edit", "Paste keys");
    m.addSeparator("Edit");
    m.addItem("Edit", "Key the full pose on this frame");
    m.addItem("Edit", "Delete keys on this frame");
@@ -441,8 +476,25 @@ void Editor::buildMainMenu()
    m.addItem("View", "Fit the character into the stage");
    m.addItem("View", "Switch between keys and curves");
    m.addItem("View", "Reset panel layout");
+   m.addSeparator("View");
+   m.addCustomItem(
+      "View",
+      [this]
+      {
+         if (ImGui::BeginMenu("Appearance"))
+         {
+            appearance_controls::drawMenu(*this);
+            ImGui::EndMenu();
+         }
+      }
+   );
 
    m.addItem("Help", "Command palette");
+   m.addSeparator("Help");
+   for (const HelpPage& page : helpPages)
+   {
+      m.addItem("Help", page.command);
+   }
    m.addSeparator("Help");
    m.addCustomItem("Help", [] { ImGui::MenuItem("Kinetik " KINETIK_VERSION, nullptr, false, false); });
 }

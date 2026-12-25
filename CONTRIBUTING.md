@@ -46,7 +46,9 @@ ImGui, so the command line tool and the tests can use them.
   where both could run.
 - **Use the shared widgets** in `src/editor/widgets.h` (`iconButton`, `tooltip`, `section`,
   `primaryButton`, `hint`, the property rows) and sizes through `theme::px()`, so everything looks
-  and scales the same. No raw colours: they come from `src/editor/theme.h`.
+  and scales the same. No raw colours: every interface colour is a named entry of the theme's
+  palette in `src/editor/theme.h` (`theme::colors().accent`), with a value for the dark and the
+  light theme. Renders and exports never use them.
 - **Every feature reaches AI agents too**: through an agent tool (see below) or a command they
   can run, so people who work through Claude, Codex and the like can use it.
 - **Keep it simple.** Kinetik is for artists: a new feature should feel obvious without reading a
@@ -86,6 +88,11 @@ Each kind of extension is one class or one registration; nothing else has to cha
 New behaviour in `src/core`, `src/io`, `src/pixel` or `src/exporters` gets a check in
 `tests/test_main.cpp`; editor commands and importers are checked in `tests/test_editor.cpp`.
 Check behaviour (what comes out), not internals.
+
+`-DKINETIK_SPINE_RUNTIME_CHECK=ON` also builds `spine_runtime_check_4_1` and `_4_2`: they export the
+examples for that Spine version and compare every frame with the official Spine runtime of it
+(`spine_runtime_check_4_1 examples`). CI runs them. The Spine Runtimes have their own
+license: they stay in this check and are never linked into Kinetik.
 
 ### Pull requests
 

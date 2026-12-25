@@ -10,6 +10,7 @@
 #include <IconsFontAwesome6.h>
 
 #include "core/cycle_tools.h"
+#include "core/path_attachments.h"
 #include "editor/act_out_panel.h"
 #include "editor/editor.h"
 #include "editor/theme.h"
@@ -33,10 +34,8 @@ constexpr float minimumLabeledCell = 22.0f;
 constexpr int rulerLabelEvery = 5;
 constexpr float playbackSpeedMinimum = 0.1f;
 constexpr float playbackSpeedMaximum = 2.0f;
+constexpr float keyOutlineAlpha = 0.63f;
 
-constexpr ImVec4 sheetBackground{0.094f, 0.098f, 0.110f, 1.0f};
-const ImU32 outlineColor = IM_COL32(0, 0, 0, 160);
-const ImU32 selectedOutlineColor = IM_COL32_WHITE;
 constexpr float labelPadding = 8.0f;
 constexpr float marqueeRounding = 2.0f;
 constexpr float channelIndent = 1.5f;  // in font heights, under the bone's icon
@@ -62,6 +61,17 @@ void appendChannelRow(std::vector<KeyRow>& rows, const char* label, Channel chan
    rows.push_back(row);
 }
 
+// The name of a physics constraint's key row: the bone that sways.
+std::string physicsRowLabel(const Rig& rig, int constraint)
+{
+   if (constraint == allPhysicsConstraints)
+   {
+      return "Sway (all)";
+   }
+   const PhysicsConstraintData& data = rig.physicsConstraints[constraint];
+   return ((data.bone >= 0) ? rig.bones[data.bone].name : data.name) + " sway";
+}
+
 // The rows of the sheet: all keys, the events a game gets, then one row per bone (with a row
 // per channel when it is expanded), slot, IK and path constraint and slot colour, and the draw order.
 std::vector<KeyRow> buildRows(const Rig& rig, const Animation& a, const std::set<int>& expandedBones)
@@ -80,12 +90,17 @@ std::vector<KeyRow> buildRows(const Rig& rig, const Animation& a, const std::set
       appendKeys(row, Channel::Rotate, bone, t.rotate);
       appendKeys(row, Channel::Translate, bone, t.translate);
       appendKeys(row, Channel::Scale, bone, t.scale);
+      appendKeys(row, Channel::Shear, bone, t.shear);
       rows.push_back(row);
       if (row.isExpanded)
       {
          appendChannelRow(rows, "rotate", Channel::Rotate, bone, t.rotate);
          appendChannelRow(rows, "translate", Channel::Translate, bone, t.translate);
          appendChannelRow(rows, "scale", Channel::Scale, bone, t.scale);
+         if (!t.shear.empty())
+         {
+            appendChannelRow(rows, "shear", Channel::Shear, bone, t.shear);
+         }
       }
    }
    for (const auto& [slot, keys] : a.attachments)
@@ -108,10 +123,32 @@ std::vector<KeyRow> buildRows(const Rig& rig, const Animation& a, const std::set
       appendKeys(row, Channel::PathMix, constraint, t.mix);
       rows.push_back(row);
    }
+   for (const auto& [constraint, keys] : a.transforms)
+   {
+      KeyRow row{rig.transformConstraints[constraint].name, {}, RowKind::Transform, constraint};
+      appendKeys(row, Channel::TransformMix, constraint, keys);
+      rows.push_back(row);
+   }
+   for (const auto& [constraint, t] : a.physics)
+   {
+      KeyRow row{physicsRowLabel(rig, constraint), {}, RowKind::Physics, constraint};
+      for (size_t p = 0; p < physicsProperties.size(); ++p)
+      {
+         appendKeys(row, physicsChannel(p), constraint, t.*(physicsProperties[p].keys));
+      }
+      appendKeys(row, Channel::PhysicsReset, constraint, t.resets);
+      rows.push_back(row);
+   }
    for (const auto& [slot, keys] : a.colors)
    {
       KeyRow row{rig.slots[slot].name + " colour", {}, RowKind::Color, slot};
       appendKeys(row, Channel::Color, slot, keys);
+      rows.push_back(row);
+   }
+   for (const auto& [slot, keys] : a.darkColors)
+   {
+      KeyRow row{rig.slots[slot].name + " tint black", {}, RowKind::Color, slot};
+      appendKeys(row, Channel::DarkColor, slot, keys);
       rows.push_back(row);
    }
    if (!a.drawOrder.empty())
@@ -127,8 +164,20 @@ std::vector<KeyRow> buildRows(const Rig& rig, const Animation& a, const std::set
          appendKeys(rows.back(), Channel::Deform, target.slot, keys);  // another mesh of the same slot
          continue;
       }
-      KeyRow row{rig.slots[target.slot].name + " mesh", {}, RowKind::Deform, target.slot};
+      const char* shape = (deformedPath(rig, target) != nullptr) ? " path" : " mesh";
+      KeyRow row{rig.slots[target.slot].name + shape, {}, RowKind::Deform, target.slot};
       appendKeys(row, Channel::Deform, target.slot, keys);
+      rows.push_back(row);
+   }
+   for (const auto& [target, keys] : a.sequences)
+   {
+      if (!rows.empty() && (rows.back().kind == RowKind::Sequence) && (rows.back().index == target.slot))
+      {
+         appendKeys(rows.back(), Channel::Sequence, target.slot, keys);  // another sequence of the same slot
+         continue;
+      }
+      KeyRow row{rig.slots[target.slot].name + " images", {}, RowKind::Sequence, target.slot};
+      appendKeys(row, Channel::Sequence, target.slot, keys);
       rows.push_back(row);
    }
    return rows;
@@ -150,6 +199,10 @@ const char* rowIcon(RowKind kind)
          return ICON_FA_LINK;
       case RowKind::Path:
          return ICON_FA_BEZIER_CURVE;
+      case RowKind::Transform:
+         return ICON_FA_CLONE;
+      case RowKind::Physics:
+         return ICON_FA_WIND;
       case RowKind::Color:
          return ICON_FA_PALETTE;
       case RowKind::DrawOrder:
@@ -158,11 +211,13 @@ const char* rowIcon(RowKind kind)
          return ICON_FA_FLAG;
       case RowKind::Deform:
          return ICON_FA_DRAW_POLYGON;
+      case RowKind::Sequence:
+         return ICON_FA_FILM;
    }
    return "";
 }
 
-void drawDiamond(ImDrawList* draw, ImVec2 c, float r, ImU32 color, ImU32 outline = outlineColor)
+void drawDiamond(ImDrawList* draw, ImVec2 c, float r, ImU32 color, ImU32 outline = theme::color(theme::colors().shadow, keyOutlineAlpha))
 {
    draw->AddQuadFilled({c.x, c.y - r - 1}, {c.x + r + 1, c.y}, {c.x, c.y + r + 1}, {c.x - r - 1, c.y}, outline);
    draw->AddQuadFilled({c.x, c.y - r}, {c.x + r, c.y}, {c.x, c.y + r}, {c.x - r, c.y}, color);
@@ -175,7 +230,7 @@ void drawHatching(ImDrawList* draw, ImVec2 min, ImVec2 max)
    draw->PushClipRect(min, max, true);
    for (float x = min.x - (max.y - min.y); x < max.x; x += step)
    {
-      draw->AddLine({x, max.y}, {x + (max.y - min.y), min.y}, IM_COL32(255, 255, 255, 10));
+      draw->AddLine({x, max.y}, {x + (max.y - min.y), min.y}, theme::color(theme::colors().contrast, 0.04f));
    }
    draw->PopClipRect();
 }
@@ -273,7 +328,7 @@ void TimelinePanel::drawTransport(Editor& editor)
    const bool playing = editor.isPlaying();
    if (playing)
    {
-      ImGui::PushStyleColor(ImGuiCol_Text, theme::accentHovered);
+      ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().accentHovered);
    }
    if (ui::iconButton(playing ? ICON_FA_PAUSE : ICON_FA_PLAY, playing ? "Pause" : "Play", "Space"))
    {
@@ -288,7 +343,7 @@ void TimelinePanel::drawTransport(Editor& editor)
    ImGui::SameLine();
    commandButton(editor, ICON_FA_FORWARD_FAST, "Last frame", "Last frame");
    ImGui::SameLine();
-   ImGui::PushStyleColor(ImGuiCol_Text, editor.actOutPanel().isActive() ? theme::record : theme::recordSoft);
+   ImGui::PushStyleColor(ImGuiCol_Text, editor.actOutPanel().isActive() ? theme::colors().record : theme::colors().recordSoft);
    commandButton(editor, ICON_FA_CIRCLE, actOutCommand::record, "Act it out: play and record the bones you drag");
    ImGui::PopStyleColor();
 }
@@ -305,7 +360,7 @@ void TimelinePanel::drawTiming(Editor& editor, Animation& a)
    ui::tooltip("Current frame: drag, or double-click to type", ", and .");
    ImGui::SameLine(0, theme::px(4));
    ImGui::AlignTextToFramePadding();
-   ImGui::PushStyleColor(ImGuiCol_Text, theme::textDim);
+   ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().textDim);
    ImGui::Text("/ %d", a.frameCount);
    ImGui::PopStyleColor();
 
@@ -389,7 +444,8 @@ void TimelinePanel::drawCycleTools(Editor& editor)
 
 void TimelinePanel::drawViewControls()
 {
-   const float width = ImGui::GetFrameHeight() * 2 + ImGui::GetStyle().ItemSpacing.x;
+   constexpr int buttonCount = 4;
+   const float width = (ImGui::GetFrameHeight() * buttonCount) + (ImGui::GetStyle().ItemSpacing.x * (buttonCount - 1));
    const float right = ImGui::GetContentRegionMax().x - width;
    ImGui::SameLine();
    if (ImGui::GetCursorPosX() > right)
@@ -398,12 +454,24 @@ void TimelinePanel::drawViewControls()
       return;
    }
    ImGui::SetCursorPosX(right);
-   if (ui::toggleButton(ICON_FA_LEFT_RIGHT, _cellWidth <= 0, "Fit all frames into the width (Ctrl+wheel over the frames zooms)"))
+   const bool canZoomOut = _shownCellWidth > theme::px(minimumCellWidth);
+   if (ui::iconButton(ICON_FA_MAGNIFYING_GLASS_MINUS, "Zoom out: narrower frames, more of them in view", "Ctrl+wheel", canZoomOut))
+   {
+      zoomFrames(-1);
+   }
+   ImGui::SameLine();
+   const bool canZoomIn = _shownCellWidth < theme::px(maximumCellWidth);
+   if (ui::iconButton(ICON_FA_MAGNIFYING_GLASS_PLUS, "Zoom in: wider frames", "Ctrl+wheel", canZoomIn))
+   {
+      zoomFrames(1);
+   }
+   ImGui::SameLine();
+   if (ui::toggleButton(ICON_FA_ARROWS_LEFT_RIGHT_TO_LINE, _cellWidth <= 0, "Fit all frames into the width"))
    {
       _cellWidth = 0;
    }
    ImGui::SameLine();
-   ImGui::PushStyleColor(ImGuiCol_Text, theme::textDim);
+   ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().textDim);
    ui::iconButton(
       ICON_FA_CIRCLE_QUESTION,
       "Click or drag on the frame strip to scrub.\n"
@@ -416,9 +484,16 @@ void TimelinePanel::drawViewControls()
       "Right-click a key for easing.\n"
       "Double-click in an event row to add or edit an event; Shift+E adds one on the current frame.\n"
       "The hatched last column is the loop end: it is never shown, the cycle blends into it.\n"
-      "Ctrl+wheel zooms the frames, Shift+wheel scrolls sideways."
+      "Ctrl+wheel zooms the frames, Shift+wheel scrolls sideways.\n"
+      "More in Help > Editing keys in the timeline."
    );
    ImGui::PopStyleColor();
+}
+
+// Widens (steps > 0) or narrows the frames from their width on screen, also when they were fitted.
+void TimelinePanel::zoomFrames(float steps)
+{
+   _cellWidth = std::clamp(_shownCellWidth * std::pow(cellZoomStep, steps), theme::px(minimumCellWidth), theme::px(maximumCellWidth));
 }
 
 // Sizes and positions of the sheet's parts for this frame. The filmstrip crops to the figure,
@@ -449,7 +524,7 @@ TimelinePanel::SheetLayout TimelinePanel::computeLayout(Editor& editor, const An
 void TimelinePanel::drawSheet(Editor& editor, Animation& a)
 {
    const ImGuiIO& io = ImGui::GetIO();
-   ImGui::PushStyleColor(ImGuiCol_ChildBg, sheetBackground);
+   ImGui::PushStyleColor(ImGuiCol_ChildBg, theme::colors().sheetBackground);
    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
    const ImGuiWindowFlags flags = ImGuiWindowFlags_HorizontalScrollbar | (io.KeyCtrl ? ImGuiWindowFlags_NoScrollWithMouse : 0);
    ImGui::BeginChild("sheet", {0, 0}, ImGuiChildFlags_Borders, flags);
@@ -494,10 +569,10 @@ void TimelinePanel::drawSheet(Editor& editor, Animation& a)
    draw->PopClipRect();
 
    handleSheetMouse(editor, a, rows, layout, hovered);
+   _shownCellWidth = layout.cellWidth;
    if (hovered && io.KeyCtrl && (io.MouseWheel != 0))
    {
-      _cellWidth =
-         std::clamp(layout.cellWidth * std::pow(cellZoomStep, io.MouseWheel), theme::px(minimumCellWidth), theme::px(maximumCellWidth));
+      zoomFrames(io.MouseWheel);
    }
    drawKeyMenu(editor, a);
    ImGui::EndChild();
@@ -555,24 +630,24 @@ void TimelinePanel::drawRows(
       const bool selected = (rows[r].kind == RowKind::Bone) && (rows[r].index == editor.selectedBone());
       if (selected)
       {
-         draw->AddRectFilled({left, y}, {right, y + layout.rowHeight}, theme::color(theme::accent, 0.10f));
+         draw->AddRectFilled({left, y}, {right, y + layout.rowHeight}, theme::color(theme::colors().accent, 0.10f));
       }
       else if ((r % 2) == 1)
       {
-         draw->AddRectFilled({left, y}, {right, y + layout.rowHeight}, IM_COL32(255, 255, 255, 5));
+         draw->AddRectFilled({left, y}, {right, y + layout.rowHeight}, theme::color(theme::colors().contrast, 0.02f));
       }
    }
    for (int f = 0; f <= a.frameCount + 1; ++f)
    {
       const float x = layout.frameX(f);
-      draw->AddLine({x, top}, {x, bottom}, IM_COL32(255, 255, 255, ((f % rulerLabelEvery) == 0) ? 14 : 7));
+      draw->AddLine({x, top}, {x, bottom}, theme::color(theme::colors().contrast, ((f % rulerLabelEvery) == 0) ? 0.055f : 0.027f));
    }
 
    // The current frame's column and the loop end.
    const float frameX = layout.frameX(editor.frame());
-   draw->AddRectFilled({frameX, top}, {frameX + layout.cellWidth, bottom}, theme::color(theme::accent, 0.12f));
+   draw->AddRectFilled({frameX, top}, {frameX + layout.cellWidth, bottom}, theme::color(theme::colors().accent, 0.12f));
    const float endX = layout.frameX(a.frameCount);
-   draw->AddRectFilled({endX, top}, {endX + layout.cellWidth, bottom}, IM_COL32(0, 0, 0, 60));
+   draw->AddRectFilled({endX, top}, {endX + layout.cellWidth, bottom}, theme::color(theme::colors().shadow, 0.235f));
    drawHatching(draw, {endX, top}, {endX + layout.cellWidth, bottom});
 
    // Keys: a frame's diamond is highlighted when any of its keys is selected.
@@ -596,16 +671,16 @@ void TimelinePanel::drawRows(
          const float radius = current ? size + 1 : size;
          if (selectedFrames.contains(f))
          {
-            drawDiamond(draw, c, radius, theme::color(theme::accentHovered), selectedOutlineColor);
+            drawDiamond(draw, c, radius, theme::color(theme::colors().accentHovered), theme::color(theme::colors().contrast));
          }
          else
          {
-            drawDiamond(draw, c, radius, summary ? theme::color(theme::text) : theme::color(theme::key));
+            drawDiamond(draw, c, radius, summary ? theme::color(theme::colors().text) : theme::color(theme::colors().key));
          }
       }
    }
    draw->AddLine(
-      {frameX + layout.cellWidth * 0.5f, top}, {frameX + layout.cellWidth * 0.5f, bottom}, theme::color(theme::accent, 0.8f), 1.5f
+      {frameX + layout.cellWidth * 0.5f, top}, {frameX + layout.cellWidth * 0.5f, bottom}, theme::color(theme::colors().accent, 0.8f), 1.5f
    );
 }
 
@@ -620,8 +695,8 @@ void TimelinePanel::drawMarquee(const SheetLayout& layout) const
    const ImVec2 min{std::min(start.x, mouse.x), std::min(start.y, mouse.y)};
    const ImVec2 max{std::max(start.x, mouse.x), std::max(start.y, mouse.y)};
    ImDrawList* draw = ImGui::GetWindowDrawList();
-   draw->AddRectFilled(min, max, theme::color(theme::accent, 0.12f), theme::px(marqueeRounding));
-   draw->AddRect(min, max, theme::color(theme::accent, 0.8f), theme::px(marqueeRounding));
+   draw->AddRectFilled(min, max, theme::color(theme::colors().accent, 0.12f), theme::px(marqueeRounding));
+   draw->AddRect(min, max, theme::color(theme::colors().accent, 0.8f), theme::px(marqueeRounding));
 }
 
 void TimelinePanel::drawHeader(Editor& editor, const Animation& a, const SheetLayout& layout)
@@ -630,7 +705,7 @@ void TimelinePanel::drawHeader(Editor& editor, const Animation& a, const SheetLa
    const float top = layout.origin.y;
    const float thumbTop = top + layout.rulerHeight;
    const float bottom = top + layout.headerHeight;
-   draw->AddRectFilled({layout.origin.x, top}, {layout.origin.x + layout.visible.x, bottom}, theme::color(theme::panelBackground));
+   draw->AddRectFilled({layout.origin.x, top}, {layout.origin.x + layout.visible.x, bottom}, theme::color(theme::colors().panelBackground));
 
    const bool hasRoomForEveryLabel = layout.cellWidth >= theme::px(minimumLabeledCell);
    for (int f = 0; f <= a.frameCount; ++f)
@@ -644,18 +719,19 @@ void TimelinePanel::drawHeader(Editor& editor, const Animation& a, const SheetLa
       // Ruler: every frame number when they fit, else every fifth.
       if (current)
       {
-         draw->AddRectFilled({x, top + 2}, {x + layout.cellWidth, thumbTop - 1}, theme::color(theme::accent), theme::px(3));
+         draw->AddRectFilled({x, top + 2}, {x + layout.cellWidth, thumbTop - 1}, theme::color(theme::colors().accent), theme::px(3));
       }
       if (isEnd || hasRoomForEveryLabel || ((f % rulerLabelEvery) == 0) || current)
       {
          const std::string label = isEnd ? std::string("end") : std::to_string(f);
          const ImVec2 size = ImGui::CalcTextSize(label.c_str());
-         const ImU32 color = current ? IM_COL32_WHITE : theme::color(isEnd ? theme::textFaint : theme::textDim);
+         const ImU32 color =
+            current ? theme::color(theme::colors().onAccent) : theme::color(isEnd ? theme::colors().textFaint : theme::colors().textDim);
          draw->AddText({x + (layout.cellWidth - size.x) * 0.5f, top + (layout.rulerHeight - size.y) * 0.5f + 1}, color, label.c_str());
       }
 
       // Filmstrip.
-      draw->AddRectFilled(thumbMin, thumbMax, theme::color(theme::raisedBackground), theme::px(2));
+      draw->AddRectFilled(thumbMin, thumbMax, theme::color(theme::colors().raisedBackground), theme::px(2));
       if (isEnd)
       {
          drawHatching(draw, thumbMin, thumbMax);
@@ -671,10 +747,12 @@ void TimelinePanel::drawHeader(Editor& editor, const Animation& a, const SheetLa
       }
       if (current)
       {
-         draw->AddRect(thumbMin, thumbMax, theme::color(theme::accent), theme::px(2), 0, 2.0f);
+         draw->AddRect(thumbMin, thumbMax, theme::color(theme::colors().accent), theme::px(2), 0, 2.0f);
       }
    }
-   draw->AddLine({layout.origin.x, bottom - 0.5f}, {layout.origin.x + layout.visible.x, bottom - 0.5f}, theme::color(theme::border));
+   draw->AddLine(
+      {layout.origin.x, bottom - 0.5f}, {layout.origin.x + layout.visible.x, bottom - 0.5f}, theme::color(theme::colors().border)
+   );
 }
 
 void TimelinePanel::drawLabels(Editor& editor, const std::vector<KeyRow>& rows, const SheetLayout& layout)
@@ -683,7 +761,7 @@ void TimelinePanel::drawLabels(Editor& editor, const std::vector<KeyRow>& rows, 
    const float left = layout.origin.x;
    const float right = left + layout.labelWidth;
    const float bottom = layout.origin.y + layout.visible.y;
-   draw->AddRectFilled({left, layout.origin.y}, {right, bottom}, theme::color(theme::panelBackground));
+   draw->AddRectFilled({left, layout.origin.y}, {right, bottom}, theme::color(theme::colors().panelBackground));
 
    draw->PushClipRect({left, layout.origin.y + layout.headerHeight}, {right, bottom}, true);
    const float padding = theme::px(labelPadding);
@@ -699,44 +777,47 @@ void TimelinePanel::drawLabels(Editor& editor, const std::vector<KeyRow>& rows, 
       if (selected || hovered)
       {
          draw->AddRectFilled(
-            {left, y}, {right, y + layout.rowHeight}, selected ? theme::color(theme::accent, 0.22f) : IM_COL32(255, 255, 255, 10)
+            {left, y},
+            {right, y + layout.rowHeight},
+            selected ? theme::color(theme::colors().accent, 0.22f) : theme::color(theme::colors().contrast, 0.04f)
          );
       }
       const float textY = y + (layout.rowHeight - ImGui::GetFontSize()) * 0.5f;
       float textX = left + padding;
       if (row.kind == RowKind::Bone)
       {
-         draw->AddText({textX, textY}, theme::color(theme::textDim), row.isExpanded ? ICON_FA_CARET_DOWN : ICON_FA_CARET_RIGHT);
+         draw->AddText({textX, textY}, theme::color(theme::colors().textDim), row.isExpanded ? ICON_FA_CARET_DOWN : ICON_FA_CARET_RIGHT);
          textX += ImGui::GetFontSize();
       }
       if (row.kind == RowKind::BoneChannel)
       {
          textX += ImGui::GetFontSize();
       }
-      const ImU32 iconColor = theme::color((row.kind == RowKind::Summary) ? theme::text : theme::textFaint);
+      const ImU32 iconColor = theme::color((row.kind == RowKind::Summary) ? theme::colors().text : theme::colors().textFaint);
       draw->AddText({textX, textY}, iconColor, rowIcon(row.kind));
       ImFont* font = (row.kind == RowKind::Summary) ? theme::boldFont() : ImGui::GetFont();
       const ImU32 textColor = theme::color(
-         ((row.kind == RowKind::Summary) || selected) ? theme::text
-                                                      : ((row.kind == RowKind::BoneChannel) ? theme::textFaint : theme::textDim)
+         ((row.kind == RowKind::Summary) || selected)
+            ? theme::colors().text
+            : ((row.kind == RowKind::BoneChannel) ? theme::colors().textFaint : theme::colors().textDim)
       );
       draw->AddText(font, ImGui::GetFontSize(), {textX + iconWidth, textY}, textColor, row.label.c_str());
    }
    draw->PopClipRect();
 
    // Corner over the ruler and filmstrip.
-   draw->AddRectFilled(layout.origin, {right, layout.origin.y + layout.headerHeight}, theme::color(theme::panelBackground));
+   draw->AddRectFilled(layout.origin, {right, layout.origin.y + layout.headerHeight}, theme::color(theme::colors().panelBackground));
    const std::string frames = std::to_string(editor.animation()->frameCount) + " frames";
    draw->AddText(
       {left + padding, layout.origin.y + layout.rulerHeight + (layout.thumbHeight - ImGui::GetFontSize()) * 0.5f},
-      theme::color(theme::textFaint),
+      theme::color(theme::colors().textFaint),
       frames.c_str()
    );
-   draw->AddLine({right - 0.5f, layout.origin.y}, {right - 0.5f, bottom}, theme::color(theme::border));
+   draw->AddLine({right - 0.5f, layout.origin.y}, {right - 0.5f, bottom}, theme::color(theme::colors().border));
    draw->AddLine(
       {left, layout.origin.y + layout.headerHeight - 0.5f},
       {right, layout.origin.y + layout.headerHeight - 0.5f},
-      theme::color(theme::border)
+      theme::color(theme::colors().border)
    );
 }
 
@@ -959,8 +1040,11 @@ void TimelinePanel::drawKeyMenu(Editor& editor, Animation& a)
    }
    commandMenuItem(editor, ICON_FA_ANGLES_LEFT "  Offset cycle earlier", "Offset cycle of the selected rows a frame earlier");
    commandMenuItem(editor, ICON_FA_ANGLES_RIGHT "  Offset cycle later", "Offset cycle of the selected rows a frame later");
+   commandMenuItem(editor, ICON_FA_EXPAND "  Stretch timing (slower)", "Stretch timing of selected keys (slower)");
+   commandMenuItem(editor, ICON_FA_COMPRESS "  Squash timing (faster)", "Squash timing of selected keys (faster)");
    ImGui::Separator();
    commandMenuItem(editor, ICON_FA_COPY "  Copy keys", "Copy keys");
+   commandMenuItem(editor, ICON_FA_PASTE "  Paste keys on this frame", "Paste keys");
    commandMenuItem(editor, ICON_FA_ERASER "  Delete keys", "Delete selected keys");
    ImGui::EndPopup();
 }

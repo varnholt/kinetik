@@ -23,6 +23,59 @@ jobs:
       - name: CMake formatting
         run: cmake-format --check CMakeLists.txt cmake/*.cmake
 
+  wasm:
+    # WebAssembly build: the editor as a browser page, and the unit tests, which run in Node.js
+    # (issue #99)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 6.0.1
+      - name: Install Ninja
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - name: Configure
+        run: emcmake cmake -S . -B build-wasm -G Ninja -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build-wasm
+      - name: Test
+        run: node build-wasm/kinetik_tests.js
+      - name: Collect the page
+        run: |
+          mkdir kinetik-web
+          cp build-wasm/kinetik.html kinetik-web/index.html
+          cp build-wasm/kinetik.js build-wasm/kinetik.wasm build-wasm/kinetik.data kinetik-web/
+          cp build-wasm/coi-serviceworker.js web/coi-serviceworker.LICENSE kinetik-web/
+          cp build-wasm/NotoSansJP-Subset.otf resources/fonts/NotoSansJP-OFL.txt kinetik-web/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: browser-page
+          path: kinetik-web
+
+  pages:
+    # publishes the browser page of main on GitHub Pages once the repository variable
+    # PUBLISH_BROWSER_PAGE is true (and Pages is set to deploy from GitHub Actions)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PUBLISH_BROWSER_PAGE == 'true'
+    needs: wasm
+    runs-on: ubuntu-latest
+    concurrency: pages
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: browser-page
+          path: page
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: page
+      - id: deploy
+        uses: actions/deploy-pages@v4
+
   build:
     strategy:
       fail-fast: false
@@ -58,14 +111,40 @@ jobs:
           fi
 
       - name: Configure
-        # Linux builds GLFW for X11 only; Wayland desktops run it through XWayland
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGLFW_BUILD_WAYLAND=OFF
+        # Linux builds GLFW for X11 only; Wayland desktops run it through XWayland. The Spine runtime
+        # check fetches the official Spine runtimes for testing only, so release builds leave it out.
+        run: >
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGLFW_BUILD_WAYLAND=OFF
+          -DKINETIK_SPINE_RUNTIME_CHECK=${{ startsWith(github.ref, 'refs/tags/v') && 'OFF' || 'ON' }}
 
       - name: Build
         run: cmake --build build
 
+      - name: Fetch the FFmpeg that ships
+        # FFmpeg (LGPL), so videos are read and written without a separate install (issue #95);
+        # a pinned build, checked against its SHA-256. No pinned LGPL build exists for macOS.
+        # Fetched before the tests, so they read and write videos with the very FFmpeg that
+        # ships, found next to the programs as in the release.
+        if: matrix.name != 'macos'
+        shell: bash
+        run: |
+          python=python3
+          [ "${{ matrix.name }}" = windows ] && python=python
+          $python tools/fetch_ffmpeg.py ${{ matrix.name }} build/ffmpeg
+          build/ffmpeg/bin/ffmpeg${{ matrix.exe }} -hide_banner -version | head -n 1
+          folder="$PWD/build/ffmpeg/bin"
+          [ "${{ matrix.name }}" = windows ] && folder=$(cygpath -w "$folder")
+          echo "$folder" >> "$GITHUB_PATH"
+
       - name: Test
         run: build/kinetik_tests${{ matrix.exe }}
+
+      - name: Check the examples in the Spine runtimes
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        shell: bash
+        run: |
+          build/spine_runtime_check_4_1${{ matrix.exe }} examples
+          build/spine_runtime_check_4_2${{ matrix.exe }} examples
 
       - name: Package
         shell: bash
@@ -77,6 +156,10 @@ jobs:
           if [ -d build/models ]; then
             cp -r build/models kinetik/
             cp build/*onnxruntime* kinetik/
+          fi
+          # the FFmpeg the tests ran with
+          if [ -d build/ffmpeg ]; then
+            cp -r build/ffmpeg kinetik/
           fi
           if [ "${{ matrix.name }}" = windows ]; then
             7z a -tzip kinetik-${{ matrix.name }}.zip kinetik > /dev/null

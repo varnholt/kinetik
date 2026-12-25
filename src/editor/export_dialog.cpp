@@ -14,6 +14,7 @@
 #include "editor/widgets.h"
 #include "exporters/export_all.h"
 #include "exporters/exporter_registry.h"
+#include "exporters/spine_runtime_exporter.h"
 #include "exporters/video_export.h"
 
 namespace
@@ -30,6 +31,7 @@ constexpr float smallestPercent = 10.0f;
 constexpr float largestPercent = 400.0f;
 constexpr float percent = 100.0f;
 constexpr int largestPadding = 8;
+constexpr float longestVideoSeconds = 60.0f;
 constexpr std::array<int, 4> pageSizes{512, 1024, 2048, 4096};
 constexpr int animationColumns = 3;
 constexpr float animationListRows = 6.5f;  // rows shown before the list scrolls
@@ -103,18 +105,24 @@ void ExportDialog::draw(Editor& editor)
    {
       return;
    }
-   ImGui::PushStyleColor(ImGuiCol_Text, theme::textDim);
-   ImGui::TextUnformatted("Writes the ticked animations with the settings below. The settings are saved with the project.");
-   ImGui::PopStyleColor();
+   ui::hint("Writes the ticked animations with the settings below. The settings are saved with the project.");
    ImGui::Spacing();
+   editor.beginSettingsWidgets();
+   const float footerHeight = (_footerHeight > 0) ? _footerHeight : (ImGui::GetFrameHeightWithSpacing() * 2);
+   ui::beginDialogBody("settings", footerHeight);
    drawDestination(editor);
    drawAnimationChoice(editor);
    drawFiles(editor);
+   ui::endDialogBody();
+   const float footerTop = ImGui::GetCursorPosY();
    drawResult(editor);
    ImGui::Spacing();
    ImGui::Separator();
    ImGui::Spacing();
    drawButtons(editor);
+   _footerHeight = ImGui::GetCursorPosY() - footerTop;
+   editor.endSettingsWidgets("export settings");
+   ui::keepDialogInWindow();
    ImGui::EndPopup();
 }
 
@@ -134,7 +142,7 @@ void ExportDialog::drawDestination(Editor& editor)
    ui::property("Engine texture", "The texture path written into the engine's animation JSON. Empty: the sheet image's name.");
    ui::inputText("##texture", e.engineTexture);
    ui::property("");
-   ImGui::PushStyleColor(ImGuiCol_Text, theme::textFaint);
+   ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().textFaint);
    const std::string resolved = editor.project().resolve(e.folder).string();
    ImGui::TextWrapped("%s", resolved.c_str());
    ImGui::PopStyleColor();
@@ -264,6 +272,7 @@ void ExportDialog::drawFormats(ExportSettings& e, bool isSmooth)
    if (isSmooth)
    {
       drawSmoothSize(e);
+      drawVideoLength(e);
    }
    else
    {
@@ -349,13 +358,13 @@ void ExportDialog::drawVideoFormat(ExportSettings& e)
    }
    if (!*_hasFfmpeg)
    {
-      ImGui::PushStyleColor(ImGuiCol_Text, theme::warning);
+      ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().warning);
       ImGui::TextWrapped("FFmpeg is not installed: the videos become animated PNGs. Install FFmpeg (free, ffmpeg.org) for MP4 and WebM.");
       ImGui::PopStyleColor();
    }
 }
 
-// Below the atlas checkbox, folded away: how the parts are packed.
+// Below the atlas checkbox: the game's Spine version, and folded away, how the parts are packed.
 void ExportDialog::drawAtlasOptions(ExportSettings& e)
 {
    if (!e.spineRuntime)
@@ -363,6 +372,22 @@ void ExportDialog::drawAtlasOptions(ExportSettings& e)
       return;
    }
    ImGui::Indent();
+   if (ui::beginProperties("spineversion", labelWidth))
+   {
+      ui::property("Spine version", "The version of the Spine runtime in your game; it loads no other. Physics needs 4.2");
+      if (ImGui::BeginCombo("##spineversion", e.spineVersion.c_str()))
+      {
+         for (const std::string& version : runtimeSpineVersions())
+         {
+            if (ImGui::Selectable(version.c_str(), version == e.spineVersion))
+            {
+               e.spineVersion = version;
+            }
+         }
+         ImGui::EndCombo();
+      }
+      ui::endProperties();
+   }
    if (ImGui::TreeNodeEx("Atlas options", ImGuiTreeNodeFlags_SpanAvailWidth))
    {
       AtlasSettings& atlas = e.atlas;
@@ -414,6 +439,31 @@ void ExportDialog::drawSmoothSize(ExportSettings& e)
    ui::endProperties();
 }
 
+// How long each video lasts: one playthrough, or the animation looped for some seconds.
+void ExportDialog::drawVideoLength(ExportSettings& e)
+{
+   if (!e.videos)
+   {
+      return;
+   }
+   if (!ui::beginProperties("videolength", labelWidth))
+   {
+      return;
+   }
+   ui::property(
+      "Video length",
+      "Loops each animation for this many seconds, so a short walk cycle becomes a longer clip. At the far left: each animation "
+      "plays once. An animation set to play once holds its last frame."
+   );
+   float seconds = static_cast<float>(e.videoSeconds);
+   const char* shown = (seconds > 0) ? "Loop for %.1f s" : "Play once";
+   if (ImGui::SliderFloat("##videoseconds", &seconds, 0.0f, longestVideoSeconds, shown))
+   {
+      e.videoSeconds = std::max(0.0, static_cast<double>(seconds));
+   }
+   ui::endProperties();
+}
+
 void ExportDialog::drawSkinChoice(Editor& editor)
 {
    const Rig& rig = editor.rig();
@@ -432,7 +482,7 @@ void ExportDialog::drawSkinChoice(Editor& editor)
       const int skin = editor.shownSkin();
       const std::filesystem::path folder = std::filesystem::relative(skinExportFolder(project, skin), project.projectFile().parent_path());
       const std::string shown = "Exports only the skin shown, " + rig.skinName(skin) + ", into " + folder.generic_string();
-      ImGui::PushStyleColor(ImGuiCol_Text, theme::textFaint);
+      ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().textFaint);
       ImGui::TextWrapped("%s", shown.c_str());
       ImGui::PopStyleColor();
    }
@@ -442,20 +492,20 @@ void ExportDialog::drawResult(Editor& editor)
 {
    if (!_lastError.empty())
    {
-      ImGui::PushStyleColor(ImGuiCol_Text, theme::danger);
+      ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().danger);
       ImGui::TextWrapped(ICON_FA_TRIANGLE_EXCLAMATION "  %s", _lastError.c_str());
       ImGui::PopStyleColor();
       return;
    }
    if (!_lastNote.empty())
    {
-      ImGui::PushStyleColor(ImGuiCol_Text, theme::warning);
+      ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().warning);
       ImGui::TextWrapped(ICON_FA_CIRCLE_INFO "  %s", _lastNote.c_str());
       ImGui::PopStyleColor();
    }
    if (_written >= 0)
    {
-      ImGui::PushStyleColor(ImGuiCol_Text, theme::success);
+      ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().success);
       ImGui::TextWrapped(ICON_FA_CIRCLE_CHECK "  Exported %d files.", _written);
       ImGui::PopStyleColor();
       if (canShowFolder())

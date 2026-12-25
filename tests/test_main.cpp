@@ -35,7 +35,9 @@
 #include "io/examples.h"
 #include "io/layered_file.h"
 #include "io/mix_setup_json.h"
+#include "io/program_pipe.h"
 #include "io/spine_json.h"
+#include "io/zip_archive.h"
 #include "layered_fixtures.h"
 #include "motion_tests.h"
 #include "pixel/frame_renderer.h"
@@ -121,6 +123,50 @@ void testIk()
    far.bones[5].position = {500, 500};
    const WorldPose stretched = solveWorld(rig, far);
    check(near(lengthOf(stretched.tip(2, 50) - stretched.origin(2)), 50, 0.01), "an unreachable target keeps bone lengths");
+}
+
+// A leg squashed along its length, as the player's idle does it: the thigh at 0.8 of its length, the
+// shin inheriting no scale. Games picture the shin squashed like the thigh, so a target the real
+// shin could reach is out of reach for them and they keep the leg straight. Kinetik shows that.
+void testIkUnderSquashedThigh()
+{
+   Rig rig;
+   rig.bones.push_back({"root", -1, {0, 0}, 0, {1, 1}, 0, ""});
+   rig.bones.push_back({"thigh", 0, {0, 100}, -90, {0.8, 1}, 50, ""});
+   rig.bones.push_back({.name = "shin", .parent = 1, .position = {50, 0}, .rotation = 30, .length = 50, .transform = TransformMode::NoScale}
+   );
+   rig.bones.push_back({"target", 0, {20, 17}, 0, {1, 1}, 0, ""});  // 85 px from the hip; the squashed leg reaches 80
+   rig.ikConstraints.push_back({.name = "leg_ik", .bones = {1, 2}, .target = 3, .setup = {.bendPositive = true}});
+   const WorldPose world = solveWorld(rig, setupPose(rig));
+
+   const Vec2 hip = world.origin(1);
+   const double toTarget = directionDegrees(Vec2{20, 17} - hip);
+   const double thigh = directionDegrees(world.bones[1].applyToDirection({1, 0}));
+   const double shin = directionDegrees(world.bones[2].applyToDirection({1, 0}));
+   check(near(thigh, toTarget, 0.01) && near(shin, toTarget, 0.01), "a squashed leg stays straight towards a target games cannot reach");
+
+   Pose close = setupPose(rig);
+   close.bones[3].position = {20, 60};  // 45 px from the hip: within reach of the squashed leg too
+   const WorldPose bent = solveWorld(rig, close);
+   const double thighTurn = directionDegrees(bent.bones[1].applyToDirection({1, 0}));
+   const double shinTurn = directionDegrees(bent.bones[2].applyToDirection({1, 0}));
+   check(std::abs(wrapDegrees(shinTurn - thighTurn)) > 10, "a squashed leg bends for a target within its squashed reach");
+}
+
+// A leg below a hip that squashes it along its length (the player's idle): the runtimes solve the
+// IK in the hip's own space, where the leg is not squashed, so the foot still lands on its target.
+void testIkBelowSquashingHip()
+{
+   Rig rig;
+   rig.bones.push_back({"root", -1, {0, 0}, 0, {1, 1}, 0, ""});
+   rig.bones.push_back({"hip", 0, {0, 100}, -90, {0.6, 1}, 0, ""});
+   rig.bones.push_back({"thigh", 1, {0, 0}, 0, {1, 1}, 50, ""});
+   rig.bones.push_back({"shin", 2, {50, 0}, 30, {1, 1}, 50, ""});
+   rig.bones.push_back({"target", 0, {15, 50}, 0, {1, 1}, 0, ""});
+   rig.ikConstraints.push_back({.name = "leg_ik", .bones = {2, 3}, .target = 4, .setup = {.bendPositive = true}});
+   const WorldPose world = solveWorld(rig, setupPose(rig));
+   const Vec2 foot = world.tip(3, 50);
+   check(near(foot.x, 15, 0.01) && near(foot.y, 50, 0.01), "a leg below a squashing hip still puts the foot on its target");
 }
 
 // The pictures of an animation's frames are redrawn only where a changed key changes the pose.
@@ -403,9 +449,24 @@ void testSeparateAxes()
    check(near(channelValueAt(walk, CurveChannel::TranslateY, 5), 0), "linking again drops y's own shape");
 }
 
+void testShearCurves()
+{
+   BoneTimelines lean;
+   setKey(lean.shear, 0, Vec2{0, 0});
+   setKey(lean.shear, 10, Vec2{20, -10});
+   check(keyedChannels(lean) == std::vector<CurveChannel>{CurveChannel::ShearX, CurveChannel::ShearY}, "the graph lists shear keys");
+   check(near(channelValueAt(lean, CurveChannel::ShearY, 5), -5), "a shear channel reads its own value");
+   setAxesLinked(lean, CurveChannel::ShearY, false);
+   dragHandle(lean, CurveChannel::ShearY, 0, Handle::Out, {5, 0});
+   check(
+      near(sampleKeys(lean.shear, 2.0)->x, 4) && (sampleKeys(lean.shear, 2.0)->y > -1.8),
+      "shaping a shear curve changes how the animation plays it"
+   );
+}
+
 std::filesystem::path writeTemporary(const std::string& name, const std::string& text)
 {
-   const auto path = std::filesystem::temp_directory_path() / "kinetik_tests" / name;
+   const auto path = testTempRoot() / name;
    std::filesystem::create_directories(path.parent_path());
    std::ofstream(path) << text;
    return path;
@@ -797,9 +858,43 @@ void testSkinRoundTrip()
    check(old.ok && toSpineJson(old.document)["skins"].is_object(), "Spine 3 skins are saved in their own layout");
 }
 
+// A Spine file without a Kinetik project file has no sprite cell; the frame still shows all of it.
+void testPlainSpineFitsCell()
+{
+   const auto folder = testTempRoot() / "plain_spine_cell";
+   std::filesystem::remove_all(folder);
+   std::filesystem::create_directories(folder / "parts");
+   constexpr int partWidth = 600;
+   constexpr int partHeight = 200;
+   savePng(filledImage(partWidth, partHeight, {200, 40, 40, 255}), folder / "parts" / "body.png");
+   std::ofstream(folder / "dragon.json") << R"({
+      "skeleton": {"images": "./parts/"},
+      "bones": [{"name": "root"}],
+      "slots": [{"name": "body", "bone": "root", "attachment": "body"}],
+      "skins": [{"name": "default", "attachments": {"body": {"body": {"x": 250, "y": 100, "width": 600, "height": 200}}}}],
+      "animations": {"walk": {"bones": {"root": {"translate": [{"x": 0}, {"time": 0.5, "x": 80}]}}}}
+   })";
+   const auto project = Project::open(folder / "dragon.json");
+   check(project.has_value(), "a plain Spine file opens");
+   if (!project)
+   {
+      return;
+   }
+   const Animation& walk = project->spine.animations[0];
+   bool isWholeInEveryFrame = true;
+   for (int frame = 0; frame < walk.frameCount; ++frame)
+   {
+      const Pose pose = framePose(project->spine.rig, walk, frame);
+      const Image large = renderLarge(*project, pose, project->cellOf(&walk), defaultSkin);
+      const auto opaque = std::ranges::count_if(large.pixels, [](const Rgba& p) { return p.a > 0; });
+      isWholeInEveryFrame = isWholeInEveryFrame && (opaque >= (partWidth * partHeight));
+   }
+   check(isWholeInEveryFrame, "the cell of a plain Spine file fits the whole skeleton in every frame");
+}
+
 void testSkinExport()
 {
-   const auto folder = std::filesystem::temp_directory_path() / "kinetik_tests" / "skin_export";
+   const auto folder = testTempRoot() / "skin_export";
    std::filesystem::remove_all(folder);
    std::filesystem::create_directories(folder / "parts");
    savePng(filledImage(64, 64, {200, 40, 40, 255}), folder / "parts" / "torso.png");
@@ -887,7 +982,7 @@ void testExporterRegistry()
    }
    check((findExporter("gif") != nullptr) && (findExporter("nothing") == nullptr), "export formats are found by id");
 
-   const auto folder = std::filesystem::temp_directory_path() / "kinetik_tests" / "exporter_registry";
+   const auto folder = testTempRoot() / "exporter_registry";
    std::filesystem::remove_all(folder);
    std::filesystem::create_directories(folder / "parts");
    savePng(filledImage(16, 16, {200, 40, 40, 255}), folder / "parts" / "torso.png");
@@ -922,6 +1017,22 @@ void testExporterRegistry()
       exportAnimations(*project, animations, {defaultSkin});
       check(!firstGif.empty() && (fileBytes(gifOnly.written[0]) == firstGif), "exporting a GIF twice writes the same file");
       check(firstGif.find("NETSCAPE2.0") != std::string::npos, "an exported GIF loops forever");
+   }
+
+   // The progress counts each animation written and, for a sprite sheet, each animation drawn into it first.
+   JobProgress gifProgress;
+   exportAnimations(*project, animations, {defaultSkin}, chosenExporters(project->settings.exports), gifProgress);
+   check((gifProgress.done == 1) && (gifProgress.total == 1), "a GIF export counts one step per animation");
+   for (const auto& exporter : exporters())
+   {
+      exporter->setChosen(project->settings.exports, exporter->id() == "engine");
+   }
+   JobProgress sheetProgress;
+   exportAnimations(*project, animations, {defaultSkin}, chosenExporters(project->settings.exports), sheetProgress);
+   check((sheetProgress.done == 2) && (sheetProgress.total == 2), "a sprite sheet export counts drawing the sheet too");
+   for (const auto& exporter : exporters())
+   {
+      exporter->setChosen(project->settings.exports, exporter->id() == "gif");
    }
 
    addExporter(std::make_unique<FrameCountExporter>());
@@ -1114,6 +1225,15 @@ void testMixer()
 
    const std::vector<MixTrack> idleAndPunch{{{{idle, 0.2}}, 1.0}, {{{punch, 0.2}}, 0.25}};
    check(near(mixTracks(rig, animations, idleAndPunch, 0.5).bones[1].rotation, 30), "track alpha blends the override with the track below");
+
+   Rig constrained = rig;
+   constrained.transformConstraints.push_back({.name = "follow", .bones = {1}, .target = 0});
+   std::vector<Animation> leaning = animations;
+   leaning[run].bones[0].shear = {{0, Vec2{0, 40}, {}}};
+   leaning[run].transforms[0] = {{0, TransformMix{.rotate = 0, .x = 0, .y = 0, .scaleX = 0, .scaleY = 0, .shearY = 0}, {}}};
+   const Pose leaningHalfway = mixTracks(constrained, leaning, idleThenRun, 1.1);
+   check(near(leaningHalfway.bones[0].shear.y, 20), "halfway through a crossfade a bone is halfway to the new shear");
+   check(near(leaningHalfway.transforms[0].rotate, 0.5), "halfway through a crossfade a transform constraint is halfway to its new mix");
 }
 
 // --- Rig mode: building a character from images ----------------------------------------------
@@ -1258,6 +1378,41 @@ void testRigParents()
    check((keys.size() == 1) && (keys.begin()->first == rig.findBone("head")), "keys stay with their bone when bones are reordered");
 }
 
+// A robot built from its pictures as an artist builds it: a wide hip, a torso, a wide head and
+// an arm, each joint placed, the arm hung on before the head. Hip, torso and head point up, the
+// arm down, and the torso aims at the neck, not at the shoulder.
+void testRigBonesFollowPictures()
+{
+   Project project;
+   addPart(project, "pelvis", 160, 70, {0, 290});
+   addPart(project, "torso", 200, 200, {0, 400});
+   addPart(project, "head", 260, 220, {0, 600});
+   addPart(project, "upperarm", 80, 150, {120, 440});
+   addPart(project, "boot", 130, 90, {40, 40});
+   Rig& rig = project.spine.rig;
+   movePivot(rig, boneOfPart(rig, "torso"), {0, 320});
+   movePivot(rig, boneOfPart(rig, "head"), {0, 500});
+   movePivot(rig, boneOfPart(rig, "upperarm"), {120, 500});
+   movePivot(rig, boneOfPart(rig, "boot"), {20, 70});
+   hangOn(project, boneOfPart(rig, "torso"), boneOfPart(rig, "pelvis"));
+   hangOn(project, boneOfPart(rig, "upperarm"), boneOfPart(rig, "torso"));
+   const auto direction = [&rig](const char* part)
+   {
+      const WorldPose world = setupWorldWithoutIk(rig);
+      const int bone = boneOfPart(rig, part);
+      return directionDegrees(world.tip(bone, rig.bones[bone].length) - world.origin(bone));
+   };
+   const auto pointsUp = [&](const char* part) { return std::abs(direction(part) - 90.0) < 1.0; };
+   const auto pointsDown = [&](const char* part) { return std::abs(direction(part) + 90.0) < 1.0; };
+   check(pointsUp("pelvis") && pointsUp("head"), "a wide part's bone points up, also once its joint is placed");
+   check(pointsDown("upperarm") && pointsDown("boot"), "a part turning at its top end points down through its picture");
+   check(pointsUp("torso"), "a shoulder hung on the torso first does not turn the torso towards it");
+   hangOn(project, boneOfPart(rig, "head"), boneOfPart(rig, "torso"));
+   const WorldPose world = setupWorldWithoutIk(rig);
+   const int torso = boneOfPart(rig, "torso");
+   check(pointsUp("torso") && samePoint(world.tip(torso, rig.bones[torso].length), {0, 500}), "the torso's bone reaches up to the neck");
+}
+
 void testRigLimbs()
 {
    Project project = makeArmProject();
@@ -1325,7 +1480,7 @@ void testRigDeleting()
 
 void testRigSaving()
 {
-   const std::filesystem::path folder = std::filesystem::temp_directory_path() / "kinetik_tests" / "rig";
+   const std::filesystem::path folder = testTempRoot() / "rig";
    std::filesystem::remove_all(folder);
    Project project = Project::create(folder / "hero.kinetik.json", "hero.json");
    addArm(project, true);
@@ -1373,6 +1528,28 @@ void testRigSaving()
       std::filesystem::equivalent(linked.resolve(linked.settings.layerSource.file), folder / "hero.psd"),
       "a character saved somewhere else still finds its layered file"
    );
+
+   std::filesystem::create_directories(folder / "game");
+   savePng(filledImage(8, 8, {0, 255, 0, 255}), folder / "game" / "sheet.png");
+   std::ofstream(folder / "game" / "animations.json") << "{}";
+   Project referenced = *opened;
+   referenced.settings.reference.sheet = "game/sheet.png";
+   referenced.settings.reference.animations = "game/animations.json";
+   referenced.moveTo(folder / "far" / "away" / "hero.kinetik.json", "hero.json");
+   check(
+      std::filesystem::equivalent(referenced.resolve(referenced.settings.reference.sheet), folder / "game" / "sheet.png") &&
+         std::filesystem::equivalent(referenced.resolve(referenced.settings.reference.animations), folder / "game" / "animations.json") &&
+         !std::filesystem::path(referenced.settings.reference.sheet).is_absolute(),
+      "a character saved somewhere else still finds its reference sheet, through a relative path"
+   );
+
+   Project nested = *opened;
+   const std::string nestedImage = nested.addImage("arms/left", filledImage(6, 6, {255, 255, 0, 255}));
+   nested.moveTo(folder / "nested" / "hero.kinetik.json", "hero.json");
+   check(
+      nested.save() && std::filesystem::exists(folder / "nested" / "hero_images" / (nestedImage + ".png")),
+      "images in subfolders are saved along when the character is saved somewhere else"
+   );
 }
 
 void testMixSetups()
@@ -1419,7 +1596,7 @@ void testMixSetups()
 std::filesystem::path copyExampleProject()
 {
    const std::filesystem::path example(EXAMPLE_PROJECT_FILE);
-   const std::filesystem::path folder = std::filesystem::temp_directory_path() / "mix_preview_test";
+   const std::filesystem::path folder = testTempRoot() / "mix_preview_test";
    std::filesystem::remove_all(folder);
    std::filesystem::copy(example.parent_path().parent_path(), folder, std::filesystem::copy_options::recursive);
    return folder / example.parent_path().filename() / example.filename();
@@ -1558,6 +1735,123 @@ void testExamples()
    check(!copyExample(hero, copies / "mine"), "a copy never goes into a folder that holds files");
 }
 
+// The player example's fists stay clear of the head in every frame of every animation: a front
+// fist there is pressed into the face, a back one is hidden behind the head.
+void testExampleHandsClearOfHead()
+{
+   const auto example = Project::open(EXAMPLE_PROJECT_FILE);
+   check(example.has_value(), "the player example opens");
+   if (!example)
+   {
+      return;
+   }
+   const Rig& rig = example->spine.rig;
+   const int head = rig.findBone("head");
+   const int forearms[] = {rig.findBone("forearm_front"), rig.findBone("forearm_back")};
+   check((head >= 0) && (forearms[0] >= 0) && (forearms[1] >= 0), "the player has a head and two forearms");
+   if ((head < 0) || (forearms[0] < 0) || (forearms[1] < 0))
+   {
+      return;
+   }
+   // The middle of the face in the head bone's space, and how close a fist may come to it.
+   constexpr Vec2 faceCentre{100, 0};
+   constexpr double closest = 170;
+   std::string touching;
+   for (const Animation& animation : example->spine.animations)
+   {
+      double nearest = 1e9;
+      for (const Pose& pose : framePoses(rig, animation))
+      {
+         const WorldPose world = solveWorld(rig, pose);
+         const Vec2 face = world.bones[head].apply(faceCentre);
+         for (const int forearm : forearms)
+         {
+            // The fist sits just past the wrist, at the forearm's tip.
+            const Vec2 fist = world.tip(forearm, rig.bones[forearm].length + 20);
+            nearest = std::min(nearest, lengthOf(fist - face));
+         }
+      }
+      if (nearest < closest)
+      {
+         touching += " " + animation.name;
+      }
+   }
+   check(touching.empty(), "the player's fists stay clear of the head" + (touching.empty() ? std::string() : " (not in" + touching + ")"));
+}
+
+// A project folder goes into a zip and comes out the same; zips made by other tools open too.
+void testZipArchives()
+{
+   const auto unpacked = emptyTestFolder("zip_unpacked");
+   const std::filesystem::path player = std::filesystem::path(EXAMPLE_PROJECT_FILE).parent_path().parent_path();
+   std::vector<std::filesystem::path> files;
+   for (const auto& entry : std::filesystem::recursive_directory_iterator(player))
+   {
+      if (entry.is_regular_file())
+      {
+         files.push_back(entry.path());
+      }
+   }
+   const auto zip = testTempRoot() / "player.zip";
+   check(writeZip(zip, player, files).has_value(), "a project folder can be zipped");
+   const auto extracted = extractZip(zip, unpacked);
+   const auto contents = [](const std::filesystem::path& file)
+   {
+      std::ifstream in(file, std::ios::binary);
+      return std::string(std::istreambuf_iterator<char>(in), {});
+   };
+   check(
+      extracted && (extracted->size() == files.size()) &&
+         (contents(unpacked / "spine" / "player.kinetik.json") == contents(EXAMPLE_PROJECT_FILE)),
+      "a zipped project folder unpacks with all its files and folders"
+   );
+   check(Project::open(unpacked / "spine" / "player.kinetik.json").has_value(), "an unpacked project opens");
+
+   // made by Python's zipfile: art/hello.txt compressed, and an entry that points outside
+   const std::vector<unsigned char> deflated{
+      0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x21, 0x00, 0xe3, 0x51, 0x3d, 0x8d, 0x0a, 0x00, 0x00, 0x00,
+      0x17, 0x00, 0x00, 0x00, 0x0d, 0x00, 0x00, 0x00, 0x61, 0x72, 0x74, 0x2f, 0x68, 0x65, 0x6c, 0x6c, 0x6f, 0x2e, 0x74, 0x78, 0x74, 0xcb,
+      0x48, 0xcd, 0xc9, 0xc9, 0x57, 0xc8, 0x40, 0x27, 0x01, 0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x21,
+      0x00, 0x1f, 0x28, 0xaa, 0x67, 0x04, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x0e, 0x00, 0x00, 0x00, 0x2e, 0x2e, 0x2f, 0x6f, 0x75,
+      0x74, 0x73, 0x69, 0x64, 0x65, 0x2e, 0x74, 0x78, 0x74, 0xcb, 0xcb, 0x07, 0x00, 0x50, 0x4b, 0x01, 0x02, 0x14, 0x00, 0x14, 0x00, 0x00,
+      0x00, 0x08, 0x00, 0x00, 0x00, 0x21, 0x00, 0xe3, 0x51, 0x3d, 0x8d, 0x0a, 0x00, 0x00, 0x00, 0x17, 0x00, 0x00, 0x00, 0x0d, 0x00, 0x00,
+      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0x01, 0x00, 0x00, 0x00, 0x00, 0x61, 0x72, 0x74, 0x2f, 0x68, 0x65, 0x6c,
+      0x6c, 0x6f, 0x2e, 0x74, 0x78, 0x74, 0x50, 0x4b, 0x01, 0x02, 0x14, 0x00, 0x14, 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x21, 0x00,
+      0x1f, 0x28, 0xaa, 0x67, 0x04, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x0e, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+      0x00, 0x00, 0x80, 0x01, 0x35, 0x00, 0x00, 0x00, 0x2e, 0x2e, 0x2f, 0x6f, 0x75, 0x74, 0x73, 0x69, 0x64, 0x65, 0x2e, 0x74, 0x78, 0x74,
+      0x50, 0x4b, 0x05, 0x06, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x02, 0x00, 0x77, 0x00, 0x00, 0x00, 0x65, 0x00, 0x00, 0x00, 0x00, 0x00,
+   };
+   const auto other = testTempRoot() / "other.zip";
+   std::ofstream(other, std::ios::binary)
+      .write(reinterpret_cast<const char*>(deflated.data()), static_cast<std::streamsize>(deflated.size()));
+   const auto otherFolder = emptyTestFolder("zip_other");
+   const auto fromOther = extractZip(other, otherFolder);
+   check(
+      fromOther && (fromOther->size() == 1) && (contents(otherFolder / "art" / "hello.txt") == "hello hello hello hello"),
+      "compressed zip entries unpack, and entries that point outside the folder are left out"
+   );
+   check(!extractZip(EXAMPLE_PROJECT_FILE, otherFolder), "a file that is no zip is refused");
+}
+
+#ifndef __EMSCRIPTEN__  // a browser page cannot start programs
+// A project in a folder and file named in Greek and Japanese opens from the command line. Windows
+// hands such arguments over in the system's code page unless the program runs in UTF-8.
+void testCommandLineFileNames()
+{
+   const std::filesystem::path folder = emptyTestFolder("command_line") / u8"Ελληνικά 日本語";
+   const std::filesystem::path player = std::filesystem::path(EXAMPLE_PROJECT_FILE).parent_path().parent_path();
+   std::filesystem::copy(player, folder, std::filesystem::copy_options::recursive);
+   const std::filesystem::path project = folder / "spine" / u8"プレイヤー.kinetik.json";
+   std::filesystem::rename(folder / "spine" / std::filesystem::path(EXAMPLE_PROJECT_FILE).filename(), project);
+   const std::string animation = Project::open(project)->spine.animations.front().name;
+   const std::filesystem::path sprite = folder / u8"σκίτσο.png";
+   readAll(
+      quoted(KINETIK_CLI_FILE) + commandText(" frame ") + quoted(project) + commandText((" " + animation + " 0 ").c_str()) + quoted(sprite)
+   );
+   check(loadPng(sprite).has_value(), "kinetik_cli opens a project named in Greek and Japanese and writes a frame next to it");
+}
+#endif
+
 void testPhotoshopLayers()
 {
    const Rgba red{200, 0, 0, 255};
@@ -1573,7 +1867,7 @@ void testPhotoshopLayers()
       crown,
    };
    const std::vector<FixtureGroup> groups{{"left", 1, 1}, {"right", 2, 2}, {"hat [merge]", 4, 5}};
-   const auto path = std::filesystem::temp_directory_path() / "kinetik_tests" / "layers.psd";
+   const auto path = testTempRoot() / "layers.psd";
    writeFile(path, photoshopFile(100, 80, layers, groups));
 
    const auto drawing = loadLayeredFile(path);
@@ -1605,7 +1899,7 @@ void testAsepriteLayers()
       {.name = "torso", .image = imageWithMargin(14, 14, 1, green), .left = 9, .top = 7, .groupLevel = 1},
       {.name = "sword", .image = filledImage(4, 4, green), .left = 0, .top = 0, .isVisible = false},
    };
-   const auto path = std::filesystem::temp_directory_path() / "kinetik_tests" / "layers.aseprite";
+   const auto path = testTempRoot() / "layers.aseprite";
    writeFile(path, asepriteFile(32, 32, layers));
 
    const auto drawing = loadLayeredFile(path);
@@ -1646,7 +1940,7 @@ DrawnLayer drawnLayer(const std::string& name, int left, int top, int width, int
 
 void testLayerImport()
 {
-   const auto folder = std::filesystem::temp_directory_path() / "kinetik_tests" / "import";
+   const auto folder = testTempRoot() / "import";
    std::filesystem::remove_all(folder);
    std::filesystem::create_directories(folder);
    Project project = Project::create(folder / "hero.kinetik.json", "hero.json");
@@ -1703,6 +1997,116 @@ void testLayerImport()
    check((unchanged.added == 0) && (unchanged.updated == 0), "the drawing's layout is saved: importing it again changes nothing");
 }
 
+// Photoshop files in 16 bits, CMYK or greyscale, packed with zip as Photoshop does for 16 bits.
+void testPhotoshopFormats()
+{
+   const Rgba orange{230, 120, 10, 255};
+   const Rgba halfGrey{128, 128, 128, 128};
+   const std::vector<FixtureLayer> layers{
+      {.name = "body", .image = filledImage(6, 5, orange), .left = 2, .top = 3},
+      {.name = "shadow", .image = filledImage(4, 4, halfGrey), .left = 1, .top = 1},
+   };
+   const auto folder = emptyTestFolder("photoshop_formats");
+   struct Case
+   {
+      const char* file;
+      PhotoshopFormat format;
+      const char* what;
+   };
+   using Mode = PhotoshopFormat::Mode;
+   const Case cases[] = {
+      {"rgb16.psd", {.depth = 16}, "a 16-bit Photoshop file imports, its colours rounded to 8 bits"},
+      {"rgb16_zip.psd", {.depth = 16, .isZipped = true}, "zip-packed 16-bit layers are unpacked"},
+      {"rgb16_predicted.psd",
+       {.depth = 16, .isZipped = true, .isPredicted = true},
+       "zip with prediction (Photoshop's 16-bit default) is undone"},
+      {"rgb8_predicted.psd", {.isZipped = true, .isPredicted = true}, "zip with prediction works in 8 bits too"},
+      {"cmyk.psd", {.mode = Mode::Cmyk}, "a CMYK Photoshop file imports in RGB"},
+      {"cmyk16.psd", {.mode = Mode::Cmyk, .depth = 16, .isZipped = true, .isPredicted = true}, "a 16-bit CMYK file imports"},
+   };
+   for (const Case& c : cases)
+   {
+      writeFile(folder / c.file, photoshopFile(10, 10, layers, {}, c.format));
+      const auto drawing = loadLayeredFile(folder / c.file);
+      const DrawnLayer* body = drawing ? findLayer(*drawing, "body") : nullptr;
+      const DrawnLayer* shadow = drawing ? findLayer(*drawing, "shadow") : nullptr;
+      const bool isRight =
+         isAt(body, 2, 3, 6, 5) && (body->image.at(3, 2) == orange) && (shadow != nullptr) && (shadow->image.at(0, 0) == halfGrey);
+      check(isRight, std::string(c.what) + (drawing ? "" : ": " + drawing.error()));
+   }
+   writeFile(folder / "grey.psd", photoshopFile(10, 10, layers, {}, {.mode = Mode::Grayscale}));
+   const auto grey = loadLayeredFile(folder / "grey.psd");
+   const DrawnLayer* greyBody = grey ? findLayer(*grey, "body") : nullptr;
+   check((greyBody != nullptr) && (greyBody->image.at(0, 0) == Rgba{230, 230, 230, 255}), "a greyscale Photoshop file imports in grey");
+}
+
+// An animated Aseprite file: each different look of a layer in a later frame becomes a frame
+// image of that part, which the import adds to the part's slot.
+void testAsepriteFrames()
+{
+   const Rgba skin{240, 200, 160, 255};
+   const Rgba red{200, 0, 0, 255};
+   const std::vector<FixtureLayer> layers{
+      {.name = "head", .image = filledImage(10, 10, skin), .left = 5, .top = 5},
+      {.name = "mouth", .image = filledImage(4, 1, red), .left = 8, .top = 11},
+   };
+   const std::vector<FixtureCel> later{
+      {.frame = 1, .layer = 0, .isLinked = true},
+      {.frame = 1, .layer = 1, .image = filledImage(4, 3, red), .left = 8, .top = 9},
+      {.frame = 2, .layer = 0, .isLinked = true},
+      {.frame = 2, .layer = 1, .image = filledImage(4, 1, red), .left = 8, .top = 11},
+      {.frame = 3, .layer = 0, .isLinked = true},
+      {.frame = 3, .layer = 1, .image = filledImage(4, 3, red), .left = 8, .top = 9},
+   };
+   const auto folder = emptyTestFolder("aseprite_frames");
+   writeFile(folder / "face.aseprite", asepriteFile(20, 20, layers, later));
+   const auto drawing = loadLayeredFile(folder / "face.aseprite");
+   check(drawing.has_value(), "an animated Aseprite file can be read");
+   if (!drawing)
+   {
+      return;
+   }
+   check(
+      layerNames(*drawing) == std::vector<std::string>{"head", "mouth", "mouth_2"},
+      "a layer that looks different in a later frame gets one frame image per different look; linked and repeated cels add none"
+   );
+   const DrawnLayer* open = findLayer(*drawing, "mouth_2");
+   check(isAt(open, 8, 9, 4, 3) && (open->frameOf == "mouth"), "a frame image keeps its place and knows its part");
+
+   Project project = Project::create(folder / "face.kinetik.json", "face.json");
+   const LayerImportSummary summary = importLayers(project, *drawing, "face.aseprite");
+   const Rig& rig = project.spine.rig;
+   check((summary.added == 2) && (summary.frames == 1), "the import counts parts and frame images apart");
+   check(slotNames(rig) == std::vector<std::string>{"head", "mouth"}, "a frame image is no part of its own");
+   const int mouth = rig.findSlot("mouth");
+   const auto& images = rig.slots[mouth].attachments;
+   check(
+      (images.size() == 2) && (images[1].name == "mouth_2") && (project.image("mouth_2") != nullptr),
+      "the frame image joins its part's slot"
+   );
+   if (images.size() == 2)
+   {
+      const WorldPose world = solveWorld(rig, setupPose(rig));
+      const Vec2 closed = world.bones[rig.slots[mouth].bone].apply(images[0].position);
+      const Vec2 opened = world.bones[rig.slots[mouth].bone].apply(images[1].position);
+      check(near(opened.x, closed.x) && near(opened.y, closed.y + 1), "the frame image sits where it was drawn");
+   }
+   const LayerImportSummary again = importLayers(project, *drawing, "face.aseprite");
+   check((again.added == 0) && (again.updated == 0) && (again.frames == 0), "importing the same animation again changes nothing");
+}
+
+// Pictures in folders named in any script: on Windows a narrow file name cannot hold every letter.
+void testPicturesInFoldersWithAnyLetters()
+{
+   Image picture(2, 2);
+   picture.at(1, 1) = {10, 20, 30, 255};
+   const std::filesystem::path file =
+      emptyTestFolder("any_letters") / std::filesystem::path(u8"\u65e5\u672c \u0395\u03bb\u03bb\u03ac\u03b4\u03b1") / "part.png";
+   check(savePng(picture, file), "a PNG is saved in a folder named in Japanese and Greek");
+   const std::optional<Image> loaded = loadPng(file);
+   check(loaded && (loaded->pixels == picture.pixels), "the PNG loads back from that folder");
+}
+
 // The window icon: PNG bytes decoded from memory, then shrunk to the smaller icon sizes.
 void testIconImages()
 {
@@ -1715,9 +2119,9 @@ void testIconImages()
    savePng(source, file);
    std::ifstream stream(file, std::ios::binary);
    const std::vector<unsigned char> bytes((std::istreambuf_iterator<char>(stream)), std::istreambuf_iterator<char>());
-   const auto decoded = decodePng(bytes.data(), bytes.size());
+   const auto decoded = decodeImage(bytes.data(), bytes.size());
    check(decoded && (decoded->pixels == source.pixels), "PNG bytes in memory decode to the saved pixels");
-   check(!decodePng(bytes.data(), bytes.size() / 2), "cut-off PNG bytes are refused");
+   check(!decodeImage(bytes.data(), bytes.size() / 2), "cut-off PNG bytes are refused");
 
    const Image half = scaledDownAveraged(source, 2);
    check((half.width == 2) && (half.height == 1), "shrinking by two halves both sides");
@@ -1747,8 +2151,11 @@ void testFigureInCell()
 int main(int argc, char** argv)
 {
    testIk();
+   testPlainSpineFitsCell();
    testFigureInCell();
    testIkOptions();
+   testIkUnderSquashedThigh();
+   testIkBelowSquashingHip();
    testNoScale();
    testPoseTool();
    testCurves();
@@ -1757,6 +2164,7 @@ int main(int argc, char** argv)
    testCurveGraph();
    testCurveBumps();
    testSeparateAxes();
+   testShearCurves();
    testMixer();
    testMixSetups();
    testMixProject();
@@ -1770,6 +2178,7 @@ int main(int argc, char** argv)
    testEngineExport();
    testRigParts();
    testRigParents();
+   testRigBonesFollowPictures();
    testRigLimbs();
    testRigDeleting();
    testRigSaving();
@@ -1777,21 +2186,37 @@ int main(int argc, char** argv)
    testSkinRoundTrip();
    testSkinExport();
    testExporterRegistry();
+   testPicturesInFoldersWithAnyLetters();
    testIconImages();
    testPhotoshopLayers();
    testAsepriteLayers();
+   testPhotoshopFormats();
+   testAsepriteFrames();
    testLayerImport();
    testExamples();
+   testExampleHandsClearOfHead();
+   testZipArchives();
+#ifndef __EMSCRIPTEN__
+   testCommandLineFileNames();
+#endif
    testSlotKeys(check);
    testBoneTransforms(check);
    testMeshes(check);
    testPaths(check);
+   testSequences(check);
+   testTransformConstraints(check);
+   testClipping(check);
    testPhysics(check);
+   testSpineBinary(check);
    testMotionPath(check);
    testSmoothOutput(check);
+   testParallel(check);
    testRetarget(check);
    testAutoRig(check);
+   testFingerTracking(check);
+#ifndef __EMSCRIPTEN__  // a browser page has no network sockets
    testLiveLink(check);
+#endif
    testActOut(check);
    testPlugins(check);
 #ifdef KINETIK_HAS_EDITOR
@@ -1809,5 +2234,7 @@ int main(int argc, char** argv)
       }
    }
    std::printf("%d checks, %d failed\n", checks, failures);
+   std::error_code ignored;  // a file a test left open must not fail the run
+   std::filesystem::remove_all(testTempRoot(), ignored);
    return (failures == 0) ? 0 : 1;
 }

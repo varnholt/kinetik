@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kinetik</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #16171a; color: #ccc; font-family: sans-serif; }
+  #canvas { display: block; width: 100%; height: 100%; }
+  #status { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
+<div id="status">Loading Kinetik...</div>
+<!-- Kinetik renders on Web Workers, which share memory only on a cross-origin isolated page. Hosts
+     that cannot send those headers (GitHub Pages) get them from this service worker, which
+     reloads the page once. -->
+<script>
+  // The helper reloads as soon as its service worker starts installing. On a slow connection the
+  // page then comes back before the worker controls it, stays without isolation and never starts.
+  // Reload only once the worker is active.
+  window.coi = {
+    doReload: function () {
+      navigator.serviceWorker.ready.then(function () { window.location.reload(); });
+    }
+  };
+</script>
+<script src="coi-serviceworker.js"></script>
+<script>
+  var Module = {
+    canvas: document.getElementById('canvas'),
+    setStatus: function (text) {
+      var status = document.getElementById('status');
+      status.textContent = text;
+      status.style.display = text ? 'flex' : 'none';
+    },
+    onAbort: function (what) {
+      Module.setStatus('Kinetik stopped: ' + what);
+    }
+  };
+  if (!window.crossOriginIsolated) {
+    Module.setStatus('Kinetik needs a page served with cross-origin isolation (COOP and COEP headers).');
+  }
+</script>
+{{{ SCRIPT }}}
+</body>
+</html>

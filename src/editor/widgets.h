@@ -38,7 +38,12 @@ float segmentedWidth(std::span<const Segment> segments);
 // A thin vertical line between groups of items on one row.
 void verticalSeparator();
 
-// Scrolls the list being drawn just far enough to show the item drawn last.
+// Whether a dialog, menu or other popup is open. Focusing a window closes them, so code that
+// brings a panel to the front waits while this is true.
+bool isPopupOpen();
+
+// Scrolls the list being drawn just far enough to show the item drawn last. Only the list
+// scrolls: the panel around it stays where the artist left it.
 void scrollIntoView();
 
 // A diamond before a keyable value: bright when the current frame holds its key, faint when the
@@ -59,9 +64,20 @@ void emptyState(const char* icon, const char* title, const char* hint = nullptr)
 // Text of the panel's dim colour, wrapped to the panel width.
 void hint(const char* text);
 
+// One line of text cut to maxWidth with "...", the whole text in a tooltip when it was cut.
+void textEllipsis(const char* text, float maxWidth);
+
 // A bold line of text over a group of settings.
 void heading(const char* text);
 
 // A one-line text field editing a std::string (up to 511 bytes).
 void inputText(const char* id, std::string& value);
+
+// The scrolling middle of a dialog: as tall as its content, but never so tall that the dialog,
+// with footerHeight left below the middle for its buttons, leaves the main window.
+void beginDialogBody(const char* id, float footerHeight);
+void endDialogBody();
+
+// Moves the current dialog up when it grew past the bottom of the main window after opening.
+void keepDialogInWindow();
 }  // namespace ui

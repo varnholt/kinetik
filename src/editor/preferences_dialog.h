@@ -2,8 +2,8 @@
 
 #include "editor/panel.h"
 
-// Preferences: the settings that apply to every project, in one place. The live link's port and
-// reach, which plugins are on, and the recent files.
+// Preferences: the settings that apply to every project, in one place. How the editor looks, the
+// live link's port and reach, which plugins are on, and the recent files.
 class PreferencesDialog : public Panel
 {
 public:

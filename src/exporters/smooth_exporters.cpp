@@ -102,13 +102,20 @@ void VideoExporter::exportAnimation(ExportJob& job, const Animation& animation) 
       format = &videoFormatNamed("apng");
    }
    const SmoothFrames& smooth = job.smoothFrames(animation);
+   std::vector<const Image*> frames;
+   const bool isPlayedOnce = (animation.loopMode == LoopMode::Once);
+   for (const int index :
+        videoFrameOrder(static_cast<int>(smooth.frames.size()), smooth.frameMilliseconds, job.settings().videoSeconds, isPlayedOnce))
+   {
+      frames.push_back(&smooth.frames[static_cast<size_t>(index)]);
+   }
    const auto path = job.folder() / "video" / (animation.name + std::string(format->extension));
    if (!format->needsFfmpeg)
    {
-      job.record(saveAnimatedPng(path, smooth.frames, smooth.frameMilliseconds), path);
+      job.record(saveAnimatedPng(path, frames, smooth.frameMilliseconds), path);
       return;
    }
-   const auto error = saveVideoWithFfmpeg(path, smooth.frames, smooth.frameMilliseconds, format->format, job.settings().gifBackground);
+   const auto error = saveVideoWithFfmpeg(path, frames, smooth.frameMilliseconds, format->format, job.settings().gifBackground);
    if (error)
    {
       job.addError(*error);

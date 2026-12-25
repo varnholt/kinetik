@@ -16,42 +16,38 @@
 
 namespace
 {
-constexpr const char* recentFilesName = "kinetik_recent.txt";
-// Written before the rename to Kinetik; read once so the recent list survives.
-constexpr const char* legacyRecentFilesName = "pixelpuppet_recent.txt";
 constexpr size_t maxRecentFiles = 8;
 constexpr std::chrono::seconds fileWatchInterval{1};
-
-void saveRecentFiles(const std::vector<std::string>& files, const std::filesystem::path& folder)
-{
-   std::ofstream out(folder / recentFilesName);
-   for (const auto& f : files)
-   {
-      out << f << '\n';
-   }
-}
 }  // namespace
 
-std::vector<std::string> Editor::loadRecentFiles() const
+void Editor::forgetMissingRecentFiles()
 {
-   std::vector<std::string> files;
-   const auto current = _settingsFolder / recentFilesName;
-   const auto legacy = _settingsFolder / legacyRecentFilesName;
-   const bool useLegacy = !std::filesystem::exists(current) && std::filesystem::exists(legacy);
-   std::ifstream in(useLegacy ? legacy : current);
-   for (std::string line; std::getline(in, line);)
-   {
-      if (!line.empty())
+   // A file that is gone, like one in a browser page's memory before a reload, is not offered.
+   std::erase_if(
+      _userSettings.recentFiles,
+      [](const std::string& file)
       {
-         files.push_back(line);
+         std::error_code error;
+         return !std::filesystem::exists(file, error);
       }
-   }
-   return files;
+   );
 }
 
 void Editor::saveUserSettings() const
 {
    ::saveUserSettings(_userSettings, _settingsFolder);
+}
+
+void Editor::setAppearance(const Appearance& appearance)
+{
+   Appearance kept = appearance;
+   kept.textSize = clampTextSize(appearance.textSize);
+   if (kept == _userSettings.appearance)
+   {
+      return;
+   }
+   _userSettings.appearance = kept;
+   saveUserSettings();
 }
 
 void Editor::openProject(const std::filesystem::path& path)
@@ -116,6 +112,7 @@ void Editor::setProject(Project project)
 {
    _project = std::move(project);
    _history.clear();
+   _settingsBeforeWidgets.reset();
    _pendingPose.reset();
    _isPlaying = false;
    _selectedBone = -1;
@@ -150,19 +147,20 @@ void Editor::followPixelOutput()
 
 void Editor::rememberRecentFile(const std::string& file)
 {
-   std::erase(_recentFiles, file);
-   _recentFiles.insert(_recentFiles.begin(), file);
-   if (_recentFiles.size() > maxRecentFiles)
+   std::vector<std::string>& recent = _userSettings.recentFiles;
+   std::erase(recent, file);
+   recent.insert(recent.begin(), file);
+   if (recent.size() > maxRecentFiles)
    {
-      _recentFiles.resize(maxRecentFiles);
+      recent.resize(maxRecentFiles);
    }
-   saveRecentFiles(_recentFiles, _settingsFolder);
+   saveUserSettings();
 }
 
 void Editor::clearRecentFiles()
 {
-   _recentFiles.clear();
-   saveRecentFiles(_recentFiles, _settingsFolder);
+   _userSettings.recentFiles.clear();
+   saveUserSettings();
 }
 
 void Editor::saveProject()
@@ -176,16 +174,37 @@ void Editor::saveProject()
       chooseCharacterLocation();
       return;
    }
-   _project->storeTimings();
-   if (_project->save())
+   if (writeProject())
    {
-      _savedRevision = _revision;
       showStatus("Saved " + _project->skeletonFile().string() + " and " + _project->projectFile().filename().string());
    }
-   else
+}
+
+void Editor::saveQuietly()
+{
+   if (!hasProject())
    {
-      showError("Saving failed: check that the files are writable");
+      return;
    }
+   if (needsSaveLocation())
+   {
+      chooseCharacterLocation();
+      return;
+   }
+   writeProject();
+}
+
+bool Editor::writeProject()
+{
+   _project->storeTimings();
+   if (!_project->save())
+   {
+      const std::string& reason = _project->saveError();
+      showError(reason.empty() ? std::string("Saving failed: check that the files are writable") : ("Saving failed: " + reason));
+      return false;
+   }
+   _savedRevision = _revision;
+   return true;
 }
 
 void Editor::exportAll()
@@ -245,7 +264,7 @@ void Editor::cancelExport()
 
 void Editor::updateExport()
 {
-   if (auto report = _exportTask->takeReport())
+   if (auto report = _exportTask->takeResult())
    {
       finishExport(*report, _exportTask->isCancelled());
    }
@@ -332,8 +351,35 @@ DocumentSnapshot Editor::snapshot(const std::string& label) const
       _project->mixSetups,
       _project->images(),
       _project->settings.layerSource,
+      settingsSnapshot(),
       label
    };
+}
+
+SettingsSnapshot Editor::settingsSnapshot() const
+{
+   const ProjectSettings& settings = _project->settings;
+   return {settings.pixel, settings.exports, settings.reference};
+}
+
+// Puts the settings back, and loads again what depends on a changed file name.
+void Editor::restoreSettings(SettingsSnapshot settings)
+{
+   ProjectSettings& current = _project->settings;
+   const bool isNewPalette = (settings.pixel.palette != current.pixel.palette);
+   const bool isNewReference =
+      (settings.reference.sheet != current.reference.sheet) || (settings.reference.animations != current.reference.animations);
+   current.pixel = std::move(settings.pixel);
+   current.exports = std::move(settings.exports);
+   current.reference = std::move(settings.reference);
+   if (isNewPalette)
+   {
+      _project->loadPalette();
+   }
+   if (isNewReference)
+   {
+      reloadReference();
+   }
 }
 
 void Editor::restoreSnapshot(DocumentSnapshot s)
@@ -344,6 +390,7 @@ void Editor::restoreSnapshot(DocumentSnapshot s)
    _project->mixSetups = std::move(s.mixSetups);
    _project->restoreImages(std::move(s.images));
    _project->settings.layerSource = std::move(s.layerSource);
+   restoreSettings(std::move(s.settings));
    _frameCache.clear();
    if (_animationIndex >= static_cast<int>(_project->spine.animations.size()))
    {
@@ -408,6 +455,58 @@ void Editor::editMixes(const std::string& label, const std::function<void()>& ch
 void Editor::markUnsaved()
 {
    ++_revision;
+}
+
+void Editor::editSettings(const std::string& label, const std::function<void()>& change)
+{
+   if (!hasProject())
+   {
+      return;
+   }
+   const SettingsSnapshot before = settingsSnapshot();
+   beginEdit(label);
+   change();
+   settingsChanged(before);
+}
+
+void Editor::settingsChanged(const SettingsSnapshot& before)
+{
+   if (settingsSnapshot().pixel != before.pixel)
+   {
+      documentChanged();  // the sprites look different
+      return;
+   }
+   markUnsaved();
+}
+
+void Editor::beginSettingsWidgets()
+{
+   if (hasProject() && !_settingsBeforeWidgets)
+   {
+      _settingsBeforeWidgets = settingsSnapshot();
+   }
+}
+
+void Editor::endSettingsWidgets(const std::string& label)
+{
+   if (!hasProject() || !_settingsBeforeWidgets || ImGui::IsAnyItemActive())
+   {
+      return;
+   }
+   const SettingsSnapshot before = std::move(*_settingsBeforeWidgets);
+   _settingsBeforeWidgets.reset();
+   const SettingsSnapshot after = settingsSnapshot();
+   if (after == before)
+   {
+      return;
+   }
+   if (!_isEditingAsOne)
+   {
+      DocumentSnapshot step = snapshot(label);
+      step.settings = before;
+      _history.push(std::move(step));
+   }
+   settingsChanged(before);
 }
 
 void Editor::documentChanged()

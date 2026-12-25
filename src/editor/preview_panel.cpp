@@ -318,6 +318,7 @@ void PreviewPanel::drawTransport(Editor& editor, const MixSetup& mix)
    if (ui::iconButton(ICON_FA_BACKWARD_STEP, "Start over"))
    {
       _seconds = 0;
+      _player.reset();  // the sway starts from rest again too
    }
    ImGui::SameLine();
    ImGui::AlignTextToFramePadding();
@@ -377,7 +378,7 @@ void PreviewPanel::drawStage(Editor& editor, const MixSetup& mix, float height)
    };
    const ImVec2 corner = ImGui::GetCursorScreenPos();
    ImDrawList* drawList = ImGui::GetWindowDrawList();
-   drawList->AddRectFilled(corner, {corner.x + available.x, corner.y + available.y}, theme::color(theme::raisedBackground));
+   drawList->AddRectFilled(corner, {corner.x + available.x, corner.y + available.y}, theme::color(theme::colors().raisedBackground));
    const ImVec2 imageCorner{corner.x + std::floor((available.x - size.x) / 2), corner.y + std::floor((available.y - size.y) / 2)};
    drawList->PushClipRect(corner, {corner.x + available.x, corner.y + available.y}, true);
    drawList->AddImage(shown.id(), imageCorner, {imageCorner.x + size.x, imageCorner.y + size.y}, uvMin, uvMax);
@@ -397,7 +398,7 @@ void PreviewPanel::renderStageWhenChanged(Editor& editor, const MixSetup& mix, I
    {
       return;
    }
-   const Pose pose = mixTracks(editor.rig(), animationsOf(editor), mix.tracks, _seconds);
+   const Pose pose = mixPose(editor, mix);
    if (isPixelArt)
    {
       _sprite.upload(renderSprite(editor.project(), pose, editor.cell(), editor.shownSkin()));
@@ -409,6 +410,18 @@ void PreviewPanel::renderStageWhenChanged(Editor& editor, const MixSetup& mix, I
    }
    _renderedFor = key;
    _isDraftShown = isDraftWanted;
+}
+
+Pose PreviewPanel::mixPose(Editor& editor, const MixSetup& mix)
+{
+   const bool isOutdated = !_player || (_playerTracks != mix.tracks) || (_playerRevision != editor.revision());
+   if (isOutdated)
+   {
+      _player.emplace(editor.rig(), animationsOf(editor), mix.tracks);
+      _playerTracks = mix.tracks;
+      _playerRevision = editor.revision();
+   }
+   return _player->poseAt(_seconds);
 }
 
 const SmoothFraming& PreviewPanel::artFraming(Editor& editor, const MixSetup& mix)

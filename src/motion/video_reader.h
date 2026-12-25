@@ -34,9 +34,6 @@ public:
 // The extensions of the file types people film with (.mp4, .mov, .webm, ...).
 const std::vector<std::string>& videoFileKinds();
 
-// True for the file types people film with, by their extension.
-bool isVideoFile(const std::filesystem::path& path);
-
 // Opens a video with the system's own decoder where there is one (Windows), else with FFmpeg
 // if it is installed. Frames are scaled so their longer side is at most `longestSide`.
 std::expected<std::unique_ptr<VideoReader>, std::string> openVideo(const std::filesystem::path& path, int longestSide);

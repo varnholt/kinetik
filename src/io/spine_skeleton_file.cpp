@@ -1,0 +1,68 @@
+#include "io/spine_skeleton_file.h"
+
+#include <optional>
+#include <vector>
+
+#include "io/file_bytes.h"
+#include "io/file_kinds.h"
+#include "io/spine_binary.h"
+
+namespace
+{
+constexpr const char* binaryExtension = ".skel";
+
+SpineLoadResult loadSpineBinary(const std::filesystem::path& path, const std::map<std::string, AnimationTiming>& timings)
+{
+   const std::optional<std::vector<uint8_t>> bytes = std::filesystem::is_regular_file(path) ? readFileBytes(path) : std::nullopt;
+   if (!bytes)
+   {
+      return {.error = "Cannot open " + path.string()};
+   }
+   auto root = spineJsonFromBinary(*bytes);
+   if (!root)
+   {
+      return {.error = path.filename().string() + " is " + root.error()};
+   }
+   return spineDocumentFrom(std::move(*root), path, timings);
+}
+
+bool saveSpineBinary(const SpineDocument& document, const std::filesystem::path& path, std::string& error)
+{
+   const auto bytes = spineBinaryFromJson(toSpineJson(document));
+   if (!bytes)
+   {
+      error = "The character " + bytes.error();
+      return false;
+   }
+   if (!writeFileBytes(path, *bytes))
+   {
+      error = "Cannot write " + path.string();
+      return false;
+   }
+   return true;
+}
+}  // namespace
+
+bool isSpineBinaryFile(const std::filesystem::path& path)
+{
+   return hasFileKind(path, {binaryExtension});
+}
+
+SpineLoadResult loadSpineSkeleton(const std::filesystem::path& path, const std::map<std::string, AnimationTiming>& timings)
+{
+   return isSpineBinaryFile(path) ? loadSpineBinary(path, timings) : loadSpineJson(path, timings);
+}
+
+bool saveSpineSkeleton(const SpineDocument& document, const std::filesystem::path& path, std::string& error)
+{
+   if (isSpineBinaryFile(path))
+   {
+      return saveSpineBinary(document, path, error);
+   }
+   if (!saveSpineJson(document, path))
+   {
+      error = "Cannot write " + path.string();
+      return false;
+   }
+   return true;
+}

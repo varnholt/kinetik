@@ -43,6 +43,12 @@ bool differs(const PathMix& a, const PathMix& b)
    return differs(a.rotate, b.rotate) || differs(a.x, b.x) || differs(a.y, b.y);
 }
 
+bool differs(const TransformMix& a, const TransformMix& b)
+{
+   return differs(a.rotate, b.rotate) || differs(a.x, b.x) || differs(a.y, b.y) || differs(a.scaleX, b.scaleX) ||
+          differs(a.scaleY, b.scaleY) || differs(a.shearY, b.shearY);
+}
+
 bool differs(const IkValue& a, const IkValue& b)
 {
    return differs(a.mix, b.mix) || differs(a.softness, b.softness) || (a.bendPositive != b.bendPositive) || (a.compress != b.compress) ||
@@ -81,6 +87,9 @@ void keyBoneChannels(
    }
    keyChannel(timelines.translate, frame, local.position - setup.position, differs(local.position, before.position), scope);
    keyChannel(timelines.scale, frame, scaleRatio(local.scale, setup.scale), differs(local.scale, before.scale), scope);
+   // Most bones are never sheared: keying the full pose leaves their shear out.
+   const KeyScope shearScope = differs(local.shear, setup.shear) ? scope : KeyScope::ChangedOnly;
+   keyChannel(timelines.shear, frame, local.shear - setup.shear, differs(local.shear, before.shear), shearScope);
 }
 
 void keyPathChannels(PathTimelines& timelines, int frame, const PathValue& value, const PathValue& before, KeyScope scope)
@@ -129,6 +138,14 @@ void dropKeysEqualToSetup(const Rig& rig, Animation& animation)
       dropPathKeysEqualToSetup(timelines, rig.pathConstraints[constraint].setup);
    }
    std::erase_if(
+      animation.transforms,
+      [&rig](const auto& entry)
+      {
+         const TransformMix& setup = rig.transformConstraints[entry.first].setup;
+         return std::ranges::all_of(entry.second, [&](const auto& k) { return !differs(k.value, setup); });
+      }
+   );
+   std::erase_if(
       animation.colors,
       [&rig](const auto& entry)
       {
@@ -143,8 +160,10 @@ void dropKeysEqualToSetup(const Rig& rig, Animation& animation)
    }
 }
 
+// Keys that mark a moment rather than hold a value: events and physics resets.
 template <typename Value>
-constexpr bool isEventKeys = std::is_same_v<std::remove_cvref_t<Value>, Keys<EventValue>>;
+constexpr bool isMomentKeys =
+   std::is_same_v<std::remove_cvref_t<Value>, Keys<EventValue>> || std::is_same_v<std::remove_cvref_t<Value>, Keys<PhysicsReset>>;
 
 // The IK settings of a limb taken over from its counterpart. The bend, like the bones, trades
 // its change from the setup pose: a counterpart flipped against its setup flips this limb
@@ -170,7 +189,9 @@ void dropEmptyTimelines(Animation& animation)
    std::erase_if(animation.attachments, [](const auto& entry) { return entry.second.empty(); });
    std::erase_if(animation.ik, [](const auto& entry) { return entry.second.empty(); });
    std::erase_if(animation.paths, [](const auto& entry) { return entry.second.isEmpty(); });
+   std::erase_if(animation.transforms, [](const auto& entry) { return entry.second.empty(); });
    std::erase_if(animation.colors, [](const auto& entry) { return entry.second.empty(); });
+   std::erase_if(animation.darkColors, [](const auto& entry) { return entry.second.empty(); });
    std::erase_if(animation.events, [](const auto& entry) { return entry.second.empty(); });
    std::erase_if(animation.physics, [](const auto& entry) { return entry.second.isEmpty(); });
    std::erase_if(animation.deforms, [](const auto& entry) { return entry.second.empty(); });
@@ -196,6 +217,12 @@ void keyPose(const Rig& rig, Animation& animation, int frame, const Pose& pose, 
    {
       keyPathChannels(animation.paths[static_cast<int>(i)], frame, pose.paths[i], current.paths[i], scope);
    }
+   for (size_t i = 0; (i < rig.transformConstraints.size()) && (i < pose.transforms.size()); ++i)
+   {
+      keyChannel(
+         animation.transforms[static_cast<int>(i)], frame, pose.transforms[i], differs(pose.transforms[i], current.transforms[i]), scope
+      );
+   }
    for (size_t i = 0; i < rig.slots.size(); ++i)
    {
       keyChannel(
@@ -209,6 +236,14 @@ void keyPose(const Rig& rig, Animation& animation, int frame, const Pose& pose, 
    for (size_t i = 0; (i < rig.slots.size()) && (i < pose.colors.size()); ++i)
    {
       keyChannel(animation.colors[static_cast<int>(i)], frame, pose.colors[i], differs(pose.colors[i], current.colors[i]), scope);
+   }
+   for (size_t i = 0; (i < pose.darkColors.size()) && (i < current.darkColors.size()); ++i)
+   {
+      if (pose.darkColors[i] && current.darkColors[i])
+      {
+         const bool isChanged = differs(*pose.darkColors[i], *current.darkColors[i]);
+         keyChannel(animation.darkColors[static_cast<int>(i)], frame, *pose.darkColors[i], isChanged, scope);
+      }
    }
    if (pose.drawOrder.size() == rig.slots.size())
    {
@@ -276,6 +311,7 @@ Pose mirroredPose(const Rig& rig, const Pose& pose)
       result.bones[i].scale = {
          mine.scale.x * scaleRatio(source.scale, theirs.scale).x, mine.scale.y * scaleRatio(source.scale, theirs.scale).y
       };
+      result.bones[i].shear = mine.shear + (source.shear - theirs.shear);
    }
    for (size_t i = 0; i < rig.ikConstraints.size(); ++i)
    {
@@ -334,13 +370,13 @@ void mirrorFirstHalf(const Rig& rig, Animation& animation)
 void closeLoop(const Rig& rig, Animation& animation)
 {
    keyPose(rig, animation, animation.frameCount, samplePose(rig, animation, 0), KeyScope::ChangedOnly);
-   // Keys that were equal to the setup at frame 0 still need the closing key. Events are left
-   // out: the loop end is frame 0 again, an event there would fire twice.
+   // Keys that were equal to the setup at frame 0 still need the closing key. Events and physics
+   // resets are left out: the loop end is frame 0 again, they would happen twice.
    forEachKeyList(
       animation,
       [&animation](auto& keys)
       {
-         if constexpr (isEventKeys<decltype(keys)>)
+         if constexpr (isMomentKeys<decltype(keys)>)
          {
             return;
          }

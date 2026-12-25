@@ -13,6 +13,15 @@ then **Export**. The settings are saved with the project.
 | **Pixel art sheet** | sprite sheets, Aseprite JSON and GIFs: see [Pixel art](pixel-art.md) |
 
 - A new character starts with **PNG frames**.
+- **Game runtime** asks for the **Spine version** of your game's runtime: 4.2 (spine-godot,
+  spine-unity and the other current runtimes) or 4.1. A runtime loads no other version. Physics
+  needs 4.2. Spine 4.2 games skip a two-bone IK when one of its bones does not inherit everything
+  (Properties > Inherits); the export notes each one.
+- **Game runtime** files are checked against the official Spine runtime (spine-cpp 4.1 and 4.2):
+  every frame of the example characters poses the same in a game as in Kinetik. Known exceptions:
+  a two-bone IK limb whose upper bone is squashed unevenly bends slightly differently
+  ([#157](https://github.com/varnholt/kinetik/issues/157)), and the player and relay legs lose
+  their IK in 4.2 games ([#160](https://github.com/varnholt/kinetik/issues/160)).
 - **Animations** lists every animation with a checkbox. Untick the ones you do not need, to export
   one changed animation without rewriting the others. All are ticked at first.
 - **Both directions in sprite sheets** writes each animation facing right and mirrored left (`_r`, `_l`)
@@ -22,7 +31,15 @@ then **Export**. The settings are saved with the project.
 - **Every skin** writes each [skin](skins.md) into a folder of its name.
 - Export runs next to the editor: keep working, or **Cancel** it.
 
-Videos need [FFmpeg](https://ffmpeg.org). Without it they come out as animated PNGs.
+Videos need [FFmpeg](https://ffmpeg.org). The Windows and Linux downloads include it; on macOS, install it. Without it videos come out as animated PNGs.
+
+Each video plays its animation once. To get a longer clip, such as 10 seconds of a walk cycle, set
+**Video length** below the formats: the animation loops until the video is that long, rounded up
+to a whole frame. An animation longer than the length still plays once in full. An
+animation set to play once (a jump, a death) holds its last frame for the rest of the time. At the
+far left the slider reads **Play once**.
+
+![Six PNG frames of the dragon's bite, as the export writes them](media/export-frames.png)
 
 ## Command line
 

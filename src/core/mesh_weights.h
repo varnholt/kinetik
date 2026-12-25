@@ -35,3 +35,23 @@ void paintWeights(const Rig& rig, int slot, Mesh& mesh, const WeightDab& dab);
 
 // The weight of `bone` on every point of `mesh` (0 where the point does not follow it).
 std::vector<double> weightsOf(const Mesh& mesh, int bone);
+
+// The bones the mesh is bound to, in index order: those its points may follow, also with a weight
+// of 0 (as Spine binds a mesh to chosen bones).
+std::vector<int> boundBones(const Mesh& mesh);
+
+// Binds the mesh to `bone`: every point follows it with a weight of 0, until weights are painted
+// or typed. No point moves.
+void bindBone(const Rig& rig, Mesh& mesh, int bone);
+
+// Unbinds `bone`: its share of each point goes to the point's other bones, and a point that
+// followed only it follows the nearest other bound bone. No point moves in the setup pose. False,
+// and nothing changes, when it is the mesh's last bone.
+bool unbindBone(const Rig& rig, Mesh& mesh, int bone);
+
+// Of `candidates`, the bone whose line runs closest to `point` (rig space, setup pose); -1 if none.
+int nearestBoneTo(const Rig& rig, Vec2 point, const std::vector<int>& candidates);
+
+// Sets the weight of `bone` on each of `points` to `weight` (0 to 1); the point's other bones share
+// the rest as they did before. No point moves in the setup pose.
+void setWeight(const Rig& rig, Mesh& mesh, const std::vector<int>& points, int bone, double weight);

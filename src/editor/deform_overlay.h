@@ -7,8 +7,8 @@
 
 class Editor;
 
-// The push tool's points on the stage while animating: every bending part's points, to drag.
-// Dragging one pushes it on the frame shown and keys that, like posing.
+// The push tool's points on the stage while animating: every bending part's and path's points,
+// to drag. Dragging one pushes it on the frame shown and keys that, like posing.
 class DeformOverlay
 {
 public:

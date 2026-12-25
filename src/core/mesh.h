@@ -35,6 +35,9 @@ struct Mesh
    int hullLength = 0;
    // Spine's editor-only edges (pairs of point indices times two), kept so a file round-trips.
    std::vector<int> edges;
+   // The detail (0 to 1) the picture was cut at; empty when points were placed by hand or the mesh
+   // came from a file, so cutting it again would lose them.
+   std::optional<double> detail;
 
    int pointCount() const
    {
@@ -58,13 +61,13 @@ struct MeshLink
    friend bool operator==(const MeshLink&, const MeshLink&) = default;
 };
 
-// How far each point of a mesh is pushed on one frame: one offset per bone influence, in that
+// How far each point of a mesh or path is pushed on one frame: one offset per bone influence, in that
 // bone's space (Spine's deform key). Empty means not pushed at all.
 using VertexOffsets = std::vector<Vec2>;
 
 VertexOffsets interpolate(const VertexOffsets& a, const VertexOffsets& b, double t);
 
-// The mesh a deform timeline pushes: an attachment of a slot in a skin, by names as in Spine.
+// The mesh or path a deform timeline pushes: an attachment of a slot in a skin, by names as in Spine.
 struct DeformTarget
 {
    friend bool operator==(const DeformTarget&, const DeformTarget&) = default;

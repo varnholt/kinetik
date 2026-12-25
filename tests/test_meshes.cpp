@@ -34,7 +34,7 @@ bool near(Vec2 a, Vec2 b, double within = tolerance)
 
 std::filesystem::path temporaryFolder()
 {
-   const auto folder = std::filesystem::temp_directory_path() / "kinetik_tests" / "meshes";
+   const auto folder = testTempRoot() / "meshes";
    std::filesystem::create_directories(folder);
    return folder;
 }
@@ -735,6 +735,73 @@ void testRuntimeExport(const Check& check)
    }
    check(isSameSpot, "a runtime finds each mesh point's spot of the picture in the atlas");
 }
+
+// A mesh remembers the detail it was cut at, through saving and opening, until a point is placed
+// by hand; then the Detail slider asks before cutting it again.
+void testMeshRemembersItsDetail(const Check& check)
+{
+   Project project = makeArmProject("mesh_detail");
+   makeBendable(project, 0, armOf(project), 0.7);
+   check(armOf(project).mesh->detail == 0.7, "a cut mesh remembers its detail");
+   check(project.save(), "the project with the mesh is saved");
+   auto reopened = Project::open(project.projectFile());
+   check(reopened && (armOf(*reopened).mesh->detail == 0.7), "the detail is there again after opening");
+
+   Mesh& mesh = *armOf(project).mesh;
+   addPoint(project.spine.rig, mesh, setupWorld(project.spine.rig).origin(2) + Vec2{3, 1});
+   check(!mesh.detail.has_value(), "a point placed by hand makes it a hand-made mesh");
+   check(project.save(), "the hand-made mesh is saved");
+   reopened = Project::open(project.projectFile());
+   check(reopened && !armOf(*reopened).mesh->detail.has_value(), "it is still hand-made after opening");
+}
+
+bool isAmong(const std::vector<int>& bones, int bone)
+{
+   return std::ranges::find(bones, bone) != bones.end();
+}
+
+// The artist chooses the bones a mesh follows and types exact weights; the points stay in place.
+void testBindingBones(const Check& check)
+{
+   Project project = makeArmProject("binding");
+   Rig& rig = project.spine.rig;
+   rig.bones.push_back({"far", 0, {300, 300}, 0, {1, 1}, 10, ""});
+   const int far = static_cast<int>(rig.bones.size()) - 1;
+   makeBendable(project, 0, armOf(project), defaultMeshDetail);
+   Mesh& mesh = *armOf(project).mesh;
+   const std::vector<int> bound = boundBones(mesh);
+   check(!bound.empty() && !isAmong(bound, far), "a new mesh is bound to the bones near it");
+   const std::vector<Vec2> before = meshWorldPoints(mesh, setupWorld(rig));
+   const auto staysInPlace = [&]
+   {
+      const std::vector<Vec2> after = meshWorldPoints(mesh, setupWorld(rig));
+      return std::ranges::equal(before, after, [](Vec2 a, Vec2 b) { return near(a, b); });
+   };
+
+   bindBone(rig, mesh, far);
+   check(isAmong(boundBones(mesh), far), "a bone can be added to the mesh's bones");
+   check(std::ranges::all_of(weightsOf(mesh, far), [](double w) { return w == 0.0; }), "an added bone starts with no weight");
+   check(staysInPlace(), "adding a bone moves no point");
+
+   setWeight(rig, mesh, {0, 1}, far, 0.25);
+   const std::vector<double> typed = weightsOf(mesh, far);
+   check((std::abs(typed[0] - 0.25) < tolerance) && (std::abs(typed[1] - 0.25) < tolerance), "a typed weight is set exactly");
+   check(weightsAddUpToOne(mesh) && staysInPlace(), "the other bones share the rest, and no point moves");
+   paintWeights(rig, 0, mesh, {WeightBrush::More, bound.front(), before[0], 5, 1.0});
+   check(isAmong(boundBones(mesh), far), "painting another bone keeps the mesh bound to the added one");
+
+   check(unbindBone(rig, mesh, far), "a bone can be removed from the mesh's bones");
+   check(!isAmong(boundBones(mesh), far), "it is gone from the list");
+   check(weightsAddUpToOne(mesh) && staysInPlace(), "its share goes to the other bones, and no point moves");
+   for (int bone : boundBones(mesh))
+   {
+      if (boundBones(mesh).size() > 1)
+      {
+         unbindBone(rig, mesh, bone);
+      }
+   }
+   check(!unbindBone(rig, mesh, boundBones(mesh).front()), "the last bone stays");
+}
 }  // namespace
 
 void testMeshes(const Check& check)
@@ -746,7 +813,9 @@ void testMeshes(const Check& check)
    testRenderingMeshes(check);
    testRigEditsKeepMeshes(check);
    testEditingPoints(check);
+   testBindingBones(check);
    testSpineMeshFiles(check);
    testMeshRoundTrip(check);
+   testMeshRemembersItsDetail(check);
    testRuntimeExport(check);
 }

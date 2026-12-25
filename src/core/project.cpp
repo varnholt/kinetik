@@ -1,15 +1,27 @@
 #include "core/project.h"
 
+#include <algorithm>
 #include <cmath>
 
+#include "core/smooth_frames.h"
+#include "io/file_kinds.h"
 #include "io/json_member.h"
 #include "io/mix_setup_json.h"
+#include "io/spine_skeleton_file.h"
 
 namespace
 {
 constexpr const char* projectSuffix = ".kinetik.json";
 // Projects saved before the rename to Kinetik; still opened, and saved under their old name.
 constexpr const char* legacyProjectSuffix = ".puppet.json";
+
+// Pictures are looked for as their name plus ".png", as Spine games look for them. A "HERO.PNG"
+// counts where the file system ignores case (Windows, macOS); on Linux "HERO.png" would be missing.
+bool isPictureFoundByName(const std::filesystem::path& file)
+{
+   std::error_code error;
+   return hasFileKind(file, {".png"}) && std::filesystem::exists(std::filesystem::path(file).replace_extension(".png"), error);
+}
 
 bool hasSuffix(const std::filesystem::path& path, const std::string& suffix)
 {
@@ -28,6 +40,36 @@ std::string projectNameOf(const std::filesystem::path& projectFile)
    const std::string file = projectFile.filename().string();
    const std::string suffix = projectSuffix;
    return hasSuffix(projectFile, suffix) ? file.substr(0, file.size() - suffix.size()) : projectFile.stem().string();
+}
+
+// A Spine file from elsewhere carries no sprite cell. The default one is sized for small pixel
+// characters and would crop a bigger skeleton, so the cell is fitted around every frame of every
+// animation instead, with a pixel scale that keeps it about as large as the default cell.
+void fitCellToAnimations(Project& project)
+{
+   std::vector<const Animation*> animations;
+   for (const Animation& animation : project.spine.animations)
+   {
+      animations.push_back(&animation);
+   }
+   const SmoothFraming framing = frameAnimations(project, animations, defaultSkin, 1.0);
+   if ((framing.width <= 1) && (framing.height <= 1))
+   {
+      return;
+   }
+   PixelSettings& pixel = project.settings.pixel;
+   const CellLayout usual;
+   const double fit = std::max(static_cast<double>(framing.width) / usual.width, static_cast<double>(framing.height) / usual.height);
+   pixel.scale = std::max(1, static_cast<int>(std::ceil(fit)));
+   pixel.shrink.scale = pixel.scale;
+   const double scale = pixel.scale;
+   // The root sits on a whole sprite pixel, at or right of and below where the framing put it;
+   // the cell grows by that shift so the art still fits.
+   pixel.cell.origin = {std::ceil(framing.view.tx / scale), std::ceil(framing.view.ty / scale)};
+   const double shiftX = (pixel.cell.origin.x * scale) - framing.view.tx;
+   const double shiftY = (pixel.cell.origin.y * scale) - framing.view.ty;
+   pixel.cell.width = static_cast<int>(std::ceil((framing.width + shiftX) / scale));
+   pixel.cell.height = static_cast<int>(std::ceil((framing.height + shiftY) / scale));
 }
 
 std::filesystem::file_time_type modificationTime(const std::filesystem::path& path)
@@ -64,6 +106,65 @@ double positiveModulo(double value, double modulus)
    const double r = std::fmod(value, modulus);
    return (r < 0) ? r + modulus : r;
 }
+// Calls `visit(key, mesh)` for every mesh of the rig, keyed "<skin>/<slot>/<attachment>".
+template <typename RigType, typename Visit>
+void forEachKeyedMesh(RigType& rig, Visit&& visit)
+{
+   const auto keyOf = [&](const std::string& skin, int slot, const std::string& attachment)
+   { return skin + "/" + rig.slots[slot].name + "/" + attachment; };
+   for (int slot = 0; slot < static_cast<int>(rig.slots.size()); ++slot)
+   {
+      for (auto& attachment : rig.slots[slot].attachments)
+      {
+         if (attachment.mesh)
+         {
+            visit(keyOf(defaultSkinName, slot, attachment.name), *attachment.mesh);
+         }
+      }
+   }
+   for (auto& skin : rig.skins)
+   {
+      for (auto& entry : skin.attachments)
+      {
+         if (entry.attachment.mesh)
+         {
+            visit(keyOf(skin.name, entry.slot, entry.attachment.name), *entry.attachment.mesh);
+         }
+      }
+   }
+}
+
+// The detail of each mesh that was cut from its picture, for the project file.
+std::map<std::string, double> meshDetailsOf(const Rig& rig)
+{
+   std::map<std::string, double> details;
+   forEachKeyedMesh(
+      rig,
+      [&](const std::string& key, const Mesh& mesh)
+      {
+         if (mesh.detail)
+         {
+            details[key] = *mesh.detail;
+         }
+      }
+   );
+   return details;
+}
+
+// The Spine file has no detail; the project file has it for the meshes cut from their pictures.
+void restoreMeshDetails(Rig& rig, const std::map<std::string, double>& details)
+{
+   forEachKeyedMesh(
+      rig,
+      [&](const std::string& key, Mesh& mesh)
+      {
+         if (const auto it = details.find(key); it != details.end())
+         {
+            mesh.detail = it->second;
+         }
+      }
+   );
+}
 }  // namespace
 
 std::expected<Project, std::string> Project::open(const std::filesystem::path& path)
@@ -99,16 +200,21 @@ std::expected<Project, std::string> Project::open(const std::filesystem::path& p
       project.settings.exports.sheetName = stem;
    }
 
-   SpineLoadResult loaded = loadSpineJson(skeleton, project.settings.timings);
+   SpineLoadResult loaded = loadSpineSkeleton(skeleton, project.settings.timings);
    if (!loaded.ok)
    {
       return std::unexpected(loaded.error);
    }
    project.spine = std::move(loaded.document);
+   restoreMeshDetails(project.spine.rig, project.settings.meshDetails);
    project.loadMissingImages();
    project.loadPalette();
    project.readPoses();
    project.mixSetups = mixSetupsFromJson(project.settings.mixes, project.spine.animations);
+   if (!hasProjectSuffix(path))
+   {
+      fitCellToAnimations(project);
+   }
    return project;
 }
 
@@ -136,9 +242,14 @@ void Project::moveTo(const std::filesystem::path& projectFile, const std::string
    const Project placed = create(projectFile, skeletonName);
    const std::filesystem::path layerSourceFile = resolve(settings.layerSource.file);
    const std::filesystem::path paletteFile = resolve(settings.pixel.palette);
+   const std::filesystem::path referenceSheet = resolve(settings.reference.sheet);
+   const std::filesystem::path referenceAnimations = resolve(settings.reference.animations);
    _projectFile = placed._projectFile;
-   settings.layerSource.file = linkFrom(_projectFile.parent_path(), layerSourceFile, settings.layerSource.file);
-   settings.pixel.palette = linkFrom(_projectFile.parent_path(), paletteFile, settings.pixel.palette);
+   const std::filesystem::path folder = _projectFile.parent_path();
+   settings.layerSource.file = linkFrom(folder, layerSourceFile, settings.layerSource.file);
+   settings.pixel.palette = linkFrom(folder, paletteFile, settings.pixel.palette);
+   settings.reference.sheet = linkFrom(folder, referenceSheet, settings.reference.sheet);
+   settings.reference.animations = linkFrom(folder, referenceAnimations, settings.reference.animations);
    settings.skeleton = placed.settings.skeleton;
    settings.exports.sheetName = placed.settings.exports.sheetName;
    spine.imagesFolder = placed.spine.imagesFolder;
@@ -183,9 +294,11 @@ bool Project::save()
 {
    storeTimings();
    ProjectSettings written = settings;
+   written.meshDetails = meshDetailsOf(spine.rig);
    written.poses = writePoses();
    written.mixes = mixSetupsToJson(mixSetups, spine.animations);
-   if (!saveChangedImages() || !saveSpineJson(spine, skeletonFile()) || !saveProjectSettings(written, _projectFile))
+   _saveError.clear();
+   if (!saveChangedImages() || !saveSpineSkeleton(spine, skeletonFile(), _saveError) || !saveProjectSettings(written, _projectFile))
    {
       return false;
    }
@@ -198,18 +311,29 @@ bool Project::save()
    return true;
 }
 
+const std::string& Project::saveError() const
+{
+   return _saveError;
+}
+
 bool Project::saveChangedImages() const
 {
    if (_unsavedImages.empty())
    {
       return true;
    }
-   std::error_code error;
-   std::filesystem::create_directories(spine.imagesFolder, error);
    for (const std::string& name : _unsavedImages)
    {
       const auto it = _images.find(name);
-      if ((it != _images.end()) && !savePng(*it->second, spine.imagesFolder / (name + ".png")))
+      if (it == _images.end())
+      {
+         continue;
+      }
+      // an image name may hold folders ("arms/left"), as Spine attachment paths do
+      const std::filesystem::path file = spine.imagesFolder / (name + ".png");
+      std::error_code error;
+      std::filesystem::create_directories(file.parent_path(), error);
+      if (!savePng(*it->second, file))
       {
          return false;
       }
@@ -302,7 +426,7 @@ std::vector<std::string> Project::imagesInFolder() const
         !error && (it != std::filesystem::recursive_directory_iterator());
         it.increment(error))
    {
-      if (it->is_regular_file() && (it->path().extension() == ".png"))
+      if (it->is_regular_file() && isPictureFoundByName(it->path()))
       {
          names.push_back(std::filesystem::relative(it->path(), spine.imagesFolder).replace_extension().generic_string());
       }

@@ -35,7 +35,7 @@ void MainToolbar::draw(Editor& editor)
    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {theme::px(barPaddingX), theme::px(barPaddingY)});
    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0);
    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0);
-   ImGui::PushStyleColor(ImGuiCol_WindowBg, theme::appBackground);
+   ImGui::PushStyleColor(ImGuiCol_WindowBg, theme::colors().appBackground);
    ImGui::Begin("##toolbar", nullptr, flags);
    ImGui::PopStyleColor();
    ImGui::PopStyleVar(3);
@@ -86,8 +86,8 @@ void MainToolbar::draw(Editor& editor)
 void MainToolbar::drawRigToggle(Editor& editor)
 {
    const bool on = editor.isRigMode();
-   ImGui::PushStyleColor(ImGuiCol_Button, on ? theme::accentSoft : ImVec4{0, 0, 0, 0});
-   ImGui::PushStyleColor(ImGuiCol_Text, on ? theme::accentHovered : theme::text);
+   ImGui::PushStyleColor(ImGuiCol_Button, on ? theme::colors().accentSoft : theme::transparent);
+   ImGui::PushStyleColor(ImGuiCol_Text, on ? theme::colors().accentHovered : theme::colors().text);
    if (ImGui::Button(ICON_FA_PERSON_RAYS "  Rig"))
    {
       editor.toggleRigMode();
@@ -138,7 +138,8 @@ void MainToolbar::drawTools(Editor& editor)
        "W"},
       {ICON_FA_LINK, "Chain tool: drag a bone's tip and the bones above it bend to follow (Ctrl: three bones).", "E"},
       {ICON_FA_HAND_POINTER,
-       "Push tool: drag a point of a bending part to push it on this frame, for a bulge or a squash. Make a part bend in Rig mode.",
+       "Push tool: drag a point of a bending part or a path to push it on this frame, for a bulge, a squash or a rope that "
+       "swings. Make a part bend in Rig mode.",
        "D"},
    }};
    int selected = static_cast<int>(editor.tool);
@@ -166,11 +167,12 @@ void MainToolbar::drawKeying(Editor& editor)
 {
    // Auto key is a record button: red while every change is keyed, so it is never on by surprise.
    const bool on = editor.isAutoKeyOn;
-   ImGui::PushStyleColor(ImGuiCol_Button, on ? theme::recordSoft : ImVec4{0, 0, 0, 0});
+   ImGui::PushStyleColor(ImGuiCol_Button, on ? theme::colors().recordSoft : theme::transparent);
    ImGui::PushStyleColor(
-      ImGuiCol_ButtonHovered, on ? ImVec4{theme::record.x, theme::record.y, theme::record.z, 0.30f} : theme::fieldHovered
+      ImGuiCol_ButtonHovered,
+      on ? ImVec4{theme::colors().record.x, theme::colors().record.y, theme::colors().record.z, 0.30f} : theme::colors().fieldHovered
    );
-   ImGui::PushStyleColor(ImGuiCol_Text, on ? theme::record : theme::textDim);
+   ImGui::PushStyleColor(ImGuiCol_Text, on ? theme::colors().record : theme::colors().textDim);
    const char* label = on ? ICON_FA_CIRCLE "  Auto key" : ICON_FA_CIRCLE_DOT "  Auto key";
    if (ImGui::Button(label))
    {
@@ -189,7 +191,7 @@ void MainToolbar::drawKeying(Editor& editor)
    const bool highlight = editor.hasUnkeyedChanges();
    if (highlight)
    {
-      ImGui::PushStyleColor(ImGuiCol_Text, theme::key);
+      ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().key);
    }
    if (ImGui::Button(ICON_FA_DIAMOND "  Key"))
    {
@@ -240,12 +242,15 @@ void MainToolbar::drawCommandSearch(Editor& editor, float width)
    const bool hovered = ImGui::IsItemHovered();
    ImDrawList* draw = ImGui::GetWindowDrawList();
    draw->AddRectFilled(
-      pos, {pos.x + width, pos.y + h}, theme::color(hovered ? theme::fieldHovered : theme::panelBackground), ImGui::GetStyle().FrameRounding
+      pos,
+      {pos.x + width, pos.y + h},
+      theme::color(hovered ? theme::colors().fieldHovered : theme::colors().panelBackground),
+      ImGui::GetStyle().FrameRounding
    );
-   draw->AddRect(pos, {pos.x + width, pos.y + h}, theme::color(theme::border), ImGui::GetStyle().FrameRounding);
+   draw->AddRect(pos, {pos.x + width, pos.y + h}, theme::color(theme::colors().border), ImGui::GetStyle().FrameRounding);
    const float textY = pos.y + (h - ImGui::GetFontSize()) * 0.5f;
    const float padding = ImGui::GetStyle().FramePadding.x;
-   draw->AddText({pos.x + padding, textY}, theme::color(theme::textFaint), ICON_FA_MAGNIFYING_GLASS "   Search commands");
+   draw->AddText({pos.x + padding, textY}, theme::color(theme::colors().textFaint), ICON_FA_MAGNIFYING_GLASS "   Search commands");
    const char* shortcut = "Ctrl+K";
    const float capWidth = ui::keycapWidth(shortcut);
    ImGui::SetCursorScreenPos({pos.x + width - capWidth - padding * 0.6f, textY - 1});

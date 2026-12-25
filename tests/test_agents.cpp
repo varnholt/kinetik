@@ -2,6 +2,7 @@
 // tool calls that reach an open editor through its live link.
 
 #include <atomic>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -11,6 +12,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "agent/agent_tools.h"
 #include "agent/editor_link.h"
 #include "check.h"
 #include "core/image.h"
@@ -50,10 +52,7 @@ std::map<int, Json> runServer(const std::filesystem::path& folder, const std::ve
       }
    }
    // --port 0: never an editor the person running the tests has open
-   CommandText command = quoted(KINETIK_MCP_FILE) + commandText(" --port 0 < ") + quoted(input);
-#ifdef _WIN32
-   command = L"\"" + command + L"\"";  // cmd.exe takes off the outer quotes of a line that starts with one
-#endif
+   const CommandText command = quoted(KINETIK_MCP_FILE) + commandText(" --port 0 < ") + quoted(input);
    std::map<int, Json> answers;
    std::istringstream output(readAll(command));
    for (std::string line; std::getline(output, line);)
@@ -108,10 +107,15 @@ void testMcpOverStdio(const Check& check)
        toolCall(12, "add_path", {{"parent", "root"}, {"points", {{0, 0}, {100, 50}}}}),
        toolCall(14, "follow_path", {{"bone", "arm"}, {"path", "path"}}),
        toolCall(13, "editor_screenshot", Json::object()),
-       toolCall(9, "set_keys", {{"animation", "jump"}, {"keys", {{{"frame", 0}}}}})}
+       toolCall(9, "set_keys", {{"animation", "jump"}, {"keys", {{{"frame", 0}}}}}),
+       toolCall(15, "set_mesh_bones", {{"part", "arm"}, {"add", {"root"}}}),
+       toolCall(16, "set_mesh_weight", {{"part", "arm"}, {"bone", "root"}, {"weight", 0.5}, {"points", {0, 1}}}),
+       toolCall(18, "push_path_point", {{"animation", "swing"}, {"frame", 2}, {"path", "path"}, {"point", 1}, {"to", {100, 90}}}),
+       toolCall(19, "list_keys", {{"animation", "swing"}, {"part", "path"}, {"channel", "mesh"}}),
+       toolCall(17, "copy_animations", {{"from", EXAMPLE_PROJECT_FILE}, {"animations", {"walk"}}})}
    );
-   check(answers.size() == 14, "kinetik_mcp answers every request and no notification");
-   if (answers.size() != 14)
+   check(answers.size() == 19, "kinetik_mcp answers every request and no notification");
+   if (answers.size() != 19)
    {
       return;
    }
@@ -126,7 +130,14 @@ void testMcpOverStdio(const Check& check)
    check(isOk(answers.at(4)) && isOk(answers.at(5)) && isOk(answers.at(6)), "the agent adds a part, an animation and a key");
    check(isOk(answers.at(10)) && isOk(answers.at(11)) && isOk(answers.at(12)), "skin, mesh and path tools work without a window");
    check(isOk(answers.at(14)), "a bone can follow the path the agent just drew");
+   check(isOk(answers.at(15)) && isOk(answers.at(16)), "the agent chooses a mesh's bones and types a weight");
+   const std::string pathKeys = isOk(answers.at(19)) ? answers.at(19)["result"]["content"][0].value("text", "") : "";
+   check(
+      isOk(answers.at(18)) && (pathKeys.find("\"frame\":2") != std::string::npos), "the agent pushes a path point on a frame and keys it"
+   );
    check(!isOk(answers.at(13)), "a windowless editor cannot capture a screenshot");
+   const std::string copied = isOk(answers.at(17)) ? answers.at(17)["result"]["content"][0].value("text", "") : "";
+   check(copied.find("\"copied\"") != std::string::npos, "the agent copies another character's walk and reads how its bones matched");
    const Image upright = renderedPicture(answers.at(7), folder / "frame0.png");
    const Image turned = renderedPicture(answers.at(8), folder / "frame4.png");
    check(!upright.isEmpty() && (upright.width == turned.width), "render returns a picture the agent can look at");
@@ -249,10 +260,68 @@ void testAgentEditsReachOpenEditor(const Check& check)
    );
    check(editor.canUndo() && (editor.nextUndoLabel() == "new animation"), "and can undo it like their own edit");
 }
+
+void testAgentChangesAppearance(const Check& check)
+{
+   const auto folder = emptyTestFolder("agent_appearance");
+   {
+      Editor editor(folder);
+      AgentTools tools(editor);
+      const Json changed = tools.callTool("appearance", {{"theme", "light"}, {"text_size", 1.3}, {"accent", "green"}});
+      check(!changed.value("isError", true), "an agent changes the editor's look");
+      check(
+         (editor.appearance().theme == ThemeChoice::Light) && (editor.appearance().accent == *parseAccent("green")),
+         "the editor takes the theme and the accent colour"
+      );
+      const Json wrong = tools.callTool("appearance", {{"theme", "sepia"}});
+      check(wrong.value("isError", false) && (editor.appearance().theme == ThemeChoice::Light), "an unknown theme is refused");
+      const Json huge = tools.callTool("appearance", {{"text_size", 9}});
+      check(!huge.value("isError", true) && (editor.appearance().textSize == largestTextSize), "text sizes stay in range");
+   }
+   const Editor reopened(folder);
+   check(
+      (reopened.appearance().theme == ThemeChoice::Light) && (reopened.appearance().textSize == largestTextSize),
+      "the look is kept for the next session"
+   );
+}
+
+// Motion from video for agents: the call reads the video and answers in words when it cannot
+// make a motion of it, without adding an animation. (A clip with a person in it needs the pose
+// model and a real video; the editor's dialog and the retargeting tests cover what follows.)
+void testAgentMotionFromVideo(const Check& check)
+{
+   const auto folder = emptyTestFolder("agent_motion");
+   Editor editor(folder);
+   editor.openProject(EXAMPLE_PROJECT_FILE);
+   AgentTools tools(editor);
+   const size_t animations = editor.project().spine.animations.size();
+   const auto text = [](const Json& answer) { return answer["content"][0].value("text", ""); };
+
+   const Json missing = tools.callTool("motion_from_video", {{"video", (folder / "nothing.mp4").string()}});
+   check(missing.value("isError", false) && text(missing).contains("no file"), "a missing video is named as missing");
+
+   const auto clip = folder / "empty_stage.mp4";
+   const std::string make =
+      "ffmpeg -v error -y -f lavfi -i color=c=gray:size=160x120:rate=10 -t 1 -pix_fmt yuv420p \"" + clip.string() + "\"";
+   if (std::system(make.c_str()) == 0)
+   {
+      const Json empty = tools.callTool("motion_from_video", {{"video", clip.string()}});
+#ifdef KINETIK_HAS_POSE_TRACKING
+      check(empty.value("isError", false) && text(empty).contains("no person"), "a video without a person says so");
+#else
+      check(empty.value("isError", false) && !text(empty).empty(), "without pose tracking the agent learns why");
+#endif
+      const Json wrongFacing = tools.callTool("motion_from_video", {{"video", clip.string()}, {"facing", "sideways"}});
+      check(wrongFacing.value("isError", false), "an unknown facing is refused");
+   }
+   check(editor.project().spine.animations.size() == animations, "a failed motion adds no animation");
+}
 }  // namespace
 
 void testAgents(const Check& check)
 {
+   testAgentChangesAppearance(check);
+   testAgentMotionFromVideo(check);
    testMcpOverStdio(check);
    testAgentStartsFromExample(check);
    testOnlyThisComputerMayEdit(check);

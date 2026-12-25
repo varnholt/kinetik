@@ -1,10 +1,9 @@
 #include "core/smooth_frames.h"
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
-#include <thread>
 
+#include "core/parallel.h"
 #include "core/physics.h"
 #include "core/rasterizer.h"
 
@@ -35,7 +34,7 @@ ImageLookup projectImages(const Project& project)
 Image renderPoseOnCanvas(const Project& project, const Pose& pose, const SmoothFraming& framing, const RenderOptions& options)
 {
    Image canvas(framing.width, framing.height);
-   renderPose(project.spine.rig, pose, solveWorld(project.spine.rig, pose), projectImages(project), options, canvas);
+   renderPose(project.spine.rig, pose, solveWorld(project.spine.rig, pose, options.skin), projectImages(project), options, canvas);
    return canvas;
 }
 }  // namespace
@@ -56,7 +55,8 @@ SmoothFraming frameAnimations(const Project& project, const std::vector<const An
    {
       for (const Pose& pose : framePoses(project.spine.rig, *animation))
       {
-         const auto bounds = drawnBounds(project.spine.rig, pose, solveWorld(project.spine.rig, pose), projectImages(project), options);
+         const auto bounds =
+            drawnBounds(project.spine.rig, pose, solveWorld(project.spine.rig, pose, skin), projectImages(project), options);
          if (bounds)
          {
             all = all ? united(*all, *bounds) : *bounds;
@@ -104,31 +104,14 @@ SmoothFrames renderSmoothFrames(const Project& project, const Animation& animati
 {
    const SmoothFraming framing = frameAnimation(project, animation, skin, scale);
    // The sway is simulated first, in order; then the frames are independent and render side by
-   // side, one worker per core. Each frame is drawn in one pass: the frames already keep every
-   // core busy, and splitting each into bands too would start frames x cores threads.
+   // side. Each frame is drawn in one pass: the frames already keep every core busy.
    const std::vector<Pose> poses = framePoses(project.spine.rig, animation);
    RenderOptions options = smoothOptions(project, framing.view, skin);
    options.isSplitIntoBands = false;
    std::vector<Image> rendered(poses.size());
-   std::atomic<size_t> next{0};
-   const auto renderRemainingFrames = [&]
-   {
-      for (size_t frame = next++; frame < poses.size(); frame = next++)
-      {
-         rendered[frame] = renderPoseOnCanvas(project, poses[frame], framing, options);
-      }
-   };
-   const size_t workerCount = std::min<size_t>(poses.size(), std::max(1u, std::thread::hardware_concurrency()));
-   std::vector<std::thread> workers;
-   for (size_t worker = 1; worker < workerCount; ++worker)
-   {
-      workers.emplace_back(renderRemainingFrames);
-   }
-   renderRemainingFrames();
-   for (std::thread& worker : workers)
-   {
-      worker.join();
-   }
+   runInParallel(
+      static_cast<int>(poses.size()), [&](int frame) { rendered[frame] = renderPoseOnCanvas(project, poses[frame], framing, options); }
+   );
    SmoothFrames result;
    result.frameMilliseconds = animation.frameMilliseconds;
    for (int frame : animation.playbackFrames())

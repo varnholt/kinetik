@@ -75,7 +75,7 @@ void SkinsPanel::drawSkinRow(Editor& editor, int skin)
    const bool isDefault = skin == defaultSkin;
    const std::string label = std::string(isDefault ? ICON_FA_USER "   " : ICON_FA_SHIRT "   ") + editor.rig().skinName(skin);
    const float buttonsWidth = isDefault ? 0.0f : (ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.x) * 2;
-   ImGui::PushStyleColor(ImGuiCol_Header, theme::accentSoft);
+   ImGui::PushStyleColor(ImGuiCol_Header, theme::colors().accentSoft);
    if (ImGui::Selectable(
           label.c_str(),
           isShown,
@@ -161,6 +161,7 @@ void SkinsPanel::addSkin(Editor& editor, bool copyShown)
    if (copyShown && (shown != defaultSkin))
    {
       skin.attachments = rig.skins[shown].attachments;
+      skin.paths = rig.skins[shown].paths;
    }
    editor.edit(copyShown ? "duplicate skin" : "new skin", [&] { editor.project().spine.rig.skins.push_back(skin); });
    const int added = static_cast<int>(editor.rig().skins.size()) - 1;
@@ -234,7 +235,7 @@ void SkinsPanel::drawPartRow(Editor& editor, int skin, int slot, const std::stri
 
    const ImVec2 rowStart = ImGui::GetCursorScreenPos();
    const float rowWidth = ImGui::GetContentRegionAvail().x - resetWidth;
-   ImGui::PushStyleColor(ImGuiCol_Header, theme::accentSoft);
+   ImGui::PushStyleColor(ImGuiCol_Header, theme::colors().accentSoft);
    if (ImGui::Selectable("##part", isSelected, ImGuiSelectableFlags_AllowOverlap, {rowWidth, rowHeight}))
    {
       editor.selectBone(rig.slots[slot].bone);
@@ -253,10 +254,10 @@ void SkinsPanel::drawPartRow(Editor& editor, int skin, int slot, const std::stri
    const float textX = rowStart.x + size + theme::px(10);
    const float textY = rowStart.y + (rowHeight - lineHeight * 2) * 0.5f;
    draw->PushClipRect(rowStart, {rowStart.x + rowWidth, rowStart.y + rowHeight}, true);
-   draw->AddText({textX, textY}, theme::color(theme::text), partLabel(rig, slot, name).c_str());
+   draw->AddText({textX, textY}, theme::color(theme::colors().text), partLabel(rig, slot, name).c_str());
    draw->AddText(
       {textX, textY + lineHeight},
-      theme::color((own != nullptr) ? theme::accentHovered : theme::textFaint),
+      theme::color((own != nullptr) ? theme::colors().accentHovered : theme::colors().textFaint),
       (own != nullptr) ? own->imageName().c_str() : "default"
    );
    draw->PopClipRect();
@@ -312,7 +313,9 @@ void SkinsPanel::drawImagePicker(Editor& editor, int skin, int slot, const std::
       }
       drawThumbnail(editor, image, topLeft, size);
       ImGui::GetWindowDrawList()->AddText(
-         {topLeft.x + size + theme::px(8), topLeft.y + (size - ImGui::GetFontSize()) * 0.5f}, theme::color(theme::text), image.c_str()
+         {topLeft.x + size + theme::px(8), topLeft.y + (size - ImGui::GetFontSize()) * 0.5f},
+         theme::color(theme::colors().text),
+         image.c_str()
       );
    }
    ImGui::EndPopup();
@@ -352,7 +355,7 @@ const Texture* SkinsPanel::thumbnail(Editor& editor, const std::string& image)
 void SkinsPanel::drawThumbnail(Editor& editor, const std::string& image, ImVec2 topLeft, float size)
 {
    ImDrawList* draw = ImGui::GetWindowDrawList();
-   draw->AddRectFilled(topLeft, {topLeft.x + size, topLeft.y + size}, theme::color(theme::fieldBackground), theme::px(3));
+   draw->AddRectFilled(topLeft, {topLeft.x + size, topLeft.y + size}, theme::color(theme::colors().fieldBackground), theme::px(3));
    const Texture* texture = thumbnail(editor, image);
    if (texture == nullptr)
    {

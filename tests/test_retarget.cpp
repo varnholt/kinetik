@@ -6,7 +6,9 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <string>
+#include <utility>
 
 #include "check.h"
 #include "core/physics.h"
@@ -76,7 +78,7 @@ constexpr double angleTolerance = 0.01;
 
 SpineDocument loadCharacter(const char* json, const std::string& fileName)
 {
-   const auto path = std::filesystem::temp_directory_path() / fileName;
+   const auto path = testTempRoot() / fileName;
    std::ofstream(path) << json;
    return loadSpineJson(path, {}).document;
 }
@@ -186,7 +188,7 @@ void testWalkTransfer(const Check& check, const SpineDocument& shortCharacterDoc
    }
    check(isAngleKept, "the torso turns by the same angles on the tall character");
 
-   const auto path = std::filesystem::temp_directory_path() / "retarget_saved.json";
+   const auto path = testTempRoot() / "retarget_saved.json";
    check(saveSpineJson(tall, path), "the tall character saves");
    const SpineLoadResult reloaded = loadSpineJson(path, {});
    const Animation* savedWalk = reloaded.ok ? findAnimation(reloaded.document.animations, "walk") : nullptr;
@@ -225,7 +227,7 @@ BodyFrame examplePictureJoints(double stretch)
 
 Rig autoRiggedExample(double stretch)
 {
-   const auto folder = std::filesystem::temp_directory_path() / "kinetik_tests" / "retarget_auto_rig";
+   const auto folder = testTempRoot() / "retarget_auto_rig";
    std::filesystem::create_directories(folder);
    Project project = Project::create(folder / "picture.kinetik.json", "picture.json");
    project.settings.layerSource.rootOnCanvas = {576, 768};
@@ -348,7 +350,262 @@ void testAutoRiggedTarget(const Check& check, const Project& example, double str
    check(isStepKept, character + " steps each foot with the example's foot on the same side of the picture");
    check(isPlanted, character + " keeps a foot on the ground where the example does");
 }
+// --- mirrored and differently named rigs -------------------------------------------------------
+
+// A side-view walker's bones by what they are, so rigs with other names and sides compare. The
+// "near" leg is drawn in front, on the side the walker faces.
+using WalkerNames = std::map<std::string, std::string>;
+
+const WalkerNames walkerNames{
+   {"root", "root"},
+   {"hips", "hips"},
+   {"torso", "torso"},
+   {"head", "head"},
+   {"nearThigh", "thigh_L"},
+   {"nearShin", "shin_L"},
+   {"nearFoot", "foot_L"},
+   {"nearIk", "ik_foot_L"},
+   {"nearLeg", "leg_L"},
+   {"farThigh", "thigh_R"},
+   {"farShin", "shin_R"},
+   {"farFoot", "foot_R"},
+   {"farIk", "ik_foot_R"},
+   {"farLeg", "leg_R"},
+};
+
+// The same walker naming its left the right: the near leg is called right.
+const WalkerNames swappedNames{
+   {"root", "root"},
+   {"hips", "hips"},
+   {"torso", "torso"},
+   {"head", "head"},
+   {"nearThigh", "thigh_R"},
+   {"nearShin", "shin_R"},
+   {"nearFoot", "foot_R"},
+   {"nearIk", "ik_foot_R"},
+   {"nearLeg", "leg_R"},
+   {"farThigh", "thigh_L"},
+   {"farShin", "shin_L"},
+   {"farFoot", "foot_L"},
+   {"farIk", "ik_foot_L"},
+   {"farLeg", "leg_L"},
+};
+
+// Names that say nothing about sides, and little about body parts.
+const WalkerNames otherNames{
+   {"root", "origin"},
+   {"hips", "base"},
+   {"torso", "mid"},
+   {"head", "top"},
+   {"nearThigh", "leg_upper_1"},
+   {"nearShin", "leg_lower_1"},
+   {"nearFoot", "toe_1"},
+   {"nearIk", "goal_1"},
+   {"nearLeg", "chain_1"},
+   {"farThigh", "leg_upper_2"},
+   {"farShin", "leg_lower_2"},
+   {"farFoot", "toe_2"},
+   {"farIk", "goal_2"},
+   {"farLeg", "chain_2"},
+};
+
+std::string number(double value)
+{
+   return std::to_string(value);
+}
+
+// A walker facing right (`facing` 1) or left (-1), `scale` times the size, with IK legs whose knees
+// bend forwards. With `isFarLegFirst`, the far leg's bones come first in the skeleton.
+std::string walkerJson(const WalkerNames& names, double facing, double scale, bool isFarLegFirst)
+{
+   const auto name = [&](const std::string& role) { return "\"" + names.at(role) + "\""; };
+   const auto leg = [&](const std::string& side, double x)
+   {
+      return R"({"name": )" + name(side + "Thigh") + R"(, "parent": )" + name("hips") + R"(, "x": )" + number(x * scale) +
+             R"(, "rotation": -90, "length": )" + number(50 * scale) + "},\n" + R"({"name": )" + name(side + "Shin") + R"(, "parent": )" +
+             name(side + "Thigh") + R"(, "x": )" + number(50 * scale) + R"(, "length": )" + number(45 * scale) + "},\n" + R"({"name": )" +
+             name(side + "Foot") + R"(, "parent": )" + name(side + "Shin") + R"(, "x": )" + number(45 * scale) + R"(, "rotation": )" +
+             number(90 * facing) + R"(, "length": )" + number(15 * scale) + "},\n";
+   };
+   const auto ikBone = [&](const std::string& side, double x)
+   {
+      return R"({"name": )" + name(side + "Ik") + R"(, "parent": )" + name("root") + R"(, "x": )" + number(x * scale) + R"(, "y": )" +
+             number(10 * scale) + "}";
+   };
+   const auto ik = [&](const std::string& side)
+   {
+      return R"({"name": )" + name(side + "Leg") + R"(, "bones": [)" + name(side + "Thigh") + ", " + name(side + "Shin") +
+             R"(], "target": )" + name(side + "Ik") + R"(, "bendPositive": )" + ((facing > 0) ? "true" : "false") + "}";
+   };
+   const auto slot = [&](const std::string& role) { return R"({"name": )" + name(role) + R"(, "bone": )" + name(role) + "}"; };
+   const double near = 6 * facing;
+   const std::string legs = isFarLegFirst ? (leg("far", -near) + leg("near", near)) : (leg("near", near) + leg("far", -near));
+   return R"({"skeleton": {"spine": "4.1.00", "fps": 30}, "bones": [
+      {"name": )" +
+          name("root") + "},\n" + R"({"name": )" + name("hips") + R"(, "parent": )" + name("root") + R"(, "y": )" + number(100 * scale) +
+          "},\n" + R"({"name": )" + name("torso") + R"(, "parent": )" + name("hips") + R"(, "rotation": 90, "length": )" +
+          number(60 * scale) + "},\n" + R"({"name": )" + name("head") + R"(, "parent": )" + name("torso") + R"(, "x": )" +
+          number(60 * scale) + R"(, "rotation": )" + number(-15 * facing) + R"(, "length": )" + number(20 * scale) + "},\n" + legs +
+          ikBone("near", near) + ",\n" + ikBone("far", -near) + "],\n" + R"("slots": [)" + slot("farThigh") + ", " + slot("farShin") +
+          ", " + slot("farFoot") + ", " + slot("torso") + ", " + slot("head") + ", " + slot("nearThigh") + ", " + slot("nearShin") + ", " +
+          slot("nearFoot") + "],\n" + R"("ik": [)" + ik("near") + ", " + ik("far") + "]}";
+}
+
+// The walker's walk: feet stepping by IK, hips swaying forwards, torso, head and a toe turning,
+// and the far knee's bend keyed.
+const char* walkerWalk = R"("animations": {"walk": {
+   "bones": {
+      "ik_foot_L": {"translate": [{"x": -20}, {"time": 0.2, "x": 20}, {"time": 0.3, "y": 15}, {"time": 0.4, "x": -20}]},
+      "ik_foot_R": {"translate": [{"x": 20}, {"time": 0.1, "y": 15}, {"time": 0.2, "x": -20}, {"time": 0.4, "x": 20}]},
+      "hips": {"translate": [{}, {"time": 0.2, "x": 10, "y": -4}, {"time": 0.4}]},
+      "torso": {"rotate": [{}, {"time": 0.2, "value": -8}, {"time": 0.4}]},
+      "head": {"rotate": [{"value": 5}, {"time": 0.2, "value": -5}, {"time": 0.4, "value": 5}]},
+      "foot_L": {"rotate": [{}, {"time": 0.2, "value": 20}, {"time": 0.4}]}
+   },
+   "ik": {"leg_R": [{"mix": 1, "bendPositive": true}]}
+}})";
+
+SpineDocument loadWalker(const WalkerNames& names, double facing, double scale, bool isFarLegFirst, const std::string& fileName)
+{
+   std::string json = walkerJson(names, facing, scale, isFarLegFirst);
+   if (&names == &walkerNames)
+   {
+      json.back() = ',';
+      json += walkerWalk;
+      json += "}";
+   }
+   return loadCharacter(json.c_str(), fileName);
+}
+
+// Whether `target` playing `copy` looks like `source` playing `walk`, `scale` times as large and
+// mirrored (`mirror` -1) or not (1): every part in the same place on every frame.
+bool playsAlike(
+   const SpineDocument& source,
+   const WalkerNames& targetNames,
+   const SpineDocument& target,
+   const Animation& copy,
+   double mirror,
+   double scale
+)
+{
+   constexpr double placeTolerance = 0.5;
+   const Animation& walk = source.animations.front();
+   bool isAlike = walk.frameCount == copy.frameCount;
+   for (int frame = 0; isAlike && (frame < walk.frameCount); ++frame)
+   {
+      const WorldPose from = solveWorld(source.rig, samplePose(source.rig, walk, frame));
+      const WorldPose to = solveWorld(target.rig, samplePose(target.rig, copy, frame));
+      for (const auto& [role, sourceName] : walkerNames)
+      {
+         const int sourceBone = source.rig.findBone(sourceName);
+         const int targetBone = target.rig.findBone(targetNames.at(role));
+         if ((sourceBone < 0) || (targetBone < 0))
+         {
+            continue;  // IK constraint names
+         }
+         const auto expected = [&](Vec2 point) { return Vec2{point.x * mirror, point.y} * scale; };
+         const Vec2 sourceTip = from.tip(sourceBone, source.rig.bones[static_cast<size_t>(sourceBone)].length);
+         const Vec2 targetTip = to.tip(targetBone, target.rig.bones[static_cast<size_t>(targetBone)].length);
+         isAlike = isAlike && (lengthOf(to.origin(targetBone) - expected(from.origin(sourceBone))) < placeTolerance) &&
+                   (lengthOf(targetTip - expected(sourceTip)) < placeTolerance);
+      }
+   }
+   return isAlike;
+}
+
+// Whether every bone of the target copies the source bone of the same role.
+bool matchesByRole(const Rig& source, const Rig& target, const WalkerNames& targetNames, const BoneMapping& mapping)
+{
+   return std::ranges::all_of(
+      walkerNames,
+      [&](const auto& role)
+      {
+         const int targetBone = target.findBone(targetNames.at(role.first));
+         return (targetBone < 0) || (mapping.sourceOf[static_cast<size_t>(targetBone)] == source.findBone(role.second));
+      }
+   );
+}
+
+// A walk copied onto `target` looks like the source's walk without any fixing by hand.
+void testWalkerCopy(
+   const Check& check,
+   const SpineDocument& source,
+   const WalkerNames& names,
+   const SpineDocument& target,
+   double mirror,
+   double scale,
+   const std::string& character
+)
+{
+   const BoneMapping mapping = matchBones(source.rig, target.rig);
+   check(
+      mapping.isMirrored == (mirror < 0), character + (mirror < 0 ? " is seen as facing the other way" : " is seen as facing the same way")
+   );
+   check(matchesByRole(source.rig, target.rig, names, mapping), character + ": each leg copies the leg drawn in its place");
+   const RetargetResult result = retargetAnimations(source.rig, source.animations, target.rig, mapping);
+   check(result.notes.empty() && (result.animations.size() == 1), character + ": the whole walk comes along");
+   if (result.animations.size() != 1)
+   {
+      return;
+   }
+   check(
+      playsAlike(source, names, target, result.animations.front(), mirror, scale),
+      character + (mirror < 0 ? ": the walk plays as its mirror image" : ": the walk plays the same")
+   );
+   check(
+      result.animations.front().facesRight == (mirror > 0),
+      character + (mirror < 0 ? ": the copy faces the other way" : ": the copy faces the same way")
+   );
+}
+
+void testMirroredAndRenamedRigs(const Check& check)
+{
+   const SpineDocument source = loadWalker(walkerNames, 1, 1, false, "retarget_walker.json");
+   const SpineDocument mirrored = loadWalker(walkerNames, -1, 1, false, "retarget_walker_mirrored.json");
+   const SpineDocument swapped = loadWalker(swappedNames, 1, 1, false, "retarget_walker_swapped.json");
+   const SpineDocument renamed = loadWalker(otherNames, -1, 1.3, true, "retarget_walker_renamed.json");
+   check(
+      (source.animations.size() == 1) && !mirrored.rig.bones.empty() && !swapped.rig.bones.empty() && !renamed.rig.bones.empty(),
+      "the walkers load"
+   );
+   if (source.animations.size() != 1)
+   {
+      return;
+   }
+   testWalkerCopy(check, source, walkerNames, mirrored, -1, 1, "a walker facing the other way");
+   testWalkerCopy(check, source, swappedNames, swapped, 1, 1, "a walker naming its left the right");
+   testWalkerCopy(check, source, otherNames, renamed, -1, 1.3, "a larger walker of other bone names facing the other way");
+
+   const BoneMapping forced = matchBones(source.rig, mirrored.rig, false);
+   check(!forced.isMirrored, "the artist can turn mirroring off");
+}
 }  // namespace
+
+// A picture key to a picture the target's part does not have is left out, with a note: it would
+// hide the part. Hiding the part and showing a picture it has are copied.
+void testMissingPictureKeys(const Check& check, const SpineDocument& source, Rig target)
+{
+   const int sourceSlot = source.rig.findSlot("torso");
+   const int targetSlot = target.findSlot("torso");
+   RegionAttachment torso;
+   torso.name = "torso";
+   target.slots[static_cast<size_t>(targetSlot)].attachments.push_back(torso);
+   Animation walk = source.animations.front();
+   walk.attachments[sourceSlot] = {
+      {.frame = 0, .value = std::string("torso_side")}, {.frame = 2, .value = std::nullopt}, {.frame = 4, .value = std::string("torso")}
+   };
+   const RetargetResult result = retargetAnimations(source.rig, {walk}, target, matchBones(source.rig, target));
+   const auto copied = result.animations.front().attachments.find(targetSlot);
+   check(
+      (copied != result.animations.front().attachments.end()) && (copied->second.size() == 2) && (copied->second[0].frame == 2) &&
+         (copied->second[1].value == std::string("torso")),
+      "only the picture keys the target's part can show are copied"
+   );
+   check(
+      std::ranges::any_of(result.notes, [](const std::string& note) { return note.find("no picture torso_side") != std::string::npos; }),
+      "a skipped picture key is noted"
+   );
+}
 
 void testRetarget(const Check& check)
 {
@@ -361,6 +618,8 @@ void testRetarget(const Check& check)
    }
    testMatching(check, shortDocument.rig, tallDocument.rig);
    testWalkTransfer(check, shortDocument, tallDocument);
+   testMirroredAndRenamedRigs(check);
+   testMissingPictureKeys(check, shortDocument, tallDocument.rig);
    const auto example = Project::open(EXAMPLE_PROJECT_FILE);
    check(example.has_value(), "the example character opens");
    if (example)

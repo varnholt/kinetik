@@ -25,10 +25,13 @@ enum class RowKind
    Slot,
    Ik,
    Path,
+   Transform,  // the mixes of a transform constraint
+   Physics,    // the physics keys (sway settings and resets) of one constraint
    Color,
    DrawOrder,
    Event,
-   Deform  // pushed mesh points of a slot
+   Deform,   // pushed mesh or path points of a slot
+   Sequence  // the images a slot's sequence pictures show
 };
 
 // One row of the key sheet: its name and its keys.
@@ -113,6 +116,7 @@ private:
    void drawTiming(Editor& editor, Animation& animation);
    void drawCycleTools(Editor& editor);
    void drawViewControls();
+   void zoomFrames(float steps);
    SheetLayout computeLayout(Editor& editor, const Animation& animation) const;
    void drawSheet(Editor& editor, Animation& animation);
    void scrollToSelectedRow(const Editor& editor, const std::vector<KeyRow>& rows, const SheetLayout& layout);
@@ -151,6 +155,7 @@ private:
    std::set<int> _expandedBones;
    int _scrolledToBone = -1;  // the bone whose row the sheet last scrolled to
    const Animation* _selectionAnimation = nullptr;
-   float _cellWidth = 0;  // 0: the frames fill the panel's width
+   float _cellWidth = 0;       // 0: the frames fill the panel's width
+   float _shownCellWidth = 0;  // the width the frames were last drawn at, zoomed or fitted
    Filmstrip _filmstrip;
 };

@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "core/clipping.h"
 #include "core/mesh_binding.h"
 #include "core/rasterizer.h"
 #include "core/rig_building.h"
@@ -34,11 +35,8 @@ constexpr float rootCrossHalfSize = 8.0f;
 constexpr float minimumBonePixels = 6.0f;  // shorter drags are clicks, not bones
 constexpr float hintOffset = 16.0f;
 constexpr float hintPadding = 6.0f;
-const ImU32 boneColor = IM_COL32(120, 200, 255, 170);
-const ImU32 selectedColor = IM_COL32(255, 220, 80, 255);
-const ImU32 hoverOutline = IM_COL32(255, 255, 255, 110);
-const ImU32 ikColor = IM_COL32(255, 110, 40, 230);
-const ImU32 handleFill = IM_COL32(20, 22, 28, 230);
+constexpr float rigBoneShare = 0.85f;  // bones a little fainter than on the animation stage
+constexpr float hoverOutlineAlpha = 0.43f;
 
 float distanceToSegment(ImVec2 p, ImVec2 a, ImVec2 b)
 {
@@ -96,6 +94,65 @@ meshOnScreen(Editor& editor, const StageView& stage, const WorldPose& world, int
    return screen;
 }
 
+// Screen triangles of a part (y down on screen), with the image spots they show.
+std::vector<TexturedTriangle>
+pictureTriangles(const std::vector<ImVec2>& points, const std::vector<Vec2>& uvs, const std::vector<int>& triangles)
+{
+   std::vector<TexturedTriangle> result;
+   for (size_t t = 0; (t + 2) < triangles.size(); t += 3)
+   {
+      TexturedTriangle triangle;
+      for (size_t corner = 0; corner < 3; ++corner)
+      {
+         const int point = triangles[t + corner];
+         triangle[corner] = {{points[point].x, points[point].y}, uvs[point]};
+      }
+      result.push_back(triangle);
+   }
+   return result;
+}
+
+void drawTriangles(ImDrawList* draw, ImTextureID texture, const std::vector<TexturedTriangle>& triangles)
+{
+   if (triangles.empty())
+   {
+      return;
+   }
+   const int count = static_cast<int>(triangles.size()) * 3;
+   draw->PushTextureID(texture);
+   draw->PrimReserve(count, count);
+   for (const TexturedTriangle& triangle : triangles)
+   {
+      for (const TexturedPoint& point : triangle)
+      {
+         draw->PrimWriteIdx(static_cast<ImDrawIdx>(draw->_VtxCurrentIdx));
+         draw->PrimWriteVtx(
+            {static_cast<float>(point.position.x), static_cast<float>(point.position.y)},
+            {static_cast<float>(point.uv.x), static_cast<float>(point.uv.y)},
+            IM_COL32_WHITE
+         );
+      }
+   }
+   draw->PopTextureID();
+}
+
+// Per slot: the screen outline of the mask that clips its part on this pose, or none.
+std::vector<std::vector<Vec2>> screenClips(const Rig& rig, const Pose& pose, const WorldPose& world, const StageView& stage)
+{
+   const DrawOrder order = completeDrawOrder(pose.drawOrder, static_cast<int>(rig.slots.size()));
+   const std::vector<std::vector<Vec2>> outlines = clipOutlines(rig, pose, world, order);
+   std::vector<std::vector<Vec2>> bySlot(rig.slots.size());
+   for (size_t i = 0; i < order.size(); ++i)
+   {
+      for (const Vec2& p : outlines[i])
+      {
+         const ImVec2 screen = stage.toScreen(p);
+         bySlot[order[i]].push_back({screen.x, screen.y});
+      }
+   }
+   return bySlot;
+}
+
 void drawHint(ImDrawList* draw, ImVec2 at, const std::string& text, const ImVec4& color)
 {
    const ImVec2 size = ImGui::CalcTextSize(text.c_str());
@@ -105,7 +162,7 @@ void drawHint(ImDrawList* draw, ImVec2 at, const std::string& text, const ImVec4
    const bool fitsRight = (at.x + theme::px(hintOffset) + width) <= draw->GetClipRectMax().x;
    const ImVec2 min{fitsRight ? (at.x + theme::px(hintOffset)) : (at.x - theme::px(hintOffset) - width), at.y + theme::px(hintOffset)};
    const ImVec2 max{min.x + width, min.y + size.y + (padding * 2)};
-   draw->AddRectFilled(min, max, theme::color(theme::panelBackground, 0.95f), theme::px(4));
+   draw->AddRectFilled(min, max, theme::color(theme::colors().panelBackground, 0.95f), theme::px(4));
    draw->AddRect(min, max, theme::color(color, 0.6f), theme::px(4));
    draw->AddText({min.x + padding, min.y + padding}, theme::color(color), text.c_str());
 }
@@ -149,11 +206,11 @@ void RigStage::draw(Editor& editor, const StageView& stage, ImDrawList* draw)
    drawParts(editor, stage, draw);
    if ((_hoverPart >= 0) && (_hoverPart != editor.selectedPart()))
    {
-      drawPartOutline(editor, stage, draw, _hoverPart, hoverOutline, outlineWidth);
+      drawPartOutline(editor, stage, draw, _hoverPart, theme::color(theme::colors().hover, hoverOutlineAlpha), outlineWidth);
    }
    if (editor.selectedPart() >= 0)
    {
-      drawPartOutline(editor, stage, draw, editor.selectedPart(), theme::color(theme::accent), selectedOutlineWidth);
+      drawPartOutline(editor, stage, draw, editor.selectedPart(), theme::color(theme::colors().accent), selectedOutlineWidth);
    }
    const bool isMeshTool = (editor.rigTool == RigTool::MeshPoints) || (editor.rigTool == RigTool::Weights);
    if (isMeshTool)
@@ -183,23 +240,45 @@ void RigStage::drawParts(Editor& editor, const StageView& stage, ImDrawList* dra
 {
    const Rig& rig = editor.rig();
    const Pose& pose = editor.pose();
-   const WorldPose world = solveWorld(rig, pose);
+   const WorldPose world = solveWorld(rig, pose, editor.shownSkin());
    const int hiddenSlot = editor.project().markerSlot();
+   const std::vector<std::vector<Vec2>> clips = screenClips(rig, pose, world, stage);
    for (int slot = 0; slot < static_cast<int>(rig.slots.size()); ++slot)
    {
       const RegionAttachment* attachment = shownAttachment(rig, pose, slot, editor.shownSkin());
-      const Image* image = (attachment != nullptr) ? editor.project().image(attachment->imageName()) : nullptr;
+      const std::string imageName = (attachment != nullptr) ? poseImageOf(rig, pose, slot, editor.shownSkin(), *attachment) : std::string();
+      const Image* image = (attachment != nullptr) ? editor.project().image(imageName) : nullptr;
       if ((slot == hiddenSlot) || (image == nullptr) || image->isEmpty())
       {
          continue;
       }
-      const ImTextureID texture = textureOf(attachment->imageName(), *image)->id();
+      const ImTextureID texture = textureOf(imageName, *image)->id();
       const BlendMode blend = rig.slots[slot].blend;
       if (blend != BlendMode::Normal)
       {
          draw->AddCallback(blendPicturesAs, reinterpret_cast<void*>(static_cast<intptr_t>(blend)));
       }
-      if (attachment->mesh)
+      const std::vector<Vec2>& clip = clips[slot];
+      if (!clip.empty())
+      {
+         // A masked part: only the pieces of its triangles inside the mask.
+         if (attachment->mesh)
+         {
+            const Mesh& mesh = *attachment->mesh;
+            const std::vector<TexturedTriangle> triangles =
+               pictureTriangles(meshOnScreen(editor, stage, world, slot, *attachment), mesh.uvs, mesh.triangles);
+            drawTriangles(draw, texture, clippedTriangles(clip, triangles));
+         }
+         else
+         {
+            const Affine imageToCanvas = attachmentToCanvas(*attachment, *image, world.bones[rig.slots[slot].bone], stage.view);
+            const std::array<ImVec2, 4> c = imageCorners(stage, imageToCanvas, *image);
+            const std::vector<TexturedTriangle> triangles =
+               pictureTriangles({c.begin(), c.end()}, {{0, 0}, {1, 0}, {1, 1}, {0, 1}}, {0, 1, 2, 0, 2, 3});
+            drawTriangles(draw, texture, clippedTriangles(clip, triangles));
+         }
+      }
+      else if (attachment->mesh)
       {
          drawMeshPicture(draw, texture, *attachment->mesh, meshOnScreen(editor, stage, world, slot, *attachment));
       }
@@ -221,12 +300,13 @@ void RigStage::drawPartOutline(Editor& editor, const StageView& stage, ImDrawLis
 {
    const Rig& rig = editor.rig();
    const RegionAttachment* attachment = shownAttachment(rig, editor.pose(), slot, editor.shownSkin());
-   const Image* image = (attachment != nullptr) ? editor.project().image(attachment->imageName()) : nullptr;
+   const Image* image =
+      (attachment != nullptr) ? editor.project().image(poseImageOf(rig, editor.pose(), slot, editor.shownSkin(), *attachment)) : nullptr;
    if (image == nullptr)
    {
       return;
    }
-   const WorldPose world = solveWorld(rig, editor.pose());
+   const WorldPose world = solveWorld(rig, editor.pose(), editor.shownSkin());
    if (attachment->mesh)
    {
       std::vector<ImVec2> outline = meshOnScreen(editor, stage, world, slot, *attachment);
@@ -247,15 +327,15 @@ void RigStage::drawBones(Editor& editor, const StageView& stage, ImDrawList* dra
       return;
    }
    const Rig& rig = editor.rig();
-   const WorldPose world = solveWorld(rig, editor.pose());
+   const WorldPose world = solveWorld(rig, editor.pose(), editor.shownSkin());
    for (int bone = 0; bone < static_cast<int>(rig.bones.size()); ++bone)
    {
       const ImVec2 origin = stage.toScreen(world.origin(bone));
       const bool isSelected = bone == editor.selectedBone();
-      const ImU32 color = isSelected ? selectedColor : boneColor;
+      const ImU32 color = isSelected ? theme::color(theme::colors().selection) : theme::color(theme::colors().bone, rigBoneShare);
       if (rig.isIkTarget(bone))
       {
-         draw->AddCircle(origin, theme::px(targetRingRadius), ikColor, 0, theme::px(targetRingWidth));
+         draw->AddCircle(origin, theme::px(targetRingRadius), theme::color(theme::colors().ikTarget), 0, theme::px(targetRingWidth));
          continue;
       }
       if (rig.bones[bone].parent < 0)
@@ -280,19 +360,19 @@ void RigStage::drawSelectedHandles(Editor& editor, const StageView& stage, ImDra
    {
       return;
    }
-   const WorldPose world = solveWorld(rig, editor.pose());
+   const WorldPose world = solveWorld(rig, editor.pose(), editor.shownSkin());
    const ImVec2 pivot = stage.toScreen(world.origin(bone));
-   const ImU32 accent = theme::color(theme::accentHovered);
+   const ImU32 accent = theme::color(theme::colors().accentHovered);
    if (rig.bones[bone].length > 0)
    {
       const ImVec2 tip = stage.toScreen(world.tip(bone, rig.bones[bone].length));
-      draw->AddCircleFilled(tip, theme::px(tipRadius), handleFill);
-      draw->AddCircle(tip, theme::px(tipRadius), selectedColor, 0, theme::px(boneWidth));
+      draw->AddCircleFilled(tip, theme::px(tipRadius), theme::color(theme::colors().handleFill));
+      draw->AddCircle(tip, theme::px(tipRadius), theme::color(theme::colors().selection), 0, theme::px(boneWidth));
    }
    const float cross = theme::px(pivotCrossSize);
    draw->AddLine({pivot.x - cross, pivot.y}, {pivot.x + cross, pivot.y}, accent, theme::px(1.5f));
    draw->AddLine({pivot.x, pivot.y - cross}, {pivot.x, pivot.y + cross}, accent, theme::px(1.5f));
-   draw->AddCircleFilled(pivot, theme::px(pivotRadius), handleFill);
+   draw->AddCircleFilled(pivot, theme::px(pivotRadius), theme::color(theme::colors().handleFill));
    draw->AddCircle(pivot, theme::px(pivotRadius), accent, 0, theme::px(selectedBoneWidth));
 }
 
@@ -302,8 +382,8 @@ void RigStage::drawDragHint(Editor& editor, const StageView& stage, ImDrawList* 
    if (_drag.kind == DragKind::DrawBone)
    {
       const ImVec2 start = stage.toScreen(_drag.startMouse);
-      draw->AddLine(start, mouse, selectedColor, theme::px(selectedBoneWidth));
-      draw->AddCircleFilled(start, theme::px(jointRadius + 1), selectedColor);
+      draw->AddLine(start, mouse, theme::color(theme::colors().selection), theme::px(selectedBoneWidth));
+      draw->AddCircleFilled(start, theme::px(jointRadius + 1), theme::color(theme::colors().selection));
       return;
    }
    if ((_drag.kind != DragKind::MovePart) || !_drag.hasMoved)
@@ -315,21 +395,22 @@ void RigStage::drawDragHint(Editor& editor, const StageView& stage, ImDrawList* 
    {
       return;
    }
-   drawPartOutline(editor, stage, draw, target, theme::color(theme::success), selectedOutlineWidth);
-   drawHint(draw, mouse, "Release to hang it on " + editor.rig().slots[target].name, theme::success);
+   drawPartOutline(editor, stage, draw, target, theme::color(theme::colors().success), selectedOutlineWidth);
+   drawHint(draw, mouse, "Release to hang it on " + editor.rig().slots[target].name, theme::colors().success);
 }
 
 int RigStage::partAt(Editor& editor, const StageView& stage, ImVec2 screen, int skippedBone) const
 {
    const Rig& rig = editor.rig();
    const Pose& pose = editor.pose();
-   const WorldPose world = solveWorld(rig, pose);
+   const WorldPose world = solveWorld(rig, pose, editor.shownSkin());
    const Vec2 canvas{(screen.x - stage.origin.x) / stage.zoom, (screen.y - stage.origin.y) / stage.zoom};
    const int hiddenSlot = editor.project().markerSlot();
    for (int slot = static_cast<int>(rig.slots.size()) - 1; slot >= 0; --slot)
    {
       const RegionAttachment* attachment = shownAttachment(rig, pose, slot, editor.shownSkin());
-      const Image* image = (attachment != nullptr) ? editor.project().image(attachment->imageName()) : nullptr;
+      const Image* image =
+         (attachment != nullptr) ? editor.project().image(poseImageOf(rig, pose, slot, editor.shownSkin(), *attachment)) : nullptr;
       const bool isSkipped = (skippedBone >= 0) && rig.isDescendant(rig.slots[slot].bone, skippedBone);
       if ((slot == hiddenSlot) || (image == nullptr) || image->isEmpty() || isSkipped)
       {
@@ -364,7 +445,7 @@ int RigStage::partAt(Editor& editor, const StageView& stage, ImVec2 screen, int 
 int RigStage::boneAt(Editor& editor, const StageView& stage, ImVec2 screen) const
 {
    const Rig& rig = editor.rig();
-   const WorldPose world = solveWorld(rig, editor.pose());
+   const WorldPose world = solveWorld(rig, editor.pose(), editor.shownSkin());
    int best = -1;
    float bestDistance = theme::px(boneHitDistance);
    for (int bone = 0; bone < static_cast<int>(rig.bones.size()); ++bone)
@@ -394,8 +475,25 @@ int RigStage::attachTarget(Editor& editor, const StageView& stage) const
    {
       return -1;
    }
-   const Vec2 pivot = solveWorld(rig, editor.pose()).origin(bone);
+   const Vec2 pivot = solveWorld(rig, editor.pose(), editor.shownSkin()).origin(bone);
    return partAt(editor, stage, stage.toScreen(pivot), bone);
+}
+
+bool RigStage::selectAt(Editor& editor, const StageView& stage, ImVec2 screen)
+{
+   const int part = partAt(editor, stage, screen);
+   if (part >= 0)
+   {
+      editor.selectPart(part);
+      return true;
+   }
+   const int bone = boneAt(editor, stage, screen);
+   if (bone >= 0)
+   {
+      editor.selectBone(bone);
+      return true;
+   }
+   return false;
 }
 
 void RigStage::handleMouse(Editor& editor, const StageView& stage, bool isCanvasHovered)
@@ -452,7 +550,7 @@ void RigStage::handleMouse(Editor& editor, const StageView& stage, bool isCanvas
 void RigStage::startDrag(Editor& editor, const StageView& stage)
 {
    const Rig& rig = editor.rig();
-   const WorldPose world = solveWorld(rig, editor.pose());
+   const WorldPose world = solveWorld(rig, editor.pose(), editor.shownSkin());
    const ImVec2 mouse = ImGui::GetMousePos();
    _drag = {};
    _drag.startMouse = stage.toRig(mouse);

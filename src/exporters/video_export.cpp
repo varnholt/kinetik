@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 
+#include "core/animation.h"
 #include "io/program_pipe.h"
 
 namespace
@@ -13,6 +14,8 @@ constexpr int bytesPerPixel = 4;
 constexpr long microsecondsPerSecond = 1000000;
 constexpr double microsecondsPerMillisecond = 1000.0;
 constexpr std::string_view ffmpegBanner = "ffmpeg version";
+// A rounding error under a whole frame adds none: 10 s at 1/12 s per frame are 120 frames, not 121.
+constexpr double frameRoundingSlack = 1e-6;
 
 // Video encoders want even sizes; the extra row or column stays transparent.
 int evenAtLeast(int size)
@@ -35,11 +38,25 @@ Image videoFrame(const Image& frame, VideoFormat format, Rgba background)
    return canvas;
 }
 
+// The FFmpeg that ships with Kinetik is the LGPL build, which has no x264; it writes MP4 with
+// OpenH264 instead. An installed FFmpeg usually has x264.
+bool hasX264()
+{
+   static const bool hasIt =
+      readAll(programCommand("ffmpeg") + commandText(" -hide_banner -encoders") + discardErrors()).find(" libx264 ") != std::string::npos;
+   return hasIt;
+}
+
 const char* encoderOptions(VideoFormat format)
 {
    // Constant quality, nearly lossless to the eye; WebM's yuva420p keeps the transparency.
-   return (format == VideoFormat::WebM) ? " -c:v libvpx-vp9 -pix_fmt yuva420p -b:v 0 -crf 30 -row-mt 1 "
-                                        : " -c:v libx264 -pix_fmt yuv420p -crf 18 -movflags +faststart ";
+   if (format == VideoFormat::WebM)
+   {
+      return " -c:v libvpx-vp9 -pix_fmt yuva420p -b:v 0 -crf 30 -row-mt 1 ";
+   }
+   // OpenH264 has no constant quality: a high bit rate keeps the sprites sharp.
+   return hasX264() ? " -c:v libx264 -pix_fmt yuv420p -crf 18 -movflags +faststart "
+                    : " -c:v libopenh264 -pix_fmt yuv420p -b:v 20M -movflags +faststart ";
 }
 }  // namespace
 
@@ -60,14 +77,33 @@ const VideoFormatInfo& videoFormatNamed(std::string_view name)
    return (it == formats.end()) ? formats.front() : *it;
 }
 
+std::vector<int> videoFrameOrder(int frameCount, double frameMilliseconds, double seconds, bool isPlayedOnce)
+{
+   if (frameCount <= 0)
+   {
+      return {};
+   }
+   const int framesForLength = ((seconds > 0) && (frameMilliseconds > 0))
+                                  ? static_cast<int>(std::ceil((seconds * millisecondsPerSecond / frameMilliseconds) - frameRoundingSlack))
+                                  : 0;
+   const int length = std::max(frameCount, framesForLength);
+   std::vector<int> order;
+   order.reserve(static_cast<size_t>(length));
+   for (int i = 0; i < length; ++i)
+   {
+      order.push_back(isPlayedOnce ? std::min(i, frameCount - 1) : (i % frameCount));
+   }
+   return order;
+}
+
 bool isFfmpegInstalled()
 {
-   return readAll(commandText("ffmpeg -version") + discardErrors()).starts_with(ffmpegBanner);
+   return readAll(programCommand("ffmpeg") + commandText(" -version") + discardErrors()).starts_with(ffmpegBanner);
 }
 
 std::optional<std::string> saveVideoWithFfmpeg(
    const std::filesystem::path& path,
-   const std::vector<Image>& frames,
+   const std::vector<const Image*>& frames,
    double frameMilliseconds,
    VideoFormat format,
    Rgba background
@@ -79,27 +115,28 @@ std::optional<std::string> saveVideoWithFfmpeg(
    }
    std::error_code error;
    std::filesystem::create_directories(path.parent_path(), error);
-   const int width = evenAtLeast(frames.front().width);
-   const int height = evenAtLeast(frames.front().height);
+   const int width = evenAtLeast(frames.front()->width);
+   const int height = evenAtLeast(frames.front()->height);
    char input[128];
    std::snprintf(
       input,
       sizeof(input),
-      "ffmpeg -v error -nostdin -y -f rawvideo -pix_fmt rgba -s %dx%d -framerate %ld/%ld -i -",
+      " -v error -nostdin -y -f rawvideo -pix_fmt rgba -s %dx%d -framerate %ld/%ld -i -",
       width,
       height,
       microsecondsPerSecond,
       std::lround(frameMilliseconds * microsecondsPerMillisecond)
    );
-   const CommandText command = commandText(input) + commandText(encoderOptions(format)) + quoted(path) + discardOutput();
+   const CommandText command =
+      programCommand("ffmpeg") + commandText(input) + commandText(encoderOptions(format)) + quoted(path) + discardOutput();
    FILE* pipe = openPipe(command, PipeDirection::Write);
    if (pipe == nullptr)
    {
       return std::string("FFmpeg could not be started");
    }
-   for (const Image& frame : frames)
+   for (const Image* frame : frames)
    {
-      const Image canvas = videoFrame(frame, format, background);
+      const Image canvas = videoFrame(*frame, format, background);
       std::fwrite(canvas.pixels.data(), bytesPerPixel, canvas.pixels.size(), pipe);
    }
    const bool isEncoded = (closePipe(pipe) == 0);

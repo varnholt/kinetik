@@ -1,15 +1,18 @@
 # Colour, draw order, events and hitboxes
 
-![A hurt frame: the torso keyed red, a hitbox on the torso](media/part-keys.png)
+![A hurt frame: the torso keyed with a red tint and given a hitbox](media/part-keys.png)
 
 Select a bone while animating; its part's settings are in **Properties**.
 
 ## Colour
 
-![The dragon breathing fire: the fire and the glow brighten the parts behind](media/clips/blend-modes.gif)
+![The fire breath with the fire drawn normally (top) and with Add (bottom): Add brightens what is behind it](media/clips/blend-modes.gif)
 
 - **Colour**: tint and transparency of the part, keyed on this frame. Keys fade into each other.
 - One-click looks next to it: as drawn, **hit** (tinted red), invisible (faded out).
+- **Tint black**: the colour the part's black pixels take, for a flash that lights up the shadows
+  too. Tick it to turn it on; pick the colour while animating to key it on this frame. Its keys
+  show in the dopesheet as "<part> tint black" and are saved as Spine's two-colour keys.
 - **Blend**: how the part is laid over the parts behind it. **Add** and **Screen** brighten them, for fire, glow and light; **Multiply** darkens them, for shadow and soot. It belongs to the part, not to a frame, and is saved as Spine's slot blend mode, so game runtimes draw it the same way. The animation view, the previews and every export show it; Rig mode shows parts plainly.
 
 ## Draw order

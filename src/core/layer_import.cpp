@@ -1,5 +1,6 @@
 #include "core/layer_import.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include "core/pose.h"
@@ -85,7 +86,7 @@ void addBone(Project& project, BoneData bone)
 {
    for (SavedPose& saved : project.poses)
    {
-      saved.pose.bones.push_back({bone.position, bone.rotation, bone.scale});
+      saved.pose.bones.push_back(setupLocal(bone));
    }
    project.spine.rig.bones.push_back(std::move(bone));
 }
@@ -162,6 +163,33 @@ void updatePart(Project& project, int slot, const DrawnLayer& layer)
    }
 }
 
+// The frame image joins its part's slot as another image, placed relative to the part's image
+// as it was drawn, so moving the part after the import moves its frames along.
+bool addFrameImage(Project& project, const DrawnLayer& layer)
+{
+   Rig& rig = project.spine.rig;
+   const int slot = slotShowing(rig, layer.frameOf);
+   const auto part = project.settings.layerSource.parts.find(layer.frameOf);
+   if ((slot < 0) || (part == project.settings.layerSource.parts.end()))
+   {
+      return false;
+   }
+   std::vector<RegionAttachment>& attachments = rig.slots[slot].attachments;
+   const auto shown = std::ranges::find(attachments, layer.frameOf, &RegionAttachment::imageName);
+   RegionAttachment frame = *shown;
+   frame.name = layer.name;
+   frame.path.clear();
+   frame.mesh.reset();
+   frame.link.reset();
+   const Vec2 moved = centreOf(layer) - centreOf(part->second);
+   const WorldPose world = solveWorld(rig, setupPose(rig));
+   frame.position = shown->position + world.bones[rig.slots[slot].bone].inverse().applyToDirection({moved.x, -moved.y});
+   frame.width = layer.image.width;
+   frame.height = layer.image.height;
+   attachments.push_back(std::move(frame));
+   return true;
+}
+
 bool isUnchanged(const Project& project, const DrawnLayer& layer)
 {
    const Image* current = project.image(layer.name);
@@ -216,6 +244,14 @@ LayerImportSummary importLayers(Project& project, const LayeredImage& drawing, c
       {
          updatePart(project, slot, layer);
          ++summary.updated;
+      }
+      else if (!layer.frameOf.empty())
+      {
+         if (!addFrameImage(project, layer))
+         {
+            continue;
+         }
+         ++summary.frames;
       }
       else
       {

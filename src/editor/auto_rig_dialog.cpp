@@ -7,6 +7,7 @@
 #include "editor/editor.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
+#include "io/file_kinds.h"
 #include "io/layered_file.h"
 #include "motion/pose_detector.h"
 
@@ -15,6 +16,8 @@ namespace
 constexpr float dialogWidth = 560;
 constexpr float dialogHeight = 640;
 constexpr float viewportShare = 0.9f;
+constexpr float messageWidth = 440;  // the dialog when it only says why there is nothing to rig
+constexpr float buttonWidth = 110;
 constexpr float pivotRadius = 4;
 constexpr float boneThickness = 2;
 constexpr uint8_t tintStrength = 90;  // of 255: how strongly each part shows its colour
@@ -74,6 +77,8 @@ const char* describe(RigSource source)
          return "Bones at the joints of the person in the picture";
       case RigSource::LayerNames:
          return "Bones from the layers' names and places";
+      case RigSource::Outline:
+         return "Bones at the legs, arms and head of the figure's outline";
       case RigSource::Shape:
          return "Bones along the middle of the picture's shape";
    }
@@ -119,6 +124,8 @@ void AutoRigDialog::openPicture(const std::filesystem::path& picture)
          _problem = drawing.error();
          return;
       }
+      // Auto-rig works from the drawing's first frame; frame images come in with Import layers.
+      std::erase_if(drawing->layers, [](const DrawnLayer& layer) { return !layer.frameOf.empty(); });
       _base.isLayeredFile = true;
       _base.proposal = proposeFromLayers(drawing->layers);
       _base.drawing = std::move(*drawing);
@@ -154,9 +161,13 @@ void AutoRigDialog::openProjectParts(Editor& editor)
    const Image* image = isOnePicture ? project.image(name) : nullptr;
    if (image == nullptr)
    {
-      _problem =
-         "Auto-rig needs one picture of the character, or the parts of a Photoshop or Aseprite file. "
-         "Open one from the start screen, or drop a single picture into an empty character.";
+      // Part images added one by one carry no drawing that shows where each part belongs.
+      _problem = (rig.slots.size() > 1)
+                    ? "Auto-rig cannot place part images added one by one: nothing shows where each belongs. Rig them by hand: drag "
+                      "each part's dot to its joint and drop the part onto the one it hangs from. Auto-rig works on one picture of "
+                      "the whole character, or on the layers of a Photoshop or Aseprite file."
+                    : "Auto-rig needs one picture of the character, or the parts of a Photoshop or Aseprite file. "
+                      "Open one from the start screen, or drop a single picture into an empty character.";
       return;
    }
    _picture = *image;
@@ -248,14 +259,27 @@ void AutoRigDialog::draw(Editor& editor)
       ImGui::OpenPopup(windowName);
       _openRequested = false;
    }
+   // A message is only as large as its text; the preview gets a large window, sized afresh when
+   // a loaded picture replaces the message.
+   const bool showsPreview = _problem.empty() && !_isAskingForPath;
+   const ImGuiCond sizing = (showsPreview == _showedPreview) ? ImGuiCond_Appearing : ImGuiCond_Always;
+   _showedPreview = showsPreview;
    const ImGuiViewport* viewport = ImGui::GetMainViewport();
-   ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Appearing, {0.5f, 0.5f});
-   ImGui::SetNextWindowSize(
-      {std::min(theme::px(dialogWidth), viewport->WorkSize.x * viewportShare),
-       std::min(theme::px(dialogHeight), viewport->WorkSize.y * viewportShare)},
-      ImGuiCond_Appearing
-   );
-   if (!ImGui::BeginPopupModal(windowName, nullptr, ImGuiWindowFlags_NoSavedSettings))
+   ImGui::SetNextWindowPos(viewport->GetCenter(), sizing, {0.5f, 0.5f});
+   if (showsPreview)
+   {
+      ImGui::SetNextWindowSize(
+         {std::min(theme::px(dialogWidth), viewport->WorkSize.x * viewportShare),
+          std::min(theme::px(dialogHeight), viewport->WorkSize.y * viewportShare)},
+         sizing
+      );
+   }
+   else
+   {
+      ImGui::SetNextWindowSize({std::min(theme::px(messageWidth), viewport->WorkSize.x * viewportShare), 0});
+   }
+   const ImGuiWindowFlags flags = ImGuiWindowFlags_NoSavedSettings | (showsPreview ? 0 : ImGuiWindowFlags_NoResize);
+   if (!ImGui::BeginPopupModal(windowName, nullptr, flags))
    {
       return;
    }
@@ -297,7 +321,7 @@ void AutoRigDialog::draw(Editor& editor)
             }
          }
       }
-      const float buttonsHeight = (ImGui::GetFrameHeightWithSpacing() * 2) + (ImGui::GetStyle().ItemSpacing.y * 2);
+      const float buttonsHeight = (ImGui::GetFrameHeightWithSpacing() * 2) + (ImGui::GetStyle().ItemSpacing.y * 3);
       drawPreview(ImGui::GetContentRegionAvail().y - buttonsHeight);
       ui::hint("Fix anything in Rig mode afterwards: drag pivots, draw bones, rename parts.");
    }
@@ -326,7 +350,7 @@ void AutoRigDialog::drawPreview(float height)
    draw->PushClipRect(cursor, {cursor.x + available.x, cursor.y + available.y}, true);
    for (const ProposedBone& bone : _base.proposal.bones)
    {
-      const ImU32 colour = theme::color(bone.isLimbEnd ? theme::key : theme::accent);
+      const ImU32 colour = theme::color(bone.isLimbEnd ? theme::colors().key : theme::colors().accent);
       draw->AddLine(toScreen(bone.start), toScreen(bone.end), colour, theme::px(boneThickness));
       draw->AddCircleFilled(toScreen(bone.start), theme::px(pivotRadius), colour);
    }
@@ -334,18 +358,27 @@ void AutoRigDialog::drawPreview(float height)
    ImGui::Dummy(available);
 }
 
+// Cancel and Auto-rig at the bottom right, as in the other dialogs; Auto-rig only when there is
+// something to rig.
 void AutoRigDialog::drawButtons(Editor& editor)
 {
-   if (ImGui::Button("Cancel"))
+   const bool canRig = _problem.empty() && !_isAskingForPath;
+   const float width = theme::px(buttonWidth);
+   const float buttonsWidth = canRig ? ((width * 2) + ImGui::GetStyle().ItemSpacing.x) : width;
+   ImGui::Spacing();
+   ImGui::Separator();
+   ImGui::Spacing();
+   ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - buttonsWidth);
+   if (ImGui::Button("Cancel", {width, 0}) || ImGui::IsKeyPressed(ImGuiKey_Escape))
    {
       ImGui::CloseCurrentPopup();
    }
-   if (!_problem.empty() || _isAskingForPath)
+   if (!canRig)
    {
       return;
    }
    ImGui::SameLine();
-   if (ui::primaryButton("Auto-rig"))
+   if (ui::primaryButton("Auto-rig", {width, 0}))
    {
       editor.applyAutoRig(plan());
       ImGui::CloseCurrentPopup();

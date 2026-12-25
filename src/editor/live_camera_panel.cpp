@@ -171,7 +171,7 @@ void LiveCameraPanel::draw(Editor& editor)
    {
       if (const std::optional<std::string> missing = missingPoseTracking())
       {
-         ui::emptyState(ICON_FA_CAMERA, "Pose tracking is not available", missing->c_str());
+         ui::emptyState(ICON_FA_VIDEO, "Pose tracking is not available", missing->c_str());
       }
       else
       {
@@ -242,7 +242,7 @@ void LiveCameraPanel::drawPicture()
          draw->AddLine(
             view.toScreen(body[line.from].position),
             view.toScreen(body[line.to].position),
-            theme::color(theme::accentHovered),
+            theme::color(theme::colors().accentHovered),
             theme::px(lineWidth)
          );
       }
@@ -251,7 +251,7 @@ void LiveCameraPanel::drawPicture()
    {
       if (isSeen(joint))
       {
-         draw->AddCircleFilled(view.toScreen(joint.position), theme::px(jointRadius), theme::color(theme::text));
+         draw->AddCircleFilled(view.toScreen(joint.position), theme::px(jointRadius), theme::color(theme::colors().text));
       }
    }
 }
@@ -310,7 +310,7 @@ void LiveCameraPanel::drawButtons(Editor& editor)
    else
    {
       ImGui::BeginDisabled(!_follower.canFollow() || actOut.isActive() || (editor.animation() == nullptr));
-      ImGui::PushStyleColor(ImGuiCol_Text, theme::record);
+      ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().record);
       const bool isRecordClicked = ImGui::Button(ICON_FA_CIRCLE "  Record");
       ImGui::PopStyleColor();
       ImGui::EndDisabled();

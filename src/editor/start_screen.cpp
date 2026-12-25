@@ -18,7 +18,7 @@
 
 namespace
 {
-constexpr float welcomeWidth = 460.0f;
+constexpr float welcomeWidth = 520.0f;  // wide enough for the tagline on one line
 constexpr float welcomeMargin = 40.0f;
 constexpr float welcomeHeightWithoutRecent = 300.0f;
 constexpr float welcomeOpenButtonHeight = 1.4f;  // in frame heights
@@ -34,9 +34,9 @@ void Editor::choosePathToOpen()
    {
       _openRequested = true;
    }
-   else if (const auto file = askForFileToOpen(FileChoice::ProjectOrDrawing))
+   else
    {
-      openFile(*file);
+      askForFileToOpen(FileChoice::ProjectOrDrawing, [this](const std::filesystem::path& file) { openFile(file); });
    }
 }
 
@@ -45,9 +45,10 @@ void Editor::drawWelcome()
    ImGui::Begin(ViewportPanel::windowName);
    const ImVec2 available = ImGui::GetContentRegionAvail();
    const float width = std::min(available.x - theme::px(welcomeMargin), theme::px(welcomeWidth));
-   const float listHeight = static_cast<float>(_recentFiles.size()) * (ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.y);
+   const float listHeight =
+      static_cast<float>(_userSettings.recentFiles.size()) * (ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.y);
    const float examplesHeight =
-      examples().empty() ? 0.0f : 2 * theme::px(sectionGap) + ImGui::GetFrameHeight() + _exampleGallery->tilesHeight(width);
+      examples().empty() ? 0.0f : theme::px(sectionGap) + ImGui::GetFrameHeight() + _exampleGallery->tilesHeight(width);
    const float contentHeight = theme::px(welcomeHeightWithoutRecent) + examplesHeight + listHeight;
    const float left = (available.x - width) * 0.5f;
    ImGui::SetCursorPos(
@@ -61,11 +62,13 @@ void Editor::drawWelcome()
    ui::hint("Animate a cutout character, export smooth frames, game files, video or pixel art.");
    ImGui::PopTextWrapPos();
    ImGui::Dummy({0, theme::px(8)});
-   if (ui::primaryButton(ICON_FA_FOLDER_OPEN "  Open project...", {width, ImGui::GetFrameHeight() * welcomeOpenButtonHeight}))
+   if (ui::primaryButton(
+          ICON_FA_FOLDER_OPEN "  Open project or Spine skeleton...", {width, ImGui::GetFrameHeight() * welcomeOpenButtonHeight}
+       ))
    {
       choosePathToOpen();
    }
-   ui::tooltip("A project (*.kinetik.json, *.puppet.json) or a Spine skeleton (*.json)", "Ctrl+O");
+   ui::tooltip("A project (*.kinetik.json, *.puppet.json) or a Spine skeleton (*.json, *.skel)", "Ctrl+O");
    ImGui::Dummy({0, theme::px(2)});
    if (ImGui::Button(ICON_FA_PERSON_CIRCLE_PLUS "  New character", {width, ImGui::GetFrameHeight() * welcomeOpenButtonHeight}))
    {
@@ -85,17 +88,16 @@ void Editor::drawWelcome()
          runCommand(importer.fileMenuCommand);
       }
       ui::tooltip(importer.startTooltip.c_str());
-      ImGui::Dummy({0, theme::px(4)});
    }
-   ImGui::PushStyleColor(ImGuiCol_Text, theme::textFaint);
+   ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().textFaint);
    ImGui::TextUnformatted("or drop any of these files onto this window");
    ImGui::PopStyleColor();
-   if (!_recentFiles.empty())
+   if (!_userSettings.recentFiles.empty())
    {
       ImGui::Dummy({0, theme::px(sectionGap)});
       ui::heading("Recent");
       // A copy: opening a file reorders the list.
-      for (const std::string& file : std::vector<std::string>(_recentFiles))
+      for (const std::string& file : std::vector<std::string>(_userSettings.recentFiles))
       {
          drawRecentFileRow(file, width);
       }
@@ -123,7 +125,6 @@ void Editor::drawExamples(float width)
    {
       openExample(*clicked);
    }
-   ImGui::Dummy({0, theme::px(sectionGap)});
 }
 
 void Editor::drawRecentFileRow(const std::string& file, float width)
@@ -146,7 +147,7 @@ void Editor::drawRecentFileRow(const std::string& file, float width)
    const float textY = rowMin.y + (rowMax.y - rowMin.y - ImGui::GetFontSize()) * 0.5f;
    ImDrawList* draw = ImGui::GetWindowDrawList();
    draw->PushClipRect({nameEnd, rowMin.y}, rowMax, true);
-   draw->AddText({folderX, textY}, theme::color(theme::textFaint), folder.c_str());
+   draw->AddText({folderX, textY}, theme::color(theme::colors().textFaint), folder.c_str());
    draw->PopClipRect();
    ImGui::PopID();
 }

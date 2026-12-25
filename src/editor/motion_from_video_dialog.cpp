@@ -13,6 +13,7 @@
 #include "editor/file_dialog.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
+#include "io/utf8_path.h"
 #include "motion/body_measures.h"
 #include "motion/motion_bake.h"
 #include "motion/pose_detector.h"
@@ -143,9 +144,12 @@ void MotionFromVideoDialog::startTracking(Editor& editor)
    _clip.reset();
    _message.clear();
    _isPlaying = false;
-   _job->start(std::filesystem::path(reinterpret_cast<const char8_t*>(_path)));
-   const std::string stem = std::filesystem::path(reinterpret_cast<const char8_t*>(_path)).stem().string();
-   std::snprintf(_name, sizeof(_name), "%s", stem.c_str());
+   // fingers take two more looks per frame: only worth it for a character with hands to move
+   const bool hasHands = autoMapBody(editor.rig(), NearSide::Left).mapsHands();
+   const std::filesystem::path video = utf8Path(_path);
+   _job->start(video, hasHands ? FingerTracking::On : FingerTracking::Off);
+   const std::u8string stem = video.stem().u8string();
+   std::snprintf(_name, sizeof(_name), "%.*s", static_cast<int>(stem.size()), reinterpret_cast<const char*>(stem.data()));
    _framesPerSecond = (editor.animation() != nullptr)
                          ? static_cast<int>(std::lround(framesPerSecond(editor.animation()->frameMilliseconds)))
                          : _framesPerSecond;
@@ -173,8 +177,13 @@ void MotionFromVideoDialog::collectTracking(Editor& editor)
    _videoTextureFrame = -1;
    _isBakeStale = true;
    _loopMessage.clear();
-   _message = "Tracked " + std::to_string(_clip->track.frames.size()) + " frames. " + std::to_string(_mapping.mappedCount()) + " of " +
+   _message = "Tracked " + std::to_string(_clip->track.frames.size()) +
+              (hasFingers(_clip->track) ? " frames, with fingers. " : " frames. ") + std::to_string(_mapping.mappedCount()) + " of " +
               std::to_string(bodyPartCount) + " body parts found a bone.";
+   if (hasCameraMoved(_clip->track))
+   {
+      _message += " The camera follows the person: Travel measures the way against the background.";
+   }
 }
 
 void MotionFromVideoDialog::close()
@@ -194,12 +203,15 @@ void MotionFromVideoDialog::drawSource(Editor& editor)
    {
       if (ImGui::Button(ICON_FA_FOLDER_OPEN "  Choose a video..."))
       {
-         if (const auto file = askForFileToOpen(FileChoice::Video))
-         {
-            const std::string text = file->string();
-            std::snprintf(_path, sizeof(_path), "%s", text.c_str());
-            startTracking(editor);
-         }
+         askForFileToOpen(
+            FileChoice::Video,
+            [this, &editor](const std::filesystem::path& file)
+            {
+               const std::string text = file.string();
+               std::snprintf(_path, sizeof(_path), "%s", text.c_str());
+               startTracking(editor);
+            }
+         );
       }
       ImGui::SameLine();
       ImGui::AlignTextToFramePadding();
@@ -226,11 +238,11 @@ void MotionFromVideoDialog::drawSource(Editor& editor)
          progress, {ImGui::GetContentRegionAvail().x - theme::px(buttonWidth) - ImGui::GetStyle().ItemSpacing.x, 0}, overlay
       );
       ImGui::SameLine();
-      if (ImGui::Button("Cancel##tracking", {theme::px(buttonWidth), 0}))
+      if (ImGui::Button(ICON_FA_STOP "  Stop", {theme::px(buttonWidth), 0}))
       {
-         _job->cancel();
-         _message = "Tracking cancelled";
+         _job->cancel();  // the job then hands back "Tracking stopped"
       }
+      ui::tooltip("Stop tracking; the dialog stays open to choose another video");
    }
    else if (!_message.empty())
    {
@@ -311,10 +323,15 @@ void MotionFromVideoDialog::drawVideoPane(ImVec2 size)
    {
       const BodyPart part = static_cast<BodyPart>(i);
       const BodyPartInfo& info = bodyPartInfo(part);
+      if (isHandPart(part) && (!isJointSeen(body, info.from) || !isJointSeen(body, info.to)))
+      {
+         continue;  // fingers that were not tracked have no place to show
+      }
       const ImVec2 a = view.toScreen(jointPosition(body, info.from));
       const ImVec2 b = view.toScreen(jointPosition(body, (part == BodyPart::Hips) ? info.from : info.to));
       const bool isPicked = _pickedPart == part;
-      const ImVec4 colour = isPicked ? theme::key : ((_mapping[part] != unmapped) ? theme::accentHovered : theme::textDim);
+      const ImVec4 colour =
+         isPicked ? theme::colors().key : ((_mapping[part] != unmapped) ? theme::colors().accentHovered : theme::colors().textDim);
       draw->AddLine(a, b, theme::color(colour), theme::px(isPicked ? pickedLineWidth : lineWidth));
       const float distance = distanceToSegment(mouse, a, b);
       if (ImGui::IsItemHovered() && (distance < hoveredDistance))
@@ -323,9 +340,14 @@ void MotionFromVideoDialog::drawVideoPane(ImVec2 size)
          hoveredDistance = distance;
       }
    }
-   for (const JointSample& joint : body.joints)
+   for (int j = 0; j < jointCount; ++j)
    {
-      const ImVec4 colour = isSeen(joint) ? theme::text : theme::danger;
+      const JointSample& joint = body.joints[j];
+      if ((j >= bodyJointCount) && !isSeen(joint))
+      {
+         continue;  // fingers that were not tracked
+      }
+      const ImVec4 colour = isSeen(joint) ? theme::colors().text : theme::colors().danger;
       draw->AddCircleFilled(view.toScreen(joint.position), theme::px(jointRadius), theme::color(colour));
    }
    draw->PopClipRect();
@@ -381,7 +403,7 @@ void MotionFromVideoDialog::drawCharacterPane(Editor& editor, ImVec2 size)
       const ImVec2 b = view.toScreen(canvas.apply(world.tip(bone, rig.bones[i].length)));
       const bool isMapped = std::ranges::find(_mapping.bones, bone) != _mapping.bones.end();
       const bool isPicked = _pickedPart && (_mapping[*_pickedPart] == bone);
-      const ImVec4 colour = isPicked ? theme::key : (isMapped ? theme::accentHovered : theme::textFaint);
+      const ImVec4 colour = isPicked ? theme::colors().key : (isMapped ? theme::colors().accentHovered : theme::colors().textFaint);
       draw->AddLine(a, b, theme::color(colour), theme::px(isPicked ? pickedLineWidth : lineWidth));
       const float distance = distanceToSegment(mouse, a, b);
       if (ImGui::IsItemHovered() && (distance < hoveredDistance))
@@ -447,26 +469,28 @@ void MotionFromVideoDialog::drawTimeline(float width)
    }
    ImDrawList* draw = ImGui::GetWindowDrawList();
    const float rounding = theme::px(paneRounding);
-   draw->AddRectFilled(min, {min.x + size.x, min.y + size.y}, theme::color(theme::fieldBackground), rounding);
-   draw->AddRectFilled({xOf(_startSeconds), min.y}, {xOf(_endSeconds), min.y + size.y}, theme::color(theme::accentSoft));
+   draw->AddRectFilled(min, {min.x + size.x, min.y + size.y}, theme::color(theme::colors().fieldBackground), rounding);
+   draw->AddRectFilled({xOf(_startSeconds), min.y}, {xOf(_endSeconds), min.y + size.y}, theme::color(theme::colors().accentSoft));
    for (const double edge : {_startSeconds, _endSeconds})
    {
       const float x = xOf(edge);
       draw->AddRectFilled(
          {x - theme::px(handleWidth) * 0.5f, min.y},
          {x + theme::px(handleWidth) * 0.5f, min.y + size.y},
-         theme::color(theme::accent),
+         theme::color(theme::colors().accent),
          rounding
       );
    }
    const float playhead = xOf(_shownSeconds);
-   draw->AddLine({playhead, min.y - theme::px(2)}, {playhead, min.y + size.y + theme::px(2)}, theme::color(theme::key), theme::px(2));
+   draw->AddLine(
+      {playhead, min.y - theme::px(2)}, {playhead, min.y + size.y + theme::px(2)}, theme::color(theme::colors().key), theme::px(2)
+   );
    if (ImGui::IsItemHovered())
    {
       ImGui::SetTooltip("Drag the blue edges to trim, anywhere else to look through the video");
    }
 
-   ImGui::PushStyleColor(ImGuiCol_Text, theme::textDim);
+   ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().textDim);
    ImGui::Text(
       "%s of %s   |   used: %s to %s (%s), %d frames",
       secondsText(_shownSeconds).c_str(),
@@ -558,18 +582,30 @@ void MotionFromVideoDialog::drawMotionSettings()
 
 void MotionFromVideoDialog::drawBodyParts(Editor& editor)
 {
-   if (!ui::section("Body parts"))
+   const std::string choices = boneChoices(editor.rig(), "(none)");
+   if (ui::section("Body parts"))
+   {
+      ui::hint("Click a body part on the video, then the bone that should follow it. Or pick the bone here.");
+      drawPartRows("parts", choices, 0, static_cast<int>(BodyPart::LeftHand));
+   }
+   if (ui::section("Hands and fingers", _mapping.mapsHands()))
+   {
+      ui::hint(
+         hasFingers(_clip->track) ? "Hand and finger bones follow the tracked fingers."
+                                  : "The fingers were not tracked: Kinetik tracks them when the character has a bone named "
+                                    "hand, thumb, index, middle, ring or little (pinky). Track again after naming them."
+      );
+      drawPartRows("hands", choices, static_cast<int>(BodyPart::LeftHand), bodyPartCount);
+   }
+}
+
+void MotionFromVideoDialog::drawPartRows(const char* id, const std::string& choices, int first, int end)
+{
+   if (!ui::beginProperties(id, labelWidth))
    {
       return;
    }
-   ui::hint("Click a body part on the video, then the bone that should follow it. Or pick the bone here.");
-   if (!ui::beginProperties("parts", labelWidth))
-   {
-      return;
-   }
-   const Rig& rig = editor.rig();
-   const std::string choices = boneChoices(rig, "(none)");
-   for (int i = 0; i < bodyPartCount; ++i)
+   for (int i = first; i < end; ++i)
    {
       const BodyPart part = static_cast<BodyPart>(i);
       ui::property(bodyPartInfo(part).label);
@@ -582,7 +618,7 @@ void MotionFromVideoDialog::drawBodyParts(Editor& editor)
       const bool isPicked = _pickedPart == part;
       if (isPicked)
       {
-         ImGui::PushStyleColor(ImGuiCol_FrameBg, theme::accentSoft);
+         ImGui::PushStyleColor(ImGuiCol_FrameBg, theme::colors().accentSoft);
       }
       if (ImGui::Combo("##bone", &choice, choices.c_str()))
       {
@@ -666,13 +702,25 @@ void MotionFromVideoDialog::bakeIfChanged(Editor& editor)
 void MotionFromVideoDialog::findLoopEnd()
 {
    const LoopMatch match = findLoop(_clip->track, _startSeconds, _clip->track.lastSeconds());
+   const bool isLaterStart = match.startSeconds > _startSeconds;
+   _startSeconds = match.startSeconds;
    _endSeconds = match.endSeconds;
    _shownSeconds = _startSeconds;
    _isLoop = true;
    _isBakeStale = true;
-   _loopMessage = isCleanLoop(match) ? "Found a cycle of " + secondsText(match.endSeconds - _startSeconds) + "."
-                                     : "No clean cycle: the closest return is at " + secondsText(match.endSeconds) +
-                                          ". Try another start, or a longer clip.";
+   if (!match.hasMove)
+   {
+      _loopMessage = "No cycle: the person hardly moves after " + secondsText(_startSeconds) + ". Try another start.";
+   }
+   else if (isCleanLoop(match))
+   {
+      _loopMessage = "Found a cycle of " + secondsText(match.endSeconds - _startSeconds) +
+                     (isLaterStart ? ", from " + secondsText(_startSeconds) + " where the person sets off." : ".");
+   }
+   else
+   {
+      _loopMessage = "No clean cycle: the closest return is at " + secondsText(match.endSeconds) + ". Try another start, or a longer clip.";
+   }
 }
 
 void MotionFromVideoDialog::assignPickedPart(int bone)

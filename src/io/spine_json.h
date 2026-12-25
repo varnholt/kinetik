@@ -42,6 +42,10 @@ struct SpineLoadResult
 
 SpineLoadResult loadSpineJson(const std::filesystem::path& path, const std::map<std::string, AnimationTiming>& timings);
 
+// The editor's document of a Spine JSON document read from `path` (which places the images folder).
+SpineLoadResult
+spineDocumentFrom(OrderedJson root, const std::filesystem::path& path, const std::map<std::string, AnimationTiming>& timings);
+
 // Writes the rig's setup pose and the animations back into the original document.
 OrderedJson toSpineJson(const SpineDocument& document);
 bool saveSpineJson(const SpineDocument& document, const std::filesystem::path& path);

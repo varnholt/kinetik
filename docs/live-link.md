@@ -4,7 +4,7 @@
 
 See every edit in your running game at once, without exporting.
 
-- Click **Live link off** in the status bar and tick **Send my edits to running games**.
+- Click **Live link off** in the status bar and tick **Send edits to running games**.
 - The game needs a live link client. Ready-made ones for Godot, Unity and C++ are in
   [link/clients](../link/clients).
 - The game gets the character after every edit and can follow the animation shown in Kinetik.

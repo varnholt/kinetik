@@ -4,21 +4,20 @@
 
 #include "core/animation.h"
 
-// The value of one bone channel over time, as the Graph panel shows and shapes it. Move and
-// scale keys hold x and y together; y follows x's easing until it is unlinked.
+// The value of one bone channel over time, as the Graph panel shows and shapes it. Move, scale
+// and shear keys hold x and y together; y follows x's easing until it is unlinked.
 enum class CurveChannel
 {
    Rotate,
    TranslateX,
    TranslateY,
    ScaleX,
-   ScaleY
+   ScaleY,
+   ShearX,
+   ShearY
 };
 
 const char* curveChannelLabel(CurveChannel channel);
-
-// Whether the channel is the x or y of move or scale keys, whose easings can be linked.
-bool isAxisChannel(CurveChannel channel);
 
 // The channels of a bone that have keys, in the order above.
 std::vector<CurveChannel> keyedChannels(const BoneTimelines& timelines);
@@ -35,7 +34,7 @@ std::vector<ChannelKey> channelKeys(const BoneTimelines& timelines, CurveChannel
 // The channel's value at a (possibly fractional) frame, eased like the animation plays it.
 double channelValueAt(const BoneTimelines& timelines, CurveChannel channel, double frame);
 
-// Whether y follows x's easing on every key of the channel's move or scale keys (always true
+// Whether y follows x's easing on every key of the channel's move, scale or shear keys (always true
 // for rotation).
 bool areAxesLinked(const BoneTimelines& timelines, CurveChannel channel);
 

@@ -18,7 +18,9 @@
 #include "exporters/animated_png.h"
 #include "exporters/export_all.h"
 #include "exporters/exporter_registry.h"
+#include "exporters/spine_runtime_exporter.h"
 #include "exporters/texture_atlas.h"
+#include "exporters/video_export.h"
 #include "io/spine_json.h"
 #include "pixel/frame_renderer.h"
 
@@ -273,7 +275,7 @@ void testAtlasPacking(const Check& check)
 
 void testAnimatedPng(const Check& check)
 {
-   const auto path = std::filesystem::temp_directory_path() / "kinetik_tests" / "smooth" / "three.png";
+   const auto path = testTempRoot() / "smooth" / "three.png";
    std::filesystem::remove(path);
    const std::vector<Image> frames{filled(8, 6, {255, 0, 0, 255}), filled(8, 6, {0, 255, 0, 128}), filled(8, 6, {0, 0, 255, 0})};
    check(saveAnimatedPng(path, frames, 100), "an animated PNG is written");
@@ -345,7 +347,7 @@ int softEdgePixels(const Image& image)
 
 void testSmoothRender(const Check& check)
 {
-   auto project = makeSwingProject(std::filesystem::temp_directory_path() / "kinetik_tests" / "smooth_render");
+   auto project = makeSwingProject(testTempRoot() / "smooth_render");
    check(project.has_value(), "a project for smooth rendering opens");
    if (!project)
    {
@@ -379,7 +381,7 @@ void testSmoothRender(const Check& check)
 
 void testSmoothExports(const Check& check)
 {
-   const auto folder = std::filesystem::temp_directory_path() / "kinetik_tests" / "smooth_export";
+   const auto folder = testTempRoot() / "smooth_export";
    auto project = makeSwingProject(folder);
    check(project.has_value(), "a project for the smooth exports opens");
    if (!project)
@@ -435,9 +437,68 @@ void testSmoothExports(const Check& check)
    check(isSameAsEditor, "exported smooth frames match the editor's picture pixel for pixel");
 }
 
+// The number of frames an animated PNG says it plays, or 0 when it is none.
+size_t animatedPngFrameCount(const std::filesystem::path& path)
+{
+   std::ifstream in(path, std::ios::binary);
+   const std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+   const size_t control = bytes.find("acTL");
+   if ((control == std::string::npos) || (control + 8 > bytes.size()))
+   {
+      return 0;
+   }
+   size_t count = 0;
+   for (size_t i = control + 4; i < control + 8; ++i)
+   {
+      count = (count << 8) | static_cast<unsigned char>(bytes[i]);
+   }
+   return count;
+}
+
+void testVideoLength(const Check& check)
+{
+   const auto folder = testTempRoot() / "video_length";
+   auto project = makeSwingProject(folder);
+   check(project.has_value(), "a project for the video length opens");
+   if (!project)
+   {
+      return;
+   }
+   const Animation& swing = project->spine.animations[0];
+   const std::vector<const Animation*> animations{&swing};
+   ExportSettings& e = project->settings.exports;
+   chooseOnlyFormats(e, {"video"});
+   e.videoFormat = "apng";
+   const auto video = folder / "export" / "video" / "swing.png";
+   const size_t playthrough = swing.playbackFrames().size();
+
+   exportAnimations(*project, animations, {defaultSkin});
+   check(animatedPngFrameCount(video) == playthrough, "without a length, a video plays its animation once");
+
+   constexpr double seconds = 10.0;
+   e.videoSeconds = seconds;
+   const ExportReport report = exportAnimations(*project, animations, {defaultSkin});
+   const auto tenSecondsOfFrames = static_cast<size_t>(std::lround(seconds * millisecondsPerSecond / swing.frameMilliseconds));
+   check(
+      report.errors.empty() && (tenSecondsOfFrames > 2 * playthrough) && (animatedPngFrameCount(video) == tenSecondsOfFrames),
+      "a video with a length loops its animation until it lasts that long"
+   );
+
+   e.videoSeconds = 0.01;
+   exportAnimations(*project, animations, {defaultSkin});
+   check(animatedPngFrameCount(video) == playthrough, "a length shorter than the animation still plays it in full");
+
+   const std::vector<int> looped = videoFrameOrder(4, 100, 1.0, false);
+   const std::vector<int> held = videoFrameOrder(4, 100, 1.0, true);
+   check(
+      (looped == std::vector<int>{0, 1, 2, 3, 0, 1, 2, 3, 0, 1}) && (held == std::vector<int>{0, 1, 2, 3, 3, 3, 3, 3, 3, 3}),
+      "a looping animation starts over, one that plays once holds its last frame"
+   );
+}
+
 void testSpineRuntimeExport(const Check& check)
 {
-   const auto folder = std::filesystem::temp_directory_path() / "kinetik_tests" / "spine_runtime";
+   const auto folder = testTempRoot() / "spine_runtime";
    auto project = makeSwingProject(folder);
    check(project.has_value(), "a project for the runtime export opens");
    if (!project)
@@ -461,9 +522,67 @@ void testSpineRuntimeExport(const Check& check)
          (skeleton.document.animations.size() == 1),
       "the Spine JSON next to the atlas holds the rig, its skins and its animations"
    );
+
+   setKey(project->spine.animations[0].bones[1].translate, 3, Vec2{5, 0});
+   const OrderedJson runtime = runtimeSkeleton(*project);
+   const OrderedJson& arm = runtime["animations"]["swing"]["bones"]["arm"];
+   const OrderedJson& moves = arm["translate"];
+   check(
+      (moves.size() == 2) && !moves[0].contains("time") && (moves[0]["x"] == moves[1]["x"]),
+      "a timeline that starts late holds its first key from the start in games, as in the editor"
+   );
+   check(arm["rotate"].size() == 2, "a timeline that starts at the start keeps its keys");
+   check(runtime["skeleton"]["spine"].get<std::string>().starts_with("4.2."), "games get Spine 4.2 files unless asked otherwise");
+   project->settings.exports.spineVersion = "4.1";
+   check(
+      runtimeSkeleton(*project)["skeleton"]["spine"].get<std::string>().starts_with("4.1."),
+      "a game on a Spine 4.1 runtime gets a 4.1 file, which that runtime loads"
+   );
+
+   Rig& rig = project->spine.rig;
+   rig.bones.push_back({.name = "hand", .parent = 1, .position = {64, 0}, .length = 20, .transform = TransformMode::NoScale});
+   rig.ikConstraints.push_back({.name = "reach", .bones = {1, 2}, .target = 0});
+   const auto mentionsReach = [](const ExportReport& exported)
+   { return std::ranges::any_of(exported.notes, [](const std::string& note) { return note.find("reach") != std::string::npos; }); };
+   check(
+      !mentionsReach(exportAnimations(*project, {&project->spine.animations[0]}, {defaultSkin})),
+      "Spine 4.1 games solve an IK whose bone inherits no scale, so the export says nothing"
+   );
+   project->settings.exports.spineVersion = "4.2";
+   check(
+      mentionsReach(exportAnimations(*project, {&project->spine.animations[0]}, {defaultSkin})),
+      "the export warns that Spine 4.2 games skip an IK whose bone inherits no scale"
+   );
 }
 
 // The mix preview's smooth canvas fits every animation the mix plays, at the size the panel has.
+// A sprite sheet named like the skeleton keeps its file: the atlas page takes another name, which
+// the .atlas text gives the runtime.
+void testAtlasBesideSheetOfTheSameName(const Check& check)
+{
+   const auto folder = testTempRoot() / "atlas_beside_sheet";
+   auto project = makeSwingProject(folder);
+   check(project.has_value(), "a project for the sheet and atlas export opens");
+   if (!project)
+   {
+      return;
+   }
+   project->settings.exports.engineSpriteset = true;
+   project->settings.exports.spineRuntime = true;
+   project->settings.exports.sheetName = "Rig";
+   const ExportReport report = exportAnimations(*project, {&project->spine.animations[0]}, {defaultSkin});
+   check(report.errors.empty(), "the sheet and the atlas export without errors");
+   std::ifstream in(folder / "export" / "rig.atlas");
+   const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+   const auto sheet = loadPng(folder / "export" / "Rig.png");
+   const auto page = loadPng(folder / "export" / "rig_atlas.png");
+   check(parseAtlas(text).pageSizes.contains("rig_atlas.png") && page.has_value(), "the atlas page takes its own name next to the sheet");
+   check(
+      sheet.has_value() && page.has_value() && ((sheet->width != page->width) || (sheet->height != page->height)),
+      "the sprite sheet is not written over by the atlas page"
+   );
+}
+
 void testFramingSeveralAnimations(const Check& check)
 {
    const auto example = Project::open(EXAMPLE_PROJECT_FILE);
@@ -525,5 +644,7 @@ void testSmoothOutput(const Check& check)
    testAnimatedPng(check);
    testSmoothRender(check);
    testSmoothExports(check);
+   testVideoLength(check);
    testSpineRuntimeExport(check);
+   testAtlasBesideSheetOfTheSameName(check);
 }

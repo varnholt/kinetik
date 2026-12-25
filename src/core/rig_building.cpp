@@ -4,16 +4,26 @@
 #include <functional>
 #include <map>
 #include <numeric>
+#include <optional>
 #include <vector>
 
 #include "core/mesh_binding.h"
 #include "core/path_edits.h"
 #include "core/slot_edits.h"
 #include "core/sway.h"
+#include "core/transform_constraint_edits.h"
 
 namespace
 {
 constexpr double minimumBoneLength = 1e-3;
+// A pivot this close to its picture's middle (in picture pixels) has no side of the picture yet.
+constexpr double pivotInMiddleDistance = 0.5;
+// A bone tip this close to where its picture puts it still follows the picture (rig units).
+constexpr double followsPictureDistance = 0.01;
+// A child joint continues a bone when it lies ahead of the bone's pivot by at least this share of
+// the bone's length, and at most this share of the length beside the bone's line.
+constexpr double continuingAheadShare = 0.5;
+constexpr double continuingBesideShare = 0.25;
 // Below this, the three joints of a limb lie on one line and the bend has no side yet.
 constexpr double straightLimbTolerance = 1e-6;
 constexpr const char* defaultPartName = "part";
@@ -54,6 +64,7 @@ void setBoneFromWorld(BoneData& bone, const Affine& parent, const Affine& world)
    bone.position = local.position;
    bone.rotation = local.rotation;
    bone.scale = local.scale;
+   bone.shear = local.shear;
 }
 
 Affine attachmentLocal(const RegionAttachment& attachment)
@@ -116,6 +127,87 @@ std::string uniquePartName(const Rig& rig, const std::string& base)
       base.empty() ? std::string(defaultPartName) : base,
       [&rig](const std::string& name) { return (rig.findBone(name) >= 0) || (rig.findSlot(name) >= 0); }
    );
+}
+
+// The picture a part shows on its own bone (the bone named like the part), or nothing.
+const RegionAttachment* ownPicture(const Rig& rig, int bone)
+{
+   const int slot = rig.findSlot(rig.bones[bone].name);
+   if ((slot < 0) || (rig.slots[slot].bone != bone))
+   {
+      return nullptr;
+   }
+   const SlotData& part = rig.slots[slot];
+   const auto it = std::ranges::find(part.attachments, part.setupAttachment, &RegionAttachment::name);
+   return (it == part.attachments.end()) ? nullptr : &*it;
+}
+
+// Where the bone of a part ends while it follows its picture: from `pivot` straight up, down or
+// sideways (as the picture is drawn) towards the picture's middle, to the picture's edge. A
+// head turning at the neck points up through the head, an arm turning at the shoulder down to
+// the cuff. With the pivot in the middle, a tall picture points down like a hanging limb and a
+// wide one up like a head or a hip. Nothing when the bone shows no picture of its own.
+std::optional<Vec2> pictureTip(const Rig& rig, const WorldPose& world, int bone, Vec2 pivot)
+{
+   const RegionAttachment* picture = ownPicture(rig, bone);
+   if (picture == nullptr)
+   {
+      return std::nullopt;
+   }
+   const Affine pictureWorld = world.bones[bone] * attachmentLocal(*picture);
+   const Vec2 local = pictureWorld.inverse().apply(pivot);  // from the picture's middle
+   const double halfWidth = picture->width / 2.0;
+   const double halfHeight = picture->height / 2.0;
+   const bool isCentred = lengthOf(local) < pivotInMiddleDistance;
+   Vec2 tip;
+   if (isCentred)
+   {
+      tip = {local.x, (picture->height >= picture->width) ? -halfHeight : halfHeight};
+   }
+   else if (std::abs(local.x) > std::abs(local.y))
+   {
+      tip = {(local.x > 0) ? -halfWidth : halfWidth, local.y};
+   }
+   else
+   {
+      tip = {local.x, (local.y > 0) ? -halfHeight : halfHeight};
+   }
+   return pictureWorld.apply(tip);
+}
+
+// The child of `bone` that continues it, as the forearm continues the upper arm and the head
+// the torso: a joint ahead of the bone and close to its line (a shoulder beside the torso does
+// not continue it). Of several, the one nearest the bone's tip; -1 when none does.
+int continuingChild(const Rig& rig, const WorldPose& world, int bone)
+{
+   const Vec2 origin = world.origin(bone);
+   const Vec2 tip = world.tip(bone, rig.bones[bone].length);
+   const double length = lengthOf(tip - origin);
+   if (length <= minimumBoneLength)
+   {
+      return -1;
+   }
+   const Vec2 along = (tip - origin) * (1.0 / length);
+   int best = -1;
+   double bestDistance = 0;
+   for (size_t child = 0; child < rig.bones.size(); ++child)
+   {
+      if (rig.bones[child].parent != bone)
+      {
+         continue;
+      }
+      const Vec2 joint = world.origin(static_cast<int>(child)) - origin;
+      const double ahead = (joint.x * along.x) + (joint.y * along.y);
+      const double beside = std::abs((joint.x * along.y) - (joint.y * along.x));
+      const bool continues = (ahead >= continuingAheadShare * length) && (beside <= continuingBesideShare * length);
+      const double distance = lengthOf(world.origin(static_cast<int>(child)) - tip);
+      if (continues && ((best < 0) || (distance < bestDistance)))
+      {
+         best = static_cast<int>(child);
+         bestDistance = distance;
+      }
+   }
+   return best;
 }
 
 // --- keeping animations and saved poses in step with the rig's lists ------------------------
@@ -182,6 +274,7 @@ void reorderBones(Project& project, const std::vector<int>& order)
       ik.target = newIndex[ik.target];
    }
    renumberPathBones(rig, newIndex);
+   renumberTransformConstraintBones(rig, newIndex);
    for (PhysicsConstraintData& physics : rig.physicsConstraints)
    {
       physics.bone = newIndex[physics.bone];
@@ -317,7 +410,7 @@ void appendBone(Project& project, const BoneData& bone)
    project.spine.rig.bones.push_back(bone);
    for (SavedPose& saved : project.poses)
    {
-      saved.pose.bones.push_back({bone.position, bone.rotation, bone.scale});
+      saved.pose.bones.push_back(setupLocal(bone));
    }
 }
 
@@ -326,6 +419,7 @@ WorldPose setupWorldWithoutIk(const Rig& rig)
    Rig withoutIk = rig;
    withoutIk.ikConstraints.clear();
    withoutIk.pathConstraints.clear();
+   withoutIk.transformConstraints.clear();
    return solveWorld(withoutIk, setupPose(withoutIk));
 }
 
@@ -349,14 +443,16 @@ int addPart(Project& project, const std::string& imageName, int width, int heigh
    const std::string name = uniquePartName(rig, imageName);
    const WorldPose world = setupWorldWithoutIk(rig);
 
-   // Limbs are drawn standing up, so the bone of a tall part runs down it, like an arm hanging.
+   // Parts are drawn standing up: the bone of a tall part runs down it, like an arm hanging, and
+   // the bone of a wide one up, like a head or a hip (pictureTip says the same).
    const bool isTall = height >= width;
    constexpr double downDegrees = -90.0;
-   const Affine boneWorld = Affine::fromTransform(centre, isTall ? downDegrees : 0.0, {1, 1});
+   constexpr double upDegrees = 90.0;
+   const Affine boneWorld = Affine::fromTransform(centre, isTall ? downDegrees : upDegrees, {1, 1});
    BoneData bone;
    bone.name = name;
    bone.parent = root;
-   bone.length = (isTall ? height : width) / 2.0;
+   bone.length = height / 2.0;
    setBoneLocal(bone, world.bones[root].inverse() * boneWorld);
    appendBone(project, bone);
 
@@ -400,7 +496,11 @@ void movePivot(Rig& rig, int bone, Vec2 pivot)
    const WorldPose world = setupWorldWithoutIk(rig);
    const Affine& current = world.bones[bone];
    const double length = rig.bones[bone].length;
-   const Vec2 tip = world.tip(bone, length);
+   const Vec2 oldTip = world.tip(bone, length);
+   // A bone that still follows its picture keeps following it; one turned by hand keeps its tip.
+   const std::optional<Vec2> oldPictureTip = pictureTip(rig, world, bone, world.origin(bone));
+   const bool followsPicture = oldPictureTip && (lengthOf(*oldPictureTip - oldTip) < followsPictureDistance);
+   const Vec2 tip = followsPicture ? pictureTip(rig, world, bone, pivot).value_or(oldTip) : oldTip;
    const double reach = lengthOf(tip - pivot);
    const bool keepsTip = (length > minimumBoneLength) && (reach > minimumBoneLength);
    const double degrees = keepsTip ? directionDegrees(tip - pivot) : decompose(current).rotation;
@@ -448,16 +548,19 @@ bool hangOn(Project& project, int bone, int parent)
 {
    Rig& rig = project.spine.rig;
    const std::string name = rig.bones[bone].name;
-   const bool isFirstChild = std::ranges::none_of(rig.bones, [parent](const BoneData& b) { return b.parent == parent; });
    if (!setParent(project, bone, parent))
    {
       return false;
    }
    const int hung = rig.findBone(name);  // bones were sorted, so its index may have changed
    const int holder = rig.bones[hung].parent;
-   if (isFirstChild && (rig.bones[holder].parent >= 0))
+   if (rig.bones[holder].parent >= 0)
    {
-      aimBone(rig, holder, setupWorldWithoutIk(rig).origin(hung));
+      const WorldPose world = setupWorldWithoutIk(rig);
+      if (const int next = continuingChild(rig, world, holder); next >= 0)
+      {
+         aimBone(rig, holder, world.origin(next));
+      }
    }
    fitIkTargetsToChains(rig);
    return true;
@@ -556,6 +659,7 @@ void deleteBone(Project& project, int bone)
       }
    }
    detachPathsFromBone(project, current, parent);
+   detachTransformConstraintsFromBone(project, current);
    reorderBones(project, allIndicesExcept(rig.bones.size(), [current](int b) { return b == current; }));
 }
 

@@ -2,8 +2,10 @@
 
 #include "agent/agent_arguments.h"
 #include "agent/agent_tools.h"
+#include "core/mesh_weights.h"
 #include "core/path_edits.h"
 #include "core/rig_building.h"
+#include "core/transform_constraint_edits.h"
 #include "editor/editor.h"
 
 // Building the character as Rig mode does: parts from images, pivots, bones and what hangs on
@@ -69,6 +71,17 @@ Json boneAndPoint(const char* pointName, const std::string& pointDescription)
       {"bone", pointName}
    );
 }
+// Picks the part in Rig mode and gives its mesh; a part that does not bend is an error.
+const Mesh& pickedMeshOf(Editor& editor, const std::string& part)
+{
+   editor.selectPart(partNamed(projectInRigMode(editor).spine.rig, part));
+   const RegionAttachment* picture = editor.pickedPicture();
+   if ((picture == nullptr) || !picture->mesh)
+   {
+      throw ToolError("The part does not bend; make it bend with set_mesh first");
+   }
+   return *picture->mesh;
+}
 }  // namespace
 
 void AgentTools::addRigTools()
@@ -111,6 +124,68 @@ void AgentTools::addRigTools()
       }
    );
    add(
+      {"set_mesh_bones",
+       "Chooses the bones a bending part's mesh follows. An added bone starts with weight 0; a removed bone's share "
+       "goes to the mesh's other bones. Returns the bones it follows.",
+       objectSchema(
+          {{"part", stringProperty("Part name")},
+           {"add", stringListProperty("Optional: bones to follow too")},
+           {"remove", stringListProperty("Optional: bones to stop following")}},
+          {"part"}
+       )},
+      [this](const Json& args)
+      {
+         pickedMeshOf(_editor, args.at("part").get<std::string>());
+         for (const Json& name : args.value("add", Json::array()))
+         {
+            _editor.bindBoneToPickedMesh(boneNamed(_editor.rig(), name.get<std::string>()));
+         }
+         for (const Json& name : args.value("remove", Json::array()))
+         {
+            _editor.unbindBoneFromPickedMesh(boneNamed(_editor.rig(), name.get<std::string>()));
+         }
+         Json names = Json::array();
+         for (int bone : boundBones(*_editor.pickedPicture()->mesh))
+         {
+            names.push_back(_editor.rig().bones[bone].name);
+         }
+         return textResult("Follows: " + names.dump());
+      }
+   );
+   add(
+      {"set_mesh_weight",
+       "Sets how strongly mesh points of a bending part follow one of its bones (0 to 1); its other bones share the rest. "
+       "The points keep their place.",
+       objectSchema(
+          {{"part", stringProperty("Part name")},
+           {"bone", stringProperty("One of the bones the mesh follows")},
+           {"weight", numberProperty("0 to 1")},
+           {"points",
+            {{"type", "array"}, {"items", {{"type", "integer"}}}, {"description", "Optional: point indices; all points if left out"}}}},
+          {"part", "bone", "weight"}
+       )},
+      [this](const Json& args)
+      {
+         const Mesh& mesh = pickedMeshOf(_editor, args.at("part").get<std::string>());
+         const int bone = boneNamed(_editor.rig(), args.at("bone").get<std::string>());
+         const std::vector<int> bound = boundBones(mesh);
+         if (std::ranges::find(bound, bone) == bound.end())
+         {
+            throw ToolError("The mesh does not follow that bone; add it with set_mesh_bones first");
+         }
+         std::vector<int> points = args.value("points", std::vector<int>{});
+         if (points.empty())
+         {
+            for (int point = 0; point < mesh.pointCount(); ++point)
+            {
+               points.push_back(point);
+            }
+         }
+         _editor.setWeightOnPickedMesh(points, bone, args.at("weight").get<double>());
+         return textResult("Weight set on " + std::to_string(points.size()) + " points");
+      }
+   );
+   add(
       {"add_path",
        "Draws an open path of straight segments in setup rig space. Returns its slot name.",
        objectSchema(
@@ -148,7 +223,7 @@ void AgentTools::addRigTools()
          const Rig& rig = projectInRigMode(_editor).spine.rig;
          const int bone = boneNamed(rig, args.at("bone").get<std::string>());
          const int slot = partNamed(rig, args.at("path").get<std::string>());
-         if (rig.slots[slot].paths.empty() || chainFrom(rig, bone, slot).empty())
+         if (!isPathSlot(rig, slot) || chainFrom(rig, bone, slot).empty())
          {
             throw ToolError("Choose a path and a bone that does not carry it");
          }
@@ -194,7 +269,8 @@ void AgentTools::addRigTools()
    add(
       {"set_pivot",
        std::string("Moves the point a bone turns around (its joint), like dragging a part's dot in Rig mode. The part stays where "
-                   "it is. "
+                   "it is. A part's bone that was not turned by hand runs from the joint straight through its picture: up from a "
+                   "neck, down from a shoulder. "
        ) + rigSpaceNote,
        boneAndPoint("at", "The pivot in rig space")},
       [this](const Json& arguments)
@@ -218,7 +294,8 @@ void AgentTools::addRigTools()
    add(
       {"hang_on",
        "Hangs a bone (and its part) on another, like dropping a part onto the one it belongs to in Rig mode: nothing moves, "
-       "and the first part hung on a limb turns that limb's bone towards the joint. A hand or foot needs two parts above it; "
+       "and the part hung on turns its bone towards the joint that continues it (an upper arm towards the elbow, a torso "
+       "towards the neck; a shoulder beside the torso leaves it as it is). A hand or foot needs two parts above it; "
        "then run_command 'Hand or foot: set up IK for the selected part' with the part makes it a hand or foot.",
        objectSchema(
           {{"bone", stringProperty("The bone or part to hang")}, {"on", stringProperty("The bone or part it hangs on")}}, {"bone", "on"}
@@ -291,6 +368,62 @@ void AgentTools::addRigTools()
          }
          _editor.setBoneTransformMode(bone, mode);
          return textResult(rig.bones[bone].name + " inherits " + name);
+      }
+   );
+   add(
+      {"copy_transform",
+       "Makes a bone copy another bone's rotation, position, scale and shear, e.g. a sword that follows a hand, as Spine's "
+       "transform constraint. Nothing moves in the setup pose; from there the bone follows the other one's changes. Key how much "
+       "it copies with set_keys (copy, copy_mix).",
+       objectSchema(
+          {{"bone", stringProperty("The bone that copies")},
+           {"from", stringProperty("The bone it copies; not one below it")},
+           {"in_parent", booleanProperty("Optional: copy the values relative to the parents instead of the placement on the stage")},
+           {"add", booleanProperty("Optional: add the other bone's transform to the bone's own instead of replacing it")},
+           {"mix",
+            {{"type", "object"},
+             {"description", "Optional: how much it copies without animation, 0 to 1 each: rotate, x, y, scale_x, scale_y, shear"}}}},
+          {"bone", "from"}
+       )},
+      [this](const Json& arguments)
+      {
+         const Rig& rig = projectInRigMode(_editor).spine.rig;
+         const int bone = boneNamed(rig, arguments.at("bone").get<std::string>());
+         const int target = boneNamed(rig, arguments.at("from").get<std::string>());
+         _editor.selectBone(bone);
+         if (!_editor.canSelectedBoneCopy(target))
+         {
+            throw ToolError("choose another bone that is not below " + rig.bones[bone].name + ", for a bone that copies nothing yet");
+         }
+         _editor.copyTransformToSelectedBone(target);
+         const int constraint = rig.transformConstraintContaining(bone);
+         TransformConstraintData data = rig.transformConstraints[constraint];
+         data.isLocal = arguments.value("in_parent", false);
+         data.isRelative = arguments.value("add", false);
+         data.setup = transformMixFrom(data.setup, arguments.value("mix", Json::object()));
+         keepInPlace(data, rig);
+         if (data != rig.transformConstraints[constraint])
+         {
+            _editor.setTransformConstraint(constraint, data);
+         }
+         return textResult(rig.bones[bone].name + " copies " + rig.bones[target].name + " (constraint " + data.name + ")");
+      }
+   );
+   add(
+      {"stop_copying_transform",
+       "Makes a bone that copies another (copy_transform) move on its own again.",
+       objectSchema({{"bone", stringProperty("The bone that copies")}}, {"bone"})},
+      [this](const Json& arguments)
+      {
+         const Rig& rig = projectInRigMode(_editor).spine.rig;
+         const int bone = boneNamed(rig, arguments.at("bone").get<std::string>());
+         const int constraint = rig.transformConstraintContaining(bone);
+         if (constraint < 0)
+         {
+            throw ToolError(rig.bones[bone].name + " copies no other bone");
+         }
+         _editor.stopCopyingTransform(constraint);
+         return textResult(rig.bones[bone].name + " moves on its own");
       }
    );
    add(

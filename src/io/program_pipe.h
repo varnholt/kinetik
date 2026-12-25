@@ -4,8 +4,8 @@
 #include <filesystem>
 #include <string>
 
-// Runs an installed program (like FFmpeg) through a pipe: Kinetik reads what it prints or feeds
-// it data. The command goes through the system's shell, with the program found on its PATH.
+// Runs a program (like FFmpeg) through a pipe: Kinetik reads what it prints or feeds it data. The
+// command goes through the system's shell.
 
 #ifdef _WIN32
 using CommandText = std::wstring;
@@ -17,6 +17,10 @@ using CommandText = std::string;
 CommandText quoted(const std::filesystem::path& path);
 
 CommandText commandText(const char* text);
+
+// The program `name` as the start of a command: the copy that ships with Kinetik (in the `ffmpeg/bin`
+// folder next to its executable) when there is one, else the one the system finds on its PATH.
+CommandText programCommand(const char* name);
 
 // Appended to a command so that what it prints as errors is not shown.
 CommandText discardErrors();

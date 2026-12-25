@@ -11,6 +11,10 @@
 #include <shellapi.h>
 
 #include <cwchar>
+#elif defined(__EMSCRIPTEN__)
+#include <sstream>
+
+#include "editor/browser_files.h"
 #else
 #include <spawn.h>
 #include <sys/wait.h>
@@ -38,13 +42,16 @@ std::vector<FileFilter> filtersFor(FileChoice choice)
    switch (choice)
    {
       case FileChoice::ProjectOrDrawing:
-         return {{"Projects, Spine skeletons and layered drawings (*.json, *.psd, *.aseprite)", "*.json *.psd *.aseprite *.ase"}, allFiles};
+         return {
+            {"Projects, Spine skeletons and layered drawings (*.json, *.skel, *.psd, *.aseprite)", "*.json *.skel *.psd *.aseprite *.ase"},
+            allFiles
+         };
       case FileChoice::LayeredDrawing:
          return {{"Photoshop and Aseprite files (*.psd, *.aseprite)", "*.psd *.aseprite *.ase"}, allFiles};
       case FileChoice::PartImages:
          return {{"PNG images (*.png)", "*.png"}};
       case FileChoice::Skeleton:
-         return {{"Spine skeleton (*.json)", "*.json"}};
+         return {{"Spine skeleton (*.json)", "*.json"}, {"Spine binary skeleton (*.skel)", "*.skel"}};
       case FileChoice::CopyFolder:
          return {{"A new folder for the copy", "*."}};
       case FileChoice::CharacterPicture:
@@ -55,7 +62,8 @@ std::vector<FileFilter> filtersFor(FileChoice choice)
    return {allFiles};
 }
 
-constexpr const char* copyFolderTitle = "Name a new folder for your copy of the example";
+// unused in the browser, which names a copy's folder itself
+[[maybe_unused]] constexpr const char* copyFolderTitle = "Name a new folder for your copy of the example";
 }  // namespace
 
 #ifdef _WIN32
@@ -99,7 +107,7 @@ bool hasNativeFileDialog()
    return true;
 }
 
-std::optional<std::filesystem::path> askForFileToOpen(FileChoice choice)
+void askForFileToOpen(FileChoice choice, std::function<void(const std::filesystem::path&)> opened)
 {
    wchar_t file[MAX_PATH] = {};
    const std::wstring filter = windowsFilter(choice);
@@ -109,14 +117,13 @@ std::optional<std::filesystem::path> askForFileToOpen(FileChoice choice)
    ofn.lpstrFile = file;
    ofn.nMaxFile = MAX_PATH;
    ofn.Flags = OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR;
-   if (!GetOpenFileNameW(&ofn))
+   if (GetOpenFileNameW(&ofn))
    {
-      return std::nullopt;
+      opened(std::filesystem::path(file));
    }
-   return std::filesystem::path(file);
 }
 
-std::vector<std::filesystem::path> askForFilesToOpen(FileChoice choice)
+void askForFilesToOpen(FileChoice choice, std::function<void(const std::vector<std::filesystem::path>&)> opened)
 {
    std::vector<wchar_t> buffer(multiSelectBufferLength, 0);
    const std::wstring filter = windowsFilter(choice);
@@ -126,11 +133,10 @@ std::vector<std::filesystem::path> askForFilesToOpen(FileChoice choice)
    ofn.lpstrFile = buffer.data();
    ofn.nMaxFile = multiSelectBufferLength;
    ofn.Flags = OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR | OFN_ALLOWMULTISELECT | OFN_EXPLORER;
-   if (!GetOpenFileNameW(&ofn))
+   if (GetOpenFileNameW(&ofn))
    {
-      return {};
+      opened(pickedFiles(buffer.data()));
    }
-   return pickedFiles(buffer.data());
 }
 
 std::optional<std::filesystem::path> askForFileToSave(FileChoice choice, const std::wstring& suggestedName)
@@ -163,6 +169,80 @@ bool canShowFolder()
 void showFolder(const std::filesystem::path& folder)
 {
    ShellExecuteW(nullptr, L"open", folder.wstring().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+}
+#elif defined(__EMSCRIPTEN__)
+// A browser page cannot reach the user's disk: files come in through the browser's file picker and
+// go out as downloads (browser_files.h). It has no file manager to show a folder in.
+namespace
+{
+// The file kinds of the choice for the picker (".json,.skel"). A project with its images in other
+// folders comes as a zip archive of its folder, which is unpacked in the page.
+std::string acceptedKinds(FileChoice choice)
+{
+   std::string kinds = (choice == FileChoice::ProjectOrDrawing) ? ".zip" : "";
+   std::istringstream patterns(filtersFor(choice).front().patterns);
+   for (std::string pattern; patterns >> pattern;)
+   {
+      kinds += (kinds.empty() ? "" : ",") + pattern.substr(1);  // "*.png" is ".png"
+   }
+   return kinds;
+}
+
+// Of the files picked to open one, the project; else the Spine skeleton or the first file. The
+// others come along, so a skeleton finds its images next to it.
+std::filesystem::path mainFile(std::vector<std::filesystem::path> files)
+{
+   std::ranges::sort(files);
+   const auto endsWith = [](const char* suffix)
+   { return [suffix](const std::filesystem::path& file) { return file.filename().string().ends_with(suffix); }; };
+   for (const char* suffix : {".kinetik.json", ".puppet.json", ".json", ".skel"})
+   {
+      if (const auto found = std::ranges::find_if(files, endsWith(suffix)); found != files.end())
+      {
+         return *found;
+      }
+   }
+   return files.front();
+}
+}  // namespace
+
+bool hasNativeFileDialog()
+{
+   return true;
+}
+
+void askForFileToOpen(FileChoice choice, std::function<void(const std::filesystem::path&)> opened)
+{
+   // A project or skeleton may bring its images along.
+   const bool isMultiple = (choice == FileChoice::ProjectOrDrawing);
+   browser_files::pickFiles(
+      acceptedKinds(choice),
+      isMultiple,
+      [opened = std::move(opened)](const std::vector<std::filesystem::path>& files) { opened(mainFile(files)); }
+   );
+}
+
+void askForFilesToOpen(FileChoice choice, std::function<void(const std::vector<std::filesystem::path>&)> opened)
+{
+   browser_files::pickFiles(acceptedKinds(choice), true, std::move(opened));
+}
+
+// A new folder in the page's files, named after the suggestion: a copy of an example is that
+// folder, a character's skeleton goes into it.
+std::optional<std::filesystem::path> askForFileToSave(FileChoice choice, const std::wstring& suggestedName)
+{
+   const std::filesystem::path suggested(suggestedName);
+   const std::filesystem::path folder = browser_files::newWorkFolder(suggested.stem().string());
+   return (choice == FileChoice::CopyFolder) ? folder : (folder / suggested.filename());
+}
+
+bool canShowFolder()
+{
+   return false;
+}
+
+void showFolder(const std::filesystem::path&)
+{
 }
 #else
 namespace
@@ -216,20 +296,22 @@ bool hasNativeFileDialog()
    return isAvailable;
 }
 
-std::optional<std::filesystem::path> askForFileToOpen(FileChoice choice)
+void askForFileToOpen(FileChoice choice, std::function<void(const std::filesystem::path&)> opened)
 {
    const std::vector<std::string> picked = pfd::open_file("Open", "", dialogFilters(choice)).result();
-   if (picked.empty())
+   if (!picked.empty())
    {
-      return std::nullopt;
+      opened(std::filesystem::path(picked.front()));
    }
-   return std::filesystem::path(picked.front());
 }
 
-std::vector<std::filesystem::path> askForFilesToOpen(FileChoice choice)
+void askForFilesToOpen(FileChoice choice, std::function<void(const std::vector<std::filesystem::path>&)> opened)
 {
    const std::vector<std::string> picked = pfd::open_file("Open", "", dialogFilters(choice), pfd::opt::multiselect).result();
-   return {picked.begin(), picked.end()};
+   if (!picked.empty())
+   {
+      opened({picked.begin(), picked.end()});
+   }
 }
 
 std::optional<std::filesystem::path> askForFileToSave(FileChoice choice, const std::wstring& suggestedName)

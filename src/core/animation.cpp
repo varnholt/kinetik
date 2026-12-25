@@ -128,6 +128,25 @@ std::vector<int> Animation::playbackFrames() const
    return frames;
 }
 
+double frameAtPosition(const Animation& animation, double position)
+{
+   const double last = static_cast<double>(animation.frameCount - 1);
+   const double playFrames = static_cast<double>(animation.playbackFrames().size());
+   switch (animation.loopMode)
+   {
+      case LoopMode::Loop:
+         return std::fmod(position, playFrames);
+      case LoopMode::PingPong:
+      {
+         const double inRound = std::fmod(position, playFrames);
+         return (inRound <= last) ? inRound : (playFrames - inRound);
+      }
+      case LoopMode::Once:
+         break;
+   }
+   return std::min(position, last);
+}
+
 double interpolate(double a, double b, double t)
 {
    return a + (b - a) * t;
@@ -160,6 +179,18 @@ IkValue interpolate(const IkValue& a, const IkValue& b, double t)
 PathMix interpolate(const PathMix& a, const PathMix& b, double t)
 {
    return {interpolate(a.rotate, b.rotate, t), interpolate(a.x, b.x, t), interpolate(a.y, b.y, t)};
+}
+
+TransformMix interpolate(const TransformMix& a, const TransformMix& b, double t)
+{
+   return {
+      interpolate(a.rotate, b.rotate, t),
+      interpolate(a.x, b.x, t),
+      interpolate(a.y, b.y, t),
+      interpolate(a.scaleX, b.scaleX, t),
+      interpolate(a.scaleY, b.scaleY, t),
+      interpolate(a.shearY, b.shearY, t),
+   };
 }
 
 AttachmentName interpolate(const AttachmentName& a, const AttachmentName&, double)

@@ -3,6 +3,7 @@
 #include <cmath>
 #include <limits>
 
+#include "core/path_attachments.h"
 #include "core/rig_building.h"
 #include "editor/editor.h"
 #include "editor/theme.h"
@@ -18,21 +19,12 @@ constexpr float handlePullDistance = 4.0f;     // a shorter drag is a click: the
 constexpr double autoHandleShare = 1.0 / 6.0;  // Catmull-Rom: a sixth of the way between the neighbours
 constexpr double endHandleShare = 1.0 / 3.0;   // the end of an open path aims at its neighbour
 constexpr int pointVertex = 1;                 // a point's own vertex sits between its handles
+constexpr float draftShare = 0.65f;            // a path still being drawn, of a finished one's opacity
 // Spine draws paths orange; the same colour marks them here.
-const ImU32 pathColor = IM_COL32(255, 136, 25, 230);
-const ImU32 draftColor = IM_COL32(255, 136, 25, 150);
-const ImU32 handleColor = IM_COL32(255, 200, 150, 200);
 
 float distance(ImVec2 a, ImVec2 b)
 {
    return std::hypot(a.x - b.x, a.y - b.y);
-}
-
-// The path `slot` shows on this frame, or null.
-const PathAttachment* shownPath(const Rig& rig, const Pose& pose, int slot)
-{
-   const AttachmentName& name = pose.attachments[slot];
-   return name ? rig.findPath(slot, *name) : nullptr;
 }
 
 // An open path never uses the handle before its first point nor the one after its last.
@@ -61,7 +53,7 @@ void PathOverlay::draw(Editor& editor, ImDrawList* draw, const StageMapping& sta
    const Pose& pose = editor.pose();
    for (int slot = 0; slot < static_cast<int>(rig.slots.size()); ++slot)
    {
-      if (const PathAttachment* path = shownPath(rig, pose, slot))
+      if (const PathAttachment* path = shownPath(rig, pose, slot, editor.shownSkin()))
       {
          drawPath(editor, draw, stage, slot, *path);
       }
@@ -72,10 +64,12 @@ void PathOverlay::draw(Editor& editor, ImDrawList* draw, const StageMapping& sta
 void PathOverlay::drawPath(Editor& editor, ImDrawList* draw, const StageMapping& stage, int slot, const PathAttachment& path) const
 {
    const Rig& rig = editor.rig();
-   const std::vector<Vec2> vertices = pathWorldVertices(path, solveWorld(rig, editor.pose()).bones, rig.slots[slot].bone);
+   const Pose& pose = editor.pose();
+   const int skin = editor.shownSkin();
+   const std::vector<Vec2> vertices = shownPathVertices(rig, pose, solveWorld(rig, pose, skin), slot, skin, path);
    for (const PathCurve& curve : pathCurves(vertices, path.closed))
    {
-      addCurve(draw, stage, curve, pathColor);
+      addCurve(draw, stage, curve, theme::color(theme::colors().path));
    }
    if (!editor.isRigMode())
    {
@@ -89,12 +83,16 @@ void PathOverlay::drawPath(Editor& editor, ImDrawList* draw, const StageMapping&
       if (v == point)
       {
          const float half = theme::px(pointHalfSize);
-         draw->AddRectFilled({at.x - half, at.y - half}, {at.x + half, at.y + half}, isPicked ? theme::color(theme::key) : pathColor);
+         draw->AddRectFilled(
+            {at.x - half, at.y - half},
+            {at.x + half, at.y + half},
+            isPicked ? theme::color(theme::colors().key) : theme::color(theme::colors().path)
+         );
       }
       else if (isUsedVertex(path, v))
       {
-         draw->AddLine(stage.toScreen(vertices[point]), at, handleColor, theme::px(handleLineWidth));
-         draw->AddCircle(at, theme::px(handleRadius), handleColor);
+         draw->AddLine(stage.toScreen(vertices[point]), at, theme::color(theme::colors().pathHandle), theme::px(handleLineWidth));
+         draw->AddCircle(at, theme::px(handleRadius), theme::color(theme::colors().pathHandle));
       }
    }
 }
@@ -112,18 +110,18 @@ void PathOverlay::drawDraft(ImDrawList* draw, const StageMapping& stage) const
    }
    for (const PathCurve& curve : pathCurves(vertices, false))
    {
-      addCurve(draw, stage, curve, draftColor);
+      addCurve(draw, stage, curve, theme::color(theme::colors().path, draftShare));
    }
    const float half = theme::px(pointHalfSize);
    for (const DraftPoint& p : _draft)
    {
       const ImVec2 at = stage.toScreen(p.point);
-      draw->AddRectFilled({at.x - half, at.y - half}, {at.x + half, at.y + half}, pathColor);
+      draw->AddRectFilled({at.x - half, at.y - half}, {at.x + half, at.y + half}, theme::color(theme::colors().path));
       if (p.hasOwnHandles)
       {
          const ImVec2 after = stage.toScreen(p.handleAfter);
          const ImVec2 before{(2 * at.x) - after.x, (2 * at.y) - after.y};
-         draw->AddLine(before, after, handleColor, theme::px(handleLineWidth));
+         draw->AddLine(before, after, theme::color(theme::colors().pathHandle), theme::px(handleLineWidth));
       }
    }
 }
@@ -236,7 +234,8 @@ bool PathOverlay::handleVertexDrag(Editor& editor, const StageMapping& stage, bo
    }
    const Grab grab = _drag;
    const Vec2 target = stage.toRig(io.MousePos);
-   editor.changeRig([&] { movePathVertex(editor.project().spine.rig, grab.slot, grab.path, grab.vertex, target, io.KeyAlt); });
+   const int skin = editor.shownSkin();
+   editor.changeRig([&] { movePathVertex(editor.project().spine.rig, grab.slot, grab.path, skin, grab.vertex, target, io.KeyAlt); });
    return true;
 }
 
@@ -244,18 +243,19 @@ PathOverlay::Grab PathOverlay::vertexUnderMouse(Editor& editor, const StageMappi
 {
    const Rig& rig = editor.rig();
    const Pose& pose = editor.pose();
-   const WorldPose world = solveWorld(rig, pose);
+   const int skin = editor.shownSkin();
+   const WorldPose world = solveWorld(rig, pose, skin);
    const ImVec2 mouse = ImGui::GetMousePos();
    Grab best;
    float bestDistance = theme::px(hitDistance);
    for (int slot = 0; slot < static_cast<int>(rig.slots.size()); ++slot)
    {
-      const PathAttachment* path = shownPath(rig, pose, slot);
+      const PathAttachment* path = shownPath(rig, pose, slot, skin);
       if (path == nullptr)
       {
          continue;
       }
-      const std::vector<Vec2> vertices = pathWorldVertices(*path, world.bones, rig.slots[slot].bone);
+      const std::vector<Vec2> vertices = shownPathVertices(rig, pose, world, slot, skin, *path);
       for (int v = 0; v < static_cast<int>(vertices.size()); ++v)
       {
          const float d = distance(mouse, stage.toScreen(vertices[v]));

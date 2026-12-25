@@ -11,6 +11,7 @@
 #include "editor/file_dialog.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
+#include "io/utf8_path.h"
 #include "pixel/frame_renderer.h"
 
 namespace
@@ -45,6 +46,8 @@ const char* reasonText(BoneMatchReason reason)
          return "Matched by its place in the skeleton and its direction";
       case BoneMatchReason::IkTarget:
          return "Matched as the target of a matched IK chain";
+      case BoneMatchReason::Position:
+         return "Matched by where it is drawn, below the match of its parent";
       case BoneMatchReason::Picked:
          return "Chosen by hand";
       case BoneMatchReason::None:
@@ -85,7 +88,7 @@ int drawBoneLines(const BoneLines& lines, bool isPaneHovered, const std::functio
       const ImVec2 a = view.toScreen(canvas.apply(world.origin(bone)));
       const ImVec2 b = view.toScreen(canvas.apply(world.tip(bone, rig.bones[i].length)));
       const bool isPicked = bone == lines.pickedBone;
-      draw->AddLine(a, b, theme::color(isPicked ? theme::key : colourOf(bone)), theme::px(isPicked ? pickedLineWidth : lineWidth));
+      draw->AddLine(a, b, theme::color(isPicked ? theme::colors().key : colourOf(bone)), theme::px(isPicked ? pickedLineWidth : lineWidth));
       const float distance = distanceToSegment(mouse, a, b);
       if (isPaneHovered && (distance < hoveredDistance))
       {
@@ -103,7 +106,7 @@ PaneView showInPane(Texture& texture, ImVec2 min, ImVec2 size, const char* capti
    view.corner = fitIntoPane(min, size, texture.width(), texture.height(), view.scale);
    ImDrawList* draw = ImGui::GetWindowDrawList();
    draw->AddImage(texture.id(), view.corner, {view.corner.x + texture.width() * view.scale, view.corner.y + texture.height() * view.scale});
-   draw->AddText({min.x + theme::px(captionInset), min.y + theme::px(captionInset)}, theme::color(theme::textDim), caption);
+   draw->AddText({min.x + theme::px(captionInset), min.y + theme::px(captionInset)}, theme::color(theme::colors().textDim), caption);
    return view;
 }
 }  // namespace
@@ -185,6 +188,8 @@ void CopyAnimationsDialog::loadSource(const std::filesystem::path& path)
    _shownSeconds = 0;
    _isPlaying = true;
    _pickedBone.reset();
+   _mapping = {};
+   _mirrorChoice.reset();
    _isMappingStale = true;
    _sourceView.isStale = true;
 }
@@ -195,7 +200,17 @@ void CopyAnimationsDialog::matchIfNeeded(Editor& editor)
    {
       return;
    }
-   _mapping = matchBones(_source->spine.rig, editor.rig());
+   const BoneMapping previous = _mapping;
+   _mapping = matchBones(_source->spine.rig, editor.rig(), _mirrorChoice);
+   // Bones fixed by hand stay fixed when the matching runs again.
+   const bool isSameCharacter = previous.sourceOf.size() == _mapping.sourceOf.size();
+   for (size_t i = 0; isSameCharacter && (i < previous.reasons.size()); ++i)
+   {
+      if (previous.reasons[i] == BoneMatchReason::Picked)
+      {
+         _mapping.pick(static_cast<int>(i), previous.sourceOf[i]);
+      }
+   }
    _isMappingStale = false;
    _isResultStale = true;
    _message = std::to_string(_mapping.matchedCount()) + " of " + std::to_string(editor.rig().bones.size()) +
@@ -227,10 +242,7 @@ void CopyAnimationsDialog::drawSource()
    {
       if (ImGui::Button(ICON_FA_FOLDER_OPEN "  Choose a character..."))
       {
-         if (const auto file = askForFileToOpen(FileChoice::ProjectOrDrawing))
-         {
-            loadSource(*file);
-         }
+         askForFileToOpen(FileChoice::ProjectOrDrawing, [this](const std::filesystem::path& file) { loadSource(file); });
       }
    }
    else
@@ -240,7 +252,7 @@ void CopyAnimationsDialog::drawSource()
       ImGui::SameLine();
       if (ImGui::Button("Open", {theme::px(buttonWidth), 0}) && (_path[0] != 0))
       {
-         loadSource(std::filesystem::path(reinterpret_cast<const char8_t*>(_path)));
+         loadSource(utf8Path(_path));
       }
    }
    if (_source && hasNativeFileDialog())
@@ -323,7 +335,7 @@ void CopyAnimationsDialog::drawSourcePane(ImVec2 size)
       [&](int bone)
       {
          const bool isUsed = std::ranges::find(_mapping.sourceOf, bone) != _mapping.sourceOf.end();
-         return isUsed ? theme::accentHovered : theme::textFaint;
+         return isUsed ? theme::colors().accentHovered : theme::colors().textFaint;
       }
    );
    if (hovered < 0)
@@ -377,7 +389,8 @@ void CopyAnimationsDialog::drawTargetPane(Editor& editor, ImVec2 size)
    const int hovered = drawBoneLines(
       {rig, pose, editor.project().canvasView(cell), view, _pickedBone.value_or(-1)},
       isHovered,
-      [&](int bone) { return (_mapping.sourceOf[static_cast<size_t>(bone)] >= 0) ? theme::accentHovered : theme::warning; }
+      [&](int bone)
+      { return (_mapping.sourceOf[static_cast<size_t>(bone)] >= 0) ? theme::colors().accentHovered : theme::colors().warning; }
    );
    if (hovered < 0)
    {
@@ -470,7 +483,7 @@ void CopyAnimationsDialog::drawAnimations(Editor& editor)
       if (std::ranges::find(own, animations[i].name, &Animation::name) != own.end())
       {
          ImGui::SameLine();
-         ImGui::PushStyleColor(ImGuiCol_Text, theme::warning);
+         ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().warning);
          ImGui::TextUnformatted("replaces yours");
          ImGui::PopStyleColor();
          ui::tooltip("This character has an animation of this name; copying replaces it (Undo brings it back).");
@@ -490,6 +503,16 @@ void CopyAnimationsDialog::drawBones(Editor& editor)
       "Each bone of this character copies the bone chosen here. Fix one by clicking it on this character, then its match on "
       "the other."
    );
+   bool isMirrored = _mapping.isMirrored;
+   if (ImGui::Checkbox("Mirror the motions", &isMirrored))
+   {
+      _mirrorChoice = isMirrored;
+      _isMappingStale = true;
+   }
+   ui::tooltip(
+      "For a character drawn facing the other way: turns, steps and knee bends go the other way, and each limb copies the one "
+      "drawn in its place. Found from the drawings; change it if the preview walks the wrong way."
+   );
    if (!ui::beginProperties("bones", labelWidth))
    {
       return;
@@ -504,7 +527,7 @@ void CopyAnimationsDialog::drawBones(Editor& editor)
       ImGui::TableSetColumnIndex(0);
       ImGui::AlignTextToFramePadding();
       const std::string label = isMatched ? rig.bones[i].name : (ICON_FA_TRIANGLE_EXCLAMATION " " + rig.bones[i].name);
-      ImGui::PushStyleColor(ImGuiCol_Text, isMatched ? theme::textDim : theme::warning);
+      ImGui::PushStyleColor(ImGuiCol_Text, isMatched ? theme::colors().textDim : theme::colors().warning);
       ImGui::TextUnformatted(label.c_str());
       ImGui::PopStyleColor();
       ui::tooltip(reasonText(_mapping.reasons[i]));
@@ -519,7 +542,7 @@ void CopyAnimationsDialog::drawBones(Editor& editor)
       const bool isPicked = _pickedBone == bone;
       if (isPicked)
       {
-         ImGui::PushStyleColor(ImGuiCol_FrameBg, theme::accentSoft);
+         ImGui::PushStyleColor(ImGuiCol_FrameBg, theme::colors().accentSoft);
       }
       if (ImGui::Combo("##source", &choice, choices.c_str()))
       {

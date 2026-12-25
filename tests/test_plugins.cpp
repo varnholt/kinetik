@@ -21,7 +21,7 @@ namespace
 {
 std::filesystem::path testFolder(const std::string& name)
 {
-   const auto folder = std::filesystem::temp_directory_path() / "kinetik_tests" / "plugins" / name;
+   const auto folder = testTempRoot() / "plugins" / name;
    std::filesystem::remove_all(folder);
    std::filesystem::create_directories(folder);
    return folder;
@@ -101,10 +101,22 @@ void testBrokenScripts(const Check& check)
    check((runaway != nullptr) && runaway->isLoaded(), "a broken script does not stop the others");
 }
 
+// Plugin files are found in any case, as importers find pictures: "BONE_COUNT.LUA" is a script.
+void testUpperCaseScript(const Check& check)
+{
+   const auto folder = testFolder("upper_case_script");
+   std::filesystem::copy_file(std::filesystem::path(EXAMPLE_PLUGINS_FOLDER) / "bone_count.lua", folder / "BONE_COUNT.LUA");
+   PluginManager manager(nullptr);
+   manager.loadFolders({folder});
+   const Plugin* script = pluginNamed(manager, "BONE_COUNT");
+   check((script != nullptr) && script->isLoaded(), "a plugin file named in upper case loads as a script");
+}
+
+#ifndef __EMSCRIPTEN__  // a browser page cannot load compiled add-ons
 void testNativeAddOns(const Check& check)
 {
    {
-      NativePlugin addOn(SPRITE_COUNT_ADDON);
+      NativePlugin addOn(SPRITE_COUNT_ADDON, nullptr);
       check(addOn.load() && (findExporter("sprite_count") != nullptr), "a compiled add-on loads and adds its export format");
       const auto folder = testFolder("sprite_count");
       std::string animation;
@@ -114,12 +126,20 @@ void testNativeAddOns(const Check& check)
    }
    check(findExporter("sprite_count") == nullptr, "an unloaded add-on takes its export format away");
 
-   NativePlugin wrongVersion(WRONG_VERSION_ADDON);
+   NativePlugin wrongVersion(WRONG_VERSION_ADDON, nullptr);
    check(
       !wrongVersion.load() && (wrongVersion.error().find("interface") != std::string::npos),
       "an add-on made for another plugin interface is refused"
    );
+
+   NativePlugin rotationCsv(ROTATION_CSV_ADDON, nullptr);
+   check(
+      rotationCsv.load() && (rotationCsv.commands().size() == 1) && (rotationCsv.importers().size() == 1) &&
+         (rotationCsv.panels().size() == 1),
+      "a compiled add-on adds a command, an importer and a panel"
+   );
 }
+#endif
 
 #ifdef KINETIK_HAS_EDITOR
 // Records what a plugin panel draws.
@@ -169,6 +189,102 @@ const Key<double>* firstRotateKey(const Animation& animation)
       }
    }
    return nullptr;
+}
+
+// The example command keys colours and an event; a script keys images and edits skins and events.
+void testScriptSlotEdits(const Check& check, Editor& editor)
+{
+   editor.plugins().load({EXAMPLE_PLUGINS_FOLDER});
+   editor.selectAnimation(0);
+   editor.runCommand("Hit flash");
+   const Rig& rig = editor.rig();
+   const Animation& flashed = *editor.animation();
+   const int hit = rig.findEvent("hit");
+   check(
+      !flashed.colors.empty() && (flashed.colors.begin()->second.front().value.g < 1.0) && (hit >= 0) && flashed.events.contains(hit),
+      "a script keys part colours and fires an event"
+   );
+   editor.undo();
+   check(editor.animation()->colors.empty() && (editor.rig().findEvent("hit") < 0), "undo takes the colours and the event back");
+
+   const auto folder = testFolder("slot_edits");
+   std::ofstream(folder / "outfit.lua") << "app.add_command{name = 'Outfit', run = function()\n"
+                                           "   local animation = 'nap'\n"
+                                           "   app.edit('outfit', function()\n"
+                                           "      app.add_animation(animation, 8)\n"
+                                           "      app.set_image(animation, 'eyes', 3, 'eyes_closed')\n"
+                                           "      app.set_image(animation, 'eyes', 5, nil)\n"
+                                           "      app.add_skin('sleepy')\n"
+                                           "      app.set_skin_image('sleepy', 'eyes', 'eyes_closed')\n"
+                                           "      app.add_skin('spare')\n"
+                                           "      app.remove_skin('spare')\n"
+                                           "      app.add_event('step', {int = 2, string = 'left'})\n"
+                                           "      app.set_event(animation, 'step', 4)\n"
+                                           "   end)\n"
+                                           "   local project = app.project()\n"
+                                           "   local keys = project.animations[#project.animations].parts.eyes.image\n"
+                                           "   app.log(#project.skins, project.skins[1], #keys, keys[1].image, project.events[1].name)\n"
+                                           "end}\n";
+   editor.plugins().load({folder});
+   editor.runCommand("Outfit");
+   const Plugin* outfit = editor.plugins().manager().find(folder / "outfit.lua");
+   const int eyes = editor.rig().findSlot("eyes");
+   const Animation& nap = editor.project().spine.animations.back();
+   const Keys<AttachmentName>& images = nap.attachments.at(eyes);
+   check(
+      (images.size() == 2) && (images[0].value == "eyes_closed") && !images[1].value, "a script keys the image a part shows, and hides it"
+   );
+   const std::optional<int> sleepy = editor.rig().findSkin("sleepy");
+   check(
+      sleepy && (editor.rig().skins.size() == 1) &&
+         (editor.rig().resolveAttachment(eyes, *editor.rig().slots[eyes].setupAttachment, *sleepy)->imageName() == "eyes_closed"),
+      "a script adds and removes skins and gives a skin its own image for a part"
+   );
+   const int step = editor.rig().findEvent("step");
+   check(
+      (step >= 0) && (nap.events.at(step).front().value.stringValue == "left"),
+      "a script adds an event, and its keys start from the event's values"
+   );
+   check(
+      (outfit != nullptr) && outfit->error().empty() && !outfit->messages().empty() &&
+         (outfit->messages().back() == "1 sleepy 2 eyes_closed step"),
+      "app.project() reads image keys, skins and events back"
+   );
+   editor.undo();
+   check(
+      editor.rig().skins.empty() && (editor.rig().findEvent("step") < 0) && (editor.project().spine.animations.back().name != "nap"),
+      "the whole script edit is one undo step"
+   );
+}
+
+// The example add-on imports rotation keys from a CSV file, reads it again by command, and
+// shows what it did in its panel.
+void testAddOnInEditor(const Check& check, Editor& editor)
+{
+   const auto folder = testFolder("addon");
+   const std::filesystem::path addOn = folder / std::filesystem::path(ROTATION_CSV_ADDON).filename();
+   std::filesystem::copy_file(ROTATION_CSV_ADDON, addOn);
+   editor.plugins().load({folder});
+   editor.selectAnimation(0);
+   const std::string animation = editor.animation()->name;
+   std::ofstream(folder / "keys.csv") << "animation,bone,frame,degrees\n" << animation << ",head,1,33\n";
+   editor.openFile(folder / "keys.csv");
+   const int head = editor.rig().findBone("head");
+   const auto rotationAt = [&](int frame)
+   {
+      const Key<double>* key = findKey(editor.animation()->bones[head].rotate, frame);
+      return (key != nullptr) ? key->value : 0.0;
+   };
+   check(rotationAt(1) == 33.0, "an add-on's importer keys the open project");
+   check(editor.nextUndoLabel() == "import rotation csv", "an add-on's change is one undo step with its label");
+
+   std::ofstream(folder / "keys.csv") << animation << ",head,1,44\n" << animation << ",head,2,55\n";
+   editor.runCommand("Import rotation CSV again");
+   check((rotationAt(1) == 44.0) && (rotationAt(2) == 55.0), "an add-on's command runs from the command palette");
+
+   RecordingUi ui;
+   editor.plugins().drawPanel("Rotation CSV", ui);
+   check(ui.labels.find("Keys set: 2") != std::string::npos, "an add-on's panel draws its widgets");
 }
 
 void testEditorPlugins(const Check& check)
@@ -227,6 +343,9 @@ void testEditorPlugins(const Check& check)
    thirdSession.plugins().load({folder});
    check(thirdSession.plugins().manager().find(folder / "moves.lua")->isLoaded(), "turning it on again is remembered too");
 
+   testScriptSlotEdits(check, editor);
+   testAddOnInEditor(check, editor);
+
    editor.plugins().load({TEST_PLUGINS_FOLDER});
    editor.runCommand("Run forever");
    const Plugin* runaway = editor.plugins().manager().plugins().back().get();
@@ -240,7 +359,10 @@ void testPlugins(const Check& check)
 {
    testScriptExporter(check);
    testBrokenScripts(check);
+   testUpperCaseScript(check);
+#ifndef __EMSCRIPTEN__
    testNativeAddOns(check);
+#endif
 #ifdef KINETIK_HAS_EDITOR
    testEditorPlugins(check);
 #endif

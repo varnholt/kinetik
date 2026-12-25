@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 
 #include "core/physics.h"
 #include "core/slot_values.h"
@@ -12,18 +13,38 @@ namespace
 // as with Spine's default attachment threshold.
 constexpr double switchThreshold = 0.5;
 
+// The mixed movement before the sway: the pose and the physics settings.
+struct MixedPose
+{
+   Pose pose;
+   std::vector<PhysicsValue> physics;  // by physics constraint
+};
+
+// Which frames the mix samples: those a game shows (whole frames), or the movement in between,
+// which the sway follows.
+enum class FrameTiming
+{
+   Shown,
+   Continuous
+};
+
 // What one track sets, and how strongly (0 where none of its animations keys a value).
 struct TrackPose
 {
    Pose pose;
-   std::vector<double> rotateWeights;      // by bone
-   std::vector<double> translateWeights;   // by bone
-   std::vector<double> scaleWeights;       // by bone
-   std::vector<double> attachmentWeights;  // by slot
-   std::vector<double> ikWeights;          // by IK constraint
-   std::vector<double> pathWeights;        // by path constraint
-   std::vector<double> colorWeights;       // by slot
+   std::vector<PhysicsValue> physics;               // by physics constraint
+   std::vector<double> rotateWeights;               // by bone
+   std::vector<double> translateWeights;            // by bone
+   std::vector<double> scaleWeights;                // by bone
+   std::vector<double> shearWeights;                // by bone
+   std::vector<double> attachmentWeights;           // by slot
+   std::vector<double> ikWeights;                   // by IK constraint
+   std::vector<double> pathWeights;                 // by path constraint
+   std::vector<double> transformWeights;            // by transform constraint
+   std::vector<double> colorWeights;                // by slot
+   std::map<DeformTarget, double> sequenceWeights;  // sequence pictures the track shows an image of
    double drawOrderWeight = 0;
+   double physicsWeight = 0;
 };
 
 bool isPlayable(const std::vector<Animation>& animations, const MixStep& step)
@@ -34,6 +55,12 @@ bool isPlayable(const std::vector<Animation>& animations, const MixStep& step)
 double keyedWeight(bool isKeyed)
 {
    return isKeyed ? 1.0 : 0.0;
+}
+
+double weightOf(const std::map<DeformTarget, double>& weights, const DeformTarget& target)
+{
+   const auto it = weights.find(target);
+   return (it != weights.end()) ? it->second : 0.0;
 }
 
 double interpolateDegrees(double a, double b, double t)
@@ -58,16 +85,40 @@ int frameAt(const Animation& animation, double seconds)
    return frames[wrapFrame(index, count)];
 }
 
-TrackPose sampleAnimation(const Rig& rig, const Animation& animation, double seconds)
+// Moves every physics setting of `values` towards `towards` by `t` (0..1).
+void blendPhysics(std::vector<PhysicsValue>& values, const std::vector<PhysicsValue>& towards, double t)
 {
-   // With the sway of the physics constraints, as the animation plays on its own.
-   TrackPose sampled{framePose(rig, animation, frameAt(animation, seconds)), {}, {}, {}, {}, {}, {}, {}, 0};
+   for (size_t i = 0; (i < values.size()) && (i < towards.size()); ++i)
+   {
+      for (const PhysicsProperty& property : physicsProperties)
+      {
+         values[i].*(property.value) = interpolate(values[i].*(property.value), towards[i].*(property.value), t);
+      }
+   }
+}
+
+// The frame of `animation` `seconds` into it: a whole frame as shown, or in between.
+double frameIn(const Animation& animation, double seconds, FrameTiming timing)
+{
+   if (timing == FrameTiming::Shown)
+   {
+      return frameAt(animation, seconds);
+   }
+   return frameAtPosition(animation, std::max(0.0, seconds) * millisecondsPerSecond / animation.frameMilliseconds);
+}
+
+TrackPose sampleAnimation(const Rig& rig, const Animation& animation, double seconds, FrameTiming timing)
+{
+   const double frame = frameIn(animation, seconds, timing);
+   TrackPose sampled{.pose = samplePose(rig, animation, frame), .physics = samplePhysics(rig, animation, frame)};
    sampled.rotateWeights.assign(rig.bones.size(), 0.0);
    sampled.translateWeights.assign(rig.bones.size(), 0.0);
    sampled.scaleWeights.assign(rig.bones.size(), 0.0);
+   sampled.shearWeights.assign(rig.bones.size(), 0.0);
    sampled.attachmentWeights.assign(rig.slots.size(), 0.0);
    sampled.ikWeights.assign(rig.ikConstraints.size(), 0.0);
    sampled.pathWeights.assign(rig.pathConstraints.size(), 0.0);
+   sampled.transformWeights.assign(rig.transformConstraints.size(), 0.0);
    sampled.colorWeights.assign(rig.slots.size(), 0.0);
    sampled.drawOrderWeight = keyedWeight(!animation.drawOrder.empty());
    for (const auto& [bone, timelines] : animation.bones)
@@ -77,12 +128,10 @@ TrackPose sampleAnimation(const Rig& rig, const Animation& animation, double sec
          sampled.rotateWeights[bone] = keyedWeight(!timelines.rotate.empty());
          sampled.translateWeights[bone] = keyedWeight(!timelines.translate.empty());
          sampled.scaleWeights[bone] = keyedWeight(!timelines.scale.empty());
+         sampled.shearWeights[bone] = keyedWeight(!timelines.shear.empty());
       }
    }
-   for (const int bone : swayingBones(rig, animation))
-   {
-      sampled.rotateWeights[bone] = sampled.translateWeights[bone] = sampled.scaleWeights[bone] = 1.0;
-   }
+   sampled.physicsWeight = keyedWeight(!animation.physics.empty());
    for (const auto& [slot, keys] : animation.attachments)
    {
       if (slot < static_cast<int>(rig.slots.size()))
@@ -90,11 +139,15 @@ TrackPose sampleAnimation(const Rig& rig, const Animation& animation, double sec
          sampled.attachmentWeights[slot] = keyedWeight(!keys.empty());
       }
    }
-   for (const auto& [slot, keys] : animation.colors)
+   // Light and dark (tint black) colours mix together, as Spine's two-colour keys.
+   for (const auto* timelines : {&animation.colors, &animation.darkColors})
    {
-      if (slot < static_cast<int>(rig.slots.size()))
+      for (const auto& [slot, keys] : *timelines)
       {
-         sampled.colorWeights[slot] = keyedWeight(!keys.empty());
+         if ((slot < static_cast<int>(rig.slots.size())) && !keys.empty())
+         {
+            sampled.colorWeights[slot] = 1.0;
+         }
       }
    }
    for (const auto& [constraint, keys] : animation.ik)
@@ -111,7 +164,25 @@ TrackPose sampleAnimation(const Rig& rig, const Animation& animation, double sec
          sampled.pathWeights[constraint] = keyedWeight(!timelines.isEmpty());
       }
    }
+   for (const auto& [constraint, keys] : animation.transforms)
+   {
+      if (constraint < static_cast<int>(rig.transformConstraints.size()))
+      {
+         sampled.transformWeights[constraint] = keyedWeight(!keys.empty());
+      }
+   }
+   // Only sequence pictures past their first key have an image in the sampled pose.
+   for (const auto& [target, index] : sampled.pose.sequenceIndices)
+   {
+      sampled.sequenceWeights[target] = 1.0;
+   }
    return sampled;
+}
+
+// The tint black of `slot` between `a`'s (t = 0) and `b`'s (t = 1).
+std::optional<Color> mixedDarkColor(const Pose& a, const Pose& b, size_t slot, double t)
+{
+   return blendDarkColors({a.darkColors.at(slot)}, {b.darkColors.at(slot)}, t).front();
 }
 
 // Crossfades `to` over `from` (progress 0: only `from`, 1: only `to`). A value keyed by both
@@ -137,6 +208,8 @@ TrackPose crossfade(const TrackPose& from, const TrackPose& to, double progress)
       bone.position = interpolate(fromBone.position, bone.position, share);
       mixWeights(from.scaleWeights[i], to.scaleWeights[i], mixed.scaleWeights[i], share);
       bone.scale = interpolate(fromBone.scale, bone.scale, share);
+      mixWeights(from.shearWeights[i], to.shearWeights[i], mixed.shearWeights[i], share);
+      bone.shear = interpolate(fromBone.shear, bone.shear, share);
    }
    for (size_t i = 0; i < mixed.pose.attachments.size(); ++i)
    {
@@ -160,10 +233,29 @@ TrackPose crossfade(const TrackPose& from, const TrackPose& to, double progress)
       mixWeights(from.pathWeights[i], to.pathWeights[i], mixed.pathWeights[i], share);
       mixed.pose.paths[i] = interpolate(from.pose.paths[i], mixed.pose.paths[i], share);
    }
+   for (size_t i = 0; i < mixed.pose.transforms.size(); ++i)
+   {
+      mixWeights(from.transformWeights[i], to.transformWeights[i], mixed.transformWeights[i], share);
+      mixed.pose.transforms[i] = interpolate(from.pose.transforms[i], mixed.pose.transforms[i], share);
+   }
+   // A sequence shows one image at a time: it switches like an attachment.
+   for (const auto& [target, fromWeight] : from.sequenceWeights)
+   {
+      mixed.sequenceWeights.try_emplace(target, 0.0);
+   }
+   for (auto& [target, weight] : mixed.sequenceWeights)
+   {
+      mixWeights(weightOf(from.sequenceWeights, target), weightOf(to.sequenceWeights, target), weight, share);
+      if (share < switchThreshold)
+      {
+         mixed.pose.sequenceIndices[target] = from.pose.sequenceIndices.at(target);
+      }
+   }
    for (size_t i = 0; i < mixed.pose.colors.size(); ++i)
    {
       mixWeights(from.colorWeights[i], to.colorWeights[i], mixed.colorWeights[i], share);
       mixed.pose.colors[i] = interpolate(from.pose.colors[i], mixed.pose.colors[i], share);
+      mixed.pose.darkColors[i] = mixedDarkColor(from.pose, mixed.pose, i, share);
    }
    mixWeights(from.drawOrderWeight, to.drawOrderWeight, mixed.drawOrderWeight, share);
    if (share < switchThreshold)
@@ -171,11 +263,15 @@ TrackPose crossfade(const TrackPose& from, const TrackPose& to, double progress)
       mixed.pose.drawOrder = from.pose.drawOrder;
    }
    mixed.pose.deforms = blendDeforms(from.pose.deforms, to.pose.deforms, progress);
+   mixWeights(from.physicsWeight, to.physicsWeight, mixed.physicsWeight, share);
+   mixed.physics = from.physics;
+   blendPhysics(mixed.physics, to.physics, share);
    return mixed;
 }
 
 // What `track` sets at `seconds`, or nothing when it has no playable step.
-std::optional<TrackPose> sampleTrack(const Rig& rig, const std::vector<Animation>& animations, const MixTrack& track, double seconds)
+std::optional<TrackPose>
+sampleTrack(const Rig& rig, const std::vector<Animation>& animations, const MixTrack& track, double seconds, FrameTiming timing)
 {
    std::optional<TrackPose> result;
    double stepStart = 0;
@@ -192,10 +288,10 @@ std::optional<TrackPose> sampleTrack(const Rig& rig, const std::vector<Animation
          break;
       }
       const double intoStep = seconds - stepStart;
-      result = sampleAnimation(rig, animations[step.animation], intoStep);
+      result = sampleAnimation(rig, animations[step.animation], intoStep, timing);
       if ((previous != nullptr) && (intoStep < step.mixSeconds))
       {
-         const TrackPose fading = sampleAnimation(rig, animations[previous->animation], seconds - previousStart);
+         const TrackPose fading = sampleAnimation(rig, animations[previous->animation], seconds - previousStart, timing);
          result = crossfade(fading, *result, intoStep / step.mixSeconds);
       }
       previous = &step;
@@ -206,8 +302,10 @@ std::optional<TrackPose> sampleTrack(const Rig& rig, const std::vector<Animation
 }
 
 // Lays `upper` over `lower`, each value by its weight times `alpha`.
-void layer(Pose& lower, const TrackPose& upper, double alpha)
+void layer(MixedPose& mixed, const TrackPose& upper, double alpha)
 {
+   Pose& lower = mixed.pose;
+   blendPhysics(mixed.physics, upper.physics, alpha * upper.physicsWeight);
    for (size_t i = 0; i < lower.bones.size(); ++i)
    {
       BoneLocal& bone = lower.bones[i];
@@ -215,6 +313,7 @@ void layer(Pose& lower, const TrackPose& upper, double alpha)
       bone.rotation = interpolateDegrees(bone.rotation, over.rotation, alpha * upper.rotateWeights[i]);
       bone.position = interpolate(bone.position, over.position, alpha * upper.translateWeights[i]);
       bone.scale = interpolate(bone.scale, over.scale, alpha * upper.scaleWeights[i]);
+      bone.shear = interpolate(bone.shear, over.shear, alpha * upper.shearWeights[i]);
    }
    for (size_t i = 0; i < lower.attachments.size(); ++i)
    {
@@ -236,9 +335,21 @@ void layer(Pose& lower, const TrackPose& upper, double alpha)
    {
       lower.paths[i] = interpolate(lower.paths[i], upper.pose.paths[i], alpha * upper.pathWeights[i]);
    }
+   for (size_t i = 0; i < lower.transforms.size(); ++i)
+   {
+      lower.transforms[i] = interpolate(lower.transforms[i], upper.pose.transforms[i], alpha * upper.transformWeights[i]);
+   }
+   for (const auto& [target, weight] : upper.sequenceWeights)
+   {
+      if (alpha * weight >= switchThreshold)
+      {
+         lower.sequenceIndices[target] = upper.pose.sequenceIndices.at(target);
+      }
+   }
    for (size_t i = 0; i < lower.colors.size(); ++i)
    {
       lower.colors[i] = interpolate(lower.colors[i], upper.pose.colors[i], alpha * upper.colorWeights[i]);
+      lower.darkColors[i] = mixedDarkColor(lower, upper.pose, i, alpha * upper.colorWeights[i]);
    }
    if (alpha * upper.drawOrderWeight >= switchThreshold)
    {
@@ -250,7 +361,66 @@ void layer(Pose& lower, const TrackPose& upper, double alpha)
       lower.deforms[target] = interpolate(lower.deforms[target], offsets, alpha);
    }
 }
+
+// The movement of all tracks `seconds` after they started, before the sway. Track 0 plays over
+// the setup pose.
+MixedPose mixMovement(
+   const Rig& rig,
+   const std::vector<Animation>& animations,
+   const std::vector<MixTrack>& tracks,
+   double seconds,
+   FrameTiming timing
+)
+{
+   MixedPose mixed{setupPose(rig), samplePhysics(rig, Animation{}, 0)};
+   for (const MixTrack& track : tracks)
+   {
+      if (const auto sampled = sampleTrack(rig, animations, track, seconds, timing))
+      {
+         layer(mixed, *sampled, track.alpha);
+      }
+   }
+   return mixed;
+}
+
+// The sway gets the mixed movement this often a second, as from a game running at 60 fps.
+constexpr double swayUpdatesPerSecond = 60.0;
+// Update times may land a rounding error after the time asked for.
+constexpr double updateTolerance = 1e-9;
 }  // namespace
+
+MixPlayer::MixPlayer(const Rig& rig, const std::vector<Animation>& animations, const std::vector<MixTrack>& tracks)
+    : _rig(rig), _animations(animations), _tracks(tracks), _sway(rig)
+{
+   const MixedPose start = mixMovement(_rig, _animations, _tracks, 0, FrameTiming::Continuous);
+   _sway.update(start.pose, start.physics, 0);
+}
+
+Pose MixPlayer::poseAt(double seconds)
+{
+   if (seconds < _roundSeconds)
+   {
+      // The mix started over: the sway carries on from its end into the new round.
+      advanceTo(std::max(_roundSeconds, mixSeconds(_animations, _tracks)));
+      _roundStart += _roundSeconds;
+   }
+   advanceTo(seconds);
+   const MixedPose shown = mixMovement(_rig, _animations, _tracks, seconds, FrameTiming::Shown);
+   return _sway.apply(shown.pose, shown.physics);
+}
+
+void MixPlayer::advanceTo(double seconds)
+{
+   const double updateSeconds = 1.0 / swayUpdatesPerSecond;
+   while ((_updates + 1) * updateSeconds <= _roundStart + seconds + updateTolerance)
+   {
+      ++_updates;
+      const double intoRound = std::max(0.0, _updates * updateSeconds - _roundStart);
+      const MixedPose moved = mixMovement(_rig, _animations, _tracks, intoRound, FrameTiming::Continuous);
+      _sway.update(moved.pose, moved.physics, updateSeconds);
+   }
+   _roundSeconds = seconds;
+}
 
 double playthroughSeconds(const Animation& animation)
 {
@@ -273,15 +443,7 @@ double trackSeconds(const std::vector<Animation>& animations, const MixTrack& tr
 
 Pose mixTracks(const Rig& rig, const std::vector<Animation>& animations, const std::vector<MixTrack>& tracks, double seconds)
 {
-   Pose pose = setupPose(rig);
-   for (const MixTrack& track : tracks)
-   {
-      if (const auto sampled = sampleTrack(rig, animations, track, seconds))
-      {
-         layer(pose, *sampled, track.alpha);
-      }
-   }
-   return pose;
+   return MixPlayer(rig, animations, tracks).poseAt(seconds);
 }
 
 double mixSeconds(const std::vector<Animation>& animations, const std::vector<MixTrack>& tracks)

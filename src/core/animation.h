@@ -9,6 +9,7 @@
 
 #include "core/affine.h"
 #include "core/mesh.h"
+#include "core/sequence.h"
 #include "core/slot_values.h"
 
 // Animations are authored on a frame grid, because the result is pixel-art frames. A cycle
@@ -95,6 +96,20 @@ struct PathMix
    friend bool operator==(const PathMix&, const PathMix&) = default;
 };
 
+// The keyable mixes of a transform constraint, as in Spine's transform timeline (0..1 each): how
+// much of the target's rotation, position, scale and shear the bones take.
+struct TransformMix
+{
+   double rotate = 1;
+   double x = 1;
+   double y = 1;
+   double scaleX = 1;
+   double scaleY = 1;
+   double shearY = 1;
+
+   friend bool operator==(const TransformMix&, const TransformMix&) = default;
+};
+
 // The keys of one path constraint: where the chain starts on the path, the gap between its
 // bones and the mixes. Values are absolute, as in Spine's path timelines.
 struct PathTimelines
@@ -127,7 +142,19 @@ struct PhysicsValue
 // Spine's damping is the share of speed kept per 1/60 second, whatever the simulation step.
 constexpr double physicsDampingRate = 60.0;
 
-// Keys of the physics settings. On a reset frame the sway starts over from rest.
+// A physics reset key: on its frame the sway starts over from rest (Spine's physics reset
+// timeline). It holds no value.
+struct PhysicsReset
+{
+   friend bool operator==(const PhysicsReset&, const PhysicsReset&) = default;
+};
+
+inline PhysicsReset interpolate(PhysicsReset a, PhysicsReset, double)
+{
+   return a;
+}
+
+// Keys of the physics settings, and the frames on which the sway starts over.
 struct PhysicsTimelines
 {
    Keys<double> inertia;
@@ -137,7 +164,7 @@ struct PhysicsTimelines
    Keys<double> wind;
    Keys<double> gravity;
    Keys<double> mix;
-   std::vector<int> resets;
+   Keys<PhysicsReset> resets;
 
    bool isEmpty() const
    {
@@ -173,10 +200,11 @@ struct BoneTimelines
    Keys<double> rotate;
    Keys<Vec2> translate;
    Keys<Vec2> scale;
+   Keys<Vec2> shear;  // degrees added to the setup shear, as Spine's shear timeline
 
    bool isEmpty() const
    {
-      return rotate.empty() && translate.empty() && scale.empty();
+      return rotate.empty() && translate.empty() && scale.empty() && shear.empty();
    }
 };
 
@@ -233,11 +261,14 @@ struct Animation
    std::map<int, Keys<AttachmentName>> attachments;  // by slot index
    std::map<int, Keys<IkValue>> ik;                  // by IK constraint index
    std::map<int, PathTimelines> paths;               // by path constraint index
+   std::map<int, Keys<TransformMix>> transforms;     // by transform constraint index
    std::map<int, Keys<Color>> colors;                // by slot index
+   std::map<int, Keys<Color>> darkColors;            // by slot index: tint black, RGB (Spine's two-colour keys)
    Keys<DrawOrder> drawOrder;
    std::map<int, Keys<EventValue>> events;               // by event index (Rig::events); a key fires on its frame
    std::map<int, PhysicsTimelines> physics;              // by physics constraint index, or allPhysicsConstraints
-   std::map<DeformTarget, Keys<VertexOffsets>> deforms;  // mesh points pushed on frames
+   std::map<DeformTarget, Keys<VertexOffsets>> deforms;  // mesh and path points pushed on frames
+   std::map<DeformTarget, Keys<SequenceKey>> sequences;  // the images sequence pictures show
 
    int lastKeyFrame() const;
    bool hasKeyAt(int frame) const;
@@ -246,8 +277,13 @@ struct Animation
    std::vector<int> playbackFrames() const;
 };
 
-// Calls `visit(keys)` on every key list of `animation`: the rotate, translate and scale keys of
-// each bone, then the attachment, IK, path, colour, draw order, event, physics and deform keys.
+// The (fractional) frame shown `position` frames into playing `animation`: a loop starts over, a
+// ping-pong turns back at its last frame, a once-only animation holds its last frame.
+double frameAtPosition(const Animation& animation, double position);
+
+// Calls `visit(keys)` on every key list of `animation`: the rotate, translate, scale and shear keys of
+// each bone, then the attachment, IK, path, transform, colour, tint black, draw order, event, physics and deform
+// keys.
 // Takes const and mutable animations.
 template <typename AnimationType, typename Visit>
 void forEachKeyList(AnimationType& animation, Visit&& visit)
@@ -257,6 +293,7 @@ void forEachKeyList(AnimationType& animation, Visit&& visit)
       visit(timelines.rotate);
       visit(timelines.translate);
       visit(timelines.scale);
+      visit(timelines.shear);
    }
    for (auto& [slot, keys] : animation.attachments)
    {
@@ -272,7 +309,15 @@ void forEachKeyList(AnimationType& animation, Visit&& visit)
       visit(timelines.spacing);
       visit(timelines.mix);
    }
+   for (auto& [constraint, keys] : animation.transforms)
+   {
+      visit(keys);
+   }
    for (auto& [slot, keys] : animation.colors)
+   {
+      visit(keys);
+   }
+   for (auto& [slot, keys] : animation.darkColors)
    {
       visit(keys);
    }
@@ -287,8 +332,13 @@ void forEachKeyList(AnimationType& animation, Visit&& visit)
       {
          visit(timelines.*(property.keys));
       }
+      visit(timelines.resets);
    }
    for (auto& [target, keys] : animation.deforms)
+   {
+      visit(keys);
+   }
+   for (auto& [target, keys] : animation.sequences)
    {
       visit(keys);
    }
@@ -300,6 +350,7 @@ double interpolate(double a, double b, double t);
 Vec2 interpolate(Vec2 a, Vec2 b, double t);
 IkValue interpolate(const IkValue& a, const IkValue& b, double t);
 PathMix interpolate(const PathMix& a, const PathMix& b, double t);
+TransformMix interpolate(const TransformMix& a, const TransformMix& b, double t);
 AttachmentName interpolate(const AttachmentName& a, const AttachmentName& b, double t);
 
 // The value at normalized time t between two neighbouring keys, eased by the first key's curves.

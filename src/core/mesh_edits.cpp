@@ -298,6 +298,7 @@ void makeBendable(Project& project, int slot, RegionAttachment& attachment, doub
    {
       autoWeights(rig, slot, mesh);
    }
+   mesh.detail = detail;
    attachment.mesh = std::move(mesh);
    attachment.link.reset();
    syncLinkedMeshes(rig);
@@ -347,6 +348,7 @@ void movePointOnPicture(const Rig& rig, Mesh& mesh, const Mesh& before, int inde
    mesh.uvs[index] = spot;
    bindPointAt(world, mesh.influences[index], placed);
    retriangulate(rig, mesh);
+   mesh.detail.reset();
 }
 
 int addPoint(const Rig& rig, Mesh& mesh, Vec2 target)
@@ -363,6 +365,7 @@ int addPoint(const Rig& rig, Mesh& mesh, Vec2 target)
    mesh.uvs.push_back(spot);
    mesh.influences.push_back(std::move(influences));
    retriangulate(rig, mesh);
+   mesh.detail.reset();
    return mesh.pointCount() - 1;
 }
 
@@ -384,6 +387,7 @@ bool removePoint(const Rig& rig, Mesh& mesh, int index)
    }
    changed.triangles = *triangles;
    changed.edges.clear();
+   changed.detail.reset();
    mesh = std::move(changed);
    return true;
 }
@@ -439,6 +443,17 @@ void renameSkinOfMeshes(Project& project, const std::string& from, const std::st
          renamed[changed] = std::move(keys);
       }
       animation.deforms = std::move(renamed);
+      std::map<DeformTarget, Keys<SequenceKey>> renamedSequences;
+      for (auto& [target, keys] : animation.sequences)
+      {
+         DeformTarget changed = target;
+         if (changed.skin == from)
+         {
+            changed.skin = to;
+         }
+         renamedSequences[changed] = std::move(keys);
+      }
+      animation.sequences = std::move(renamedSequences);
    }
    Rig& rig = project.spine.rig;
    auto rename = [&](RegionAttachment& attachment)
