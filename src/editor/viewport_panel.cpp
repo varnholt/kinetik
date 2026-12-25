@@ -1,15 +1,20 @@
 #include "editor/viewport_panel.h"
 
+#include <array>
 #include <cmath>
+#include <span>
 
 #include <string>
 
 #include <IconsFontAwesome6.h>
+#include <imgui_internal.h>
 
 #include "editor/act_out_panel.h"
 #include "editor/editor.h"
 #include "editor/ik_bend_button.h"
+#include "editor/main_menu.h"
 #include "editor/pixel_panel.h"
+#include "editor/sway_properties.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
 
@@ -41,6 +46,34 @@ constexpr float minimumZoom = 0.05f;
 constexpr float maximumZoom = 40.0f;
 constexpr float wheelZoomStep = 1.15f;
 constexpr int maxOnionFrames = 4;
+constexpr const char* stageMenuId = "stage menu";
+
+// The right-click menus of the stage, by command name; nullptr draws a separator.
+constexpr std::array poseStageMenuCommands{
+   "Key the full pose on this frame",
+   "Copy pose",
+   "Paste pose (keys it)",
+   "Mirror pose (swap front and back limbs)",
+   static_cast<const char*>(nullptr),
+   "Flip the bend of the selected arm or leg",
+   swayCommand::add,
+   swayCommand::remove,
+   "Add a hitbox to the selected bone",
+};
+constexpr std::array rigStageMenuCommands{
+   "Rename the selected part or bone",
+   "Hand or foot: set up IK for the selected part",
+   static_cast<const char*>(nullptr),
+   "Bring the selected part forward",
+   "Send the selected part backward",
+   static_cast<const char*>(nullptr),
+   "Make the selected part bend (mesh and weights)",
+   "Make the selected part a plain picture again",
+   "Follow path: the tail or rope from the selected bone follows a path",
+   "End path chain: the bones below the selected bone stop following the path",
+   static_cast<const char*>(nullptr),
+   "Delete the selected part or bone",
+};
 
 ImU32 overlayBackground32()
 {
@@ -123,6 +156,7 @@ void ViewportPanel::draw(Editor& editor)
    drawBendButton(editor);
 
    handleMouse(editor);
+   drawStageMenu(editor);
    handleNudges(editor);
 
    drawViewToggles(editor, areaMin);
@@ -541,7 +575,13 @@ void ViewportPanel::handleMouse(Editor& editor)
       _hoverBone = -1;
       return;
    }
-   if (panWithMouse())
+   const bool isPanning = panWithMouse();
+   // A right click that did not pan opens the menu of what is under the mouse.
+   if (_canvasHovered && ImGui::IsMouseReleased(ImGuiMouseButton_Right) && !ImGui::IsMouseDragPastThreshold(ImGuiMouseButton_Right))
+   {
+      openStageMenu(editor);
+   }
+   if (isPanning)
    {
       return;
    }
@@ -608,6 +648,63 @@ bool ViewportPanel::panWithMouse()
       _drag.kind = DragKind::None;
    }
    return true;
+}
+
+std::span<const char* const> ViewportPanel::stageMenuCommands(bool isRigMode)
+{
+   if (isRigMode)
+   {
+      return rigStageMenuCommands;
+   }
+   return poseStageMenuCommands;
+}
+
+// Picks the part or bone under the mouse and opens its menu; nothing under the mouse, no menu.
+void ViewportPanel::openStageMenu(Editor& editor)
+{
+   if (editor.isRigMode())
+   {
+      if (!_rigStage.selectAt(editor, stageView(), ImGui::GetMousePos()))
+      {
+         return;
+      }
+   }
+   else
+   {
+      const int bone = boneUnderMouse(editor);
+      if (bone < 0)
+      {
+         return;
+      }
+      editor.selectBone(bone);
+   }
+   ImGui::OpenPopup(stageMenuId);
+}
+
+// The commands for the picked bone or part, as in the menus and the command palette.
+void ViewportPanel::drawStageMenu(Editor& editor)
+{
+   if (!ImGui::BeginPopup(stageMenuId))
+   {
+      return;
+   }
+   const Rig& rig = editor.rig();
+   const int part = editor.selectedPart();
+   const int bone = editor.selectedBone();
+   const bool isPart = editor.isRigMode() && (part >= 0);
+   const std::string& name = isPart ? rig.slots[part].name : ((bone >= 0) ? rig.bones[bone].name : std::string());
+   ImGui::TextDisabled("%s", name.c_str());
+   ImGui::Separator();
+   for (const char* command : stageMenuCommands(editor.isRigMode()))
+   {
+      if (command == nullptr)
+      {
+         ImGui::Separator();
+         continue;
+      }
+      drawCommandMenuItem(editor, command);
+   }
+   ImGui::EndPopup();
 }
 
 void ViewportPanel::updateHoveredBone(Editor& editor)

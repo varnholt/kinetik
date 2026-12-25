@@ -17,7 +17,9 @@ ExportReport exportAnimations(const Project& project, const std::vector<const An
 // How far an export got, and a way to stop it, for an export on a thread of its own.
 struct ExportProgress
 {
-   std::atomic<int> done = 0;  // animations written, counted once per skin
+   // Steps finished, counted once per skin: each animation written and, when a format needs the
+   // sprite sheet, each animation drawn into it first (which takes about as long).
+   std::atomic<int> done = 0;
    std::atomic<int> total = 0;
    std::atomic<bool> isCancelled = false;  // stops before the next animation
 };

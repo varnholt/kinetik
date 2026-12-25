@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -30,4 +31,10 @@ PackedSheet packRows(const std::vector<SheetRow>& rows);
 
 // Renders the chosen animations, as `skin` shows them, into sheet rows: the drawn direction and,
 // if wanted, the mirrored one. Names get `_r` / `_l` when both directions are exported.
-std::vector<SheetRow> buildSheetRows(const Project& project, const std::vector<const Animation*>& animations, int skin);
+// `onAnimationDrawn`, when given, is called after each animation.
+std::vector<SheetRow> buildSheetRows(
+   const Project& project,
+   const std::vector<const Animation*>& animations,
+   int skin,
+   const std::function<void()>& onAnimationDrawn = {}
+);

@@ -58,6 +58,7 @@ private:
 
    bool _openRequested = false;
    bool _isAskingForPath = false;
+   bool _showedPreview = false;  // the window was last sized for the preview
    char _path[1024] = {};
    std::string _problem;    // why there is nothing to rig
    AutoRigPlan _base;       // for a flat picture: the proposal before cutting

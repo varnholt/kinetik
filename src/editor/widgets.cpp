@@ -34,7 +34,7 @@ bool isPopupOpen()
 
 void scrollIntoView()
 {
-   ImGui::ScrollToItem(ImGuiScrollFlags_KeepVisibleEdgeY);
+   ImGui::ScrollToItem(ImGuiScrollFlags_KeepVisibleEdgeY | ImGuiScrollFlags_NoScrollParent);
 }
 
 void keyMarker(bool isKeyed)
@@ -303,6 +303,30 @@ void hint(const char* text)
    ImGui::TextWrapped("%s", text);
    ImGui::PopStyleColor();
 }
+void textEllipsis(const char* text, float maxWidth)
+{
+   const ImVec2 size = ImGui::CalcTextSize(text);
+   if (size.x <= maxWidth)
+   {
+      ImGui::TextUnformatted(text);
+      return;
+   }
+   const ImGuiWindow* window = ImGui::GetCurrentWindow();
+   const ImVec2 cursor = ImGui::GetCursorScreenPos();
+   const ImVec2 min{cursor.x, cursor.y + window->DC.CurrLineTextBaseOffset};
+   const ImVec2 max{min.x + maxWidth, min.y + size.y};
+   ImGui::ItemSize({maxWidth, size.y}, window->DC.CurrLineTextBaseOffset);
+   if (!ImGui::ItemAdd({min, max}, 0))
+   {
+      return;
+   }
+   ImGui::RenderTextEllipsis(ImGui::GetWindowDrawList(), min, max, max.x, max.x, text, nullptr, &size);
+   if (ImGui::IsItemHovered())
+   {
+      tooltip(text);
+   }
+}
+
 void heading(const char* text)
 {
    ImGui::PushFont(theme::boldFont());
