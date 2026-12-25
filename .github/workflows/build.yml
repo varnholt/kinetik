@@ -46,6 +46,7 @@ jobs:
           cp build-wasm/kinetik.html kinetik-web/index.html
           cp build-wasm/kinetik.js build-wasm/kinetik.wasm build-wasm/kinetik.data kinetik-web/
           cp build-wasm/coi-serviceworker.js web/coi-serviceworker.LICENSE kinetik-web/
+          cp build-wasm/NotoSansJP-Subset.otf resources/fonts/NotoSansJP-OFL.txt kinetik-web/
       - uses: actions/upload-artifact@v4
         with:
           name: browser-page

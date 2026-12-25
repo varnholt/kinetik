@@ -50,7 +50,7 @@ FetchContent_Declare(
 FetchContent_Declare(
     imgui
     GIT_REPOSITORY https://github.com/ocornut/imgui.git
-    GIT_TAG v1.91.9b-docking
+    GIT_TAG v1.92.9b-docking
     GIT_SHALLOW TRUE)
 FetchContent_Declare(
     stb
@@ -434,6 +434,12 @@ if(KINETIK_BUILD_EDITOR)
     embed_file(${inter_font_SOURCE_DIR}/extras/ttf/Inter-Regular.ttf interRegularFont)
     embed_file(${inter_font_SOURCE_DIR}/extras/ttf/Inter-SemiBold.ttf interSemiBoldFont)
     embed_file(${ICON_FONT_DIR}/fa-solid-900.ttf iconSolidFont)
+    # Japanese letters for file names (src/editor/fallback_letters.cpp): inside the desktop program,
+    # next to the browser page, which downloads them only when needed.
+    set(JAPANESE_FONT ${CMAKE_SOURCE_DIR}/resources/fonts/NotoSansJP-Subset.otf)
+    if(NOT EMSCRIPTEN)
+        embed_file(${JAPANESE_FONT} japaneseFont)
+    endif()
     embed_file(${CMAKE_SOURCE_DIR}/resources/icon.png appIcon)
 
     add_library(
@@ -494,6 +500,8 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/export_dialog.h
         src/editor/export_task.cpp
         src/editor/export_task.h
+        src/editor/fallback_letters.cpp
+        src/editor/fallback_letters.h
         src/editor/file_dialog.cpp
         src/editor/file_dialog.h
         src/editor/filmstrip.cpp
@@ -654,8 +662,9 @@ if(KINETIK_BUILD_EDITOR)
         add_custom_command(
             TARGET kinetik
             POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                    ${CMAKE_SOURCE_DIR}/web/coi-serviceworker.js $<TARGET_FILE_DIR:kinetik>)
+            COMMAND
+                ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_SOURCE_DIR}/web/coi-serviceworker.js
+                ${JAPANESE_FONT} $<TARGET_FILE_DIR:kinetik>)
     endif()
 endif()
 

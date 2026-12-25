@@ -4,6 +4,8 @@
 
 #include <IconsFontAwesome6.h>
 
+#include "editor/fallback_letters.h"
+
 extern const unsigned char interRegularFont[];
 extern const std::size_t interRegularFont_size;
 extern const unsigned char interSemiBoldFont[];
@@ -31,10 +33,14 @@ constexpr float recordSoftAlpha = 0.20f;
 // Above this brightness an accent fill gets dark text, below it white.
 constexpr float darkTextOnAccentFrom = 0.6f;
 
+// Font Awesome's code points, in the private use area, where Inter has a few glyphs of its own.
+const ImWchar iconRanges[] = {ICON_MIN_FA, ICON_MAX_16_FA, 0};
+
 ImFont* addTextFont(const unsigned char* data, std::size_t size, float pixels)
 {
    ImGuiIO& io = ImGui::GetIO();
    ImFontConfig letters;
+   letters.GlyphExcludeRanges = iconRanges;
    letters.FontDataOwnedByAtlas = false;
    letters.OversampleH = 2;
    ImFont* font = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(data), static_cast<int>(size), pixels, &letters);
@@ -44,7 +50,6 @@ ImFont* addTextFont(const unsigned char* data, std::size_t size, float pixels)
    }
 
    // Icons merged into every text font, with a fixed advance so icon buttons line up.
-   static const ImWchar iconRanges[] = {ICON_MIN_FA, ICON_MAX_16_FA, 0};
    const float iconPixels = pixels * (iconSize / fontSize);
    ImFontConfig icons;
    icons.MergeMode = true;
@@ -55,6 +60,7 @@ ImFont* addTextFont(const unsigned char* data, std::size_t size, float pixels)
    io.Fonts->AddFontFromMemoryTTF(
       const_cast<unsigned char*>(iconSolidFont), static_cast<int>(iconSolidFont_size), iconPixels, &icons, iconRanges
    );
+   mergeFallbackLetters(pixels);
    return font;
 }
 
@@ -309,14 +315,15 @@ const Palette& colors()
    return inUse;
 }
 
-bool use(const Appearance& appearance, float displayScale, bool isSystemDark)
+void use(const Appearance& appearance, float displayScale, bool isSystemDark)
 {
    const bool dark = (appearance.theme == ThemeChoice::FollowSystem) ? isSystemDark : (appearance.theme == ThemeChoice::Dark);
    const float scale = displayScale * clampTextSize(appearance.textSize);
    const bool hasFonts = bold != nullptr;
-   if (hasFonts && (dark == isDarkInUse) && (scale == currentScale) && (appearance.accent == accentInUse))
+   const bool hasNewLetters = takeFallbackFontArrival();
+   if (hasFonts && !hasNewLetters && (dark == isDarkInUse) && (scale == currentScale) && (appearance.accent == accentInUse))
    {
-      return false;
+      return;
    }
    isDarkInUse = dark;
    accentInUse = appearance.accent;
@@ -328,10 +335,12 @@ bool use(const Appearance& appearance, float displayScale, bool isSystemDark)
       currentScale = scale;
       setSizes(style);
       style.ScaleAllSizes(scale);
+   }
+   if (isNewScale || hasNewLetters)
+   {
       loadFonts();
    }
    setColors(style, inUse);
-   return isNewScale;
 }
 
 float scale()

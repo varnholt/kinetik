@@ -101,11 +101,7 @@ void followAppearance(FrameLoop& loop)
    }
    loop.wasFocused = isFocused;
    loop.wasFollowingSystem = isFollowingSystem;
-   if (theme::use(appearance, loop.displayScale, loop.isSystemDark))
-   {
-      // made again from the new fonts by the next frame
-      ImGui_ImplOpenGL3_DestroyFontsTexture();
-   }
+   theme::use(appearance, loop.displayScale, loop.isSystemDark);
 }
 
 // One frame of the editor: input, panels, drawing. False once a snapshot run is done.

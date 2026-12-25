@@ -86,9 +86,9 @@ constexpr float iconSize = 13.5f;
 constexpr float titleFontSize = 22.0f;
 
 // Uses the appearance, on a display with the given scale (1.0 = 96 dpi). `isSystemDark` decides
-// "follow system". Call between frames: it rebuilds the fonts when the size changed, and then
-// returns true, so the font texture must be uploaded again.
-bool use(const Appearance& appearance, float displayScale, bool isSystemDark);
+// "follow system". Call between frames: it makes the fonts again when the size changed or new
+// letters arrived (see fallback_letters.h); the renderer uploads them by itself.
+void use(const Appearance& appearance, float displayScale, bool isSystemDark);
 
 // The scale `use` set: display scale times text size. Panels multiply their fixed sizes with it.
 float scale();
