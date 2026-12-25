@@ -63,6 +63,9 @@ void emptyState(const char* icon, const char* title, const char* hint = nullptr)
 // Text of the panel's dim colour, wrapped to the panel width.
 void hint(const char* text);
 
+// One line of text cut to maxWidth with "...", the whole text in a tooltip when it was cut.
+void textEllipsis(const char* text, float maxWidth);
+
 // A bold line of text over a group of settings.
 void heading(const char* text);
 
