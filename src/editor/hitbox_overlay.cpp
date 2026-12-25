@@ -6,6 +6,7 @@
 
 #include "core/hitboxes.h"
 #include "editor/editor.h"
+#include "editor/theme.h"
 
 namespace
 {
@@ -14,10 +15,8 @@ constexpr float cornerHitDistance = 8.0f;
 constexpr float edgeHitDistance = 6.0f;
 constexpr float outlineWidth = 1.5f;
 constexpr float selectedOutlineWidth = 2.0f;
+constexpr float hitboxFillShare = 0.18f;  // of the outline's opacity
 // Spine draws bounding boxes green; games' hitbox views mostly do too.
-const ImU32 outlineColor = IM_COL32(96, 240, 0, 200);
-const ImU32 fillColor = IM_COL32(96, 240, 0, 36);
-const ImU32 cornerColor = IM_COL32(220, 255, 200, 255);
 
 float distance(ImVec2 a, ImVec2 b)
 {
@@ -73,9 +72,13 @@ void HitboxOverlay::draw(Editor& editor, ImDrawList* draw, const StageMapping& s
          points.push_back(stage.toScreen(p));
       }
       const bool editable = isEditable(editor, hitbox);
-      draw->AddConcavePolyFilled(points.data(), static_cast<int>(points.size()), fillColor);
+      draw->AddConcavePolyFilled(points.data(), static_cast<int>(points.size()), theme::color(theme::colors().hitbox, hitboxFillShare));
       draw->AddPolyline(
-         points.data(), static_cast<int>(points.size()), outlineColor, ImDrawFlags_Closed, editable ? selectedOutlineWidth : outlineWidth
+         points.data(),
+         static_cast<int>(points.size()),
+         theme::color(theme::colors().hitbox),
+         ImDrawFlags_Closed,
+         editable ? selectedOutlineWidth : outlineWidth
       );
       if (!editable)
       {
@@ -83,8 +86,8 @@ void HitboxOverlay::draw(Editor& editor, ImDrawList* draw, const StageMapping& s
       }
       for (const ImVec2& p : points)
       {
-         draw->AddCircleFilled(p, cornerRadius, cornerColor);
-         draw->AddCircle(p, cornerRadius, outlineColor);
+         draw->AddCircleFilled(p, cornerRadius, theme::color(theme::colors().hitboxCorner));
+         draw->AddCircle(p, cornerRadius, theme::color(theme::colors().hitbox));
       }
    }
 }

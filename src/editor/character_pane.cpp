@@ -19,7 +19,7 @@ ImVec2 fitIntoPane(ImVec2 paneMin, ImVec2 paneSize, int width, int height, float
 void drawPaneBackground(ImVec2 min, ImVec2 size)
 {
    ImGui::GetWindowDrawList()->AddRectFilled(
-      min, {min.x + size.x, min.y + size.y}, theme::color(theme::appBackground), theme::px(paneRounding)
+      min, {min.x + size.x, min.y + size.y}, theme::color(theme::colors().appBackground), theme::px(paneRounding)
    );
 }
 

@@ -378,7 +378,7 @@ void PreviewPanel::drawStage(Editor& editor, const MixSetup& mix, float height)
    };
    const ImVec2 corner = ImGui::GetCursorScreenPos();
    ImDrawList* drawList = ImGui::GetWindowDrawList();
-   drawList->AddRectFilled(corner, {corner.x + available.x, corner.y + available.y}, theme::color(theme::raisedBackground));
+   drawList->AddRectFilled(corner, {corner.x + available.x, corner.y + available.y}, theme::color(theme::colors().raisedBackground));
    const ImVec2 imageCorner{corner.x + std::floor((available.x - size.x) / 2), corner.y + std::floor((available.y - size.y) / 2)};
    drawList->PushClipRect(corner, {corner.x + available.x, corner.y + available.y}, true);
    drawList->AddImage(shown.id(), imageCorner, {imageCorner.x + size.x, imageCorner.y + size.y}, uvMin, uvMax);

@@ -16,10 +16,6 @@ constexpr float pointRadius = 3.5f;
 constexpr float pointHitDistance = 8.0f;
 constexpr float wireWidth = 1.0f;
 constexpr float weightOpacity = 0.75f;
-const ImU32 wireColor = IM_COL32(120, 200, 255, 150);
-const ImU32 pointColor = IM_COL32(255, 255, 255, 255);
-const ImU32 hullPointColor = IM_COL32(120, 200, 255, 255);
-const ImU32 pointOutline = IM_COL32(20, 22, 28, 230);
 
 float distance(ImVec2 a, ImVec2 b)
 {
@@ -71,7 +67,7 @@ void drawWire(ImDrawList* draw, const Mesh& mesh, const std::vector<ImVec2>& poi
       const ImVec2 a = points[mesh.triangles[t]];
       const ImVec2 b = points[mesh.triangles[t + 1]];
       const ImVec2 c = points[mesh.triangles[t + 2]];
-      draw->AddTriangle(a, b, c, wireColor, theme::px(wireWidth));
+      draw->AddTriangle(a, b, c, theme::color(theme::colors().meshWire), theme::px(wireWidth));
    }
 }
 }  // namespace
@@ -139,11 +135,16 @@ void MeshTools::draw(Editor& editor, const StageView& stage, ImDrawList* draw) c
       const bool isHovered =
          (i == _dragPoint) || ((_dragPoint < 0) && (distance(points[i], ImGui::GetMousePos()) < theme::px(pointHitDistance)));
       const float radius = theme::px(isHovered ? pointRadius + 1.5f : pointRadius);
-      draw->AddCircleFilled(points[i], radius + 1, pointOutline);
-      draw->AddCircleFilled(points[i], radius, (i < mesh->hullLength) ? hullPointColor : pointColor);
+      draw->AddCircleFilled(points[i], radius + 1, theme::color(theme::colors().pointOutline));
+      draw->AddCircleFilled(
+         points[i],
+         radius,
+         (i < mesh->hullLength) ? theme::color(theme::colors().meshWire, 1.0f / theme::colors().meshWire.w)
+                                : theme::color(theme::colors().meshPoint)
+      );
       if (isSelected(selected, i))
       {
-         draw->AddCircle(points[i], radius + theme::px(3), theme::color(theme::accent), 0, theme::px(2));
+         draw->AddCircle(points[i], radius + theme::px(3), theme::color(theme::colors().accent), 0, theme::px(2));
       }
    }
 }
@@ -165,7 +166,7 @@ void MeshTools::drawWeights(Editor& editor, const StageView& stage, ImDrawList* 
       draw->PrimWriteIdx(static_cast<ImDrawIdx>(first + index));
    }
    drawWire(draw, mesh, points);
-   const ImU32 brushColor = theme::color(theme::text, 0.8f);
+   const ImU32 brushColor = theme::color(theme::colors().text, 0.8f);
    draw->AddCircle(ImGui::GetMousePos(), theme::px(editor.meshSettings.brushRadius), brushColor, 0, theme::px(1.5f));
 }
 

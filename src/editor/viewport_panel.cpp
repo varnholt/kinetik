@@ -22,15 +22,8 @@ constexpr double rotateSnapDegrees = 5.0;
 constexpr double nudgeRotateDegrees = 5.0;
 constexpr int chainLength = 2;
 constexpr int longChainLength = 3;
-const ImU32 boneColor = IM_COL32(120, 200, 255, 200);
-const ImU32 selectedColor = IM_COL32(255, 220, 80, 255);
-const ImU32 hoverColor = IM_COL32(255, 255, 255, 255);
-const ImU32 ikColor = IM_COL32(255, 110, 40, 230);
-const ImU32 gridColor = IM_COL32(255, 255, 255, 22);
-const ImU32 cellColor = IM_COL32(255, 255, 255, 40);
-const ImU32 canvasBackground = IM_COL32(37, 39, 46, 255);
-constexpr ImVec4 stageBackground{0.075f, 0.078f, 0.090f, 1.0f};
-constexpr ImVec4 overlayBackground{0.118f, 0.122f, 0.137f, 0.92f};
+constexpr float gridAlpha = 0.086f;
+constexpr float cellAlpha = 0.157f;
 constexpr float overlayMargin = 10.0f;
 constexpr float overlaySpacing = 2.0f;
 constexpr float overlayPadding = 3.0f;
@@ -51,7 +44,7 @@ constexpr int maxOnionFrames = 4;
 
 ImU32 overlayBackground32()
 {
-   return ImGui::ColorConvertFloat4ToU32(overlayBackground);
+   return ImGui::ColorConvertFloat4ToU32(theme::colors().floatingBackground);
 }
 
 float distanceToSegment(ImVec2 p, ImVec2 a, ImVec2 b)
@@ -96,7 +89,7 @@ Vec2 ViewportPanel::partDropPoint() const
 void ViewportPanel::draw(Editor& editor)
 {
    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
-   ImGui::PushStyleColor(ImGuiCol_WindowBg, stageBackground);
+   ImGui::PushStyleColor(ImGuiCol_WindowBg, theme::colors().stageBackground);
    ImGui::Begin(windowName, nullptr, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
    ImGui::PopStyleColor();
    ImGui::PopStyleVar();
@@ -165,7 +158,7 @@ void ViewportPanel::fitWhenNeeded(Editor& editor, ImVec2 available, ImVec2 size)
 void ViewportPanel::drawCanvas(Editor& editor, ImDrawList* draw, ImVec2 size)
 {
    const ImVec2 canvasMax{_canvasOrigin.x + size.x * _zoom, _canvasOrigin.y + size.y * _zoom};
-   draw->AddRectFilled(_canvasOrigin, canvasMax, canvasBackground);
+   draw->AddRectFilled(_canvasOrigin, canvasMax, theme::color(theme::colors().canvasBackground));
    if (editor.view.onion.enabled && (editor.animation() != nullptr))
    {
       drawOnionSkins(editor, draw, canvasMax);
@@ -185,7 +178,7 @@ void ViewportPanel::drawCanvas(Editor& editor, ImDrawList* draw, ImVec2 size)
    }
    if (editor.view.showCell)
    {
-      draw->AddRect(_canvasOrigin, canvasMax, cellColor);
+      draw->AddRect(_canvasOrigin, canvasMax, theme::color(theme::colors().contrast, cellAlpha));
    }
 }
 
@@ -193,19 +186,33 @@ void ViewportPanel::drawCanvas(Editor& editor, ImDrawList* draw, ImVec2 size)
 void ViewportPanel::drawOnionSkins(Editor& editor, ImDrawList* draw, ImVec2 canvasMax)
 {
    const int count = editor.animation()->frameCount;
-   const int alpha = static_cast<int>(editor.view.onion.opacity * 255);
+   const float opacity = editor.view.onion.opacity;
    for (int distance = editor.view.onion.before; distance >= 1; --distance)
    {
       if (RenderedFrame* earlier = editor.cachedFrame(wrapFrame(editor.frame() - distance, count)))
       {
-         draw->AddImage(earlier->largeTexture.id(), _canvasOrigin, canvasMax, {0, 0}, {1, 1}, theme::onionBeforeTint(alpha / distance));
+         draw->AddImage(
+            earlier->largeTexture.id(),
+            _canvasOrigin,
+            canvasMax,
+            {0, 0},
+            {1, 1},
+            theme::color(theme::colors().onionBefore, opacity / static_cast<float>(distance))
+         );
       }
    }
    for (int distance = editor.view.onion.after; distance >= 1; --distance)
    {
       if (RenderedFrame* later = editor.cachedFrame(wrapFrame(editor.frame() + distance, count)))
       {
-         draw->AddImage(later->largeTexture.id(), _canvasOrigin, canvasMax, {0, 0}, {1, 1}, theme::onionAfterTint(alpha / distance));
+         draw->AddImage(
+            later->largeTexture.id(),
+            _canvasOrigin,
+            canvasMax,
+            {0, 0},
+            {1, 1},
+            theme::color(theme::colors().onionAfter, opacity / static_cast<float>(distance))
+         );
       }
    }
 }
@@ -239,11 +246,11 @@ void ViewportPanel::drawPixelGrid(Editor& editor, ImDrawList* draw, ImVec2 canva
    }
    for (float x = _canvasOrigin.x; x <= canvasMax.x; x += gridStep)
    {
-      draw->AddLine({x, _canvasOrigin.y}, {x, canvasMax.y}, gridColor);
+      draw->AddLine({x, _canvasOrigin.y}, {x, canvasMax.y}, theme::color(theme::colors().contrast, gridAlpha));
    }
    for (float y = _canvasOrigin.y; y <= canvasMax.y; y += gridStep)
    {
-      draw->AddLine({_canvasOrigin.x, y}, {canvasMax.x, y}, gridColor);
+      draw->AddLine({_canvasOrigin.x, y}, {canvasMax.x, y}, theme::color(theme::colors().contrast, gridAlpha));
    }
 }
 
@@ -253,7 +260,7 @@ void ViewportPanel::beginOverlayBox(const char* id)
    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {theme::px(overlaySpacing), 0});
    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, theme::px(overlayRounding));
    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {theme::px(overlayPadding), theme::px(overlayPadding)});
-   ImGui::PushStyleColor(ImGuiCol_ChildBg, overlayBackground);
+   ImGui::PushStyleColor(ImGuiCol_ChildBg, theme::colors().floatingBackground);
    ImGui::BeginChild(
       id,
       {0, 0},
@@ -281,8 +288,8 @@ void ViewportPanel::drawViewToggles(Editor& editor, ImVec2 areaMin)
    }
    ImGui::SameLine();
    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {theme::px(2), ImGui::GetStyle().FramePadding.y});
-   ImGui::PushStyleColor(ImGuiCol_Button, {0, 0, 0, 0});
-   ImGui::PushStyleColor(ImGuiCol_Text, theme::textDim);
+   ImGui::PushStyleColor(ImGuiCol_Button, theme::transparent);
+   ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().textDim);
    if (ImGui::Button(ICON_FA_CARET_DOWN, {theme::px(14), ImGui::GetFrameHeight()}))
    {
       ImGui::OpenPopup("onion settings");
@@ -370,8 +377,8 @@ void ViewportPanel::drawZoomControls(ImVec2 areaMax)
       {areaMax.x - margin - width, areaMax.y - margin - ImGui::GetFrameHeight() - theme::px(overlayPadding * 2) - overlayBorders}
    );
    beginOverlayBox("zoom");
-   ImGui::PushStyleColor(ImGuiCol_Button, {0, 0, 0, 0});
-   ImGui::PushStyleColor(ImGuiCol_Text, theme::textDim);
+   ImGui::PushStyleColor(ImGuiCol_Button, theme::transparent);
+   ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().textDim);
    if (ImGui::Button(label.c_str(), {labelWidth, 0}))
    {
       requestFit();
@@ -390,26 +397,26 @@ void ViewportPanel::drawStateBadge(Editor& editor, ImVec2 areaMin, ImVec2 areaMa
 {
    // Says what a drag on the stage will change, where the user is looking.
    const char* text = nullptr;
-   ImVec4 color = theme::textDim;
+   ImVec4 color = theme::colors().textDim;
    if (editor.isRigMode())
    {
       text = ICON_FA_PERSON_RAYS "  Rig mode: build the character";
-      color = theme::accentHovered;
+      color = theme::colors().accentHovered;
    }
    else if (editor.animation() == nullptr)
    {
       text = ICON_FA_PERSON "  Setup pose: changes move the rig itself";
-      color = theme::warning;
+      color = theme::colors().warning;
    }
    else if (editor.hasUnkeyedChanges())
    {
       text = ICON_FA_TRIANGLE_EXCLAMATION "  Unkeyed changes: press K to key them";
-      color = theme::warning;
+      color = theme::colors().warning;
    }
    else if (editor.isAutoKeyOn)
    {
       text = ICON_FA_CIRCLE "  Auto key";
-      color = theme::record;
+      color = theme::colors().record;
    }
    if (text == nullptr)
    {
@@ -454,12 +461,20 @@ void ViewportPanel::drawBones(Editor& editor, ImDrawList* draw)
    for (size_t i = 0; i < rig.bones.size(); ++i)
    {
       const int bone = static_cast<int>(i);
-      const ImU32 color = (bone == selected) ? selectedColor : (bone == _hoverBone) ? hoverColor : boneColor;
+      const ImU32 color = (bone == selected)     ? theme::color(theme::colors().selection)
+                          : (bone == _hoverBone) ? theme::color(theme::colors().hover)
+                                                 : theme::color(theme::colors().bone);
       const ImVec2 origin = toScreen(world.origin(bone));
       if (rig.isIkTarget(bone))
       {
-         draw->AddCircle(origin, handleRadius, (bone == selected) ? selectedColor : ikColor, 0, ikHandleWidth);
-         draw->AddCircleFilled(origin, ikHandleDotRadius, ikColor);
+         draw->AddCircle(
+            origin,
+            handleRadius,
+            (bone == selected) ? theme::color(theme::colors().selection) : theme::color(theme::colors().ikTarget),
+            0,
+            ikHandleWidth
+         );
+         draw->AddCircleFilled(origin, ikHandleDotRadius, theme::color(theme::colors().ikTarget));
          continue;
       }
       if (rig.bones[i].length <= 0)
