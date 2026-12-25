@@ -114,6 +114,7 @@ add_library(
     src/core/animation.h
     src/core/animation_mixer.cpp
     src/core/animation_mixer.h
+    src/core/background_job.h
     src/core/bone_transform.cpp
     src/core/bone_transform.h
     src/core/clipping.cpp

@@ -33,8 +33,7 @@ void scaleTrack(BodyTrack& track, double factor)
 }
 }  // namespace
 
-std::expected<TrackedClip, std::string>
-trackVideo(const std::filesystem::path& path, FingerTracking fingers, TrackingProgress& progress, const std::atomic<bool>& isCancelled)
+std::expected<TrackedClip, std::string> trackVideo(const std::filesystem::path& path, FingerTracking fingers, JobProgress& progress)
 {
    auto detector = createPoseDetector(fingers);
    if (!detector)
@@ -48,13 +47,13 @@ trackVideo(const std::filesystem::path& path, FingerTracking fingers, TrackingPr
    }
    const VideoInfo& info = (*reader)->info();
    const int frameLimit = static_cast<int>(std::ceil(longestTrackedSeconds * info.framesPerSecond));
-   progress.framesExpected = std::min(frameLimit, static_cast<int>(std::lround(info.durationSeconds * info.framesPerSecond)));
+   progress.total = std::min(frameLimit, static_cast<int>(std::lround(info.durationSeconds * info.framesPerSecond)));
 
    TrackedClip clip;
    clip.track.framesPerSecond = info.framesPerSecond;
    try
    {
-      while (!isCancelled && (static_cast<int>(clip.track.frames.size()) < frameLimit))
+      while (!progress.isCancelled && (static_cast<int>(clip.track.frames.size()) < frameLimit))
       {
          const auto frame = (*reader)->nextFrame();
          if (!frame)
@@ -63,16 +62,16 @@ trackVideo(const std::filesystem::path& path, FingerTracking fingers, TrackingPr
          }
          clip.track.frames.push_back((*detector)->detect(*frame));
          clip.frames.push_back(shownFrame(*frame));
-         progress.framesDone = static_cast<int>(clip.track.frames.size());
+         progress.done = static_cast<int>(clip.track.frames.size());
       }
    }
    catch (const std::exception& error)
    {
       return std::unexpected(std::string("Tracking stopped: ") + error.what());
    }
-   if (isCancelled)
+   if (progress.isCancelled)
    {
-      return std::unexpected("Cancelled");
+      return std::unexpected("Tracking cancelled");
    }
    if (clip.track.frames.empty())
    {

@@ -238,8 +238,7 @@ void MotionFromVideoDialog::drawSource(Editor& editor)
       ImGui::SameLine();
       if (ImGui::Button("Cancel##tracking", {theme::px(buttonWidth), 0}))
       {
-         _job->cancel();
-         _message = "Tracking cancelled";
+         _job->cancel();  // the job then hands back "Tracking cancelled"
       }
    }
    else if (!_message.empty())
