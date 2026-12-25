@@ -15,6 +15,7 @@
 
 #include "editor/editor.h"
 #include "editor/snapshot.h"
+#include "editor/system_theme.h"
 #include "editor/theme.h"
 #include "editor/window_icon.h"
 #include "io/utf8_path.h"
@@ -79,7 +80,32 @@ struct FrameLoop
    int snapshotFrame = 0;
    int frame = 0;
    std::string title;
+   float displayScale = 1.0f;
+   bool isSystemDark = true;
+   bool wasFocused = false;
+   bool wasFollowingSystem = false;
 };
+
+// Applies the look the artist chose, between frames. The system's dark or light setting is read
+// when "follow system" is picked and whenever the window comes back to the front, which is where
+// someone who just changed it returns.
+void followAppearance(FrameLoop& loop)
+{
+   const Appearance& appearance = loop.editor.appearance();
+   const bool isFocused = glfwGetWindowAttrib(loop.window, GLFW_FOCUSED) != 0;
+   const bool isFollowingSystem = appearance.theme == ThemeChoice::FollowSystem;
+   if (isFollowingSystem && (!loop.wasFollowingSystem || (isFocused && !loop.wasFocused)))
+   {
+      loop.isSystemDark = isSystemThemeDark();
+   }
+   loop.wasFocused = isFocused;
+   loop.wasFollowingSystem = isFollowingSystem;
+   if (theme::use(appearance, loop.displayScale, loop.isSystemDark))
+   {
+      // made again from the new fonts by the next frame
+      ImGui_ImplOpenGL3_DestroyFontsTexture();
+   }
+}
 
 // One frame of the editor: input, panels, drawing. False once a snapshot run is done.
 bool runFrame(FrameLoop& loop)
@@ -89,6 +115,7 @@ bool runFrame(FrameLoop& loop)
    GLFWwindow* window = loop.window;
    bool isRunning = true;
    glfwPollEvents();
+   followAppearance(loop);
    ImGui_ImplOpenGL3_NewFrame();
    ImGui_ImplGlfw_NewFrame();
    if (snapshot.isActive())
@@ -107,7 +134,7 @@ bool runFrame(FrameLoop& loop)
    int height = 0;
    glfwGetFramebufferSize(window, &width, &height);
    glViewport(0, 0, width, height);
-   const ImVec4 clear = theme::appBackground;
+   const ImVec4 clear = theme::colors().appBackground;
    glClearColor(clear.x, clear.y, clear.z, 1.0f);
    glClear(GL_COLOR_BUFFER_BIT);
    ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
@@ -179,7 +206,6 @@ int main(int argc, char** argv)
       // Drawn into the window, so the recording shows where the scripted mouse acts.
       io.MouseDrawCursor = snapshot.isRecording();
    }
-   theme::apply(displayScale(window));
    ImGui_ImplGlfw_InitForOpenGL(window, true);
    ImGui_ImplOpenGL3_Init(opengl::shaderVersion);
 
@@ -218,6 +244,7 @@ int main(int argc, char** argv)
    // The browser calls one frame at a time from its animation callback and keeps the page until it
    // is closed: the call below does not return, so the frames' state must outlive main.
    static FrameLoop loop{*editorOwner.release(), std::move(snapshot), window, snapshotFrame};
+   loop.displayScale = displayScale(window);
    emscripten_set_main_loop_arg(
       [](void* state)
       {
@@ -231,6 +258,7 @@ int main(int argc, char** argv)
    );
 #else
    FrameLoop loop{editor, std::move(snapshot), window, snapshotFrame};
+   loop.displayScale = displayScale(window);
    while (!glfwWindowShouldClose(window))
    {
       if (!runFrame(loop))

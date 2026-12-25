@@ -264,7 +264,7 @@ void ActOutPanel::drawWindow(Editor& editor)
    }
    if (isActive())
    {
-      ImGui::TextColored(theme::record, ICON_FA_CIRCLE " %s", isRecording() ? "Recording" : "Get ready");
+      ImGui::TextColored(theme::colors().record, ICON_FA_CIRCLE " %s", isRecording() ? "Recording" : "Get ready");
       ui::hint(
          (_performer == Performer::Camera)
             ? "Move in front of the camera while it plays. Each loop records the parts that follow you; the rest keeps playing."
@@ -335,7 +335,7 @@ void ActOutPanel::drawStageOverlay(ImDrawList* draw, const StageMapping& stage) 
    }
    const ImVec2 min = draw->GetClipRectMin();
    const ImVec2 max = draw->GetClipRectMax();
-   const ImU32 red = theme::color(theme::record);
+   const ImU32 red = theme::color(theme::colors().record);
    const float inset = theme::px(stageFrameThickness) * 0.5f;
    draw->AddRect({min.x + inset, min.y + inset}, {max.x - inset, max.y - inset}, red, 0, 0, theme::px(stageFrameThickness));
    const ImVec2 indicator{min.x + theme::px(indicatorMargin), max.y - theme::px(indicatorMargin)};

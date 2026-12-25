@@ -105,7 +105,7 @@ void ExportDialog::draw(Editor& editor)
    {
       return;
    }
-   ImGui::PushStyleColor(ImGuiCol_Text, theme::textDim);
+   ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().textDim);
    ImGui::TextUnformatted("Writes the ticked animations with the settings below. The settings are saved with the project.");
    ImGui::PopStyleColor();
    ImGui::Spacing();
@@ -138,7 +138,7 @@ void ExportDialog::drawDestination(Editor& editor)
    ui::property("Engine texture", "The texture path written into the engine's animation JSON. Empty: the sheet image's name.");
    ui::inputText("##texture", e.engineTexture);
    ui::property("");
-   ImGui::PushStyleColor(ImGuiCol_Text, theme::textFaint);
+   ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().textFaint);
    const std::string resolved = editor.project().resolve(e.folder).string();
    ImGui::TextWrapped("%s", resolved.c_str());
    ImGui::PopStyleColor();
@@ -354,7 +354,7 @@ void ExportDialog::drawVideoFormat(ExportSettings& e)
    }
    if (!*_hasFfmpeg)
    {
-      ImGui::PushStyleColor(ImGuiCol_Text, theme::warning);
+      ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().warning);
       ImGui::TextWrapped("FFmpeg is not installed: the videos become animated PNGs. Install FFmpeg (free, ffmpeg.org) for MP4 and WebM.");
       ImGui::PopStyleColor();
    }
@@ -478,7 +478,7 @@ void ExportDialog::drawSkinChoice(Editor& editor)
       const int skin = editor.shownSkin();
       const std::filesystem::path folder = std::filesystem::relative(skinExportFolder(project, skin), project.projectFile().parent_path());
       const std::string shown = "Exports only the skin shown, " + rig.skinName(skin) + ", into " + folder.generic_string();
-      ImGui::PushStyleColor(ImGuiCol_Text, theme::textFaint);
+      ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().textFaint);
       ImGui::TextWrapped("%s", shown.c_str());
       ImGui::PopStyleColor();
    }
@@ -488,20 +488,20 @@ void ExportDialog::drawResult(Editor& editor)
 {
    if (!_lastError.empty())
    {
-      ImGui::PushStyleColor(ImGuiCol_Text, theme::danger);
+      ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().danger);
       ImGui::TextWrapped(ICON_FA_TRIANGLE_EXCLAMATION "  %s", _lastError.c_str());
       ImGui::PopStyleColor();
       return;
    }
    if (!_lastNote.empty())
    {
-      ImGui::PushStyleColor(ImGuiCol_Text, theme::warning);
+      ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().warning);
       ImGui::TextWrapped(ICON_FA_CIRCLE_INFO "  %s", _lastNote.c_str());
       ImGui::PopStyleColor();
    }
    if (_written >= 0)
    {
-      ImGui::PushStyleColor(ImGuiCol_Text, theme::success);
+      ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().success);
       ImGui::TextWrapped(ICON_FA_CIRCLE_CHECK "  Exported %d files.", _written);
       ImGui::PopStyleColor();
       if (canShowFolder())

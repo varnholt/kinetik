@@ -38,21 +38,21 @@ const ImVec4& channelColor(CurveChannel channel)
    switch (channel)
    {
       case CurveChannel::Rotate:
-         return theme::accent;
+         return theme::colors().accent;
       case CurveChannel::TranslateX:
-         return theme::danger;
+         return theme::colors().danger;
       case CurveChannel::TranslateY:
-         return theme::success;
+         return theme::colors().success;
       case CurveChannel::ScaleX:
-         return theme::warning;
+         return theme::colors().warning;
       case CurveChannel::ScaleY:
-         return theme::text;
+         return theme::colors().text;
       case CurveChannel::ShearX:
-         return theme::key;
+         return theme::colors().key;
       case CurveChannel::ShearY:
-         return theme::textDim;
+         return theme::colors().textDim;
    }
-   return theme::text;
+   return theme::colors().text;
 }
 
 CurvePanel::ValueUnit unitOf(CurveChannel channel)
@@ -134,8 +134,10 @@ void drawReadout(const std::string& text)
    const ImVec2 at{ImGui::GetMousePos().x + theme::px(14), ImGui::GetMousePos().y - theme::px(18)};
    const ImVec2 size = ImGui::CalcTextSize(text.c_str());
    const float pad = theme::px(3);
-   draw->AddRectFilled({at.x - pad, at.y - pad}, {at.x + size.x + pad, at.y + size.y + pad}, theme::color(theme::raisedBackground), pad);
-   draw->AddText(at, theme::color(theme::text), text.c_str());
+   draw->AddRectFilled(
+      {at.x - pad, at.y - pad}, {at.x + size.x + pad, at.y + size.y + pad}, theme::color(theme::colors().raisedBackground), pad
+   );
+   draw->AddText(at, theme::color(theme::colors().text), text.c_str());
 }
 }  // namespace
 
@@ -242,7 +244,7 @@ void CurvePanel::drawToolbar(const Animation& a)
       frameAll();
    }
    ImGui::SameLine();
-   ImGui::PushStyleColor(ImGuiCol_Text, theme::textDim);
+   ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().textDim);
    ui::iconButton(
       ICON_FA_CIRCLE_QUESTION,
       "Each line is one value of a bone over time.\n"
@@ -256,7 +258,7 @@ void CurvePanel::drawToolbar(const Animation& a)
    ImGui::PopStyleColor();
    ImGui::SameLine();
    ImGui::AlignTextToFramePadding();
-   ImGui::TextColored(theme::textFaint, "%s, %d frames", a.name.c_str(), a.frameCount);
+   ImGui::TextColored(theme::colors().textFaint, "%s, %d frames", a.name.c_str(), a.frameCount);
 }
 
 void CurvePanel::drawChannelList(Editor& editor, Animation& a)
@@ -274,7 +276,7 @@ void CurvePanel::drawChannelList(Editor& editor, Animation& a)
          const bool hasLinkButton =
             (channel == CurveChannel::TranslateY) || (channel == CurveChannel::ScaleY) || (channel == CurveChannel::ShearY);
          const float buttonWidth = hasLinkButton ? ImGui::GetFrameHeight() : 0.0f;
-         ImGui::PushStyleColor(ImGuiCol_Text, isActive ? theme::text : theme::textDim);
+         ImGui::PushStyleColor(ImGuiCol_Text, isActive ? theme::colors().text : theme::colors().textDim);
          const std::string label = std::string(channelLabelIndent) + curveChannelLabel(channel);
          if (ImGui::Selectable(label.c_str(), isActive, ImGuiSelectableFlags_None, {ImGui::GetContentRegionAvail().x - buttonWidth, 0}))
          {
@@ -306,7 +308,7 @@ void CurvePanel::drawBoneHeader(Editor& editor, int bone)
 {
    const bool isPinned = std::ranges::find(_pinnedBones, bone) != _pinnedBones.end();
    ImGui::AlignTextToFramePadding();
-   ImGui::TextColored((bone == _activeBone) ? theme::text : theme::textDim, "%s", editor.rig().bones[bone].name.c_str());
+   ImGui::TextColored((bone == _activeBone) ? theme::colors().text : theme::colors().textDim, "%s", editor.rig().bones[bone].name.c_str());
    ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::GetFrameHeight());
    const char* tip = isPinned ? "Pinned: stays in the Graph while other bones are selected. Click to unpin."
                               : "Pin: keep this bone's curves in the Graph while you select other bones";
@@ -328,7 +330,7 @@ void CurvePanel::drawLinkButton(Editor& editor, BoneTimelines& timelines, CurveC
    const bool isLinked = areAxesLinked(timelines, channel);
    const char* tip = isLinked ? "Y follows X's easing. Click to shape Y on its own."
                               : "Y has its own easing. Click to make it follow X again (Y's own shapes are dropped).";
-   ImGui::PushStyleColor(ImGuiCol_Text, isLinked ? theme::textFaint : theme::accent);
+   ImGui::PushStyleColor(ImGuiCol_Text, isLinked ? theme::colors().textFaint : theme::colors().accent);
    if (ui::iconButton(isLinked ? ICON_FA_LINK : ICON_FA_LINK_SLASH, tip))
    {
       editor.edit(isLinked ? "unlink x and y easing" : "link x and y easing", [&] { setAxesLinked(timelines, channel, !isLinked); });
@@ -478,21 +480,21 @@ void CurvePanel::drawGraph(Editor& editor, Animation& a)
 void CurvePanel::drawGrid(Editor& editor, const Animation& a, const GraphView& view) const
 {
    ImDrawList* draw = ImGui::GetWindowDrawList();
-   draw->AddRectFilled(view.min, view.max, theme::color(theme::appBackground));
+   draw->AddRectFilled(view.min, view.max, theme::color(theme::colors().appBackground));
    for (int f = 0; f <= a.frameCount; ++f)
    {
       const float x = view.x(f);
       const bool isLabeled = (f % gridLabelEvery) == 0;
-      draw->AddLine({x, view.min.y}, {x, view.max.y}, IM_COL32(255, 255, 255, isLabeled ? 14 : 6));
+      draw->AddLine({x, view.min.y}, {x, view.max.y}, theme::color(theme::colors().contrast, isLabeled ? 0.055f : 0.024f));
       if (isLabeled || (f == a.frameCount))
       {
-         draw->AddText({x + theme::px(3), view.min.y + theme::px(2)}, theme::color(theme::textFaint), std::to_string(f).c_str());
+         draw->AddText({x + theme::px(3), view.min.y + theme::px(2)}, theme::color(theme::colors().textFaint), std::to_string(f).c_str());
       }
    }
    // The loop end is never shown: the cycle blends into it.
-   draw->AddRectFilled({view.x(a.frameCount), view.min.y}, view.max, IM_COL32(0, 0, 0, 60));
+   draw->AddRectFilled({view.x(a.frameCount), view.min.y}, view.max, theme::color(theme::colors().shadow, 0.235f));
    const float frameX = view.x(editor.frame());
-   draw->AddLine({frameX, view.min.y}, {frameX, view.max.y}, theme::color(theme::accent, 0.8f), 1.5f);
+   draw->AddLine({frameX, view.min.y}, {frameX, view.max.y}, theme::color(theme::colors().accent, 0.8f), 1.5f);
 }
 
 // The edited channel's rest line, and the values at the right edge near the top (below the
@@ -501,14 +503,14 @@ void CurvePanel::drawValueLabels(const GraphView& view, const ValueRange& range)
 {
    ImDrawList* draw = ImGui::GetWindowDrawList();
    const float restY = range.y(view, restValue(unitOf(_activeChannel)));
-   draw->AddLine({view.min.x, restY}, {view.max.x, restY}, IM_COL32(255, 255, 255, 18));
+   draw->AddLine({view.min.x, restY}, {view.max.x, restY}, theme::color(theme::colors().contrast, 0.07f));
    const float right = view.max.x - theme::px(4);
    const float lineHeight = ImGui::GetTextLineHeight();
    for (const float centerY : {view.min.y + lineHeight * 1.5f, view.max.y - lineHeight})
    {
       const std::string text = formatValue(range.valueAt(view, centerY));
       draw->AddText(
-         {right - ImGui::CalcTextSize(text.c_str()).x, centerY - lineHeight * 0.5f}, theme::color(theme::textFaint), text.c_str()
+         {right - ImGui::CalcTextSize(text.c_str()).x, centerY - lineHeight * 0.5f}, theme::color(theme::colors().textFaint), text.c_str()
       );
    }
 }
@@ -547,11 +549,11 @@ void CurvePanel::drawKeys(
 ) const
 {
    ImDrawList* draw = ImGui::GetWindowDrawList();
-   const ImU32 color = isActive ? theme::color(theme::key) : theme::color(channelColor(channel), dimCurveAlpha);
+   const ImU32 color = isActive ? theme::color(theme::colors().key) : theme::color(channelColor(channel), dimCurveAlpha);
    for (const ChannelKey& key : channelKeys(timelines, channel))
    {
       const ImVec2 c{view.x(key.frame), range.y(view, key.value)};
-      draw->AddCircleFilled(c, theme::px(keyRadius) + 1, IM_COL32(0, 0, 0, 160));
+      draw->AddCircleFilled(c, theme::px(keyRadius) + 1, theme::color(theme::colors().shadow, 0.63f));
       draw->AddCircleFilled(c, theme::px(keyRadius), color);
    }
 }
@@ -584,7 +586,7 @@ void CurvePanel::drawHandles(Editor& editor, BoneTimelines& timelines, const Gra
          const ImVec2 a{view.x(anchor.frame), range.y(view, anchor.value)};
          const bool isNear = (std::abs(mouse.x - p.x) <= grab) && (std::abs(mouse.y - p.y) <= grab);
          const bool isDragged = (dragged != nullptr) && (dragged->keyIndex == i) && (dragged->handle == h);
-         const ImU32 color = theme::color((isNear || isDragged) ? theme::accentHovered : theme::textDim);
+         const ImU32 color = theme::color((isNear || isDragged) ? theme::colors().accentHovered : theme::colors().textDim);
          draw->AddLine(a, p, color);
          draw->AddCircleFilled(p, theme::px(handleRadius), color);
          if (canGrab && isNear)
