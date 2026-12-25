@@ -8,6 +8,7 @@
 #include <set>
 #include <utility>
 
+#include "io/file_kinds.h"
 #include "io/zip_archive.h"
 
 namespace
@@ -163,7 +164,7 @@ void handOver(int id)
    for (const std::filesystem::path& upload : uploaded)
    {
       const std::filesystem::path file = folder / upload.filename();
-      if (file.extension() == zipExtension)
+      if (hasFileKind(file, {zipExtension}))
       {
          if (const auto unpacked = extractZip(file, folder))
          {
