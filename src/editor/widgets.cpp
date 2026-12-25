@@ -320,7 +320,7 @@ void textEllipsis(const char* text, float maxWidth)
    {
       return;
    }
-   ImGui::RenderTextEllipsis(ImGui::GetWindowDrawList(), min, max, max.x, max.x, text, nullptr, &size);
+   ImGui::RenderTextEllipsis(ImGui::GetWindowDrawList(), min, max, max.x, text, nullptr, &size);
    if (ImGui::IsItemHovered())
    {
       tooltip(text);
