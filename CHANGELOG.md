@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.3.0
 
 - File names in Greek, Cyrillic and Japanese show as themselves instead of `???`, in the status bar, the recent files and everywhere else the editor writes text. Greek and Cyrillic come from Inter, which already had them; Japanese comes from a bundled subset of Noto Sans JP (SIL Open Font License, about 6,900 kana and kanji). The browser page downloads that font (1.3 MB) only the first time it has a Japanese letter to show, so the page itself is no bigger. The editor now uses Dear ImGui 1.92, which draws each letter the first time it is needed instead of all of them at start-up.
 - The recent files are kept in the settings file (`kinetik_settings.json`) with the other settings, instead of a list of their own. The list of an earlier version is taken over the first time. In the browser page they are now in the browser's storage with the other settings.
