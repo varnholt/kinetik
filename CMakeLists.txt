@@ -65,8 +65,8 @@ FetchContent_Declare(
 
 # Editor fonts: Inter (SIL OFL 1.1) for text, Font Awesome 6 Free Solid (SIL OFL 1.1) for icons,
 # IconFontCppHeaders (zlib) for the icon code point names. The font files are embedded into the
-# editor, so it runs without them when copied elsewhere. The single files have a second address
-# (the same files through the jsDelivr mirror, same hash), tried when GitHub does not answer.
+# editor, so it runs without them when copied elsewhere. The single files have a second address (the
+# same files through the jsDelivr mirror, same hash), tried when GitHub does not answer.
 FetchContent_Declare(
     inter_font
     URL https://github.com/rsms/inter/releases/download/v4.1/Inter-4.1.zip
