@@ -97,7 +97,10 @@ void AgentTools::addMotionTools()
            {"name", stringProperty("Optional: the new animation's name; default the video's file name")},
            {"fps", numberProperty("Optional: frames per second of the animation; default that of the shown animation, else 12")},
            {"detail", numberProperty("Optional: 0 keeps only the big moves (few keys), 1 every nuance (many keys); default 0.4")},
-           {"loop", booleanProperty("Optional: find one cycle of the move (a walk, a run) and loop it; default false")},
+           {"loop",
+            booleanProperty(
+               "Optional: find one cycle of the move (a walk, a run) and loop it, from where the person sets off; default false"
+            )},
            {"facing", stringProperty("Optional: auto (turns the person the way the character faces, default), as_filmed or mirrored")},
            {"keep_travel", booleanProperty("Optional: the hips follow the person across the picture; default false, in place")},
            {"start_seconds", numberProperty("Optional: where in the video the move starts")},
@@ -136,8 +139,13 @@ void AgentTools::addMotionTools()
          if (isLoop)
          {
             const LoopMatch match = findLoop(track, settings.startSeconds, settings.endSeconds);
+            settings.startSeconds = match.startSeconds;
             settings.endSeconds = match.endSeconds;
-            loop = {{"cycle_seconds", readable(match.endSeconds - settings.startSeconds)}, {"clean", isCleanLoop(match)}};
+            loop = {
+               {"start_seconds", readable(match.startSeconds)},
+               {"cycle_seconds", readable(match.endSeconds - match.startSeconds)},
+               {"clean", isCleanLoop(match)}
+            };
          }
 
          BakeSettings bake;

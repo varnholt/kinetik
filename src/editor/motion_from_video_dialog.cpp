@@ -702,13 +702,25 @@ void MotionFromVideoDialog::bakeIfChanged(Editor& editor)
 void MotionFromVideoDialog::findLoopEnd()
 {
    const LoopMatch match = findLoop(_clip->track, _startSeconds, _clip->track.lastSeconds());
+   const bool isLaterStart = match.startSeconds > _startSeconds;
+   _startSeconds = match.startSeconds;
    _endSeconds = match.endSeconds;
    _shownSeconds = _startSeconds;
    _isLoop = true;
    _isBakeStale = true;
-   _loopMessage = isCleanLoop(match) ? "Found a cycle of " + secondsText(match.endSeconds - _startSeconds) + "."
-                                     : "No clean cycle: the closest return is at " + secondsText(match.endSeconds) +
-                                          ". Try another start, or a longer clip.";
+   if (!match.hasMove)
+   {
+      _loopMessage = "No cycle: the person hardly moves after " + secondsText(_startSeconds) + ". Try another start.";
+   }
+   else if (isCleanLoop(match))
+   {
+      _loopMessage = "Found a cycle of " + secondsText(match.endSeconds - _startSeconds) +
+                     (isLaterStart ? ", from " + secondsText(_startSeconds) + " where the person sets off." : ".");
+   }
+   else
+   {
+      _loopMessage = "No clean cycle: the closest return is at " + secondsText(match.endSeconds) + ". Try another start, or a longer clip.";
+   }
 }
 
 void MotionFromVideoDialog::assignPickedPart(int bone)
