@@ -33,7 +33,7 @@ void PixelPanel::draw(Editor& editor)
    {
       return;
    }
-   if (_isFrontRequested)
+   if (_isFrontRequested && !ui::isPopupOpen())
    {
       ImGui::SetNextWindowFocus();
    }
