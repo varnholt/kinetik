@@ -46,5 +46,9 @@ std::expected<std::unique_ptr<VideoReader>, std::string> openWithFfmpeg(const st
 // Even sizes, as video scalers want them.
 void fitFrameSize(int& width, int& height, int longestSide);
 
+// Turns an image clockwise by 0, 90, 180 or 270 degrees: phones store portrait videos lying on
+// their side, with a note to turn them a quarter.
+Image turnedClockwise(const Image& image, int degrees);
+
 // Shrinks an image by averaging the pixels that fall into each target pixel.
 Image shrunkTo(const Image& image, int width, int height);

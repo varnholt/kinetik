@@ -4,6 +4,13 @@
 #include <cmath>
 #include <string>
 
+namespace
+{
+constexpr int quarterTurnDegrees = 90;
+constexpr int halfTurnDegrees = 180;
+constexpr int threeQuarterTurnDegrees = 270;
+}  // namespace
+
 const std::vector<std::string>& videoFileKinds()
 {
    static const std::vector<std::string> kinds{".mp4", ".mov", ".m4v", ".avi", ".wmv", ".mkv", ".webm", ".mpg"};
@@ -40,6 +47,41 @@ void fitFrameSize(int& width, int& height, int longestSide)
    }
    width = std::max(2, width - (width % 2));
    height = std::max(2, height - (height % 2));
+}
+
+Image turnedClockwise(const Image& image, int degrees)
+{
+   if (degrees == 0)
+   {
+      return image;
+   }
+   const bool isSideways = (degrees == quarterTurnDegrees) || (degrees == threeQuarterTurnDegrees);
+   Image result(isSideways ? image.height : image.width, isSideways ? image.width : image.height);
+   for (int y = 0; y < image.height; ++y)
+   {
+      for (int x = 0; x < image.width; ++x)
+      {
+         int tx = x;
+         int ty = y;
+         if (degrees == quarterTurnDegrees)
+         {
+            tx = image.height - 1 - y;
+            ty = x;
+         }
+         else if (degrees == halfTurnDegrees)
+         {
+            tx = image.width - 1 - x;
+            ty = image.height - 1 - y;
+         }
+         else
+         {
+            tx = y;
+            ty = image.width - 1 - x;
+         }
+         result.at(tx, ty) = image.at(x, y);
+      }
+   }
+   return result;
 }
 
 Image shrunkTo(const Image& image, int width, int height)

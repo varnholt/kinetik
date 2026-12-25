@@ -26,7 +26,9 @@ The result is a normal animation: clean it up like any other. One undo takes it 
 No time to film? The [live camera](live-camera.md) lets the character copy you in front of the
 webcam and records it straight away.
 
-On macOS and Linux, Kinetik reads videos with [FFmpeg](https://ffmpeg.org). The Linux download includes it; on macOS, install it first.
+Windows and macOS read phone and camera videos (MP4, MOV) themselves. Other kinds, such as WebM,
+and every video on Linux go through [FFmpeg](https://ffmpeg.org). The Windows and Linux downloads
+include it; on macOS, install it for those other kinds.
 
 The pose models (RTMPose body and hand, Apache 2.0) were trained partly on datasets that allow only
 non-commercial use. Kinetik is free and non-commercial; check those terms before using tracked

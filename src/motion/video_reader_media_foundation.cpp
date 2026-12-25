@@ -18,45 +18,8 @@ using Microsoft::WRL::ComPtr;
 constexpr DWORD videoStream = static_cast<DWORD>(MF_SOURCE_READER_FIRST_VIDEO_STREAM);
 constexpr double hundredNanosecondsPerSecond = 1e7;
 constexpr int bytesPerPixel = 4;
-constexpr UINT32 halfTurn = 180;
 constexpr UINT32 threeQuarterTurn = 270;
 constexpr UINT32 quarterTurn = 90;
-
-// Turns an image clockwise by a multiple of a quarter turn.
-Image turnedClockwise(const Image& image, UINT32 degrees)
-{
-   if (degrees == 0)
-   {
-      return image;
-   }
-   const bool isSideways = (degrees == quarterTurn) || (degrees == threeQuarterTurn);
-   Image result(isSideways ? image.height : image.width, isSideways ? image.width : image.height);
-   for (int y = 0; y < image.height; ++y)
-   {
-      for (int x = 0; x < image.width; ++x)
-      {
-         int tx = x;
-         int ty = y;
-         if (degrees == quarterTurn)
-         {
-            tx = image.height - 1 - y;
-            ty = x;
-         }
-         else if (degrees == halfTurn)
-         {
-            tx = image.width - 1 - x;
-            ty = image.height - 1 - y;
-         }
-         else
-         {
-            tx = y;
-            ty = image.width - 1 - x;
-         }
-         result.at(tx, ty) = image.at(x, y);
-      }
-   }
-   return result;
-}
 
 class MediaFoundationReader : public VideoReader
 {
@@ -169,7 +132,7 @@ private:
       {
          return std::nullopt;
       }
-      return shrunkTo(turnedClockwise(*decoded, _rotation), _info.width, _info.height);
+      return shrunkTo(turnedClockwise(*decoded, static_cast<int>(_rotation)), _info.width, _info.height);
    }
 
    std::unique_ptr<MediaFoundationSession> _session;
