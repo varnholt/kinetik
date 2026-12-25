@@ -160,7 +160,8 @@ Rig format, project file, pixel conversion and scripting details: [technical not
   Its notice and source links are in `ffmpeg/FFMPEG-LICENSE.txt`.
 - Fonts: [Inter](https://rsms.me/inter/) and [Font Awesome Free](https://fontawesome.com/)
   (SIL Open Font License 1.1), icon names from
-  [IconFontCppHeaders](https://github.com/juliettef/IconFontCppHeaders) (zlib).
+  [IconFontCppHeaders](https://github.com/juliettef/IconFontCppHeaders) (zlib). The icon font, the icon
+  names and portable-file-dialogs are kept in `external/` with their licence texts.
 
 ## Licence
 
