@@ -17,6 +17,7 @@
 #include "editor/widgets.h"
 #include "io/layered_file.h"
 #include "io/spine_skeleton_file.h"
+#include "io/utf8_path.h"
 
 namespace
 {
@@ -36,7 +37,7 @@ std::vector<std::filesystem::path> splitPaths(const std::string& text)
       const size_t end = std::min(text.find(';', start), text.size());
       if (end > start)
       {
-         paths.emplace_back(reinterpret_cast<const char8_t*>(text.substr(start, end - start).c_str()));
+         paths.push_back(utf8Path(text.substr(start, end - start)));
       }
       start = end + 1;
    }
