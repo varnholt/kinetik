@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "core/smooth_frames.h"
+#include "io/file_kinds.h"
 #include "io/json_member.h"
 #include "io/mix_setup_json.h"
 #include "io/spine_skeleton_file.h"
@@ -13,6 +14,14 @@ namespace
 constexpr const char* projectSuffix = ".kinetik.json";
 // Projects saved before the rename to Kinetik; still opened, and saved under their old name.
 constexpr const char* legacyProjectSuffix = ".puppet.json";
+
+// Pictures are looked for as their name plus ".png", as Spine games look for them. A "HERO.PNG"
+// counts where the file system ignores case (Windows, macOS); on Linux "HERO.png" would be missing.
+bool isPictureFoundByName(const std::filesystem::path& file)
+{
+   std::error_code error;
+   return hasFileKind(file, {".png"}) && std::filesystem::exists(std::filesystem::path(file).replace_extension(".png"), error);
+}
 
 bool hasSuffix(const std::filesystem::path& path, const std::string& suffix)
 {
@@ -417,7 +426,7 @@ std::vector<std::string> Project::imagesInFolder() const
         !error && (it != std::filesystem::recursive_directory_iterator());
         it.increment(error))
    {
-      if (it->is_regular_file() && (it->path().extension() == ".png"))
+      if (it->is_regular_file() && isPictureFoundByName(it->path()))
       {
          names.push_back(std::filesystem::relative(it->path(), spine.imagesFolder).replace_extension().generic_string());
       }
