@@ -461,6 +461,10 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/act_out_panel.h
         src/editor/animations_panel.cpp
         src/editor/animations_panel.h
+        src/editor/appearance.cpp
+        src/editor/appearance.h
+        src/editor/appearance_controls.cpp
+        src/editor/appearance_controls.h
         src/editor/command_palette.cpp
         src/editor/command_palette.h
         src/editor/commands.cpp
@@ -569,6 +573,8 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/sway_commands.cpp
         src/editor/sway_properties.cpp
         src/editor/sway_properties.h
+        src/editor/system_theme.cpp
+        src/editor/system_theme.h
         src/editor/texture.cpp
         src/editor/texture.h
         src/editor/theme.cpp

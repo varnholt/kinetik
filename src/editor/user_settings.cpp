@@ -1,27 +1,116 @@
 #include "editor/user_settings.h"
 
+#include <cstdlib>
 #include <fstream>
+#include <sstream>
 
 #include <nlohmann/json.hpp>
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten/emscripten.h>
+#endif
+
 namespace
 {
+#ifndef __EMSCRIPTEN__
 constexpr const char* settingsFileName = "kinetik_settings.json";
+#else
+// The page's files live in memory and are gone after a reload; the browser's storage is not.
+EM_JS(char*, readStoredSettings, (), {
+   const text = window.localStorage.getItem('kinetik_settings');
+   return (text == = null) ? 0 : stringToNewUTF8(text);
+});
+
+EM_JS(void, storeSettings, (const char* text), {
+   try
+   {
+      window.localStorage.setItem('kinetik_settings', UTF8ToString(text));
+   }
+   catch (error)
+   {
+      // storage turned off or full: the settings last until the page closes
+   }
+});
+#endif
+
+std::string readSettingsText(const std::filesystem::path& folder)
+{
+#ifdef __EMSCRIPTEN__
+   (void)folder;
+   char* stored = readStoredSettings();
+   if (stored == nullptr)
+   {
+      return {};
+   }
+   std::string text = stored;
+   free(stored);
+   return text;
+#else
+   std::ifstream in(folder / settingsFileName);
+   std::stringstream text;
+   text << in.rdbuf();
+   return text.str();
+#endif
+}
+
+void writeSettingsText(const std::string& text, const std::filesystem::path& folder)
+{
+#ifdef __EMSCRIPTEN__
+   (void)folder;
+   storeSettings(text.c_str());
+#else
+   std::ofstream(folder / settingsFileName) << text;
+#endif
+}
+
+// A string member, empty when missing or of another kind.
+std::string stringMember(const nlohmann::json& json, const char* name)
+{
+   const auto it = json.find(name);
+   return ((it != json.end()) && it->is_string()) ? it->get<std::string>() : std::string();
+}
+
+Appearance readAppearance(const nlohmann::json& json)
+{
+   Appearance appearance;
+   if (!json.is_object())
+   {
+      return appearance;
+   }
+   if (const auto theme = parseThemeName(stringMember(json, "theme")))
+   {
+      appearance.theme = *theme;
+   }
+   if (const auto size = json.find("text_size"); (size != json.end()) && size->is_number())
+   {
+      appearance.textSize = clampTextSize(size->get<float>());
+   }
+   if (const auto accent = parseAccent(stringMember(json, "accent")))
+   {
+      appearance.accent = *accent;
+   }
+   return appearance;
+}
+
+nlohmann::json appearanceJson(const Appearance& appearance)
+{
+   return {
+      {"theme", themeName(appearance.theme)},
+      {"text_size", appearance.textSize},
+      {"accent", accentHex(appearance.accent)},
+   };
+}
 }  // namespace
 
 UserSettings loadUserSettings(const std::filesystem::path& folder)
 {
    UserSettings settings;
-   std::ifstream in(folder / settingsFileName);
-   if (!in)
-   {
-      return settings;
-   }
-   const auto json = nlohmann::json::parse(in, nullptr, false);
+   const auto json = nlohmann::json::parse(readSettingsText(folder), nullptr, false);
    if (!json.is_object())
    {
       return settings;
    }
+   settings.appearance = readAppearance(json.value("appearance", nlohmann::json::object()));
    const auto link = json.value("live_link", nlohmann::json::object());
    if (link.is_object())
    {
@@ -47,9 +136,10 @@ UserSettings loadUserSettings(const std::filesystem::path& folder)
 void saveUserSettings(const UserSettings& settings, const std::filesystem::path& folder)
 {
    const nlohmann::json json = {
+      {"appearance", appearanceJson(settings.appearance)},
       {"live_link",
        {{"port", settings.link.port}, {"open_to_network", settings.link.isOpenToNetwork}, {"agents", settings.link.acceptsAgents}}},
       {"disabled_plugins", settings.disabledPlugins},
    };
-   std::ofstream(folder / settingsFileName) << json.dump(3) << '\n';
+   writeSettingsText(json.dump(3) + '\n', folder);
 }

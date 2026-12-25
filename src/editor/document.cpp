@@ -54,6 +54,18 @@ void Editor::saveUserSettings() const
    ::saveUserSettings(_userSettings, _settingsFolder);
 }
 
+void Editor::setAppearance(const Appearance& appearance)
+{
+   Appearance kept = appearance;
+   kept.textSize = clampTextSize(appearance.textSize);
+   if (kept == _userSettings.appearance)
+   {
+      return;
+   }
+   _userSettings.appearance = kept;
+   saveUserSettings();
+}
+
 void Editor::openProject(const std::filesystem::path& path)
 {
    auto opened = Project::open(path);

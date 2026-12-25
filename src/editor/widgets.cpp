@@ -23,6 +23,11 @@ ImVec2 iconButtonSize()
 }
 }  // namespace
 
+bool isPopupOpen()
+{
+   return ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
+}
+
 void scrollIntoView()
 {
    ImGui::ScrollToItem(ImGuiScrollFlags_KeepVisibleEdgeY);
@@ -31,7 +36,7 @@ void scrollIntoView()
 void keyMarker(bool isKeyed)
 {
    ImGui::AlignTextToFramePadding();
-   ImGui::PushStyleColor(ImGuiCol_Text, isKeyed ? theme::key : theme::textFaint);
+   ImGui::PushStyleColor(ImGuiCol_Text, isKeyed ? theme::colors().key : theme::colors().textFaint);
    ImGui::TextUnformatted(ICON_FA_DIAMOND);
    ImGui::PopStyleColor();
    tooltip(isKeyed ? "Keyed on this frame: a change edits this key" : "No key on this frame: the value comes from the keys around it");
@@ -45,9 +50,9 @@ void keycap(const char* shortcut)
    const float padding = theme::px(keycapPadding);
    const ImVec2 size{textSize.x + padding * 2, textSize.y + 2};
    ImDrawList* draw = ImGui::GetWindowDrawList();
-   draw->AddRectFilled(pos, {pos.x + size.x, pos.y + size.y}, theme::color(theme::fieldBackground), theme::px(3));
-   draw->AddRect(pos, {pos.x + size.x, pos.y + size.y}, theme::color(theme::border), theme::px(3));
-   draw->AddText({pos.x + padding, pos.y + 1}, theme::color(theme::textDim), shortcut);
+   draw->AddRectFilled(pos, {pos.x + size.x, pos.y + size.y}, theme::color(theme::colors().fieldBackground), theme::px(3));
+   draw->AddRect(pos, {pos.x + size.x, pos.y + size.y}, theme::color(theme::colors().border), theme::px(3));
+   draw->AddText({pos.x + padding, pos.y + 1}, theme::color(theme::colors().textDim), shortcut);
    ImGui::Dummy(size);
 }
 
@@ -78,7 +83,7 @@ void tooltip(const char* text, const char* shortcut)
 
 bool iconButton(const char* icon, const char* tip, const char* shortcut, bool enabled)
 {
-   ImGui::PushStyleColor(ImGuiCol_Button, {0, 0, 0, 0});
+   ImGui::PushStyleColor(ImGuiCol_Button, theme::transparent);
    ImGui::BeginDisabled(!enabled);
    const bool clicked = ImGui::Button(icon, iconButtonSize());
    ImGui::EndDisabled();
@@ -89,8 +94,8 @@ bool iconButton(const char* icon, const char* tip, const char* shortcut, bool en
 
 bool toggleButton(const char* icon, bool active, const char* tip, const char* shortcut)
 {
-   ImGui::PushStyleColor(ImGuiCol_Button, active ? theme::accentSoft : ImVec4{0, 0, 0, 0});
-   ImGui::PushStyleColor(ImGuiCol_Text, active ? theme::accentHovered : theme::text);
+   ImGui::PushStyleColor(ImGuiCol_Button, active ? theme::colors().accentSoft : theme::transparent);
+   ImGui::PushStyleColor(ImGuiCol_Text, active ? theme::colors().accentHovered : theme::colors().text);
    const bool clicked = ImGui::Button(icon, iconButtonSize());
    ImGui::PopStyleColor(2);
    tooltip(tip, shortcut);
@@ -99,10 +104,10 @@ bool toggleButton(const char* icon, bool active, const char* tip, const char* sh
 
 bool primaryButton(const char* label, ImVec2 size)
 {
-   ImGui::PushStyleColor(ImGuiCol_Button, theme::accent);
-   ImGui::PushStyleColor(ImGuiCol_ButtonHovered, theme::accentHovered);
-   ImGui::PushStyleColor(ImGuiCol_ButtonActive, theme::accentActive);
-   ImGui::PushStyleColor(ImGuiCol_Text, {1, 1, 1, 1});
+   ImGui::PushStyleColor(ImGuiCol_Button, theme::colors().accent);
+   ImGui::PushStyleColor(ImGuiCol_ButtonHovered, theme::colors().accentHovered);
+   ImGui::PushStyleColor(ImGuiCol_ButtonActive, theme::colors().accentActive);
+   ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().onAccent);
    ImGui::PushFont(theme::boldFont());
    const bool clicked = ImGui::Button(label, size);
    ImGui::PopFont();
@@ -130,7 +135,7 @@ bool segmented(const char* id, int* selected, std::span<const Segment> segments)
    const float width = segmentedWidth(segments);
    const ImVec2 start = ImGui::GetCursorScreenPos();
    ImDrawList* draw = ImGui::GetWindowDrawList();
-   draw->AddRectFilled(start, {start.x + width, start.y + height}, theme::color(theme::fieldBackground), style.FrameRounding);
+   draw->AddRectFilled(start, {start.x + width, start.y + height}, theme::color(theme::colors().fieldBackground), style.FrameRounding);
 
    bool changed = false;
    float x = start.x + inset;
@@ -152,14 +157,15 @@ bool segmented(const char* id, int* selected, std::span<const Segment> segments)
       const bool isSelected = *selected == i;
       if (isSelected)
       {
-         draw->AddRectFilled(min, max, theme::color(theme::accent), style.FrameRounding - 1);
+         draw->AddRectFilled(min, max, theme::color(theme::colors().accent), style.FrameRounding - 1);
       }
       else if (hovered)
       {
-         draw->AddRectFilled(min, max, theme::color(theme::fieldHovered), style.FrameRounding - 1);
+         draw->AddRectFilled(min, max, theme::color(theme::colors().fieldHovered), style.FrameRounding - 1);
       }
       const ImVec2 textSize = ImGui::CalcTextSize(s.label, nullptr, true);
-      const ImU32 textColor = isSelected ? IM_COL32_WHITE : theme::color(hovered ? theme::text : theme::textDim);
+      const ImU32 textColor =
+         isSelected ? theme::color(theme::colors().onAccent) : theme::color(hovered ? theme::colors().text : theme::colors().textDim);
       draw->AddText(
          {min.x + (w - textSize.x) * 0.5f, start.y + (height - textSize.y) * 0.5f}, textColor, s.label, ImGui::FindRenderedTextEnd(s.label)
       );
@@ -181,16 +187,18 @@ void verticalSeparator()
    const ImVec2 pos = ImGui::GetCursorScreenPos();
    const float height = ImGui::GetFrameHeight();
    const float margin = height * 0.2f;
-   ImGui::GetWindowDrawList()->AddLine({pos.x, pos.y + margin}, {pos.x, pos.y + height - margin}, theme::color(theme::border), 1.0f);
+   ImGui::GetWindowDrawList()->AddLine(
+      {pos.x, pos.y + margin}, {pos.x, pos.y + height - margin}, theme::color(theme::colors().border), 1.0f
+   );
    ImGui::Dummy({1, height});
    ImGui::SameLine();
 }
 
 bool section(const char* label, bool defaultOpen)
 {
-   ImGui::PushStyleColor(ImGuiCol_Header, {0, 0, 0, 0});
-   ImGui::PushStyleColor(ImGuiCol_HeaderHovered, {1, 1, 1, 0.04f});
-   ImGui::PushStyleColor(ImGuiCol_HeaderActive, {1, 1, 1, 0.07f});
+   ImGui::PushStyleColor(ImGuiCol_Header, theme::transparent);
+   ImGui::PushStyleColor(ImGuiCol_HeaderHovered, theme::faded(theme::colors().contrast, 0.04f));
+   ImGui::PushStyleColor(ImGuiCol_HeaderActive, theme::faded(theme::colors().contrast, 0.07f));
    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {theme::px(4), theme::px(5)});
    ImGui::PushFont(theme::boldFont());
    ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_Framed | ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_NoTreePushOnOpen;
@@ -221,7 +229,7 @@ void property(const char* label, const char* help)
    ImGui::TableNextRow();
    ImGui::TableSetColumnIndex(0);
    ImGui::AlignTextToFramePadding();
-   ImGui::PushStyleColor(ImGuiCol_Text, theme::textDim);
+   ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().textDim);
    ImGui::TextUnformatted(label);
    ImGui::PopStyleColor();
    if (help != nullptr)
@@ -255,7 +263,7 @@ void emptyState(const char* icon, const char* title, const char* hint)
    ImDrawList* draw = ImGui::GetWindowDrawList();
 
    ImGui::PushFont(theme::titleFont());
-   draw->AddText({start.x + (available.x - iconSize.x) * 0.5f, y}, theme::color(theme::textFaint), icon);
+   draw->AddText({start.x + (available.x - iconSize.x) * 0.5f, y}, theme::color(theme::colors().textFaint), icon);
    ImGui::PopFont();
    y += iconSize.y + spacing;
    ImGui::PushFont(theme::boldFont());
@@ -263,7 +271,7 @@ void emptyState(const char* icon, const char* title, const char* hint)
       ImGui::GetFont(),
       ImGui::GetFontSize(),
       {start.x + (available.x - titleSize.x) * 0.5f, y},
-      theme::color(theme::textDim),
+      theme::color(theme::colors().textDim),
       title,
       nullptr,
       wrap
@@ -276,7 +284,7 @@ void emptyState(const char* icon, const char* title, const char* hint)
          ImGui::GetFont(),
          ImGui::GetFontSize(),
          {start.x + (available.x - hintSize.x) * 0.5f, y},
-         theme::color(theme::textFaint),
+         theme::color(theme::colors().textFaint),
          hint,
          nullptr,
          wrap
@@ -287,7 +295,7 @@ void emptyState(const char* icon, const char* title, const char* hint)
 
 void hint(const char* text)
 {
-   ImGui::PushStyleColor(ImGuiCol_Text, theme::textDim);
+   ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().textDim);
    ImGui::TextWrapped("%s", text);
    ImGui::PopStyleColor();
 }

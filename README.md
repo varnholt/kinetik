@@ -93,6 +93,8 @@ and it opens Spine JSON files too. Spine binary skeletons (`.skel`) open and sav
 - [Live link](docs/live-link.md): see your edits in the running game
 - [Plugins](docs/plugins.md): new formats, importers, panels and commands
 - [AI agents](docs/ai-agents.md): Claude Code and other agents build and animate with you
+- Dark or light: **View > Appearance** sets the theme (or follows the system), the text size and
+  the accent colour
 
 ## Command line
 

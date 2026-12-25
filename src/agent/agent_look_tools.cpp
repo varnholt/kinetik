@@ -188,6 +188,48 @@ void AgentTools::addLookTools()
       }
    );
    add(
+      {"appearance",
+       "How the editor looks: the theme (dark, light, or system to follow the computer's setting), the interface text size "
+       "(1 is 100 %, from 0.8 to 1.6) and the accent colour (#rrggbb or a name: blue, violet, teal, green, orange, pink). "
+       "Changes what is given and keeps it for the next sessions; without arguments it only reports. Renders and exports "
+       "look the same in every theme.",
+       objectSchema(
+          {{"theme", stringProperty("Optional: dark, light or system")},
+           {"text_size", numberProperty("Optional: interface text size, 1 for 100 %")},
+           {"accent", stringProperty("Optional: accent colour, #rrggbb or a name")}}
+       )},
+      [this](const Json& arguments)
+      {
+         Appearance appearance = _editor.appearance();
+         if (arguments.contains("theme"))
+         {
+            const auto theme = parseThemeName(arguments["theme"].get<std::string>());
+            if (!theme)
+            {
+               throw ToolError("theme must be dark, light or system");
+            }
+            appearance.theme = *theme;
+         }
+         if (arguments.contains("text_size"))
+         {
+            appearance.textSize = clampTextSize(arguments["text_size"].get<float>());
+         }
+         if (arguments.contains("accent"))
+         {
+            const auto accent = parseAccent(arguments["accent"].get<std::string>());
+            if (!accent)
+            {
+               throw ToolError("accent must be #rrggbb or one of blue, violet, teal, green, orange, pink");
+            }
+            appearance.accent = *accent;
+         }
+         _editor.setAppearance(appearance);
+         const Appearance& kept = _editor.appearance();
+         const Json report = {{"theme", themeName(kept.theme)}, {"text_size", readable(kept.textSize)}, {"accent", accentHex(kept.accent)}};
+         return textResult(report.dump());
+      }
+   );
+   add(
       {"render",
        "A picture of the character to look at: a frame of an animation, or the setup pose (the rig itself) without one. "
        "Bones show as orange lines from a white pivot dot to their tip, IK targets (what moves hands and feet) as blue rings. "

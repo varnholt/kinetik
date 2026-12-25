@@ -10,6 +10,7 @@
 #include "editor/properties_panel.h"
 #include "editor/theme.h"
 #include "editor/timeline_panel.h"
+#include "editor/widgets.h"
 
 // The dock space between the toolbar and the status bar, and the default layout of the panels.
 
@@ -27,7 +28,7 @@ void Editor::drawDockspace()
    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {theme::px(4), 0});
    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0);
    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0);
-   ImGui::PushStyleColor(ImGuiCol_WindowBg, theme::appBackground);
+   ImGui::PushStyleColor(ImGuiCol_WindowBg, theme::colors().appBackground);
    ImGui::Begin("##dockspace", nullptr, flags);
    ImGui::PopStyleColor();
    ImGui::PopStyleVar(3);
@@ -119,10 +120,11 @@ void Editor::bringToFront(const char* windowName)
 
 // Focusing a docked window selects its tab on the next frame. Several tabs asked for at once
 // come forward one after another, and before the first frames the dock layout is still being
-// built and can pick its own tab: so each one is focused until it is on screen.
+// built and can pick its own tab: so each one is focused until it is on screen. Focusing a window
+// also closes the dialogs and menus open over it, so the tabs wait while one is open.
 void Editor::focusTabBeforeDrawing(const Panel& panel)
 {
-   if (_tabsToBringToFront.contains(panel.title()))
+   if (_tabsToBringToFront.contains(panel.title()) && !ui::isPopupOpen())
    {
       ImGui::SetWindowFocus(panel.title());
    }
@@ -131,7 +133,7 @@ void Editor::focusTabBeforeDrawing(const Panel& panel)
 void Editor::forgetTabOnceShown(const Panel& panel)
 {
    const auto request = _tabsToBringToFront.find(panel.title());
-   if (request == _tabsToBringToFront.end())
+   if ((request == _tabsToBringToFront.end()) || ui::isPopupOpen())
    {
       return;
    }

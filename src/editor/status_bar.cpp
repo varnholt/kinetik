@@ -61,7 +61,7 @@ void Editor::drawStatusBar()
    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {theme::px(12), 0});
    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0);
    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0);
-   ImGui::PushStyleColor(ImGuiCol_WindowBg, theme::appBackground);
+   ImGui::PushStyleColor(ImGuiCol_WindowBg, theme::colors().appBackground);
    ImGui::Begin("##status", nullptr, flags);
    ImGui::PopStyleColor();
    ImGui::PopStyleVar(3);
@@ -84,7 +84,7 @@ void Editor::drawStatusBar()
 // Left side of the status bar: what is being edited, with which tool, and unkeyed changes.
 void Editor::drawEditingState()
 {
-   ImGui::PushStyleColor(ImGuiCol_Text, theme::textDim);
+   ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().textDim);
    if (hasProject())
    {
       const Animation* a = animation();
@@ -106,7 +106,7 @@ void Editor::drawEditingState()
       if (hasUnkeyedChanges())
       {
          ImGui::SameLine(0, theme::px(16));
-         ImGui::TextColored(theme::warning, ICON_FA_TRIANGLE_EXCLAMATION "  Unkeyed changes: press K to key them");
+         ImGui::TextColored(theme::colors().warning, ICON_FA_TRIANGLE_EXCLAMATION "  Unkeyed changes: press K to key them");
       }
    }
    else
@@ -148,7 +148,7 @@ void Editor::drawStatusMessage()
    ImGui::SameLine(std::max(ImGui::GetCursorPosX() + theme::px(24), ImGui::GetWindowWidth() - width - theme::px(12)));
    if (alpha > 0.0f)
    {
-      const ImVec4 color = message->isError ? theme::danger : theme::text;
+      const ImVec4 color = message->isError ? theme::colors().danger : theme::colors().text;
       ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{color.x, color.y, color.z, alpha});
       ImGui::TextUnformatted(message->text.c_str());
       ImGui::PopStyleColor();
@@ -182,7 +182,7 @@ void Editor::drawRecentMessages()
    {
       if (message.isError)
       {
-         ImGui::TextColored(theme::danger, ICON_FA_TRIANGLE_EXCLAMATION "  %s", message.text.c_str());
+         ImGui::TextColored(theme::colors().danger, ICON_FA_TRIANGLE_EXCLAMATION "  %s", message.text.c_str());
       }
       else
       {
