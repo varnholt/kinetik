@@ -156,8 +156,9 @@ Rig format, project file, pixel conversion and scripting details: [technical not
 - The Windows and Linux downloads include [FFmpeg](https://ffmpeg.org/) 9.1 (LGPL v2.1 or later),
   a build by [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds), to read and write videos.
   Its notice and source links are in `ffmpeg/FFMPEG-LICENSE.txt`.
-- Fonts: [Inter](https://rsms.me/inter/) and [Font Awesome Free](https://fontawesome.com/)
-  (SIL Open Font License 1.1), icon names from
+- Fonts: [Inter](https://rsms.me/inter/), [Font Awesome Free](https://fontawesome.com/) and, for
+  Japanese file names, a subset of [Noto Sans JP](https://github.com/notofonts/noto-cjk)
+  (`resources/fonts`), all under the SIL Open Font License 1.1; icon names from
   [IconFontCppHeaders](https://github.com/juliettef/IconFontCppHeaders) (zlib).
 
 ## Licence
