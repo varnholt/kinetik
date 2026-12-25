@@ -19,9 +19,6 @@ enum class CurveChannel
 
 const char* curveChannelLabel(CurveChannel channel);
 
-// Whether the channel is the x or y of move, scale or shear keys, whose easings can be linked.
-bool isAxisChannel(CurveChannel channel);
-
 // The channels of a bone that have keys, in the order above.
 std::vector<CurveChannel> keyedChannels(const BoneTimelines& timelines);
 
