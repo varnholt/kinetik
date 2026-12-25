@@ -45,12 +45,12 @@ void AnimationsPanel::drawHeader(Editor& editor)
    ImGui::Text("%d animations", static_cast<int>(editor.project().spine.animations.size()));
    ImGui::PopStyleColor();
    ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::GetFrameHeight() * 4 - ImGui::GetStyle().ItemSpacing.x * 3);
-   if (ui::iconButton(ICON_FA_VIDEO, "Motion from video: act it out, Kinetik keys it"))
+   if (ui::iconButton(ICON_FA_FILE_VIDEO, "Motion from video: film a move, Kinetik keys it"))
    {
       editor.openMotionFromVideo();
    }
    ImGui::SameLine();
-   if (ui::iconButton(ICON_FA_CAMERA, "Live camera: the character copies you as you move"))
+   if (ui::iconButton(ICON_FA_VIDEO, "Live camera: the character copies you in front of the webcam"))
    {
       editor.openLiveCamera();
    }
