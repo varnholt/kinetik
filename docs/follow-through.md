@@ -11,7 +11,7 @@ Hair, cloth, tails and ears swing behind the movement and settle by themselves.
 - The sway controls show on a bone that sways. Selecting a bone above it (a head with two
   braids) lists the strands that sway below it; click one to select it.
 - It looks the same in every export.
-- Want to edit the motion by hand? **Bake the sway to keys** (Ctrl+K finds it) turns it into keys.
+- Want to edit the motion by hand? **Bake sway to keys** (Ctrl+K finds it) turns it into keys.
 - Sway keys (wind, gravity, mix and the other settings, and resets that let the sway start over)
   show in the timeline as one row per swaying bone. Select, move, copy, paste and delete them like
   any other key.
