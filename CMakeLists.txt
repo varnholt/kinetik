@@ -223,6 +223,8 @@ add_library(
     src/io/aseprite_reader.cpp
     src/io/aseprite_reader.h
     src/io/byte_reader.h
+    src/io/crc32.cpp
+    src/io/crc32.h
     src/io/examples.cpp
     src/io/examples.h
     src/io/executable_folder.cpp
