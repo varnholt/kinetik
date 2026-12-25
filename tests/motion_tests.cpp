@@ -516,6 +516,35 @@ void testWalkLoopAndDetail()
    check(keyCount(coarse) < channels * 13 / 2, "at low detail, at most about half the frames carry keys");
 }
 
+// A person who stands in their first pose before walking off (#228): the loop starts where they
+// set off and is one step cycle, not the moment they still stand. Someone who never moves gives
+// no loop at all.
+void testLoopAfterStandingStill()
+{
+   const BodyTrack walk = makeWalk({});
+   const double stride = 0.25;
+   const auto strideFrame = static_cast<size_t>(std::lround(stride * walk.framesPerSecond));
+   constexpr double standingSeconds = 0.4;
+   const auto standingFrames = static_cast<size_t>(std::lround(standingSeconds * walk.framesPerSecond));
+   BodyTrack held = walk;
+   held.frames.erase(held.frames.begin(), held.frames.begin() + static_cast<std::ptrdiff_t>(strideFrame));
+   held.frames.insert(held.frames.begin(), standingFrames, held.frames.front());
+   const LoopMatch loop = findLoop(held, 0, held.lastSeconds());
+   // a stride is the slowest moment of a walk: the start may slip a frame or two into it
+   const bool startsAtSettingOff = (loop.startSeconds > standingSeconds - 0.05) && (loop.startSeconds < standingSeconds + 0.1);
+   check(startsAtSettingOff, "the loop starts where the person sets off (" + std::to_string(loop.startSeconds) + " s)");
+   check(
+      near(loop.endSeconds - loop.startSeconds, 1.0, 1.5 / held.framesPerSecond),
+      "the loop is one step cycle (" + std::to_string(loop.endSeconds - loop.startSeconds) + " s)"
+   );
+   check(isCleanLoop(loop), "the walk after standing loops cleanly");
+
+   BodyTrack still = walk;
+   std::ranges::fill(still.frames, walk.frames.front());
+   const LoopMatch none = findLoop(still, 0, still.lastSeconds());
+   check(!none.hasMove && !isCleanLoop(none), "someone standing still gives no loop");
+}
+
 void testTravelAndFacing()
 {
    const Character c = makeCharacter();
@@ -926,6 +955,7 @@ MotionTestCounts runMotionTests()
    testWalkRetarget();
    testWalkKeepsFeetOnTargets();
    testWalkLoopAndDetail();
+   testLoopAfterStandingStill();
    testTravelAndFacing();
    testCameraPan();
    testPlaceMotion();
