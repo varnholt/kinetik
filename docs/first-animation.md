@@ -38,6 +38,10 @@ On the left, set **Playback** to **Once**. A jump plays one time.
 
 Repeat on frames **3**, **5** and **7**.
 
+Right-click a bone on the stage for what you can do with it: key the pose, copy and paste it,
+mirror it, flip the bend of an arm or leg, let it sway. Dragging with the right button held moves
+the view.
+
 A knee or elbow bends the wrong way? Select the foot or hand and click the round button next
 to it (**Shift+B**). The flip is saved on this frame, like any other change.
 
