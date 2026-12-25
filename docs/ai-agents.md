@@ -20,7 +20,7 @@ with his front hand. Render a few frames and check them."
 
 ## Watch it work in the editor
 
-- In Kinetik, click **Live link off** in the status bar, tick **Send my edits to running games**
+- In Kinetik, click **Live link off** in the status bar, tick **Send edits to running games**
   and **Let AI agents edit**.
 - The agent's first step finds the open editor. From then on every change shows at once, and
   **Undo** takes it back like your own.

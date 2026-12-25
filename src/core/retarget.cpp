@@ -746,6 +746,17 @@ int slotNamed(const Rig& rig, const Rig& other, int otherSlot)
    return rig.findSlot(other.slots[static_cast<size_t>(otherSlot)].name);
 }
 
+// Whether `slot` of `rig` has an attachment called `name` in any skin: a picture, a hitbox, a
+// clip or a path.
+bool hasAttachment(const Rig& rig, int slot, const std::string& name)
+{
+   const bool isInAnySkin = std::ranges::any_of(
+      rig.skins, [&](const Skin& skin) { return (skin.find(slot, name) != nullptr) || (skin.findPath(slot, name) != nullptr); }
+   );
+   return (rig.findAttachment(slot, name) != nullptr) || (rig.findBoundingBox(slot, name) != nullptr) ||
+          (rig.findClipping(slot, name) != nullptr) || (rig.findPath(slot, name) != nullptr) || isInAnySkin;
+}
+
 // A draw order of the source in target slots; target slots the source lacks stay where the setup has them.
 DrawOrder convertDrawOrder(const Rig& source, const Rig& target, const DrawOrder& order)
 {
@@ -852,7 +863,27 @@ private:
             note(from, "slot " + _source.slots[static_cast<size_t>(sourceSlot)].name + " is missing, its image keys were skipped");
             continue;
          }
-         to.attachments[targetSlot] = keys;
+         // A key to a picture the target's part lacks would hide the part: it is left out.
+         Keys<AttachmentName> shown;
+         for (const Key<AttachmentName>& key : keys)
+         {
+            if (!key.value || hasAttachment(_target, targetSlot, *key.value))
+            {
+               shown.push_back(key);
+            }
+            else
+            {
+               note(
+                  from,
+                  "part " + _target.slots[static_cast<size_t>(targetSlot)].name + " has no picture " + *key.value +
+                     ", its keys to it were skipped"
+               );
+            }
+         }
+         if (!shown.empty())
+         {
+            to.attachments[targetSlot] = std::move(shown);
+         }
       }
       for (const auto& [sourceSlot, keys] : from.colors)
       {

@@ -42,7 +42,8 @@ void verticalSeparator();
 // brings a panel to the front waits while this is true.
 bool isPopupOpen();
 
-// Scrolls the list being drawn just far enough to show the item drawn last.
+// Scrolls the list being drawn just far enough to show the item drawn last. Only the list
+// scrolls: the panel around it stays where the artist left it.
 void scrollIntoView();
 
 // A diamond before a keyable value: bright when the current frame holds its key, faint when the

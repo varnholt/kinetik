@@ -37,23 +37,30 @@ void PreferencesDialog::draw(Editor& editor)
    }
    ImGui::PushTextWrapPos(0.0f);
    ui::hint("These settings apply to every project and are kept between sessions.");
-
-   ui::heading("Appearance");
-   appearance_controls::drawSettings(editor);
-
-   ui::heading("Live link");
-   editor.liveLinkPanel().drawSettings(editor);
-
-   ui::heading("Plugins");
-   ImGui::BeginChild("##plugins", {0, theme::px(pluginListHeight)}, ImGuiChildFlags_Borders);
-   PluginsPanel::drawPluginList(editor);
-   ImGui::EndChild();
-
-   ui::heading("Recent files");
-   drawRecentFiles(editor);
-
+   ImGui::Spacing();
+   const float footerHeight = ImGui::GetFrameHeightWithSpacing() + (ImGui::GetStyle().ItemSpacing.y * 2);
+   ui::beginDialogBody("settings", footerHeight);
+   if (ui::section("Appearance"))
+   {
+      appearance_controls::drawSettings(editor);
+   }
+   if (ui::section("Live link"))
+   {
+      editor.liveLinkPanel().drawSettings(editor);
+   }
+   if (ui::section("Plugins"))
+   {
+      ImGui::BeginChild("##plugins", {0, theme::px(pluginListHeight)}, ImGuiChildFlags_Borders);
+      PluginsPanel::drawPluginList(editor);
+      ImGui::EndChild();
+   }
+   if (ui::section("Recent files"))
+   {
+      drawRecentFiles(editor);
+   }
    ImGui::Spacing();
    ui::hint(("Settings folder: " + editor.settingsFolder().string()).c_str());
+   ui::endDialogBody();
    ImGui::PopTextWrapPos();
    ImGui::Separator();
    const float width = theme::px(buttonWidth);
@@ -62,6 +69,7 @@ void PreferencesDialog::draw(Editor& editor)
    {
       ImGui::CloseCurrentPopup();
    }
+   ui::keepDialogInWindow();
    ImGui::EndPopup();
 }
 
