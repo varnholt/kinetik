@@ -18,9 +18,11 @@ constexpr const char* settingsFileName = "kinetik_settings.json";
 // The page's files live in memory and are gone after a reload; the browser's storage is not.
 EM_JS(char*, readStoredSettings, (), {
    const text = window.localStorage.getItem('kinetik_settings');
-   return (text == = null) ? 0 : stringToNewUTF8(text);
+   return text ? stringToNewUTF8(text) : 0;
 });
 
+// When the storage is turned off or full, the settings last until the page closes. No comments
+// and no === in these scripts: EM_JS puts them on one line, and clang-format splits ===.
 EM_JS(void, storeSettings, (const char* text), {
    try
    {
@@ -28,7 +30,6 @@ EM_JS(void, storeSettings, (const char* text), {
    }
    catch (error)
    {
-      // storage turned off or full: the settings last until the page closes
    }
 });
 #endif
