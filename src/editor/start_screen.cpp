@@ -87,7 +87,7 @@ void Editor::drawWelcome()
       ui::tooltip(importer.startTooltip.c_str());
       ImGui::Dummy({0, theme::px(4)});
    }
-   ImGui::PushStyleColor(ImGuiCol_Text, theme::textFaint);
+   ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().textFaint);
    ImGui::TextUnformatted("or drop any of these files onto this window");
    ImGui::PopStyleColor();
    if (!_recentFiles.empty())
@@ -146,7 +146,7 @@ void Editor::drawRecentFileRow(const std::string& file, float width)
    const float textY = rowMin.y + (rowMax.y - rowMin.y - ImGui::GetFontSize()) * 0.5f;
    ImDrawList* draw = ImGui::GetWindowDrawList();
    draw->PushClipRect({nameEnd, rowMin.y}, rowMax, true);
-   draw->AddText({folderX, textY}, theme::color(theme::textFaint), folder.c_str());
+   draw->AddText({folderX, textY}, theme::color(theme::colors().textFaint), folder.c_str());
    draw->PopClipRect();
    ImGui::PopID();
 }
