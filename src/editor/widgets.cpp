@@ -1,5 +1,7 @@
 #include "editor/widgets.h"
 
+#include <algorithm>
+#include <cfloat>
 #include <cstdio>
 
 #include <IconsFontAwesome6.h>
@@ -15,6 +17,8 @@ constexpr float defaultLabelWidth = 96.0f;
 constexpr float keycapPadding = 5.0f;
 constexpr float tooltipWrapWidth = 320.0f;
 constexpr float segmentInset = 2.0f;
+constexpr float dialogMargin = 16.0f;  // free room between a dialog and the main window's edge
+constexpr float smallestDialogBodyRows = 4.0f;
 
 ImVec2 iconButtonSize()
 {
@@ -313,6 +317,34 @@ void inputText(const char* id, std::string& value)
    if (ImGui::InputText(id, buffer, sizeof(buffer)))
    {
       value = buffer;
+   }
+}
+void beginDialogBody(const char* id, float footerHeight)
+{
+   const ImGuiViewport* viewport = ImGui::GetMainViewport();
+   const ImGuiWindow* dialog = ImGui::GetCurrentWindow();
+   const float tallestDialog = viewport->WorkSize.y - (2 * theme::px(dialogMargin));
+   const float tallest = tallestDialog - ImGui::GetCursorPosY() - footerHeight - dialog->WindowPadding.y;
+   const float smallest = ImGui::GetFrameHeightWithSpacing() * smallestDialogBodyRows;
+   ImGui::SetNextWindowSizeConstraints({0, 0}, {FLT_MAX, std::max(tallest, smallest)});
+   ImGui::BeginChild(id, {0, 0}, ImGuiChildFlags_AutoResizeY);
+}
+
+void endDialogBody()
+{
+   ImGui::EndChild();
+}
+
+void keepDialogInWindow()
+{
+   const ImGuiViewport* viewport = ImGui::GetMainViewport();
+   const ImVec2 position = ImGui::GetWindowPos();
+   const float height = ImGui::GetWindowHeight();
+   const float bottom = viewport->WorkPos.y + viewport->WorkSize.y - theme::px(dialogMargin);
+   if ((position.y + height) > bottom)
+   {
+      const float top = viewport->WorkPos.y + theme::px(dialogMargin);
+      ImGui::SetWindowPos({position.x, std::max(top, bottom - height)});
    }
 }
 }  // namespace ui
