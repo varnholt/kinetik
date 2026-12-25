@@ -15,7 +15,10 @@ namespace
 {
 using Clock = std::chrono::steady_clock;
 
+// The work and settings folders are kept in the browser's storage between visits
+// (web/browser_storage.js); the others last until the page closes.
 const std::filesystem::path workFolder = "/work";
+const std::filesystem::path keptSettingsFolder = "/settings";
 // The examples built into the page (CMakeLists.txt): what is written into them, such as a GIF of
 // the mix preview, is downloaded too.
 const std::filesystem::path examplesFolder = "/examples";
@@ -44,6 +47,9 @@ int lastPickId = 0;
 Stamps seenFiles;                                                // at the last frame
 Stamps offeredFiles;                                             // at their last download, or when they came in
 std::map<std::filesystem::path, Clock::time_point> lastChanges;  // by folder in a watched folder
+Stamps keptFiles;                                                // in the browser's storage
+Stamps unkeptFiles;                                              // in the kept folders, changed since they were kept
+Clock::time_point lastUnkeptChange;
 bool hasStarted = false;
 
 Stamps filesIn(const std::filesystem::path& folder)
@@ -62,15 +68,20 @@ Stamps filesIn(const std::filesystem::path& folder)
    return files;
 }
 
+bool isInside(const std::filesystem::path& file, const std::filesystem::path& folder)
+{
+   const std::filesystem::path relative = file.lexically_relative(folder);
+   return !relative.empty() && (*relative.begin() != "..");
+}
+
 // The folder right below a watched folder that holds `file`: a project, or an example.
 std::filesystem::path topFolder(const std::filesystem::path& file)
 {
    for (const std::filesystem::path& watched : watchedFolders)
    {
-      const std::filesystem::path relative = file.lexically_relative(watched);
-      if (!relative.empty() && (*relative.begin() != ".."))
+      if (isInside(file, watched))
       {
-         return watched / *relative.begin();
+         return watched / *file.lexically_relative(watched).begin();
       }
    }
    return file.parent_path();
@@ -121,6 +132,10 @@ EM_JS(void, showFilePicker, (int id, const char* accept, bool isMultiple, const 
    input.click();
 });
 
+EM_JS(void, keepFilesInBrowser, (), { Module.keepFiles(); });
+
+EM_JS(bool, isKeepingFilesInBrowser, (), { return Module.isKeepingFiles(); });
+
 EM_JS(void, downloadFile, (const char* path, const char* name), {
    const link = document.createElement('a');
    link.href = URL.createObjectURL(new Blob([FS.readFile(UTF8ToString(path))]));
@@ -160,6 +175,12 @@ void handOver(int id)
    std::error_code error;
    std::filesystem::create_directories(workFolder, error);
    std::filesystem::rename(staged, folder, error);
+   if (error)
+   {
+      // The work folder is kept in the browser's storage, the picked one is not: a move between them is a copy.
+      std::filesystem::copy(staged, folder, std::filesystem::copy_options::recursive, error);
+      std::filesystem::remove_all(staged, error);
+   }
    std::vector<std::filesystem::path> files;
    for (const std::filesystem::path& upload : uploaded)
    {
@@ -207,9 +228,32 @@ void offer(const std::filesystem::path& folder, const std::vector<std::filesyste
    std::filesystem::remove(zip, error);
 }
 
-void offerWrittenFiles(bool isBusy)
+// Writes the kept folders to the browser's storage once they have been quiet for a moment. Runs
+// after offerWrittenFiles, which has just looked at the work folder.
+void keepChangedFiles(const Clock::time_point now)
 {
-   const Clock::time_point now = Clock::now();
+   Stamps current = filesIn(keptSettingsFolder);
+   for (const auto& [file, stamp] : seenFiles)
+   {
+      if (isInside(file, workFolder))
+      {
+         current[file] = stamp;
+      }
+   }
+   if (current != unkeptFiles)
+   {
+      unkeptFiles = current;
+      lastUnkeptChange = now;
+   }
+   if ((unkeptFiles != keptFiles) && (now - lastUnkeptChange >= quietTime))
+   {
+      keepFilesInBrowser();
+      keptFiles = unkeptFiles;
+   }
+}
+
+void offerWrittenFiles(bool isBusy, const Clock::time_point now)
+{
    Stamps current;
    for (const std::filesystem::path& watched : watchedFolders)
    {
@@ -275,17 +319,62 @@ std::filesystem::path newWorkFolder(const std::string& name)
    return folder;
 }
 
+const std::filesystem::path& settingsFolder()
+{
+   return keptSettingsFolder;
+}
+
+bool isInWorkFolder(const std::filesystem::path& file)
+{
+   return isInside(file, workFolder);
+}
+
+void writeWithoutDownload(const std::function<void()>& write)
+{
+   const Stamps before = filesIn(workFolder);
+   write();
+   for (const auto& [file, stamp] : filesIn(workFolder))
+   {
+      const auto old = before.find(file);
+      if ((old == before.end()) || (old->second != stamp))
+      {
+         offeredFiles[file] = stamp;
+      }
+   }
+}
+
+void removeWork()
+{
+   std::error_code error;
+   for (const auto& entry : std::filesystem::directory_iterator(workFolder, error))
+   {
+      std::filesystem::remove_all(entry.path(), error);
+   }
+}
+
+bool hasUnkeptFiles()
+{
+   return (unkeptFiles != keptFiles) || isKeepingFilesInBrowser();
+}
+
 void update(bool isBusy)
 {
    if (!hasStarted)
    {
+      // What was kept from the last visit is already downloaded, or was never meant to be.
       acceptAsOffered(examplesFolder);
+      acceptAsOffered(workFolder);
+      keptFiles = filesIn(workFolder);
+      keptFiles.merge(filesIn(keptSettingsFolder));
+      unkeptFiles = keptFiles;
       hasStarted = true;
    }
    for (const int id : std::exchange(arrivedPicks, {}))
    {
       handOver(id);
    }
-   offerWrittenFiles(isBusy);
+   const Clock::time_point now = Clock::now();
+   offerWrittenFiles(isBusy, now);
+   keepChangedFiles(now);
 }
 }  // namespace browser_files
