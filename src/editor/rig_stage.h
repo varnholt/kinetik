@@ -33,6 +33,8 @@ public:
    void draw(Editor& editor, const StageView& stage, ImDrawList* draw);
    void handleMouse(Editor& editor, const StageView& stage, bool isCanvasHovered);
    void handleNudges(Editor& editor);
+   // Picks the part at `screen`, or the bone there when no part is; returns false if neither is.
+   bool selectAt(Editor& editor, const StageView& stage, ImVec2 screen);
 
 private:
    enum class DragKind

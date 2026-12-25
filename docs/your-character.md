@@ -22,6 +22,8 @@ Press **R** (or the **Rig** button) to build or fix the character.
 - **Drag a part's round dot** to the joint it turns around, the end of its bone to where the next
   part starts.
 - **Drop a loose part onto the part it hangs from**, or pick it under **Hangs on**.
+- **Right-click a part or bone** for its commands: rename it, make it a hand or foot, move it
+  forward or back, make it bend, let a tail follow a path, delete it.
 - **N** draws extra bones. **Page Up** / **Page Down** move a part in front of or behind others.
 - **H** marks a hand or foot. It gets IK: drag it and the arm or leg follows.
 
