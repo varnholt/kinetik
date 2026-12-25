@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -25,7 +26,8 @@ struct ExportReport
 void record(ExportReport& report, bool isWritten, const std::filesystem::path& path);
 
 // One skin's export: the project, the animations, the folder, and what the formats share. Each
-// format writes its files through it, so they all land in the same report.
+// format writes its files through it, so they all land in the same report. `onSheetRowDrawn` is
+// called for each animation drawn into the sprite sheet, so a long sheet shows progress.
 class ExportJob
 {
 public:
@@ -34,7 +36,8 @@ public:
       const std::vector<const Animation*>& animations,
       int skin,
       std::filesystem::path folder,
-      ExportReport& report
+      ExportReport& report,
+      std::function<void()> onSheetRowDrawn = {}
    );
 
    const Project& project() const
@@ -91,6 +94,7 @@ private:
    int _skin;
    std::filesystem::path _folder;
    ExportReport& _report;
+   std::function<void()> _onSheetRowDrawn;
    std::optional<std::vector<SheetRow>> _sheetRows;
    std::optional<PackedSheet> _sheet;
    bool _isSheetImageWritten = false;
@@ -125,6 +129,9 @@ public:
    virtual OutputStyle style() const;
    // False when it must run on the editor's thread, like a script that shares the editor's state.
    virtual bool runsOnAnyThread() const;
+   // Whether exportSkin draws the sprite sheet of every animation (ExportJob::sheet). That takes
+   // about as long as writing the animations, so the export's progress counts it.
+   virtual bool drawsSheet() const;
 
    // Whether the project's export settings ask for this format.
    virtual bool isChosen(const ExportSettings& settings) const = 0;

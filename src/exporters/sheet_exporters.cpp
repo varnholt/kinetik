@@ -28,6 +28,11 @@ void EngineSpritesetExporter::setChosen(ExportSettings& settings, bool isChosen)
    settings.engineSpriteset = isChosen;
 }
 
+bool EngineSpritesetExporter::drawsSheet() const
+{
+   return true;
+}
+
 void EngineSpritesetExporter::exportSkin(ExportJob& job) const
 {
    job.writeSheetImageOnce();
@@ -59,6 +64,11 @@ bool AsepriteSheetExporter::isChosen(const ExportSettings& settings) const
 void AsepriteSheetExporter::setChosen(ExportSettings& settings, bool isChosen) const
 {
    settings.asepriteSheet = isChosen;
+}
+
+bool AsepriteSheetExporter::drawsSheet() const
+{
+   return true;
 }
 
 void AsepriteSheetExporter::exportSkin(ExportJob& job) const

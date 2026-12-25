@@ -1018,6 +1018,22 @@ void testExporterRegistry()
       check(firstGif.find("NETSCAPE2.0") != std::string::npos, "an exported GIF loops forever");
    }
 
+   // The progress counts each animation written and, for a sprite sheet, each animation drawn into it first.
+   ExportProgress gifProgress;
+   exportAnimations(*project, animations, {defaultSkin}, chosenExporters(project->settings.exports), gifProgress);
+   check((gifProgress.done == 1) && (gifProgress.total == 1), "a GIF export counts one step per animation");
+   for (const auto& exporter : exporters())
+   {
+      exporter->setChosen(project->settings.exports, exporter->id() == "engine");
+   }
+   ExportProgress sheetProgress;
+   exportAnimations(*project, animations, {defaultSkin}, chosenExporters(project->settings.exports), sheetProgress);
+   check((sheetProgress.done == 2) && (sheetProgress.total == 2), "a sprite sheet export counts drawing the sheet too");
+   for (const auto& exporter : exporters())
+   {
+      exporter->setChosen(project->settings.exports, exporter->id() == "gif");
+   }
+
    addExporter(std::make_unique<FrameCountExporter>());
    project->settings.exports.sheetName = "counted";
    const ExportReport counted = exportAnimations(*project, animations, {defaultSkin});

@@ -11,6 +11,7 @@ public:
    std::vector<std::string_view> fileKinds() const override;
    bool isChosen(const ExportSettings& settings) const override;
    void setChosen(ExportSettings& settings, bool isChosen) const override;
+   bool drawsSheet() const override;
    void exportSkin(ExportJob& job) const override;
 };
 
@@ -23,5 +24,6 @@ public:
    std::vector<std::string_view> fileKinds() const override;
    bool isChosen(const ExportSettings& settings) const override;
    void setChosen(ExportSettings& settings, bool isChosen) const override;
+   bool drawsSheet() const override;
    void exportSkin(ExportJob& job) const override;
 };
