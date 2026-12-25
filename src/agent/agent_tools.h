@@ -66,6 +66,7 @@ private:
    void addRigTools();
    void addCommandTools();
    void addLookTools();
+   void addMotionTools();
 
    Editor& _editor;
    std::vector<Tool> _tools;

@@ -292,6 +292,7 @@ AgentTools::AgentTools(Editor& editor) : _editor(editor)
    addRigTools();
    addCommandTools();
    addLookTools();
+   addMotionTools();
 }
 
 void AgentTools::add(ToolInfo info, Run run)
