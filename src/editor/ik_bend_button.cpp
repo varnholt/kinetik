@@ -20,10 +20,11 @@ void drawIkBendButton(Editor& editor, ImVec2 handle)
    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, size * 0.5f);
    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
    ImGui::PushStyleColor(
-      ImGuiCol_Button, ImVec4{theme::raisedBackground.x, theme::raisedBackground.y, theme::raisedBackground.z, backgroundAlpha}
+      ImGuiCol_Button,
+      ImVec4{theme::colors().raisedBackground.x, theme::colors().raisedBackground.y, theme::colors().raisedBackground.z, backgroundAlpha}
    );
-   ImGui::PushStyleColor(ImGuiCol_ButtonHovered, theme::fieldHovered);
-   ImGui::PushStyleColor(ImGuiCol_ButtonActive, theme::fieldActive);
+   ImGui::PushStyleColor(ImGuiCol_ButtonHovered, theme::colors().fieldHovered);
+   ImGui::PushStyleColor(ImGuiCol_ButtonActive, theme::colors().fieldActive);
    const bool clicked = ImGui::Button(ICON_FA_RIGHT_LEFT "##flipBend", {size, size});
    ImGui::PopStyleColor(3);
    ImGui::PopStyleVar(2);

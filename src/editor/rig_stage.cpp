@@ -35,11 +35,8 @@ constexpr float rootCrossHalfSize = 8.0f;
 constexpr float minimumBonePixels = 6.0f;  // shorter drags are clicks, not bones
 constexpr float hintOffset = 16.0f;
 constexpr float hintPadding = 6.0f;
-const ImU32 boneColor = IM_COL32(120, 200, 255, 170);
-const ImU32 selectedColor = IM_COL32(255, 220, 80, 255);
-const ImU32 hoverOutline = IM_COL32(255, 255, 255, 110);
-const ImU32 ikColor = IM_COL32(255, 110, 40, 230);
-const ImU32 handleFill = IM_COL32(20, 22, 28, 230);
+constexpr float rigBoneShare = 0.85f;  // bones a little fainter than on the animation stage
+constexpr float hoverOutlineAlpha = 0.43f;
 
 float distanceToSegment(ImVec2 p, ImVec2 a, ImVec2 b)
 {
@@ -165,7 +162,7 @@ void drawHint(ImDrawList* draw, ImVec2 at, const std::string& text, const ImVec4
    const bool fitsRight = (at.x + theme::px(hintOffset) + width) <= draw->GetClipRectMax().x;
    const ImVec2 min{fitsRight ? (at.x + theme::px(hintOffset)) : (at.x - theme::px(hintOffset) - width), at.y + theme::px(hintOffset)};
    const ImVec2 max{min.x + width, min.y + size.y + (padding * 2)};
-   draw->AddRectFilled(min, max, theme::color(theme::panelBackground, 0.95f), theme::px(4));
+   draw->AddRectFilled(min, max, theme::color(theme::colors().panelBackground, 0.95f), theme::px(4));
    draw->AddRect(min, max, theme::color(color, 0.6f), theme::px(4));
    draw->AddText({min.x + padding, min.y + padding}, theme::color(color), text.c_str());
 }
@@ -209,11 +206,11 @@ void RigStage::draw(Editor& editor, const StageView& stage, ImDrawList* draw)
    drawParts(editor, stage, draw);
    if ((_hoverPart >= 0) && (_hoverPart != editor.selectedPart()))
    {
-      drawPartOutline(editor, stage, draw, _hoverPart, hoverOutline, outlineWidth);
+      drawPartOutline(editor, stage, draw, _hoverPart, theme::color(theme::colors().hover, hoverOutlineAlpha), outlineWidth);
    }
    if (editor.selectedPart() >= 0)
    {
-      drawPartOutline(editor, stage, draw, editor.selectedPart(), theme::color(theme::accent), selectedOutlineWidth);
+      drawPartOutline(editor, stage, draw, editor.selectedPart(), theme::color(theme::colors().accent), selectedOutlineWidth);
    }
    const bool isMeshTool = (editor.rigTool == RigTool::MeshPoints) || (editor.rigTool == RigTool::Weights);
    if (isMeshTool)
@@ -335,10 +332,10 @@ void RigStage::drawBones(Editor& editor, const StageView& stage, ImDrawList* dra
    {
       const ImVec2 origin = stage.toScreen(world.origin(bone));
       const bool isSelected = bone == editor.selectedBone();
-      const ImU32 color = isSelected ? selectedColor : boneColor;
+      const ImU32 color = isSelected ? theme::color(theme::colors().selection) : theme::color(theme::colors().bone, rigBoneShare);
       if (rig.isIkTarget(bone))
       {
-         draw->AddCircle(origin, theme::px(targetRingRadius), ikColor, 0, theme::px(targetRingWidth));
+         draw->AddCircle(origin, theme::px(targetRingRadius), theme::color(theme::colors().ikTarget), 0, theme::px(targetRingWidth));
          continue;
       }
       if (rig.bones[bone].parent < 0)
@@ -365,17 +362,17 @@ void RigStage::drawSelectedHandles(Editor& editor, const StageView& stage, ImDra
    }
    const WorldPose world = solveWorld(rig, editor.pose(), editor.shownSkin());
    const ImVec2 pivot = stage.toScreen(world.origin(bone));
-   const ImU32 accent = theme::color(theme::accentHovered);
+   const ImU32 accent = theme::color(theme::colors().accentHovered);
    if (rig.bones[bone].length > 0)
    {
       const ImVec2 tip = stage.toScreen(world.tip(bone, rig.bones[bone].length));
-      draw->AddCircleFilled(tip, theme::px(tipRadius), handleFill);
-      draw->AddCircle(tip, theme::px(tipRadius), selectedColor, 0, theme::px(boneWidth));
+      draw->AddCircleFilled(tip, theme::px(tipRadius), theme::color(theme::colors().handleFill));
+      draw->AddCircle(tip, theme::px(tipRadius), theme::color(theme::colors().selection), 0, theme::px(boneWidth));
    }
    const float cross = theme::px(pivotCrossSize);
    draw->AddLine({pivot.x - cross, pivot.y}, {pivot.x + cross, pivot.y}, accent, theme::px(1.5f));
    draw->AddLine({pivot.x, pivot.y - cross}, {pivot.x, pivot.y + cross}, accent, theme::px(1.5f));
-   draw->AddCircleFilled(pivot, theme::px(pivotRadius), handleFill);
+   draw->AddCircleFilled(pivot, theme::px(pivotRadius), theme::color(theme::colors().handleFill));
    draw->AddCircle(pivot, theme::px(pivotRadius), accent, 0, theme::px(selectedBoneWidth));
 }
 
@@ -385,8 +382,8 @@ void RigStage::drawDragHint(Editor& editor, const StageView& stage, ImDrawList* 
    if (_drag.kind == DragKind::DrawBone)
    {
       const ImVec2 start = stage.toScreen(_drag.startMouse);
-      draw->AddLine(start, mouse, selectedColor, theme::px(selectedBoneWidth));
-      draw->AddCircleFilled(start, theme::px(jointRadius + 1), selectedColor);
+      draw->AddLine(start, mouse, theme::color(theme::colors().selection), theme::px(selectedBoneWidth));
+      draw->AddCircleFilled(start, theme::px(jointRadius + 1), theme::color(theme::colors().selection));
       return;
    }
    if ((_drag.kind != DragKind::MovePart) || !_drag.hasMoved)
@@ -398,8 +395,8 @@ void RigStage::drawDragHint(Editor& editor, const StageView& stage, ImDrawList* 
    {
       return;
    }
-   drawPartOutline(editor, stage, draw, target, theme::color(theme::success), selectedOutlineWidth);
-   drawHint(draw, mouse, "Release to hang it on " + editor.rig().slots[target].name, theme::success);
+   drawPartOutline(editor, stage, draw, target, theme::color(theme::colors().success), selectedOutlineWidth);
+   drawHint(draw, mouse, "Release to hang it on " + editor.rig().slots[target].name, theme::colors().success);
 }
 
 int RigStage::partAt(Editor& editor, const StageView& stage, ImVec2 screen, int skippedBone) const

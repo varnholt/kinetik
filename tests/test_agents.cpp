@@ -11,6 +11,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "agent/agent_tools.h"
 #include "agent/editor_link.h"
 #include "check.h"
 #include "core/image.h"
@@ -258,10 +259,35 @@ void testAgentEditsReachOpenEditor(const Check& check)
    );
    check(editor.canUndo() && (editor.nextUndoLabel() == "new animation"), "and can undo it like their own edit");
 }
+
+void testAgentChangesAppearance(const Check& check)
+{
+   const auto folder = emptyTestFolder("agent_appearance");
+   {
+      Editor editor(folder);
+      AgentTools tools(editor);
+      const Json changed = tools.callTool("appearance", {{"theme", "light"}, {"text_size", 1.3}, {"accent", "green"}});
+      check(!changed.value("isError", true), "an agent changes the editor's look");
+      check(
+         (editor.appearance().theme == ThemeChoice::Light) && (editor.appearance().accent == *parseAccent("green")),
+         "the editor takes the theme and the accent colour"
+      );
+      const Json wrong = tools.callTool("appearance", {{"theme", "sepia"}});
+      check(wrong.value("isError", false) && (editor.appearance().theme == ThemeChoice::Light), "an unknown theme is refused");
+      const Json huge = tools.callTool("appearance", {{"text_size", 9}});
+      check(!huge.value("isError", true) && (editor.appearance().textSize == largestTextSize), "text sizes stay in range");
+   }
+   const Editor reopened(folder);
+   check(
+      (reopened.appearance().theme == ThemeChoice::Light) && (reopened.appearance().textSize == largestTextSize),
+      "the look is kept for the next session"
+   );
+}
 }  // namespace
 
 void testAgents(const Check& check)
 {
+   testAgentChangesAppearance(check);
    testMcpOverStdio(check);
    testAgentStartsFromExample(check);
    testOnlyThisComputerMayEdit(check);

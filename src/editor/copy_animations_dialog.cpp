@@ -88,7 +88,7 @@ int drawBoneLines(const BoneLines& lines, bool isPaneHovered, const std::functio
       const ImVec2 a = view.toScreen(canvas.apply(world.origin(bone)));
       const ImVec2 b = view.toScreen(canvas.apply(world.tip(bone, rig.bones[i].length)));
       const bool isPicked = bone == lines.pickedBone;
-      draw->AddLine(a, b, theme::color(isPicked ? theme::key : colourOf(bone)), theme::px(isPicked ? pickedLineWidth : lineWidth));
+      draw->AddLine(a, b, theme::color(isPicked ? theme::colors().key : colourOf(bone)), theme::px(isPicked ? pickedLineWidth : lineWidth));
       const float distance = distanceToSegment(mouse, a, b);
       if (isPaneHovered && (distance < hoveredDistance))
       {
@@ -106,7 +106,7 @@ PaneView showInPane(Texture& texture, ImVec2 min, ImVec2 size, const char* capti
    view.corner = fitIntoPane(min, size, texture.width(), texture.height(), view.scale);
    ImDrawList* draw = ImGui::GetWindowDrawList();
    draw->AddImage(texture.id(), view.corner, {view.corner.x + texture.width() * view.scale, view.corner.y + texture.height() * view.scale});
-   draw->AddText({min.x + theme::px(captionInset), min.y + theme::px(captionInset)}, theme::color(theme::textDim), caption);
+   draw->AddText({min.x + theme::px(captionInset), min.y + theme::px(captionInset)}, theme::color(theme::colors().textDim), caption);
    return view;
 }
 }  // namespace
@@ -335,7 +335,7 @@ void CopyAnimationsDialog::drawSourcePane(ImVec2 size)
       [&](int bone)
       {
          const bool isUsed = std::ranges::find(_mapping.sourceOf, bone) != _mapping.sourceOf.end();
-         return isUsed ? theme::accentHovered : theme::textFaint;
+         return isUsed ? theme::colors().accentHovered : theme::colors().textFaint;
       }
    );
    if (hovered < 0)
@@ -389,7 +389,8 @@ void CopyAnimationsDialog::drawTargetPane(Editor& editor, ImVec2 size)
    const int hovered = drawBoneLines(
       {rig, pose, editor.project().canvasView(cell), view, _pickedBone.value_or(-1)},
       isHovered,
-      [&](int bone) { return (_mapping.sourceOf[static_cast<size_t>(bone)] >= 0) ? theme::accentHovered : theme::warning; }
+      [&](int bone)
+      { return (_mapping.sourceOf[static_cast<size_t>(bone)] >= 0) ? theme::colors().accentHovered : theme::colors().warning; }
    );
    if (hovered < 0)
    {
@@ -482,7 +483,7 @@ void CopyAnimationsDialog::drawAnimations(Editor& editor)
       if (std::ranges::find(own, animations[i].name, &Animation::name) != own.end())
       {
          ImGui::SameLine();
-         ImGui::PushStyleColor(ImGuiCol_Text, theme::warning);
+         ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().warning);
          ImGui::TextUnformatted("replaces yours");
          ImGui::PopStyleColor();
          ui::tooltip("This character has an animation of this name; copying replaces it (Undo brings it back).");
@@ -526,7 +527,7 @@ void CopyAnimationsDialog::drawBones(Editor& editor)
       ImGui::TableSetColumnIndex(0);
       ImGui::AlignTextToFramePadding();
       const std::string label = isMatched ? rig.bones[i].name : (ICON_FA_TRIANGLE_EXCLAMATION " " + rig.bones[i].name);
-      ImGui::PushStyleColor(ImGuiCol_Text, isMatched ? theme::textDim : theme::warning);
+      ImGui::PushStyleColor(ImGuiCol_Text, isMatched ? theme::colors().textDim : theme::colors().warning);
       ImGui::TextUnformatted(label.c_str());
       ImGui::PopStyleColor();
       ui::tooltip(reasonText(_mapping.reasons[i]));
@@ -541,7 +542,7 @@ void CopyAnimationsDialog::drawBones(Editor& editor)
       const bool isPicked = _pickedBone == bone;
       if (isPicked)
       {
-         ImGui::PushStyleColor(ImGuiCol_FrameBg, theme::accentSoft);
+         ImGui::PushStyleColor(ImGuiCol_FrameBg, theme::colors().accentSoft);
       }
       if (ImGui::Combo("##source", &choice, choices.c_str()))
       {

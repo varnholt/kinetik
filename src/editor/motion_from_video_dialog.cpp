@@ -330,7 +330,8 @@ void MotionFromVideoDialog::drawVideoPane(ImVec2 size)
       const ImVec2 a = view.toScreen(jointPosition(body, info.from));
       const ImVec2 b = view.toScreen(jointPosition(body, (part == BodyPart::Hips) ? info.from : info.to));
       const bool isPicked = _pickedPart == part;
-      const ImVec4 colour = isPicked ? theme::key : ((_mapping[part] != unmapped) ? theme::accentHovered : theme::textDim);
+      const ImVec4 colour =
+         isPicked ? theme::colors().key : ((_mapping[part] != unmapped) ? theme::colors().accentHovered : theme::colors().textDim);
       draw->AddLine(a, b, theme::color(colour), theme::px(isPicked ? pickedLineWidth : lineWidth));
       const float distance = distanceToSegment(mouse, a, b);
       if (ImGui::IsItemHovered() && (distance < hoveredDistance))
@@ -346,7 +347,7 @@ void MotionFromVideoDialog::drawVideoPane(ImVec2 size)
       {
          continue;  // fingers that were not tracked
       }
-      const ImVec4 colour = isSeen(joint) ? theme::text : theme::danger;
+      const ImVec4 colour = isSeen(joint) ? theme::colors().text : theme::colors().danger;
       draw->AddCircleFilled(view.toScreen(joint.position), theme::px(jointRadius), theme::color(colour));
    }
    draw->PopClipRect();
@@ -402,7 +403,7 @@ void MotionFromVideoDialog::drawCharacterPane(Editor& editor, ImVec2 size)
       const ImVec2 b = view.toScreen(canvas.apply(world.tip(bone, rig.bones[i].length)));
       const bool isMapped = std::ranges::find(_mapping.bones, bone) != _mapping.bones.end();
       const bool isPicked = _pickedPart && (_mapping[*_pickedPart] == bone);
-      const ImVec4 colour = isPicked ? theme::key : (isMapped ? theme::accentHovered : theme::textFaint);
+      const ImVec4 colour = isPicked ? theme::colors().key : (isMapped ? theme::colors().accentHovered : theme::colors().textFaint);
       draw->AddLine(a, b, theme::color(colour), theme::px(isPicked ? pickedLineWidth : lineWidth));
       const float distance = distanceToSegment(mouse, a, b);
       if (ImGui::IsItemHovered() && (distance < hoveredDistance))
@@ -468,26 +469,28 @@ void MotionFromVideoDialog::drawTimeline(float width)
    }
    ImDrawList* draw = ImGui::GetWindowDrawList();
    const float rounding = theme::px(paneRounding);
-   draw->AddRectFilled(min, {min.x + size.x, min.y + size.y}, theme::color(theme::fieldBackground), rounding);
-   draw->AddRectFilled({xOf(_startSeconds), min.y}, {xOf(_endSeconds), min.y + size.y}, theme::color(theme::accentSoft));
+   draw->AddRectFilled(min, {min.x + size.x, min.y + size.y}, theme::color(theme::colors().fieldBackground), rounding);
+   draw->AddRectFilled({xOf(_startSeconds), min.y}, {xOf(_endSeconds), min.y + size.y}, theme::color(theme::colors().accentSoft));
    for (const double edge : {_startSeconds, _endSeconds})
    {
       const float x = xOf(edge);
       draw->AddRectFilled(
          {x - theme::px(handleWidth) * 0.5f, min.y},
          {x + theme::px(handleWidth) * 0.5f, min.y + size.y},
-         theme::color(theme::accent),
+         theme::color(theme::colors().accent),
          rounding
       );
    }
    const float playhead = xOf(_shownSeconds);
-   draw->AddLine({playhead, min.y - theme::px(2)}, {playhead, min.y + size.y + theme::px(2)}, theme::color(theme::key), theme::px(2));
+   draw->AddLine(
+      {playhead, min.y - theme::px(2)}, {playhead, min.y + size.y + theme::px(2)}, theme::color(theme::colors().key), theme::px(2)
+   );
    if (ImGui::IsItemHovered())
    {
       ImGui::SetTooltip("Drag the blue edges to trim, anywhere else to look through the video");
    }
 
-   ImGui::PushStyleColor(ImGuiCol_Text, theme::textDim);
+   ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().textDim);
    ImGui::Text(
       "%s of %s   |   used: %s to %s (%s), %d frames",
       secondsText(_shownSeconds).c_str(),
@@ -615,7 +618,7 @@ void MotionFromVideoDialog::drawPartRows(const char* id, const std::string& choi
       const bool isPicked = _pickedPart == part;
       if (isPicked)
       {
-         ImGui::PushStyleColor(ImGuiCol_FrameBg, theme::accentSoft);
+         ImGui::PushStyleColor(ImGuiCol_FrameBg, theme::colors().accentSoft);
       }
       if (ImGui::Combo("##bone", &choice, choices.c_str()))
       {

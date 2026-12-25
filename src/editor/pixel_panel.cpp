@@ -16,7 +16,7 @@ constexpr int maxZoom = 16;
 constexpr float referenceOverlayAlpha = 0.5f;
 constexpr float paneGap = 16.0f;
 constexpr float labelGap = 6.0f;
-constexpr int onionAlpha = 90;
+constexpr float onionOpacity = 0.35f;
 constexpr ImVec2 zoomTextInset{4.0f, 2.0f};  // from the preview's bottom-right corner
 
 }  // namespace
@@ -99,7 +99,7 @@ void PixelPanel::drawReferencePicker(Editor& editor, float width)
    if (!editor.reference().isLoaded())
    {
       ImGui::AlignTextToFramePadding();
-      ImGui::PushStyleColor(ImGuiCol_Text, theme::textFaint);
+      ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().textFaint);
       ImGui::TextUnformatted(ICON_FA_IMAGE "  No reference sheet");
       ImGui::PopStyleColor();
       ui::tooltip("Set the game's sprite sheet in the preview settings (gear) to compare with its frames.");
@@ -131,6 +131,11 @@ void PixelPanel::drawReferencePicker(Editor& editor, float width)
    ui::tooltip("A game animation to compare with. Its frames loop on their own length.");
 }
 
+ImVec4 PixelPanel::background() const
+{
+   return _chosenBackground.value_or(theme::colors().pixelPreviewBackground);
+}
+
 void PixelPanel::drawSettings(Editor& editor)
 {
    ImGui::SetNextWindowSize({theme::px(380), 0});
@@ -146,7 +151,11 @@ void PixelPanel::drawSettings(Editor& editor)
    if (ui::beginProperties("preview", 120))
    {
       ui::property("Background");
-      ImGui::ColorEdit3("##background", &_background.x, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_NoLabel);
+      ImVec4 shown = background();
+      if (ImGui::ColorEdit3("##background", &shown.x, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_NoLabel))
+      {
+         _chosenBackground = shown;
+      }
       ui::endProperties();
    }
 
@@ -234,8 +243,8 @@ void PixelPanel::drawPreview(Editor& editor, ImVec2 size)
 
    ImDrawList* draw = ImGui::GetWindowDrawList();
    draw->PushClipRect(origin, {origin.x + size.x, origin.y + size.y}, true);
-   const ImU32 background = ImGui::ColorConvertFloat4ToU32(_background);
-   drawSpritePane(editor, draw, spritePane, spriteSize, background);
+   const ImU32 backgroundColor = theme::color(background());
+   drawSpritePane(editor, draw, spritePane, spriteSize, backgroundColor);
    if ((reference != nullptr) && (referenceAnimation != nullptr))
    {
       // The reference frame with its origin on the sprite's origin: in its own pane, or over the sprite.
@@ -244,7 +253,7 @@ void PixelPanel::drawPreview(Editor& editor, ImVec2 size)
       const ImVec2 referenceSize{reference->width() * z, reference->height() * z};
       if (isSideBySide)
       {
-         draw->AddRectFilled(referencePane, {referencePane.x + spriteSize.x, referencePane.y + spriteSize.y}, background);
+         draw->AddRectFilled(referencePane, {referencePane.x + spriteSize.x, referencePane.y + spriteSize.y}, backgroundColor);
          draw->PushClipRect(referencePane, {referencePane.x + spriteSize.x, referencePane.y + spriteSize.y}, true);
          const ImVec2 topLeft{referencePane.x + offset.x, referencePane.y + offset.y};
          draw->AddImage(reference->id(), topLeft, {topLeft.x + referenceSize.x, topLeft.y + referenceSize.y});
@@ -270,7 +279,7 @@ void PixelPanel::drawPreview(Editor& editor, ImVec2 size)
       const ImVec2 textSize = ImGui::CalcTextSize(text.c_str());
       draw->AddText(
          {pane.x + (spriteSize.x - textSize.x) * 0.5f, pane.y + spriteSize.y + theme::px(labelGap)},
-         theme::color(theme::textDim),
+         theme::color(theme::colors().textDim),
          text.c_str()
       );
    };
@@ -290,7 +299,7 @@ void PixelPanel::drawPreview(Editor& editor, ImVec2 size)
    const ImVec2 zoomSize = ImGui::CalcTextSize(zoomText.c_str());
    draw->AddText(
       {origin.x + size.x - zoomSize.x - theme::px(zoomTextInset.x), origin.y + size.y - zoomSize.y - theme::px(zoomTextInset.y)},
-      theme::color(theme::textFaint),
+      theme::color(theme::colors().textFaint),
       zoomText.c_str()
    );
    draw->PopClipRect();
@@ -325,11 +334,11 @@ void PixelPanel::drawSpritePane(Editor& editor, ImDrawList* draw, ImVec2 pane, I
       const int count = editor.animation()->frameCount;
       if (RenderedFrame* before = editor.cachedFrame(wrapFrame(editor.frame() - 1, count)))
       {
-         draw->AddImage(before->spriteTexture.id(), pane, paneMax, {0, 0}, {1, 1}, theme::onionBeforeTint(onionAlpha));
+         draw->AddImage(before->spriteTexture.id(), pane, paneMax, {0, 0}, {1, 1}, theme::color(theme::colors().onionBefore, onionOpacity));
       }
       if (RenderedFrame* after = editor.cachedFrame(wrapFrame(editor.frame() + 1, count)))
       {
-         draw->AddImage(after->spriteTexture.id(), pane, paneMax, {0, 0}, {1, 1}, theme::onionAfterTint(onionAlpha));
+         draw->AddImage(after->spriteTexture.id(), pane, paneMax, {0, 0}, {1, 1}, theme::color(theme::colors().onionAfter, onionOpacity));
       }
    }
    draw->AddImage(editor.currentFrame().spriteTexture.id(), pane, paneMax);
@@ -339,14 +348,14 @@ void PixelPanel::drawActualSize(Editor& editor, const CellLayout& cell)
 {
    RenderedFrame& frame = editor.currentFrame();
    ImDrawList* draw = ImGui::GetWindowDrawList();
-   const ImU32 background = ImGui::ColorConvertFloat4ToU32(_background);
+   const ImU32 backgroundColor = theme::color(background());
    const ImVec2 start = ImGui::GetCursorScreenPos();
    const ImVec2 size{static_cast<float>(cell.width), static_cast<float>(cell.height)};
    const ImVec2 q{start.x, start.y + theme::px(labelGap)};
-   draw->AddRectFilled(q, {q.x + size.x, q.y + size.y}, background);
+   draw->AddRectFilled(q, {q.x + size.x, q.y + size.y}, backgroundColor);
    draw->AddImage(frame.spriteTexture.id(), q, {q.x + size.x, q.y + size.y});
    draw->AddText(
-      {q.x + size.x + theme::px(labelGap), q.y + size.y - ImGui::GetTextLineHeight()}, theme::color(theme::textFaint), "Real size"
+      {q.x + size.x + theme::px(labelGap), q.y + size.y - ImGui::GetTextLineHeight()}, theme::color(theme::colors().textFaint), "Real size"
    );
    ImGui::Dummy({size.x, size.y + ImGui::GetTextLineHeight() + theme::px(labelGap) * 2});
 }

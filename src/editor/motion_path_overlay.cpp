@@ -7,6 +7,7 @@
 #include "core/motion_path.h"
 #include "core/physics.h"
 #include "editor/editor.h"
+#include "editor/theme.h"
 
 namespace
 {
@@ -19,11 +20,6 @@ constexpr float lineWidth = 1.5f;
 constexpr float ringWidth = 2.0f;
 constexpr int nearAlpha = 240;
 constexpr int farAlpha = 45;
-const ImVec4 earlierColor{1.0f, 0.62f, 0.32f, 1.0f};  // warm, like the onion skin's earlier frames
-const ImVec4 laterColor{0.38f, 0.82f, 1.0f, 1.0f};
-const ImU32 currentColor = IM_COL32(255, 220, 80, 255);
-const ImU32 hoverColor = IM_COL32(255, 255, 255, 255);
-const ImU32 eveningColor = IM_COL32(170, 255, 140, 255);
 
 // Earlier frames warm, later ones cool, fading with their distance from the current frame.
 ImU32 frameColor(int frame, int current, int frameCount)
@@ -31,7 +27,7 @@ ImU32 frameColor(int frame, int current, int frameCount)
    const int distance = std::abs(frame - current);
    const float fade = 1.0f - (static_cast<float>(distance) / static_cast<float>(std::max(frameCount, 1)));
    const int alpha = farAlpha + static_cast<int>(static_cast<float>(nearAlpha - farAlpha) * fade * fade);
-   ImVec4 color = (frame < current) ? earlierColor : laterColor;
+   ImVec4 color = (frame < current) ? theme::colors().motionEarlier : theme::colors().motionLater;
    color.w = static_cast<float>(alpha) / 255.0f;
    return ImGui::ColorConvertFloat4ToU32(color);
 }
@@ -68,7 +64,10 @@ void MotionPathOverlay::draw(Editor& editor, ImDrawList* draw, const StageMappin
    {
       const bool isInRange = isEvening && (f > evenFrom) && (f <= evenTo);
       draw->AddLine(
-         stage.toScreen(points[f - 1]), stage.toScreen(points[f]), isInRange ? eveningColor : frameColor(f, current, count), lineWidth
+         stage.toScreen(points[f - 1]),
+         stage.toScreen(points[f]),
+         isInRange ? theme::color(theme::colors().motionEvened) : frameColor(f, current, count),
+         lineWidth
       );
    }
    for (int f = 0; f < count; ++f)
@@ -76,14 +75,16 @@ void MotionPathOverlay::draw(Editor& editor, ImDrawList* draw, const StageMappin
       const ImVec2 dot = stage.toScreen(points[f]);
       const bool isKey = keyed.contains(f);
       const bool isInRange = isEvening && (f >= evenFrom) && (f <= evenTo);
-      draw->AddCircleFilled(dot, isKey ? keyDotRadius : frameDotRadius, isInRange ? eveningColor : frameColor(f, current, count));
+      draw->AddCircleFilled(
+         dot, isKey ? keyDotRadius : frameDotRadius, isInRange ? theme::color(theme::colors().motionEvened) : frameColor(f, current, count)
+      );
       if (f == current)
       {
-         draw->AddCircle(dot, currentRingRadius, currentColor, 0, ringWidth);
+         draw->AddCircle(dot, currentRingRadius, theme::color(theme::colors().selection), 0, ringWidth);
       }
       if (f == _hoverFrame)
       {
-         draw->AddCircle(dot, hoverRingRadius, hoverColor, 0, ringWidth);
+         draw->AddCircle(dot, hoverRingRadius, theme::color(theme::colors().hover), 0, ringWidth);
       }
    }
 }
