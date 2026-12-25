@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "core/project.h"
+#include "io/file_kinds.h"
 #include "io/utf8_path.h"
 #include "plugins/plugin_edits.h"
 #include "plugins/plugin_exporter.h"
@@ -494,13 +495,12 @@ NativePlugin::~NativePlugin()
 
 bool NativePlugin::isLibraryFile(const std::filesystem::path& file)
 {
-   const std::filesystem::path kind = file.extension();
 #if defined(_WIN32)
-   return kind == ".dll";
+   return hasFileKind(file, {".dll"});
 #elif defined(__APPLE__)
-   return (kind == ".dylib") || (kind == ".so");
+   return hasFileKind(file, {".dylib", ".so"});
 #else
-   return kind == ".so";
+   return hasFileKind(file, {".so"});
 #endif
 }
 
