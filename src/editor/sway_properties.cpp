@@ -178,7 +178,7 @@ void SwayProperties::drawActions(Editor& editor)
    {
       ui::hint("The sway is baked into keys in this animation.");
    }
-   if (ui::iconButton(ICON_FA_TRASH, "Stop the sway of this bone and the bones below it"))
+   if (ui::iconButton(ICON_FA_TRASH, "Stop sway (this bone and the bones below it)"))
    {
       editor.runCommand(swayCommand::remove);
    }
