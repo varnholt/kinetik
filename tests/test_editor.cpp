@@ -24,6 +24,7 @@
 #include "editor/live_link_panel.h"
 #include "editor/pixel_panel.h"
 #include "editor/scripted_mouse.h"
+#include "editor/viewport_panel.h"
 #include "exporters/exporter_registry.h"
 #include "layered_fixtures.h"
 
@@ -127,6 +128,20 @@ void testImporters(const Check& check, Editor& editor)
       (files.size() == 3) && (files[0].filename() == "a.PNG") && (files[1].filename() == "b.png") && (files[2].filename() == "head.png"),
       "a folder stands for its images in name order"
    );
+}
+
+void testStageMenusNameCommands(const Check& check, const Editor& editor)
+{
+   for (const bool isRigMode : {false, true})
+   {
+      for (const char* command : ViewportPanel::stageMenuCommands(isRigMode))
+      {
+         if (command != nullptr)
+         {
+            check(editor.findCommand(command) != nullptr, std::string("the stage menu's ") + command + " is a command");
+         }
+      }
+   }
 }
 
 void testCopyAnimationsCommand(const Check& check, const Editor& editor)
@@ -707,6 +722,14 @@ void testSettingsAreRemembered(const Check& check)
    check((next.recentFiles().size() == 1), "the recent files are kept in the settings folder");
    next.clearRecentFiles();
    check(Editor(folder).recentFiles().empty(), "a cleared list of recent files stays cleared");
+
+   // Settings folders of earlier versions keep the recent files in a list of their own.
+   const auto older = emptyTestFolder("editor_settings_older");
+   std::ofstream(older / "kinetik_recent.txt") << EXAMPLE_PROJECT_FILE << '\n' << (older / "gone.kinetik.json").string() << '\n';
+   check(
+      Editor(older).recentFiles() == std::vector<std::string>{EXAMPLE_PROJECT_FILE},
+      "the recent files of an earlier version are taken over, without the files that are gone"
+   );
 }
 
 // Information fades from the status bar; an error stays until it is dismissed or replaced.
@@ -787,6 +810,7 @@ void testEditor(const Check& check)
    testEditorShortcuts(check, editor);
    testImporters(check, editor);
    testCopyAnimationsCommand(check, editor);
+   testStageMenusNameCommands(check, editor);
    testLiveLinkSendsEdits(check, editor);
    testActOutRecording(check, editor);
    testLiveCameraRecording(check, editor);

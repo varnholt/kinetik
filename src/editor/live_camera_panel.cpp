@@ -171,7 +171,7 @@ void LiveCameraPanel::draw(Editor& editor)
    {
       if (const std::optional<std::string> missing = missingPoseTracking())
       {
-         ui::emptyState(ICON_FA_CAMERA, "Pose tracking is not available", missing->c_str());
+         ui::emptyState(ICON_FA_VIDEO, "Pose tracking is not available", missing->c_str());
       }
       else
       {

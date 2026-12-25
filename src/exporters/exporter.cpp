@@ -1,6 +1,7 @@
 #include "exporters/exporter.h"
 
 #include <algorithm>
+#include <cctype>
 #include <fstream>
 
 ExportJob::ExportJob(
@@ -8,9 +9,15 @@ ExportJob::ExportJob(
    const std::vector<const Animation*>& animations,
    int skin,
    std::filesystem::path folder,
-   ExportReport& report
+   ExportReport& report,
+   std::function<void()> onSheetRowDrawn
 )
-    : _project(project), _animations(animations), _skin(skin), _folder(std::move(folder)), _report(report)
+    : _project(project),
+      _animations(animations),
+      _skin(skin),
+      _folder(std::move(folder)),
+      _report(report),
+      _onSheetRowDrawn(std::move(onSheetRowDrawn))
 {
 }
 
@@ -29,6 +36,18 @@ void record(ExportReport& report, bool isWritten, const std::filesystem::path& p
 void ExportJob::record(bool isWritten, const std::filesystem::path& path)
 {
    ::record(_report, isWritten, path);
+}
+
+bool ExportJob::hasWritten(const std::filesystem::path& path) const
+{
+   auto folded = [](const std::filesystem::path& file)
+   {
+      std::string text = file.lexically_normal().generic_string();
+      std::ranges::transform(text, text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+      return text;
+   };
+   const std::string wanted = folded(path);
+   return std::ranges::any_of(_report.written, [&](const std::filesystem::path& written) { return folded(written) == wanted; });
 }
 
 void ExportJob::writeJson(const std::filesystem::path& path, const nlohmann::ordered_json& json)
@@ -60,7 +79,7 @@ const std::vector<SheetRow>& ExportJob::sheetRows()
 {
    if (!_sheetRows)
    {
-      _sheetRows = buildSheetRows(_project, _animations, _skin);
+      _sheetRows = buildSheetRows(_project, _animations, _skin, _onSheetRowDrawn);
    }
    return *_sheetRows;
 }
@@ -118,6 +137,11 @@ OutputStyle Exporter::style() const
 bool Exporter::runsOnAnyThread() const
 {
    return true;
+}
+
+bool Exporter::drawsSheet() const
+{
+   return false;
 }
 
 void Exporter::exportSkin(ExportJob&) const

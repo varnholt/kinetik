@@ -72,7 +72,7 @@ enum class UnsavedChangesAnswer
 class Editor
 {
 public:
-   // `settingsFolder` holds the recent files and the user settings; empty: the working folder.
+   // `settingsFolder` holds the user settings, with the recent files; empty: the working folder.
    explicit Editor(std::filesystem::path settingsFolder = {});
    ~Editor();
 
@@ -99,6 +99,9 @@ public:
    void importLayeredFile(const std::filesystem::path& path);
    void chooseLayeredFileToImport();
    void saveProject();
+   // Saves without a message; a project that has no place yet gets one as Save gives it. The
+   // browser page saves this way while the artist works, so the work is still there after a reload.
+   void saveQuietly();
    // Exports every animation with the last settings, on a thread of its own unless a script
    // format is chosen; the status bar shows how far it got.
    void exportAll();
@@ -122,7 +125,7 @@ public:
    }
    const std::vector<std::string>& recentFiles() const
    {
-      return _recentFiles;
+      return _userSettings.recentFiles;
    }
    void clearRecentFiles();
    // Where the user settings and the recent files are kept.
@@ -568,7 +571,7 @@ private:
    }
 
    bool isContextActive(CommandContext context) const;
-   std::vector<std::string> loadRecentFiles() const;
+   void forgetMissingRecentFiles();
    void addBuiltInPanels();
    void buildMainMenu();  // in editor_commands.cpp
    void registerCommands();
@@ -585,6 +588,8 @@ private:
    // Opens the project of an earlier import of `drawing`, or starts one; true when started.
    bool ensureProjectFor(const std::filesystem::path& drawing);
    void chooseCharacterLocation();
+   // Writes the project where it is; false, with the reason shown, when that fails.
+   bool writeProject();
    void drawRigPathPopup();
    const char* saveTitle() const;  // of the popup asking where to save
    void deleteSelectedRigItem();
@@ -678,7 +683,6 @@ private:
    char _openPath[1024] = {};
    std::filesystem::path _settingsFolder;
    UserSettings _userSettings;
-   std::vector<std::string> _recentFiles;
    bool _layoutResetRequested = false;
    static constexpr int framesToBringTabToFront = 60;
    std::map<std::string, int> _tabsToBringToFront;  // window name -> frames left to try

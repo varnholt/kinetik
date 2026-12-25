@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "core/pose.h"
+#include "core/project.h"
 #include "motion/body_mapping.h"
 #include "motion/camera_pan.h"
 #include "motion/key_reduction.h"
@@ -402,6 +403,87 @@ void testWalkRetarget()
    check(near(lowestAnkle, 0.0, 4.0), "the feet stay on the rig's ground (ankle at " + std::to_string(lowestAnkle) + ")");
 }
 
+// The example robot: a front view drawn facing right, its far leg standing back for depth, and
+// IK on arms and legs.
+std::filesystem::path relayExample()
+{
+   return std::filesystem::path(EXAMPLE_PROJECT_FILE).parent_path().parent_path().parent_path() / "relay" / "spine" / "relay.kinetik.json";
+}
+
+// How far the worst hand or foot of any frame stays from its IK target, in rig pixels.
+double worstTargetMiss(const Rig& rig, const RetargetPlan& plan, const Animation& animation)
+{
+   double worst = 0;
+   for (int frame = 0; frame < animation.frameCount; ++frame)
+   {
+      const WorldPose world = solveWorld(rig, samplePose(rig, animation, frame));
+      for (const IkLimb& limb : plan.ikLimbs)
+      {
+         const IkConstraintData& ik = rig.ikConstraints[limb.constraint];
+         const int lower = ik.bones[1];
+         worst = std::max(worst, lengthOf(world.tip(lower, rig.bones[lower].length) - world.origin(ik.target)));
+      }
+   }
+   return worst;
+}
+
+// A walk on the example robot (#213): the far leg, drawn standing back, cannot swing back as far
+// as the person's, yet its foot stays on its target; and legs the tracker lost for a few frames
+// keep walking with the places filled in around them instead of jumping back to the drawing.
+void testWalkKeepsFeetOnTargets()
+{
+   auto relay = Project::open(relayExample());
+   check(relay.has_value(), "the example robot opens");
+   if (!relay)
+   {
+      return;
+   }
+   const Rig& rig = relay->spine.rig;
+   const WalkShape shape;
+   BodyTrack walk = makeWalk(shape);
+   constexpr size_t firstLost = 10;
+   constexpr size_t lastLost = 20;
+   for (size_t frame = firstLost; frame <= lastLost; ++frame)
+   {
+      for (const Joint joint :
+           {Joint::LeftKnee,
+            Joint::LeftAnkle,
+            Joint::LeftHeel,
+            Joint::LeftBigToe,
+            Joint::RightKnee,
+            Joint::RightAnkle,
+            Joint::RightHeel,
+            Joint::RightBigToe})
+      {
+         walk.frames[frame][joint].confidence = 0;
+      }
+   }
+   const BodyMapping mapping = autoMapBody(rig, nearSideOf(measureBody(walk)));
+   RetargetSettings settings;
+   settings.endSeconds = walk.lastSeconds();
+   const RetargetPlan plan = planRetarget(rig, mapping, walk, settings);
+   BakeSettings bake;
+   bake.framesPerSecond = walk.framesPerSecond;
+   bake.detail = 1.0;
+   const Animation animation = bakeMotion(rig, plan, walk, bake);
+   const double miss = worstTargetMiss(rig, plan, animation);
+   check(miss < 1.0, "every hand and foot of the robot reaches its IK target (worst " + std::to_string(miss) + " px)");
+
+   const BodyTrack seenWalk = makeWalk(shape);
+   const Animation seen = bakeMotion(rig, planRetarget(rig, mapping, seenWalk, settings), seenWalk, bake);
+   double worstLost = 0;
+   for (size_t frame = firstLost; frame <= lastLost; ++frame)
+   {
+      for (const BodyPart part : {BodyPart::LeftThigh, BodyPart::RightThigh, BodyPart::LeftShin, BodyPart::RightShin})
+      {
+         const double f = static_cast<double>(frame);
+         const int bone = mapping[part];
+         worstLost = std::max(worstLost, std::abs(wrapDegrees(worldAngle(rig, animation, f, bone) - worldAngle(rig, seen, f, bone))));
+      }
+   }
+   check(worstLost < 2.0, "legs the tracker lost for a moment walk on as if seen (worst " + std::to_string(worstLost) + " degrees off)");
+}
+
 void testWalkLoopAndDetail()
 {
    const Character c = makeCharacter();
@@ -432,6 +514,35 @@ void testWalkLoopAndDetail()
    check(keyCount(coarse) < keyCount(detailed), "less detail gives fewer keys");
    const int channels = static_cast<int>(plan.turnedBones.size() + plan.movedBones.size());
    check(keyCount(coarse) < channels * 13 / 2, "at low detail, at most about half the frames carry keys");
+}
+
+// A person who stands in their first pose before walking off (#228): the loop starts where they
+// set off and is one step cycle, not the moment they still stand. Someone who never moves gives
+// no loop at all.
+void testLoopAfterStandingStill()
+{
+   const BodyTrack walk = makeWalk({});
+   const double stride = 0.25;
+   const auto strideFrame = static_cast<size_t>(std::lround(stride * walk.framesPerSecond));
+   constexpr double standingSeconds = 0.4;
+   const auto standingFrames = static_cast<size_t>(std::lround(standingSeconds * walk.framesPerSecond));
+   BodyTrack held = walk;
+   held.frames.erase(held.frames.begin(), held.frames.begin() + static_cast<std::ptrdiff_t>(strideFrame));
+   held.frames.insert(held.frames.begin(), standingFrames, held.frames.front());
+   const LoopMatch loop = findLoop(held, 0, held.lastSeconds());
+   // a stride is the slowest moment of a walk: the start may slip a frame or two into it
+   const bool startsAtSettingOff = (loop.startSeconds > standingSeconds - 0.05) && (loop.startSeconds < standingSeconds + 0.1);
+   check(startsAtSettingOff, "the loop starts where the person sets off (" + std::to_string(loop.startSeconds) + " s)");
+   check(
+      near(loop.endSeconds - loop.startSeconds, 1.0, 1.5 / held.framesPerSecond),
+      "the loop is one step cycle (" + std::to_string(loop.endSeconds - loop.startSeconds) + " s)"
+   );
+   check(isCleanLoop(loop), "the walk after standing loops cleanly");
+
+   BodyTrack still = walk;
+   std::ranges::fill(still.frames, walk.frames.front());
+   const LoopMatch none = findLoop(still, 0, still.lastSeconds());
+   check(!none.hasMove && !isCleanLoop(none), "someone standing still gives no loop");
 }
 
 void testTravelAndFacing()
@@ -747,6 +858,41 @@ void testLiveCameraMatchesVideo()
 }
 
 // Writes a short test clip with FFmpeg when it is installed, and reads it back.
+// A video whose width is no multiple of 16, as cut from a photo or a GIF: decoders pad such
+// frames, and reading the padding as picture slants every row. Left half white, right half black.
+void testOddSizedVideo()
+{
+   constexpr int width = 404;
+   constexpr int height = 226;
+   const std::filesystem::path clip = testTempRoot() / "kinetik_odd_size.mp4";
+   const std::string command = "ffmpeg -v error -y -f lavfi -i color=c=black:size=" + std::to_string(width) + "x" + std::to_string(height) +
+                               ":rate=10 -vf drawbox=x=0:y=0:w=" + std::to_string(width / 2) + ":h=" + std::to_string(height) +
+                               ":color=white:t=fill -t 0.5 -pix_fmt yuv420p \"" + clip.string() + "\"";
+   if (std::system(command.c_str()) != 0)
+   {
+      return;
+   }
+   auto reader = openVideo(clip, width);
+   const std::optional<Image> frame = reader ? (*reader)->nextFrame() : std::nullopt;
+   check(frame && (frame->width == width) && (frame->height == height), "an odd-sized video keeps its size");
+   if (frame)
+   {
+      constexpr uint8_t bright = 200;
+      constexpr uint8_t dark = 50;
+      const auto isWhite = [&](int x, int y) { return frame->at(x, y).r > bright; };
+      const auto isBlack = [&](int x, int y) { return frame->at(x, y).r < dark; };
+      const int left = width / 4;
+      const int right = width * 3 / 4;
+      const int bottom = height - 4;
+      check(
+         isWhite(left, 4) && isWhite(left, bottom) && isBlack(right, 4) && isBlack(right, bottom),
+         "the rows of an odd-sized video stay straight"
+      );
+   }
+   reader = std::unexpected(std::string());
+   std::filesystem::remove(clip);
+}
+
 void testVideoReader()
 {
    const std::filesystem::path clip = testTempRoot() / "kinetik_motion_test.mp4";
@@ -773,6 +919,7 @@ void testVideoReader()
    check(frames == 10, "every frame is read (" + std::to_string(frames) + ")");
    reader->reset();
    std::filesystem::remove(clip);
+   testOddSizedVideo();
 }
 
 void testPoseDetector()
@@ -796,6 +943,7 @@ void testPoseDetector()
    check(!detector.has_value() && !detector.error().empty(), "without pose tracking, the detector says what is missing");
 #endif
 }
+
 }  // namespace
 
 MotionTestCounts runMotionTests()
@@ -805,7 +953,9 @@ MotionTestCounts runMotionTests()
    testSmoothing();
    testMapping();
    testWalkRetarget();
+   testWalkKeepsFeetOnTargets();
    testWalkLoopAndDetail();
+   testLoopAfterStandingStill();
    testTravelAndFacing();
    testCameraPan();
    testPlaceMotion();

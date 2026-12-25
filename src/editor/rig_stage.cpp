@@ -479,6 +479,23 @@ int RigStage::attachTarget(Editor& editor, const StageView& stage) const
    return partAt(editor, stage, stage.toScreen(pivot), bone);
 }
 
+bool RigStage::selectAt(Editor& editor, const StageView& stage, ImVec2 screen)
+{
+   const int part = partAt(editor, stage, screen);
+   if (part >= 0)
+   {
+      editor.selectPart(part);
+      return true;
+   }
+   const int bone = boneAt(editor, stage, screen);
+   if (bone >= 0)
+   {
+      editor.selectBone(bone);
+      return true;
+   }
+   return false;
+}
+
 void RigStage::handleMouse(Editor& editor, const StageView& stage, bool isCanvasHovered)
 {
    if (_drag.kind == DragKind::None)

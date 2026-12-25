@@ -145,12 +145,16 @@ void Editor::drawStatusMessage()
    const float textWidth = (alpha > 0.0f) ? ImGui::CalcTextSize(message->text.c_str()).x + ImGui::GetStyle().ItemSpacing.x : 0.0f;
    const float dismissWidth = ((alpha > 0.0f) && message->isError) ? buttonWidth : 0.0f;
    const float width = textWidth + dismissWidth + buttonWidth;
-   ImGui::SameLine(std::max(ImGui::GetCursorPosX() + theme::px(24), ImGui::GetWindowWidth() - width - theme::px(12)));
+   const float start = ImGui::GetItemRectMax().x - ImGui::GetWindowPos().x + theme::px(24);  // after the live link button
+   const float end = ImGui::GetWindowWidth() - theme::px(12);
+   ImGui::SameLine(std::max(start, end - width));
    if (alpha > 0.0f)
    {
+      // A message longer than the room left is cut with "...", the whole of it in a tooltip.
+      const float room = end - start - dismissWidth - buttonWidth - ImGui::GetStyle().ItemSpacing.x;
       const ImVec4 color = message->isError ? theme::colors().danger : theme::colors().text;
       ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{color.x, color.y, color.z, alpha});
-      ImGui::TextUnformatted(message->text.c_str());
+      ui::textEllipsis(message->text.c_str(), room);
       ImGui::PopStyleColor();
       if (message->isError)
       {

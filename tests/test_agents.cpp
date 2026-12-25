@@ -2,6 +2,7 @@
 // tool calls that reach an open editor through its live link.
 
 #include <atomic>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -283,11 +284,44 @@ void testAgentChangesAppearance(const Check& check)
       "the look is kept for the next session"
    );
 }
+
+// Motion from video for agents: the call reads the video and answers in words when it cannot
+// make a motion of it, without adding an animation. (A clip with a person in it needs the pose
+// model and a real video; the editor's dialog and the retargeting tests cover what follows.)
+void testAgentMotionFromVideo(const Check& check)
+{
+   const auto folder = emptyTestFolder("agent_motion");
+   Editor editor(folder);
+   editor.openProject(EXAMPLE_PROJECT_FILE);
+   AgentTools tools(editor);
+   const size_t animations = editor.project().spine.animations.size();
+   const auto text = [](const Json& answer) { return answer["content"][0].value("text", ""); };
+
+   const Json missing = tools.callTool("motion_from_video", {{"video", (folder / "nothing.mp4").string()}});
+   check(missing.value("isError", false) && text(missing).contains("no file"), "a missing video is named as missing");
+
+   const auto clip = folder / "empty_stage.mp4";
+   const std::string make =
+      "ffmpeg -v error -y -f lavfi -i color=c=gray:size=160x120:rate=10 -t 1 -pix_fmt yuv420p \"" + clip.string() + "\"";
+   if (std::system(make.c_str()) == 0)
+   {
+      const Json empty = tools.callTool("motion_from_video", {{"video", clip.string()}});
+#ifdef KINETIK_HAS_POSE_TRACKING
+      check(empty.value("isError", false) && text(empty).contains("no person"), "a video without a person says so");
+#else
+      check(empty.value("isError", false) && !text(empty).empty(), "without pose tracking the agent learns why");
+#endif
+      const Json wrongFacing = tools.callTool("motion_from_video", {{"video", clip.string()}, {"facing", "sideways"}});
+      check(wrongFacing.value("isError", false), "an unknown facing is refused");
+   }
+   check(editor.project().spine.animations.size() == animations, "a failed motion adds no animation");
+}
 }  // namespace
 
 void testAgents(const Check& check)
 {
    testAgentChangesAppearance(check);
+   testAgentMotionFromVideo(check);
    testMcpOverStdio(check);
    testAgentStartsFromExample(check);
    testOnlyThisComputerMayEdit(check);

@@ -12,6 +12,7 @@
 namespace
 {
 constexpr const char* unnamedSkeleton = "skeleton";
+constexpr const char* atlasPageSuffix = "_atlas";  // after the skeleton name when the sprite sheet has that name
 // Runtimes compare only major.minor; the rest is the Spine editor's patch number.
 constexpr const char* versionPatch = ".00";
 constexpr const char* firstVersionSkippingIk = "4.2";
@@ -176,10 +177,14 @@ void SpineRuntimeExporter::exportSkin(ExportJob& job) const
    const Project& project = job.project();
    const std::string name = runtimeSkeletonName(project);
    const TextureAtlas atlas = packAtlas(partImages(job), job.settings().atlas);
+   // The sprite sheet may have the skeleton's name too; its pages then get their own names, which
+   // the .atlas text gives the runtime, instead of writing over the sheet.
+   const bool isNameTaken = job.hasWritten(job.folder() / atlasPageFileName(name, 0));
+   const std::string pageName = isNameTaken ? (name + atlasPageSuffix) : name;
    std::vector<std::string> pageFiles;
    for (size_t page = 0; page < atlas.pages.size(); ++page)
    {
-      pageFiles.push_back(atlasPageFileName(name, page));
+      pageFiles.push_back(atlasPageFileName(pageName, page));
       job.writePng(atlas.pages[page], job.folder() / pageFiles.back());
    }
    const auto atlasPath = job.folder() / (name + ".atlas");

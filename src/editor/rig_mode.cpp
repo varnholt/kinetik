@@ -174,6 +174,7 @@ void Editor::addParts(const std::vector<std::filesystem::path>& files, Vec2 cent
       }
    );
    selectPart(last);
+   _viewportPanel->requestFit();  // the new parts are often laid out past the stage's edges
    showStatus(
       "Added " + std::to_string(added.size()) + ((added.size() == 1) ? " part" : " parts") +
       ". Drag the dot to the joint, then drop the part onto the one it hangs from."
@@ -203,7 +204,7 @@ void Editor::newCharacter()
    setProject(Project::create(untitled, std::string(newCharacterName) + skeletonExtension));
    _isUntitled = true;
    toggleRigMode();
-   showStatus("New character: drop your part images onto the stage, or click Add images");
+   showStatus("New character: drop your part images onto the stage, or click Add images as parts");
 }
 
 void Editor::chooseCharacterLocation()
@@ -278,7 +279,7 @@ void Editor::drawRigPathPopup()
       return;
    }
    const bool isAddingImages = _rigPathRequest == RigPathRequest::AddImages;
-   const char* title = isAddingImages ? "Add images" : saveTitle();
+   const char* title = isAddingImages ? "Add images as parts" : saveTitle();
    if (!ImGui::IsPopupOpen(title))
    {
       ImGui::OpenPopup(title);
@@ -350,7 +351,7 @@ void Editor::deleteSelectedRigItem()
 void Editor::toggleSelectedLimbEnd()
 {
    const int bone = _selectedBone;
-   const std::string& name = rig().bones[bone].name;
+   const std::string name = rig().bones[bone].name;  // a copy: marking adds bones, which moves the list
    if (limbEndConstraint(rig(), bone) >= 0)
    {
       editRig("unmark hand or foot", [&] { unmarkLimbEnd(*_project, bone); });

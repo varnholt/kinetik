@@ -12,6 +12,8 @@
 
 namespace
 {
+// Before the recent files moved into the settings, they were a list of their own, one per line.
+constexpr const char* oldRecentFilesName = "kinetik_recent.txt";
 #ifndef __EMSCRIPTEN__
 constexpr const char* settingsFileName = "kinetik_settings.json";
 #else
@@ -93,6 +95,33 @@ Appearance readAppearance(const nlohmann::json& json)
    return appearance;
 }
 
+std::vector<std::string> readOldRecentFiles(const std::filesystem::path& folder)
+{
+   std::vector<std::string> files;
+   std::ifstream in(folder / oldRecentFilesName);
+   for (std::string line; std::getline(in, line);)
+   {
+      if (!line.empty())
+      {
+         files.push_back(line);
+      }
+   }
+   return files;
+}
+
+std::vector<std::string> readRecentFiles(const nlohmann::json& json)
+{
+   std::vector<std::string> files;
+   for (const auto& file : json)
+   {
+      if (file.is_string())
+      {
+         files.push_back(file.get<std::string>());
+      }
+   }
+   return files;
+}
+
 nlohmann::json appearanceJson(const Appearance& appearance)
 {
    return {
@@ -107,6 +136,10 @@ UserSettings loadUserSettings(const std::filesystem::path& folder)
 {
    UserSettings settings;
    const auto json = nlohmann::json::parse(readSettingsText(folder), nullptr, false);
+   if (!json.is_object() || !json.contains("recent_files"))
+   {
+      settings.recentFiles = readOldRecentFiles(folder);
+   }
    if (!json.is_object())
    {
       return settings;
@@ -131,6 +164,10 @@ UserSettings loadUserSettings(const std::filesystem::path& folder)
          settings.disabledPlugins.insert(name.get<std::string>());
       }
    }
+   if (const auto recent = json.find("recent_files"); (recent != json.end()) && recent->is_array())
+   {
+      settings.recentFiles = readRecentFiles(*recent);
+   }
    return settings;
 }
 
@@ -141,6 +178,7 @@ void saveUserSettings(const UserSettings& settings, const std::filesystem::path&
       {"live_link",
        {{"port", settings.link.port}, {"open_to_network", settings.link.isOpenToNetwork}, {"agents", settings.link.acceptsAgents}}},
       {"disabled_plugins", settings.disabledPlugins},
+      {"recent_files", settings.recentFiles},
    };
    writeSettingsText(json.dump(3) + '\n', folder);
 }

@@ -58,7 +58,7 @@ yours, and the example stays as it is.
 A drawing of your character. Three ways in, all on the start screen:
 
 - **New character**: drop in your part images (head, arms, legs) and connect them in Rig mode.
-- **Start from a Photoshop or Aseprite file**: every layer becomes a part, already in place.
+- **Import layers from Photoshop or Aseprite**: every layer becomes a part, already in place.
 - **Auto-rig a character picture**: drop in one picture; Kinetik suggests the bones and cuts the parts.
 
 No other tool needed. Kinetik saves characters as Spine JSON, so Spine runtimes can load them,
@@ -132,8 +132,10 @@ uploads it as the `browser-page` artifact. To try it locally, build it with
 
 Then open http://localhost:8000/kinetik.html in Chrome, Edge or Firefox. Opening asks the
 browser's file picker for files; saving and exporting download them (a saved project comes as a
-zip, which opens again). Motion from video, the live link, video export and compiled add-ons
-need the desktop version.
+zip, which opens again). The page keeps your work in the browser's storage: changes are kept a
+moment after you stop editing, and a reload or a later visit opens the project again. **File >
+Forget the work kept in this browser** clears it. Motion from video, the live link, video export
+and compiled add-ons need the desktop version.
 
 To publish the page on GitHub Pages: in the repository settings set **Pages > Source** to
 **GitHub Actions**, and add the repository variable `PUBLISH_BROWSER_PAGE` with the value
@@ -159,7 +161,8 @@ Rig format, project file, pixel conversion and scripting details: [technical not
 - Fonts: [Inter](https://rsms.me/inter/), [Font Awesome Free](https://fontawesome.com/) and, for
   Japanese file names, a subset of [Noto Sans JP](https://github.com/notofonts/noto-cjk)
   (`resources/fonts`), all under the SIL Open Font License 1.1; icon names from
-  [IconFontCppHeaders](https://github.com/juliettef/IconFontCppHeaders) (zlib).
+  [IconFontCppHeaders](https://github.com/juliettef/IconFontCppHeaders) (zlib). The icon font, the icon
+  names and portable-file-dialogs are kept in `external/` with their licence texts.
 
 ## Licence
 

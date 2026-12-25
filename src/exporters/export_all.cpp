@@ -1,6 +1,8 @@
 #include "exporters/export_all.h"
 
+#include <algorithm>
 #include <cctype>
+#include <functional>
 #include <string_view>
 
 #include "exporters/exporter_registry.h"
@@ -52,7 +54,8 @@ void exportSkin(
    const std::vector<const Animation*>& animations,
    int skin,
    const std::vector<const Exporter*>& chosen,
-   ExportProgress& progress,
+   JobProgress& progress,
+   const std::function<void()>& onSheetRowDrawn,
    ExportReport& report
 )
 {
@@ -64,7 +67,7 @@ void exportSkin(
       report.errors.push_back("Cannot create " + folder.string() + ": " + error.message());
       return;
    }
-   ExportJob job(project, animations, skin, folder, report);
+   ExportJob job(project, animations, skin, folder, report, onSheetRowDrawn);
    for (const Exporter* exporter : chosen)
    {
       exporter->exportSkin(job);
@@ -119,7 +122,7 @@ std::vector<const Exporter*> chosenExporters(const ExportSettings& settings)
 
 ExportReport exportAnimations(const Project& project, const std::vector<const Animation*>& animations, const std::vector<int>& skins)
 {
-   ExportProgress progress;
+   JobProgress progress;
    return exportAnimations(project, animations, skins, chosenExporters(project.settings.exports), progress);
 }
 
@@ -128,10 +131,14 @@ ExportReport exportAnimations(
    const std::vector<const Animation*>& animations,
    const std::vector<int>& skins,
    const std::vector<const Exporter*>& chosen,
-   ExportProgress& progress
+   JobProgress& progress
 )
 {
-   progress.total = static_cast<int>(animations.size() * skins.size());
+   const bool drawsSheet = std::ranges::any_of(chosen, [](const Exporter* exporter) { return exporter->drawsSheet(); });
+   const size_t stepsPerAnimation = drawsSheet ? 2 : 1;
+   progress.total = static_cast<int>(animations.size() * skins.size() * stepsPerAnimation);
+   // A sheet that only a script draws is not counted: the total does not know of it.
+   const std::function<void()> countSheetRow = drawsSheet ? std::function<void()>([&progress] { ++progress.done; }) : nullptr;
    ExportReport report;
    for (int skin : skins)
    {
@@ -139,7 +146,7 @@ ExportReport exportAnimations(
       {
          break;
       }
-      exportSkin(project, animations, skin, chosen, progress, report);
+      exportSkin(project, animations, skin, chosen, progress, countSheetRow, report);
    }
    return report;
 }

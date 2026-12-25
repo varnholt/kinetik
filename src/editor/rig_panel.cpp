@@ -78,24 +78,28 @@ void RigPanel::drawIntro(Editor& editor)
 
 void RigPanel::drawActions(Editor& editor)
 {
-   const float doneWidth = ImGui::CalcTextSize(ICON_FA_CHECK "  Done").x + (ImGui::GetStyle().FramePadding.x * 2);
-   const float addWidth = ImGui::GetContentRegionAvail().x - doneWidth - ImGui::GetStyle().ItemSpacing.x;
-   if (ui::primaryButton(ICON_FA_IMAGES "  Add images...", {addWidth, 0}))
+   if (ui::primaryButton(ICON_FA_IMAGES "  Add images as parts...", {ImGui::GetContentRegionAvail().x, 0}))
    {
       editor.chooseImagesToAdd();
    }
    ui::tooltip("PNG images of the parts, one image per part. You can also drop them, or a folder of them, onto the stage.");
-   ImGui::SameLine();
-   if (ImGui::Button(ICON_FA_CHECK "  Done", {doneWidth, 0}))
-   {
-      editor.toggleRigMode();
-   }
-   ui::tooltip("Leave Rig mode and animate", "R");
-   if (ImGui::Button(ICON_FA_WAND_MAGIC_SPARKLES "  Auto-rig", {ImGui::GetContentRegionAvail().x, 0}))
+   const char* leaveLabel = ICON_FA_CHECK "  Leave Rig mode";
+   const float leaveWidth = ImGui::CalcTextSize(leaveLabel).x + (ImGui::GetStyle().FramePadding.x * 2);
+   const float autoRigWidth = ImGui::GetContentRegionAvail().x - leaveWidth - ImGui::GetStyle().ItemSpacing.x;
+   if (ImGui::Button(ICON_FA_WAND_MAGIC_SPARKLES "  Auto-rig", {autoRigWidth, 0}))
    {
       editor.openAutoRig();
    }
-   ui::tooltip("Suggests bones, pivots and hands and feet for your parts, or cuts your one picture into parts");
+   ui::tooltip(
+      "For one picture of the whole character, or the layers of a Photoshop or Aseprite file: suggests bones, joints, hands and feet, and "
+      "cuts one picture into parts. Part images added one by one are rigged by hand."
+   );
+   ImGui::SameLine();
+   if (ImGui::Button(leaveLabel, {leaveWidth, 0}))
+   {
+      editor.toggleRigMode();
+   }
+   ui::tooltip("Back to animating", "R");
 
    ImGui::Spacing();
 }

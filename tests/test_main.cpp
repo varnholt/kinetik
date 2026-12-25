@@ -1019,6 +1019,22 @@ void testExporterRegistry()
       check(firstGif.find("NETSCAPE2.0") != std::string::npos, "an exported GIF loops forever");
    }
 
+   // The progress counts each animation written and, for a sprite sheet, each animation drawn into it first.
+   JobProgress gifProgress;
+   exportAnimations(*project, animations, {defaultSkin}, chosenExporters(project->settings.exports), gifProgress);
+   check((gifProgress.done == 1) && (gifProgress.total == 1), "a GIF export counts one step per animation");
+   for (const auto& exporter : exporters())
+   {
+      exporter->setChosen(project->settings.exports, exporter->id() == "engine");
+   }
+   JobProgress sheetProgress;
+   exportAnimations(*project, animations, {defaultSkin}, chosenExporters(project->settings.exports), sheetProgress);
+   check((sheetProgress.done == 2) && (sheetProgress.total == 2), "a sprite sheet export counts drawing the sheet too");
+   for (const auto& exporter : exporters())
+   {
+      exporter->setChosen(project->settings.exports, exporter->id() == "gif");
+   }
+
    addExporter(std::make_unique<FrameCountExporter>());
    project->settings.exports.sheetName = "counted";
    const ExportReport counted = exportAnimations(*project, animations, {defaultSkin});
@@ -1360,6 +1376,41 @@ void testRigParents()
    check(sameCorners(before, allImageCorners(rig)), "attaching parts leaves every image in place");
    const auto& keys = project.spine.animations[0].bones;
    check((keys.size() == 1) && (keys.begin()->first == rig.findBone("head")), "keys stay with their bone when bones are reordered");
+}
+
+// A robot built from its pictures as an artist builds it: a wide hip, a torso, a wide head and
+// an arm, each joint placed, the arm hung on before the head. Hip, torso and head point up, the
+// arm down, and the torso aims at the neck, not at the shoulder.
+void testRigBonesFollowPictures()
+{
+   Project project;
+   addPart(project, "pelvis", 160, 70, {0, 290});
+   addPart(project, "torso", 200, 200, {0, 400});
+   addPart(project, "head", 260, 220, {0, 600});
+   addPart(project, "upperarm", 80, 150, {120, 440});
+   addPart(project, "boot", 130, 90, {40, 40});
+   Rig& rig = project.spine.rig;
+   movePivot(rig, boneOfPart(rig, "torso"), {0, 320});
+   movePivot(rig, boneOfPart(rig, "head"), {0, 500});
+   movePivot(rig, boneOfPart(rig, "upperarm"), {120, 500});
+   movePivot(rig, boneOfPart(rig, "boot"), {20, 70});
+   hangOn(project, boneOfPart(rig, "torso"), boneOfPart(rig, "pelvis"));
+   hangOn(project, boneOfPart(rig, "upperarm"), boneOfPart(rig, "torso"));
+   const auto direction = [&rig](const char* part)
+   {
+      const WorldPose world = setupWorldWithoutIk(rig);
+      const int bone = boneOfPart(rig, part);
+      return directionDegrees(world.tip(bone, rig.bones[bone].length) - world.origin(bone));
+   };
+   const auto pointsUp = [&](const char* part) { return std::abs(direction(part) - 90.0) < 1.0; };
+   const auto pointsDown = [&](const char* part) { return std::abs(direction(part) + 90.0) < 1.0; };
+   check(pointsUp("pelvis") && pointsUp("head"), "a wide part's bone points up, also once its joint is placed");
+   check(pointsDown("upperarm") && pointsDown("boot"), "a part turning at its top end points down through its picture");
+   check(pointsUp("torso"), "a shoulder hung on the torso first does not turn the torso towards it");
+   hangOn(project, boneOfPart(rig, "head"), boneOfPart(rig, "torso"));
+   const WorldPose world = setupWorldWithoutIk(rig);
+   const int torso = boneOfPart(rig, "torso");
+   check(pointsUp("torso") && samePoint(world.tip(torso, rig.bones[torso].length), {0, 500}), "the torso's bone reaches up to the neck");
 }
 
 void testRigLimbs()
@@ -2127,6 +2178,7 @@ int main(int argc, char** argv)
    testEngineExport();
    testRigParts();
    testRigParents();
+   testRigBonesFollowPictures();
    testRigLimbs();
    testRigDeleting();
    testRigSaving();

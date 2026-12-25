@@ -116,6 +116,7 @@ private:
    void drawTiming(Editor& editor, Animation& animation);
    void drawCycleTools(Editor& editor);
    void drawViewControls();
+   void zoomFrames(float steps);
    SheetLayout computeLayout(Editor& editor, const Animation& animation) const;
    void drawSheet(Editor& editor, Animation& animation);
    void scrollToSelectedRow(const Editor& editor, const std::vector<KeyRow>& rows, const SheetLayout& layout);
@@ -154,6 +155,7 @@ private:
    std::set<int> _expandedBones;
    int _scrolledToBone = -1;  // the bone whose row the sheet last scrolled to
    const Animation* _selectionAnimation = nullptr;
-   float _cellWidth = 0;  // 0: the frames fill the panel's width
+   float _cellWidth = 0;       // 0: the frames fill the panel's width
+   float _shownCellWidth = 0;  // the width the frames were last drawn at, zoomed or fitted
    Filmstrip _filmstrip;
 };

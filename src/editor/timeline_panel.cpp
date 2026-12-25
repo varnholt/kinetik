@@ -444,7 +444,8 @@ void TimelinePanel::drawCycleTools(Editor& editor)
 
 void TimelinePanel::drawViewControls()
 {
-   const float width = ImGui::GetFrameHeight() * 2 + ImGui::GetStyle().ItemSpacing.x;
+   constexpr int buttonCount = 4;
+   const float width = (ImGui::GetFrameHeight() * buttonCount) + (ImGui::GetStyle().ItemSpacing.x * (buttonCount - 1));
    const float right = ImGui::GetContentRegionMax().x - width;
    ImGui::SameLine();
    if (ImGui::GetCursorPosX() > right)
@@ -453,7 +454,19 @@ void TimelinePanel::drawViewControls()
       return;
    }
    ImGui::SetCursorPosX(right);
-   if (ui::toggleButton(ICON_FA_LEFT_RIGHT, _cellWidth <= 0, "Fit all frames into the width (Ctrl+wheel over the frames zooms)"))
+   const bool canZoomOut = _shownCellWidth > theme::px(minimumCellWidth);
+   if (ui::iconButton(ICON_FA_MAGNIFYING_GLASS_MINUS, "Zoom out: narrower frames, more of them in view", "Ctrl+wheel", canZoomOut))
+   {
+      zoomFrames(-1);
+   }
+   ImGui::SameLine();
+   const bool canZoomIn = _shownCellWidth < theme::px(maximumCellWidth);
+   if (ui::iconButton(ICON_FA_MAGNIFYING_GLASS_PLUS, "Zoom in: wider frames", "Ctrl+wheel", canZoomIn))
+   {
+      zoomFrames(1);
+   }
+   ImGui::SameLine();
+   if (ui::toggleButton(ICON_FA_ARROWS_LEFT_RIGHT_TO_LINE, _cellWidth <= 0, "Fit all frames into the width"))
    {
       _cellWidth = 0;
    }
@@ -471,9 +484,16 @@ void TimelinePanel::drawViewControls()
       "Right-click a key for easing.\n"
       "Double-click in an event row to add or edit an event; Shift+E adds one on the current frame.\n"
       "The hatched last column is the loop end: it is never shown, the cycle blends into it.\n"
-      "Ctrl+wheel zooms the frames, Shift+wheel scrolls sideways."
+      "Ctrl+wheel zooms the frames, Shift+wheel scrolls sideways.\n"
+      "More in Help > Editing keys in the timeline."
    );
    ImGui::PopStyleColor();
+}
+
+// Widens (steps > 0) or narrows the frames from their width on screen, also when they were fitted.
+void TimelinePanel::zoomFrames(float steps)
+{
+   _cellWidth = std::clamp(_shownCellWidth * std::pow(cellZoomStep, steps), theme::px(minimumCellWidth), theme::px(maximumCellWidth));
 }
 
 // Sizes and positions of the sheet's parts for this frame. The filmstrip crops to the figure,
@@ -549,10 +569,10 @@ void TimelinePanel::drawSheet(Editor& editor, Animation& a)
    draw->PopClipRect();
 
    handleSheetMouse(editor, a, rows, layout, hovered);
+   _shownCellWidth = layout.cellWidth;
    if (hovered && io.KeyCtrl && (io.MouseWheel != 0))
    {
-      _cellWidth =
-         std::clamp(layout.cellWidth * std::pow(cellZoomStep, io.MouseWheel), theme::px(minimumCellWidth), theme::px(maximumCellWidth));
+      zoomFrames(io.MouseWheel);
    }
    drawKeyMenu(editor, a);
    ImGui::EndChild();
@@ -1020,8 +1040,11 @@ void TimelinePanel::drawKeyMenu(Editor& editor, Animation& a)
    }
    commandMenuItem(editor, ICON_FA_ANGLES_LEFT "  Offset cycle earlier", "Offset cycle of the selected rows a frame earlier");
    commandMenuItem(editor, ICON_FA_ANGLES_RIGHT "  Offset cycle later", "Offset cycle of the selected rows a frame later");
+   commandMenuItem(editor, ICON_FA_EXPAND "  Stretch timing (slower)", "Stretch timing of selected keys (slower)");
+   commandMenuItem(editor, ICON_FA_COMPRESS "  Squash timing (faster)", "Squash timing of selected keys (faster)");
    ImGui::Separator();
    commandMenuItem(editor, ICON_FA_COPY "  Copy keys", "Copy keys");
+   commandMenuItem(editor, ICON_FA_PASTE "  Paste keys on this frame", "Paste keys");
    commandMenuItem(editor, ICON_FA_ERASER "  Delete keys", "Delete selected keys");
    ImGui::EndPopup();
 }

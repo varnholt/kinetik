@@ -65,27 +65,16 @@ FetchContent_Declare(
 
 # Editor fonts: Inter (SIL OFL 1.1) for text, Font Awesome 6 Free Solid (SIL OFL 1.1) for icons,
 # IconFontCppHeaders (zlib) for the icon code point names. The font files are embedded into the
-# editor, so it runs without them when copied elsewhere.
+# editor, so it runs without them when copied elsewhere. The icon font, its names and the dialog
+# header below are kept in the repository (external/), so a build does not depend on their hosts.
 FetchContent_Declare(
     inter_font
     URL https://github.com/rsms/inter/releases/download/v4.1/Inter-4.1.zip
     URL_HASH SHA256=9883fdd4a49d4fb66bd8177ba6625ef9a64aa45899767dde3d36aa425756b11e)
-FetchContent_Declare(
-    icon_font
-    URL https://github.com/FortAwesome/Font-Awesome/raw/6.7.2/webfonts/fa-solid-900.ttf
-    URL_HASH SHA256=af19d135d3a935b3ebfbd80320716ffe1202052c5f68dc2c5f1abc57005ac605
-    DOWNLOAD_NO_EXTRACT TRUE)
-FetchContent_Declare(
-    icon_font_headers
-    URL https://raw.githubusercontent.com/juliettef/IconFontCppHeaders/210b5a399a64270674560d633638952d1e8d804d/IconsFontAwesome6.h
-    URL_HASH SHA256=1986b023825b269fb8c60ccc2419c4594280249596e828e573d5c8ef309e265d
-    DOWNLOAD_NO_EXTRACT TRUE)
+set(ICON_FONT_DIR ${CMAKE_SOURCE_DIR}/external/font-awesome)
+set(ICON_FONT_HEADERS_DIR ${CMAKE_SOURCE_DIR}/external/icon-font-cpp-headers)
 # Native open and save dialogs on macOS and Linux (WTFPL), one header
-FetchContent_Declare(
-    portable_file_dialogs
-    URL https://raw.githubusercontent.com/samhocevar/portable-file-dialogs/c12ea8c9a727f5320a2b4570aee863bbede2a204/portable-file-dialogs.h
-    URL_HASH SHA256=5cb1e6e63af588a274c676519be4cd763ce77904632c58a5b1393b438d1c7c6a
-    DOWNLOAD_NO_EXTRACT TRUE)
+set(PORTABLE_FILE_DIALOGS_DIR ${CMAKE_SOURCE_DIR}/external/portable-file-dialogs)
 
 set(GLFW_BUILD_DOCS
     OFF
@@ -123,6 +112,7 @@ add_library(
     src/core/animation.h
     src/core/animation_mixer.cpp
     src/core/animation_mixer.h
+    src/core/background_job.h
     src/core/bone_transform.cpp
     src/core/bone_transform.h
     src/core/clipping.cpp
@@ -232,6 +222,8 @@ add_library(
     src/io/aseprite_reader.cpp
     src/io/aseprite_reader.h
     src/io/byte_reader.h
+    src/io/crc32.cpp
+    src/io/crc32.h
     src/io/examples.cpp
     src/io/examples.h
     src/io/executable_folder.cpp
@@ -411,7 +403,7 @@ else()
 endif()
 
 if(KINETIK_BUILD_EDITOR)
-    FetchContent_MakeAvailable(imgui inter_font icon_font icon_font_headers portable_file_dialogs)
+    FetchContent_MakeAvailable(imgui inter_font)
     if(EMSCRIPTEN)
         # GLFW and WebGL 2 come with Emscripten.
         add_library(glfw INTERFACE)
@@ -441,7 +433,7 @@ if(KINETIK_BUILD_EDITOR)
     endfunction()
     embed_file(${inter_font_SOURCE_DIR}/extras/ttf/Inter-Regular.ttf interRegularFont)
     embed_file(${inter_font_SOURCE_DIR}/extras/ttf/Inter-SemiBold.ttf interSemiBoldFont)
-    embed_file(${icon_font_SOURCE_DIR}/fa-solid-900.ttf iconSolidFont)
+    embed_file(${ICON_FONT_DIR}/fa-solid-900.ttf iconSolidFont)
     # Japanese letters for file names (src/editor/fallback_letters.cpp): inside the desktop program,
     # next to the browser page, which downloads them only when needed.
     set(JAPANESE_FONT ${CMAKE_SOURCE_DIR}/resources/fonts/NotoSansJP-Subset.otf)
@@ -474,6 +466,7 @@ if(KINETIK_BUILD_EDITOR)
         src/agent/agent_arguments.h
         src/agent/agent_key_tools.cpp
         src/agent/agent_look_tools.cpp
+        src/agent/agent_motion_tools.cpp
         src/agent/agent_rig_tools.cpp
         src/agent/agent_tools.cpp
         src/agent/agent_tools.h
@@ -616,8 +609,8 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/widgets.h
         src/editor/window_icon.cpp
         src/editor/window_icon.h)
-    target_include_directories(kinetik_editor PUBLIC ${icon_font_headers_SOURCE_DIR})
-    target_include_directories(kinetik_editor PRIVATE ${portable_file_dialogs_SOURCE_DIR})
+    target_include_directories(kinetik_editor PUBLIC ${ICON_FONT_HEADERS_DIR})
+    target_include_directories(kinetik_editor PRIVATE ${PORTABLE_FILE_DIALOGS_DIR})
     target_link_libraries(kinetik_editor PUBLIC kinetik_core kinetik_link kinetik_motion
                                                 kinetik_plugins imgui_lib)
     if(KINETIK_IS_DESKTOP)
@@ -642,15 +635,21 @@ if(KINETIK_BUILD_EDITOR)
         # A page with a full-window canvas and the examples in its files. Threads run on workers
         # made while the page loads, so background renders start at once (see
         # src/core/thread_count.cpp for why the page's own thread draws alone). Files come and go
-        # through the browser (src/editor/browser_files.cpp). The service worker makes the page
-        # cross-origin isolated, which threads need, on hosts that cannot send the headers.
+        # through the browser (src/editor/browser_files.cpp); the work and the settings are kept in
+        # the browser's storage between visits (src/editor/browser_session.cpp,
+        # web/browser_storage.js). The service worker makes the page cross-origin isolated, which
+        # threads need, on hosts that cannot send the headers.
         set_target_properties(kinetik PROPERTIES SUFFIX ".html")
-        target_sources(kinetik PRIVATE src/editor/browser_files.cpp src/editor/browser_files.h)
+        target_sources(kinetik PRIVATE src/editor/browser_files.cpp src/editor/browser_files.h
+                                       src/editor/browser_session.cpp src/editor/browser_session.h)
         target_link_options(
             kinetik
             PRIVATE
             --shell-file
             ${CMAKE_SOURCE_DIR}/web/shell.html
+            --pre-js
+            ${CMAKE_SOURCE_DIR}/web/browser_storage.js
+            -lidbfs.js
             --preload-file
             ${CMAKE_SOURCE_DIR}/examples@/examples
             -sPTHREAD_POOL_SIZE=navigator.hardwareConcurrency+4
@@ -658,7 +657,8 @@ if(KINETIK_BUILD_EDITOR)
         set_property(
             TARGET kinetik
             APPEND
-            PROPERTY LINK_DEPENDS ${CMAKE_SOURCE_DIR}/web/shell.html)
+            PROPERTY LINK_DEPENDS ${CMAKE_SOURCE_DIR}/web/shell.html
+                     ${CMAKE_SOURCE_DIR}/web/browser_storage.js)
         add_custom_command(
             TARGET kinetik
             POST_BUILD
