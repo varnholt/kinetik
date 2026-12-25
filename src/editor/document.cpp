@@ -17,8 +17,6 @@
 namespace
 {
 constexpr const char* recentFilesName = "kinetik_recent.txt";
-// Written before the rename to Kinetik; read once so the recent list survives.
-constexpr const char* legacyRecentFilesName = "pixelpuppet_recent.txt";
 constexpr size_t maxRecentFiles = 8;
 constexpr std::chrono::seconds fileWatchInterval{1};
 
@@ -35,10 +33,7 @@ void saveRecentFiles(const std::vector<std::string>& files, const std::filesyste
 std::vector<std::string> Editor::loadRecentFiles() const
 {
    std::vector<std::string> files;
-   const auto current = _settingsFolder / recentFilesName;
-   const auto legacy = _settingsFolder / legacyRecentFilesName;
-   const bool useLegacy = !std::filesystem::exists(current) && std::filesystem::exists(legacy);
-   std::ifstream in(useLegacy ? legacy : current);
+   std::ifstream in(_settingsFolder / recentFilesName);
    for (std::string line; std::getline(in, line);)
    {
       if (!line.empty())

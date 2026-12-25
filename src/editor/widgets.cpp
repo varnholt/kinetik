@@ -23,6 +23,11 @@ ImVec2 iconButtonSize()
 }
 }  // namespace
 
+bool isPopupOpen()
+{
+   return ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
+}
+
 void scrollIntoView()
 {
    ImGui::ScrollToItem(ImGuiScrollFlags_KeepVisibleEdgeY);

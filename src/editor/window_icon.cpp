@@ -21,7 +21,7 @@ constexpr int iconShrinkFactors[] = {2, 4, 8, 16, 32};
 
 void setWindowIcon(GLFWwindow* window)
 {
-   const auto source = decodePng(appIcon, appIcon_size);
+   const auto source = decodeImage(appIcon, appIcon_size);
    if (!source)
    {
       return;
