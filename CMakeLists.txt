@@ -460,6 +460,7 @@ if(KINETIK_BUILD_EDITOR)
         src/agent/agent_arguments.h
         src/agent/agent_key_tools.cpp
         src/agent/agent_look_tools.cpp
+        src/agent/agent_motion_tools.cpp
         src/agent/agent_rig_tools.cpp
         src/agent/agent_tools.cpp
         src/agent/agent_tools.h

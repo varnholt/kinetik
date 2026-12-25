@@ -40,6 +40,10 @@ with his front hand. Render a few frames and check them."
   bones, rename; make parts bend, choose the bones a mesh follows and set exact weights.
 - **Animation**: new animations, keys for turning, moving and scaling bones, colour, pictures,
   IK, draw order and events, with easing; list and delete keys.
+- **Motion from video**: turn a filmed person into a new animation in one call
+  (`motion_from_video`), with the same choices as the editor's dialog: frames per second,
+  detail, loop, facing and travel. The answer says which bone follows which body part, so the
+  agent can check the match and look at the frames.
 - **Every command** of the command palette (Ctrl+K), like mirror pose, flip a bend, close the
   loop or make a hand or foot; undo and redo.
 - **Look**: a picture of any frame or of the rig, with the bones drawn on it, so the agent
