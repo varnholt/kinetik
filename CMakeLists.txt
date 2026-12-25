@@ -229,6 +229,10 @@ add_library(
     src/io/examples.h
     src/io/executable_folder.cpp
     src/io/executable_folder.h
+    src/io/file_bytes.cpp
+    src/io/file_bytes.h
+    src/io/file_kinds.cpp
+    src/io/file_kinds.h
     src/io/json_fields.h
     src/io/json_member.h
     src/io/layer_stack.cpp

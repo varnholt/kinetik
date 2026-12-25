@@ -2044,6 +2044,18 @@ void testAsepriteFrames()
    check((again.added == 0) && (again.updated == 0) && (again.frames == 0), "importing the same animation again changes nothing");
 }
 
+// Pictures in folders named in any script: on Windows a narrow file name cannot hold every letter.
+void testPicturesInFoldersWithAnyLetters()
+{
+   Image picture(2, 2);
+   picture.at(1, 1) = {10, 20, 30, 255};
+   const std::filesystem::path file =
+      emptyTestFolder("any_letters") / std::filesystem::path(u8"\u65e5\u672c \u0395\u03bb\u03bb\u03ac\u03b4\u03b1") / "part.png";
+   check(savePng(picture, file), "a PNG is saved in a folder named in Japanese and Greek");
+   const std::optional<Image> loaded = loadPng(file);
+   check(loaded && (loaded->pixels == picture.pixels), "the PNG loads back from that folder");
+}
+
 // The window icon: PNG bytes decoded from memory, then shrunk to the smaller icon sizes.
 void testIconImages()
 {
@@ -2122,6 +2134,7 @@ int main(int argc, char** argv)
    testSkinRoundTrip();
    testSkinExport();
    testExporterRegistry();
+   testPicturesInFoldersWithAnyLetters();
    testIconImages();
    testPhotoshopLayers();
    testAsepriteLayers();
