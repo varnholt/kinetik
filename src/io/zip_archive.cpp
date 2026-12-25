@@ -2,8 +2,6 @@
 
 #include <array>
 #include <cstdint>
-#include <fstream>
-#include <iterator>
 #include <limits>
 #include <optional>
 #include <span>
@@ -11,6 +9,7 @@
 #include <stb_image.h>
 
 #include "io/byte_reader.h"
+#include "io/file_bytes.h"
 
 namespace
 {
@@ -50,16 +49,6 @@ uint32_t crc32(const Bytes& bytes)
       crc = table[(crc ^ byte) & 0xff] ^ (crc >> 8);
    }
    return crc ^ 0xffffffffu;
-}
-
-std::optional<Bytes> readFile(const std::filesystem::path& file)
-{
-   std::ifstream in(file, std::ios::binary);
-   if (!in)
-   {
-      return std::nullopt;
-   }
-   return Bytes(std::istreambuf_iterator<char>(in), {});
 }
 
 void put16(Bytes& out, uint16_t value)
@@ -163,7 +152,7 @@ writeZip(const std::filesystem::path& zipFile, const std::filesystem::path& fold
    Bytes directory;
    for (const std::filesystem::path& file : files)
    {
-      const std::optional<Bytes> contents = readFile(file);
+      const std::optional<Bytes> contents = readFileBytes(file);
       if (!contents)
       {
          return std::unexpected("Cannot read " + file.string());
@@ -201,9 +190,7 @@ writeZip(const std::filesystem::path& zipFile, const std::filesystem::path& fold
    put32(zip, directoryOffset);
    put16(zip, 0);  // comment length
 
-   std::ofstream out(zipFile, std::ios::binary);
-   out.write(reinterpret_cast<const char*>(zip.data()), static_cast<std::streamsize>(zip.size()));
-   if (!out)
+   if (!writeFileBytes(zipFile, zip))
    {
       return std::unexpected("Cannot write " + zipFile.string());
    }
@@ -214,7 +201,7 @@ std::expected<std::vector<std::filesystem::path>, std::string>
 extractZip(const std::filesystem::path& zipFile, const std::filesystem::path& folder)
 {
    const std::string notAZip = zipFile.filename().string() + " is not a zip archive Kinetik can read";
-   const std::optional<Bytes> zip = readFile(zipFile);
+   const std::optional<Bytes> zip = readFileBytes(zipFile);
    if (!zip)
    {
       return std::unexpected("Cannot read " + zipFile.string());
@@ -275,11 +262,7 @@ extractZip(const std::filesystem::path& zipFile, const std::filesystem::path& fo
          return std::unexpected("Cannot unpack " + name + " from " + zipFile.filename().string() + ": " + contents.error());
       }
       const std::filesystem::path file = folder / relative;
-      std::error_code error;
-      std::filesystem::create_directories(file.parent_path(), error);
-      std::ofstream out(file, std::ios::binary);
-      out.write(reinterpret_cast<const char*>(contents->data()), static_cast<std::streamsize>(contents->size()));
-      if (!out)
+      if (!writeFileBytes(file, *contents))
       {
          return std::unexpected("Cannot write " + file.string());
       }

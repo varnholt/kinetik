@@ -3,10 +3,11 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
-#include <fstream>
 #include <string_view>
 
 #include <stb_image_write.h>
+
+#include "io/file_bytes.h"
 
 namespace
 {
@@ -178,9 +179,5 @@ bool saveAnimatedPng(const std::filesystem::path& path, const std::vector<const 
    }
    appendChunk(file, "IEND", {});
 
-   std::error_code error;
-   std::filesystem::create_directories(path.parent_path(), error);
-   std::ofstream out(path, std::ios::binary);
-   out.write(reinterpret_cast<const char*>(file.data()), static_cast<std::streamsize>(file.size()));
-   return static_cast<bool>(out);
+   return writeFileBytes(path, file);
 }
