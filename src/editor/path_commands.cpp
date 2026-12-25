@@ -7,12 +7,6 @@
 // Paths: keying a path constraint's values, picking a path, making a chain follow it, and the
 // commands for them.
 
-void Editor::setPathValue(int constraint, const PathValue& value)
-{
-   beginEdit("change path");
-   applyPathValue(constraint, value);
-}
-
 void Editor::applyPathValue(int constraint, const PathValue& value)
 {
    Animation* a = animation();
