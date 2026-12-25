@@ -471,7 +471,8 @@ void TimelinePanel::drawViewControls()
       "Right-click a key for easing.\n"
       "Double-click in an event row to add or edit an event; Shift+E adds one on the current frame.\n"
       "The hatched last column is the loop end: it is never shown, the cycle blends into it.\n"
-      "Ctrl+wheel zooms the frames, Shift+wheel scrolls sideways."
+      "Ctrl+wheel zooms the frames, Shift+wheel scrolls sideways.\n"
+      "More in Help > Editing keys in the timeline."
    );
    ImGui::PopStyleColor();
 }
