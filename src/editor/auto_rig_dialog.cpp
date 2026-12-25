@@ -159,9 +159,13 @@ void AutoRigDialog::openProjectParts(Editor& editor)
    const Image* image = isOnePicture ? project.image(name) : nullptr;
    if (image == nullptr)
    {
-      _problem =
-         "Auto-rig needs one picture of the character, or the parts of a Photoshop or Aseprite file. "
-         "Open one from the start screen, or drop a single picture into an empty character.";
+      // Part images added one by one carry no drawing that shows where each part belongs.
+      _problem = (rig.slots.size() > 1)
+                    ? "Auto-rig cannot place part images added one by one: nothing shows where each belongs. Rig them by hand: drag "
+                      "each part's dot to its joint and drop the part onto the one it hangs from. Auto-rig works on one picture of "
+                      "the whole character, or on the layers of a Photoshop or Aseprite file."
+                    : "Auto-rig needs one picture of the character, or the parts of a Photoshop or Aseprite file. "
+                      "Open one from the start screen, or drop a single picture into an empty character.";
       return;
    }
    _picture = *image;
