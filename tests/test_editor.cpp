@@ -24,6 +24,7 @@
 #include "editor/live_link_panel.h"
 #include "editor/pixel_panel.h"
 #include "editor/scripted_mouse.h"
+#include "editor/viewport_panel.h"
 #include "exporters/exporter_registry.h"
 #include "layered_fixtures.h"
 
@@ -127,6 +128,20 @@ void testImporters(const Check& check, Editor& editor)
       (files.size() == 3) && (files[0].filename() == "a.PNG") && (files[1].filename() == "b.png") && (files[2].filename() == "head.png"),
       "a folder stands for its images in name order"
    );
+}
+
+void testStageMenusNameCommands(const Check& check, const Editor& editor)
+{
+   for (const bool isRigMode : {false, true})
+   {
+      for (const char* command : ViewportPanel::stageMenuCommands(isRigMode))
+      {
+         if (command != nullptr)
+         {
+            check(editor.findCommand(command) != nullptr, std::string("the stage menu's ") + command + " is a command");
+         }
+      }
+   }
 }
 
 void testCopyAnimationsCommand(const Check& check, const Editor& editor)
@@ -787,6 +802,7 @@ void testEditor(const Check& check)
    testEditorShortcuts(check, editor);
    testImporters(check, editor);
    testCopyAnimationsCommand(check, editor);
+   testStageMenusNameCommands(check, editor);
    testLiveLinkSendsEdits(check, editor);
    testActOutRecording(check, editor);
    testLiveCameraRecording(check, editor);

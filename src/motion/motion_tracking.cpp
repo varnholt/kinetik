@@ -71,7 +71,7 @@ std::expected<TrackedClip, std::string> trackVideo(const std::filesystem::path& 
    }
    if (progress.isCancelled)
    {
-      return std::unexpected("Tracking cancelled");
+      return std::unexpected("Tracking stopped");
    }
    if (clip.track.frames.empty())
    {

@@ -233,6 +233,8 @@ add_library(
     src/io/aseprite_reader.cpp
     src/io/aseprite_reader.h
     src/io/byte_reader.h
+    src/io/crc32.cpp
+    src/io/crc32.h
     src/io/examples.cpp
     src/io/examples.h
     src/io/executable_folder.cpp
@@ -635,15 +637,21 @@ if(KINETIK_BUILD_EDITOR)
         # A page with a full-window canvas and the examples in its files. Threads run on workers
         # made while the page loads, so background renders start at once (see
         # src/core/thread_count.cpp for why the page's own thread draws alone). Files come and go
-        # through the browser (src/editor/browser_files.cpp). The service worker makes the page
-        # cross-origin isolated, which threads need, on hosts that cannot send the headers.
+        # through the browser (src/editor/browser_files.cpp); the work and the settings are kept in
+        # the browser's storage between visits (src/editor/browser_session.cpp,
+        # web/browser_storage.js). The service worker makes the page cross-origin isolated, which
+        # threads need, on hosts that cannot send the headers.
         set_target_properties(kinetik PROPERTIES SUFFIX ".html")
-        target_sources(kinetik PRIVATE src/editor/browser_files.cpp src/editor/browser_files.h)
+        target_sources(kinetik PRIVATE src/editor/browser_files.cpp src/editor/browser_files.h
+                                       src/editor/browser_session.cpp src/editor/browser_session.h)
         target_link_options(
             kinetik
             PRIVATE
             --shell-file
             ${CMAKE_SOURCE_DIR}/web/shell.html
+            --pre-js
+            ${CMAKE_SOURCE_DIR}/web/browser_storage.js
+            -lidbfs.js
             --preload-file
             ${CMAKE_SOURCE_DIR}/examples@/examples
             -sPTHREAD_POOL_SIZE=navigator.hardwareConcurrency+4
@@ -651,7 +659,8 @@ if(KINETIK_BUILD_EDITOR)
         set_property(
             TARGET kinetik
             APPEND
-            PROPERTY LINK_DEPENDS ${CMAKE_SOURCE_DIR}/web/shell.html)
+            PROPERTY LINK_DEPENDS ${CMAKE_SOURCE_DIR}/web/shell.html
+                     ${CMAKE_SOURCE_DIR}/web/browser_storage.js)
         add_custom_command(
             TARGET kinetik
             POST_BUILD

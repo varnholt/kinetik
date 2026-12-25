@@ -238,10 +238,11 @@ void MotionFromVideoDialog::drawSource(Editor& editor)
          progress, {ImGui::GetContentRegionAvail().x - theme::px(buttonWidth) - ImGui::GetStyle().ItemSpacing.x, 0}, overlay
       );
       ImGui::SameLine();
-      if (ImGui::Button("Cancel##tracking", {theme::px(buttonWidth), 0}))
+      if (ImGui::Button(ICON_FA_STOP "  Stop", {theme::px(buttonWidth), 0}))
       {
-         _job->cancel();  // the job then hands back "Tracking cancelled"
+         _job->cancel();  // the job then hands back "Tracking stopped"
       }
+      ui::tooltip("Stop tracking; the dialog stays open to choose another video");
    }
    else if (!_message.empty())
    {

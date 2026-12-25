@@ -147,8 +147,7 @@ void PixelPanel::drawSettings(Editor& editor)
       return;
    }
    ProjectSettings& s = editor.project().settings;
-   ui::heading("Preview");
-   if (ui::beginProperties("preview", 120))
+   if (ui::section("Preview") && ui::beginProperties("preview", 120))
    {
       ui::property("Background");
       ImVec4 shown = background();
@@ -159,9 +158,7 @@ void PixelPanel::drawSettings(Editor& editor)
       ui::endProperties();
    }
 
-   ImGui::Spacing();
-   ui::heading("Pixel conversion");
-   if (ui::beginProperties("conversion", 120))
+   if (ui::section("Pixel conversion") && ui::beginProperties("conversion", 120))
    {
       ui::property(
          "Inner line share", "How much of a sprite pixel must be covered by the art's black lines to keep a dark line inside the figure."
@@ -180,8 +177,16 @@ void PixelPanel::drawSettings(Editor& editor)
       ui::endProperties();
    }
 
-   ImGui::Spacing();
-   ui::heading("Reference (the game's own frames)");
+   if (ui::section("Reference (the game's own frames)"))
+   {
+      drawReferenceSettings(editor);
+   }
+   ImGui::EndPopup();
+}
+
+void PixelPanel::drawReferenceSettings(Editor& editor)
+{
+   ProjectSettings& s = editor.project().settings;
    if (ui::beginProperties("reference", 120))
    {
       ui::property("Sheet PNG");
@@ -202,7 +207,6 @@ void PixelPanel::drawSettings(Editor& editor)
          editor.showError("The reference sheet could not be loaded");
       }
    }
-   ImGui::EndPopup();
 }
 
 int PixelPanel::fittingZoom(const CellLayout& cell, int panes, ImVec2 area) const

@@ -556,6 +556,33 @@ void testSpineRuntimeExport(const Check& check)
 }
 
 // The mix preview's smooth canvas fits every animation the mix plays, at the size the panel has.
+// A sprite sheet named like the skeleton keeps its file: the atlas page takes another name, which
+// the .atlas text gives the runtime.
+void testAtlasBesideSheetOfTheSameName(const Check& check)
+{
+   const auto folder = testTempRoot() / "atlas_beside_sheet";
+   auto project = makeSwingProject(folder);
+   check(project.has_value(), "a project for the sheet and atlas export opens");
+   if (!project)
+   {
+      return;
+   }
+   project->settings.exports.engineSpriteset = true;
+   project->settings.exports.spineRuntime = true;
+   project->settings.exports.sheetName = "Rig";
+   const ExportReport report = exportAnimations(*project, {&project->spine.animations[0]}, {defaultSkin});
+   check(report.errors.empty(), "the sheet and the atlas export without errors");
+   std::ifstream in(folder / "export" / "rig.atlas");
+   const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+   const auto sheet = loadPng(folder / "export" / "Rig.png");
+   const auto page = loadPng(folder / "export" / "rig_atlas.png");
+   check(parseAtlas(text).pageSizes.contains("rig_atlas.png") && page.has_value(), "the atlas page takes its own name next to the sheet");
+   check(
+      sheet.has_value() && page.has_value() && ((sheet->width != page->width) || (sheet->height != page->height)),
+      "the sprite sheet is not written over by the atlas page"
+   );
+}
+
 void testFramingSeveralAnimations(const Check& check)
 {
    const auto example = Project::open(EXAMPLE_PROJECT_FILE);
@@ -619,4 +646,5 @@ void testSmoothOutput(const Check& check)
    testSmoothExports(check);
    testVideoLength(check);
    testSpineRuntimeExport(check);
+   testAtlasBesideSheetOfTheSameName(check);
 }

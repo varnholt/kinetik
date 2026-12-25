@@ -21,6 +21,29 @@ std::string openExampleCommand(const Example& example)
 {
    return "Open example: " + exampleTitle(example);
 }
+
+// The Help menu's pages, opened in the web browser.
+struct HelpPage
+{
+   const char* command;
+   const char* url;
+};
+
+constexpr HelpPage helpPages[] = {
+   {"Documentation", "https://github.com/varnholt/kinetik#start-here"},
+   {"Your first animation", "https://github.com/varnholt/kinetik/blob/main/docs/first-animation.md"},
+   {"Editing keys in the timeline", "https://github.com/varnholt/kinetik/blob/main/docs/dopesheet.md"},
+   {"Report a problem", "https://github.com/varnholt/kinetik/issues/new"},
+};
+
+void openInBrowser(const char* url)
+{
+   const ImGuiPlatformIO& platform = ImGui::GetPlatformIO();
+   if (platform.Platform_OpenInShellFn != nullptr)
+   {
+      platform.Platform_OpenInShellFn(ImGui::GetCurrentContext(), url);
+   }
+}
 }  // namespace
 
 const Command* Editor::findCommand(std::string_view name) const
@@ -272,6 +295,10 @@ void Editor::registerCommands()
    addCommand("Preferences...", "Ctrl+,", ImGuiMod_Ctrl | ImGuiKey_Comma, [this] { openPreferences(); }, always);
    appearance_controls::addCommands(*this);
    addCommand("Command palette", "Ctrl+K", ImGuiMod_Ctrl | ImGuiKey_K, [this] { openCommandPalette(); }, always);
+   for (const HelpPage& page : helpPages)
+   {
+      addCommand(page.command, "", 0, [url = page.url] { openInBrowser(url); }, always);
+   }
    for (const EasingPreset& preset : easingPresets())
    {
       const Curve curve = preset.curve;
@@ -379,6 +406,10 @@ void Editor::buildMainMenu()
    m.addItem("Edit", "Copy pose");
    m.addItem("Edit", "Paste pose (keys it)");
    m.addSeparator("Edit");
+   m.addItem("Edit", "Select the keys on this frame");
+   m.addItem("Edit", "Copy keys");
+   m.addItem("Edit", "Paste keys");
+   m.addSeparator("Edit");
    m.addItem("Edit", "Key the full pose on this frame");
    m.addItem("Edit", "Delete keys on this frame");
    m.addItem("Edit", "Toggle auto key");
@@ -459,6 +490,11 @@ void Editor::buildMainMenu()
    );
 
    m.addItem("Help", "Command palette");
+   m.addSeparator("Help");
+   for (const HelpPage& page : helpPages)
+   {
+      m.addItem("Help", page.command);
+   }
    m.addSeparator("Help");
    m.addCustomItem("Help", [] { ImGui::MenuItem("Kinetik " KINETIK_VERSION, nullptr, false, false); });
 }
