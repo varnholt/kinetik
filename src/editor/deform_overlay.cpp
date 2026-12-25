@@ -13,9 +13,6 @@ namespace
 {
 constexpr float pointRadius = 3.0f;
 constexpr float pointHitDistance = 7.0f;
-const ImU32 pointColor = IM_COL32(255, 200, 80, 230);
-const ImU32 pushedColor = IM_COL32(255, 120, 40, 255);
-const ImU32 pointOutline = IM_COL32(20, 22, 28, 200);
 
 // A mesh or path on the stage, with its points where the frame shows them.
 struct ShownShape
@@ -109,8 +106,10 @@ void DeformOverlay::draw(Editor& editor, ImDrawList* draw, const StageMapping& s
             const ImVec2 p = stage.toScreen(shown.points[i]);
             const bool isGrabbed = (shown.slot == _drag.slot) && (i == _drag.point);
             const float radius = theme::px(isGrabbed ? pointRadius + 1.5f : pointRadius);
-            draw->AddCircleFilled(p, radius + 1, pointOutline);
-            draw->AddCircleFilled(p, radius, isPushed(shown, i) ? pushedColor : pointColor);
+            draw->AddCircleFilled(p, radius + 1, theme::color(theme::colors().pointOutline));
+            draw->AddCircleFilled(
+               p, radius, isPushed(shown, i) ? theme::color(theme::colors().deformPushed) : theme::color(theme::colors().deformPoint)
+            );
          }
       }
    );

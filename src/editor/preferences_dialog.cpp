@@ -4,6 +4,7 @@
 
 #include <imgui.h>
 
+#include "editor/appearance_controls.h"
 #include "editor/editor.h"
 #include "editor/live_link_panel.h"
 #include "editor/plugins_panel.h"
@@ -36,6 +37,9 @@ void PreferencesDialog::draw(Editor& editor)
    }
    ImGui::PushTextWrapPos(0.0f);
    ui::hint("These settings apply to every project and are kept between sessions.");
+
+   ui::heading("Appearance");
+   appearance_controls::drawSettings(editor);
 
    ui::heading("Live link");
    editor.liveLinkPanel().drawSettings(editor);
