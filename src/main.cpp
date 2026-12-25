@@ -17,6 +17,7 @@
 #include "editor/snapshot.h"
 #include "editor/theme.h"
 #include "editor/window_icon.h"
+#include "io/command_line.h"
 #include "io/utf8_path.h"
 
 #ifdef __EMSCRIPTEN__
@@ -207,9 +208,9 @@ int main(int argc, char** argv)
    windowEditor = &editor;
    glfwSetDropCallback(window, onDrop);
    glfwSetWindowCloseCallback(window, onCloseRequest);
-   if (argc > 1)
+   if (const std::vector<std::string> arguments = commandLineArguments(argc, argv); arguments.size() > 1)
    {
-      editor.openFile(utf8Path(argv[1]));
+      editor.openFile(utf8Path(arguments[1]));
    }
    snapshot.applyState(editor);
 

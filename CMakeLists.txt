@@ -223,6 +223,8 @@ add_library(
     src/io/aseprite_reader.cpp
     src/io/aseprite_reader.h
     src/io/byte_reader.h
+    src/io/command_line.cpp
+    src/io/command_line.h
     src/io/examples.cpp
     src/io/examples.h
     src/io/executable_folder.cpp
@@ -265,6 +267,10 @@ add_library(
 target_include_directories(kinetik_core PUBLIC src ${tinyik_SOURCE_DIR}/include ${stb_SOURCE_DIR}
                                                ${gifh_SOURCE_DIR})
 target_link_libraries(kinetik_core PUBLIC nlohmann_json::nlohmann_json)
+if(WIN32)
+    # the wide command line (src/io/command_line.cpp)
+    target_link_libraries(kinetik_core PUBLIC shell32)
+endif()
 # the version shown in the editor comes from project(VERSION) above, so a release changes one line
 target_compile_definitions(kinetik_core PUBLIC KINETIK_VERSION="${PROJECT_VERSION}")
 if(MSVC)
@@ -722,6 +728,10 @@ if(KINETIK_BUILD_TESTS)
         target_include_directories(example_rotation_csv PRIVATE src/plugins)
         add_library(test_wrong_version MODULE tests/plugins/wrong_version.c)
         target_include_directories(test_wrong_version PRIVATE src/plugins)
+        # the command line tests run kinetik_cli as a person does
+        add_dependencies(kinetik_tests kinetik_cli)
+        target_compile_definitions(kinetik_tests
+                                   PRIVATE KINETIK_CLI_FILE="$<TARGET_FILE:kinetik_cli>")
         foreach(addon example_sprite_count example_rotation_csv test_wrong_version)
             set_target_properties(${addon} PROPERTIES PREFIX "" C_VISIBILITY_PRESET hidden)
             add_dependencies(kinetik_tests ${addon})
