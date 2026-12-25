@@ -581,6 +581,32 @@ void testMirroredAndRenamedRigs(const Check& check)
 }
 }  // namespace
 
+// A picture key to a picture the target's part does not have is left out, with a note: it would
+// hide the part. Hiding the part and showing a picture it has are copied.
+void testMissingPictureKeys(const Check& check, const SpineDocument& source, Rig target)
+{
+   const int sourceSlot = source.rig.findSlot("torso");
+   const int targetSlot = target.findSlot("torso");
+   RegionAttachment torso;
+   torso.name = "torso";
+   target.slots[static_cast<size_t>(targetSlot)].attachments.push_back(torso);
+   Animation walk = source.animations.front();
+   walk.attachments[sourceSlot] = {
+      {.frame = 0, .value = std::string("torso_side")}, {.frame = 2, .value = std::nullopt}, {.frame = 4, .value = std::string("torso")}
+   };
+   const RetargetResult result = retargetAnimations(source.rig, {walk}, target, matchBones(source.rig, target));
+   const auto copied = result.animations.front().attachments.find(targetSlot);
+   check(
+      (copied != result.animations.front().attachments.end()) && (copied->second.size() == 2) && (copied->second[0].frame == 2) &&
+         (copied->second[1].value == std::string("torso")),
+      "only the picture keys the target's part can show are copied"
+   );
+   check(
+      std::ranges::any_of(result.notes, [](const std::string& note) { return note.find("no picture torso_side") != std::string::npos; }),
+      "a skipped picture key is noted"
+   );
+}
+
 void testRetarget(const Check& check)
 {
    const SpineDocument shortDocument = loadCharacter(shortCharacter, "retarget_short.json");
@@ -593,6 +619,7 @@ void testRetarget(const Check& check)
    testMatching(check, shortDocument.rig, tallDocument.rig);
    testWalkTransfer(check, shortDocument, tallDocument);
    testMirroredAndRenamedRigs(check);
+   testMissingPictureKeys(check, shortDocument, tallDocument.rig);
    const auto example = Project::open(EXAMPLE_PROJECT_FILE);
    check(example.has_value(), "the example character opens");
    if (example)
