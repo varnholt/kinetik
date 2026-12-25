@@ -44,6 +44,8 @@ with his front hand. Render a few frames and check them."
   loop or make a hand or foot; undo and redo.
 - **Look**: a picture of any frame or of the rig, with the bones drawn on it, so the agent
   sees what it did.
+- **Appearance**: switch the editor between dark, light and following the system, and set the
+  text size and accent colour (`appearance`), for example before taking an `editor_screenshot`.
 - **Export**: the same formats as [the command line](exporting.md#command-line), with the Spine
   version (`spine_version`) and the length videos loop to (`video_seconds`).
 

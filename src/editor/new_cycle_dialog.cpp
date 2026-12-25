@@ -82,7 +82,7 @@ void NewCycleDialog::drawFields(Editor& editor)
    ImGui::InputInt("##fps", &_framesPerSecond);
    _framesPerSecond = std::clamp(_framesPerSecond, 1, static_cast<int>(maxFramesPerSecond));
    ui::property("");
-   ImGui::PushStyleColor(ImGuiCol_Text, theme::textFaint);
+   ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().textFaint);
    ImGui::Text(
       "%d ms per frame, %.2f s per cycle",
       static_cast<int>(millisecondsPerSecond) / _framesPerSecond,

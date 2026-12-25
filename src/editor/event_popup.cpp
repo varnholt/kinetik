@@ -92,7 +92,7 @@ void EventPopup::drawNameChoices(Editor& editor)
          ImGui::SameLine();
       }
       const bool isChosen = names[i] == _name;
-      ImGui::PushStyleColor(ImGuiCol_Button, isChosen ? theme::accentSoft : theme::fieldBackground);
+      ImGui::PushStyleColor(ImGuiCol_Button, isChosen ? theme::colors().accentSoft : theme::colors().fieldBackground);
       if (ImGui::SmallButton(names[i].c_str()))
       {
          _name = names[i];
@@ -127,7 +127,7 @@ void EventPopup::drawButtons(Editor& editor)
    const float width = theme::px(buttonWidth);
    if (_event >= 0)
    {
-      ImGui::PushStyleColor(ImGuiCol_Text, theme::danger);
+      ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().danger);
       if (ImGui::Button(ICON_FA_TRASH_CAN "  Delete", {width, 0}))
       {
          editor.removeEvent(_event, _frame);

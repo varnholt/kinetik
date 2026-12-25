@@ -84,7 +84,7 @@ void PropertiesPanel::drawBone(Editor& editor)
    }
    if (bone < 0)
    {
-      ImGui::PushStyleColor(ImGuiCol_Text, theme::textFaint);
+      ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().textFaint);
       ImGui::TextUnformatted(ICON_FA_ARROW_POINTER "  Select a bone on the stage");
       ImGui::PopStyleColor();
       ImGui::Spacing();
