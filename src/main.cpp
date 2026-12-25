@@ -70,7 +70,6 @@ float displayScale(GLFWwindow* window)
    return std::max(1.0f, x);
 }
 
-
 // What the editor's frames share from one to the next.
 struct FrameLoop
 {
