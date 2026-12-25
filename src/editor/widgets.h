@@ -38,6 +38,10 @@ float segmentedWidth(std::span<const Segment> segments);
 // A thin vertical line between groups of items on one row.
 void verticalSeparator();
 
+// Whether a dialog, menu or other popup is open. Focusing a window closes them, so code that
+// brings a panel to the front waits while this is true.
+bool isPopupOpen();
+
 // Scrolls the list being drawn just far enough to show the item drawn last.
 void scrollIntoView();
 
