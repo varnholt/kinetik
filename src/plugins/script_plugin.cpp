@@ -13,6 +13,7 @@
 
 #include "core/project.h"
 #include "io/file_bytes.h"
+#include "io/utf8_path.h"
 #include "plugins/plugin_api.h"
 #include "plugins/plugin_edits.h"
 #include "plugins/plugin_exporter.h"
@@ -482,7 +483,7 @@ struct ScriptApi
       for (lua_Integer i = 1; i <= count; ++i)
       {
          lua_rawgeti(lua, 1, i);
-         files.emplace_back(reinterpret_cast<const char8_t*>(luaL_checkstring(lua, -1)));
+         files.push_back(utf8Path(luaL_checkstring(lua, -1)));
          lua_pop(lua, 1);
       }
       self._host->addParts(files);
@@ -729,7 +730,7 @@ struct ScriptApi
 
    static int uiImage(lua_State* lua)
    {
-      ui(lua).image(std::filesystem::path(reinterpret_cast<const char8_t*>(luaL_checkstring(lua, 1))), luaL_optnumber(lua, 2, 0.0));
+      ui(lua).image(utf8Path(luaL_checkstring(lua, 1)), luaL_optnumber(lua, 2, 0.0));
       return 0;
    }
 

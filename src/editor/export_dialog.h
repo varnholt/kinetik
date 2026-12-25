@@ -53,5 +53,7 @@ private:
    int _written = -1;
    std::string _lastError;
    std::string _lastNote;
-   std::optional<bool> _hasFfmpeg;  // checked once per opening, only when a video format needs it
+   std::optional<bool> _hasFfmpeg;
+   float _footerHeight =
+      0;  // the result and the buttons below the settings, as last drawn  // checked once per opening, only when a video format needs it
 };
