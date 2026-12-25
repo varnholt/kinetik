@@ -118,7 +118,7 @@ void RigPanel::drawPartList(Editor& editor)
    const float wanted = (static_cast<float>(count) * rowHeight) + (ImGui::GetStyle().WindowPadding.y * 2);
    const float height =
       std::clamp(wanted, minimumListRows * rowHeight, std::max(minimumListRows * rowHeight, ImGui::GetContentRegionAvail().y * listShare));
-   ImGui::PushStyleColor(ImGuiCol_ChildBg, theme::appBackground);
+   ImGui::PushStyleColor(ImGuiCol_ChildBg, theme::colors().appBackground);
    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0, theme::px(1)});
    ImGui::BeginChild("parts", {0, height}, ImGuiChildFlags_Borders);
    for (int slot = count - 1; slot >= 0; --slot)
@@ -367,8 +367,8 @@ void RigPanel::drawLimbSwitch(Editor& editor, int bone)
    ImGui::BeginDisabled(!isPossible);
    if (isLimbEnd)
    {
-      ImGui::PushStyleColor(ImGuiCol_Button, theme::accentSoft);
-      ImGui::PushStyleColor(ImGuiCol_Text, theme::accentHovered);
+      ImGui::PushStyleColor(ImGuiCol_Button, theme::colors().accentSoft);
+      ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().accentHovered);
    }
    if (ImGui::Button(isLimbEnd ? ICON_FA_CHECK "  Hand or foot" : ICON_FA_HAND "  Hand or foot"))
    {

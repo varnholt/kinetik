@@ -28,7 +28,7 @@ void Editor::drawDockspace()
    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {theme::px(4), 0});
    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0);
    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0);
-   ImGui::PushStyleColor(ImGuiCol_WindowBg, theme::appBackground);
+   ImGui::PushStyleColor(ImGuiCol_WindowBg, theme::colors().appBackground);
    ImGui::Begin("##dockspace", nullptr, flags);
    ImGui::PopStyleColor();
    ImGui::PopStyleVar(3);

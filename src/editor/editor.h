@@ -160,6 +160,12 @@ public:
       return _userSettings;
    }
    void saveUserSettings() const;
+   // How the editor looks; setting it keeps it in the user settings at once.
+   const Appearance& appearance() const
+   {
+      return _userSettings.appearance;
+   }
+   void setAppearance(const Appearance& appearance);
 
    // --- document (document.cpp) ------------------------------------------------------------------
    bool hasProject() const

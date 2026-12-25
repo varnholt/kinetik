@@ -110,7 +110,7 @@ const Example* ExampleGallery::drawTiles(float width)
       ui::tooltip(tip.c_str());
       const ImVec2 min = ImGui::GetItemRectMin();
       const ImVec2 max = ImGui::GetItemRectMax();
-      const ImVec4& background = ImGui::IsItemHovered() ? theme::fieldHovered : theme::raisedBackground;
+      const ImVec4& background = ImGui::IsItemHovered() ? theme::colors().fieldHovered : theme::colors().raisedBackground;
       draw->AddRectFilled(min, max, theme::color(background), theme::px(tileRounding));
       if (const Texture* picture = thumbnail(i))
       {
@@ -121,7 +121,9 @@ const Example* ExampleGallery::drawTiles(float width)
       const std::string title = exampleTitle(example);
       const float textWidth = ImGui::CalcTextSize(title.c_str()).x;
       draw->AddText(
-         {min.x + (tile.x - textWidth) * 0.5f, max.y - ImGui::GetTextLineHeightWithSpacing()}, theme::color(theme::text), title.c_str()
+         {min.x + (tile.x - textWidth) * 0.5f, max.y - ImGui::GetTextLineHeightWithSpacing()},
+         theme::color(theme::colors().text),
+         title.c_str()
       );
       ImGui::PopID();
    }

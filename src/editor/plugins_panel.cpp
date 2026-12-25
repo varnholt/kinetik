@@ -28,14 +28,14 @@ void drawPlugin(EditorPlugins& plugins, Plugin& plugin)
    ui::tooltip(plugin.file().string().c_str());
    if (!plugin.error().empty())
    {
-      ImGui::PushStyleColor(ImGuiCol_Text, theme::danger);
+      ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().danger);
       ImGui::TextWrapped("%s", plugin.error().c_str());
       ImGui::PopStyleColor();
    }
    const auto& messages = plugin.messages();
    for (size_t i = (messages.size() > shownMessages) ? (messages.size() - shownMessages) : 0; i < messages.size(); ++i)
    {
-      ImGui::PushStyleColor(ImGuiCol_Text, theme::textDim);
+      ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().textDim);
       ImGui::TextWrapped("%s", messages[i].c_str());
       ImGui::PopStyleColor();
    }

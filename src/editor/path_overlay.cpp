@@ -19,10 +19,8 @@ constexpr float handlePullDistance = 4.0f;     // a shorter drag is a click: the
 constexpr double autoHandleShare = 1.0 / 6.0;  // Catmull-Rom: a sixth of the way between the neighbours
 constexpr double endHandleShare = 1.0 / 3.0;   // the end of an open path aims at its neighbour
 constexpr int pointVertex = 1;                 // a point's own vertex sits between its handles
+constexpr float draftShare = 0.65f;            // a path still being drawn, of a finished one's opacity
 // Spine draws paths orange; the same colour marks them here.
-const ImU32 pathColor = IM_COL32(255, 136, 25, 230);
-const ImU32 draftColor = IM_COL32(255, 136, 25, 150);
-const ImU32 handleColor = IM_COL32(255, 200, 150, 200);
 
 float distance(ImVec2 a, ImVec2 b)
 {
@@ -71,7 +69,7 @@ void PathOverlay::drawPath(Editor& editor, ImDrawList* draw, const StageMapping&
    const std::vector<Vec2> vertices = shownPathVertices(rig, pose, solveWorld(rig, pose, skin), slot, skin, path);
    for (const PathCurve& curve : pathCurves(vertices, path.closed))
    {
-      addCurve(draw, stage, curve, pathColor);
+      addCurve(draw, stage, curve, theme::color(theme::colors().path));
    }
    if (!editor.isRigMode())
    {
@@ -85,12 +83,16 @@ void PathOverlay::drawPath(Editor& editor, ImDrawList* draw, const StageMapping&
       if (v == point)
       {
          const float half = theme::px(pointHalfSize);
-         draw->AddRectFilled({at.x - half, at.y - half}, {at.x + half, at.y + half}, isPicked ? theme::color(theme::key) : pathColor);
+         draw->AddRectFilled(
+            {at.x - half, at.y - half},
+            {at.x + half, at.y + half},
+            isPicked ? theme::color(theme::colors().key) : theme::color(theme::colors().path)
+         );
       }
       else if (isUsedVertex(path, v))
       {
-         draw->AddLine(stage.toScreen(vertices[point]), at, handleColor, theme::px(handleLineWidth));
-         draw->AddCircle(at, theme::px(handleRadius), handleColor);
+         draw->AddLine(stage.toScreen(vertices[point]), at, theme::color(theme::colors().pathHandle), theme::px(handleLineWidth));
+         draw->AddCircle(at, theme::px(handleRadius), theme::color(theme::colors().pathHandle));
       }
    }
 }
@@ -108,18 +110,18 @@ void PathOverlay::drawDraft(ImDrawList* draw, const StageMapping& stage) const
    }
    for (const PathCurve& curve : pathCurves(vertices, false))
    {
-      addCurve(draw, stage, curve, draftColor);
+      addCurve(draw, stage, curve, theme::color(theme::colors().path, draftShare));
    }
    const float half = theme::px(pointHalfSize);
    for (const DraftPoint& p : _draft)
    {
       const ImVec2 at = stage.toScreen(p.point);
-      draw->AddRectFilled({at.x - half, at.y - half}, {at.x + half, at.y + half}, pathColor);
+      draw->AddRectFilled({at.x - half, at.y - half}, {at.x + half, at.y + half}, theme::color(theme::colors().path));
       if (p.hasOwnHandles)
       {
          const ImVec2 after = stage.toScreen(p.handleAfter);
          const ImVec2 before{(2 * at.x) - after.x, (2 * at.y) - after.y};
-         draw->AddLine(before, after, handleColor, theme::px(handleLineWidth));
+         draw->AddLine(before, after, theme::color(theme::colors().pathHandle), theme::px(handleLineWidth));
       }
    }
 }

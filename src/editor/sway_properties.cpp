@@ -42,7 +42,7 @@ void drawEndWords(const SwaySlider& slider)
    const float padding = ImGui::GetStyle().FramePadding.x;
    const float y = min.y + (max.y - min.y - ImGui::GetTextLineHeight()) * 0.5f;
    ImDrawList* draw = ImGui::GetWindowDrawList();
-   const ImU32 color = theme::color(theme::textDim);
+   const ImU32 color = theme::color(theme::colors().textDim);
    draw->AddText({min.x + padding, y}, color, slider.leastWord);
    draw->AddText({max.x - padding - ImGui::CalcTextSize(slider.mostWord).x, y}, color, slider.mostWord);
 }
