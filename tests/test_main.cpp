@@ -2048,9 +2048,9 @@ void testIconImages()
    savePng(source, file);
    std::ifstream stream(file, std::ios::binary);
    const std::vector<unsigned char> bytes((std::istreambuf_iterator<char>(stream)), std::istreambuf_iterator<char>());
-   const auto decoded = decodePng(bytes.data(), bytes.size());
+   const auto decoded = decodeImage(bytes.data(), bytes.size());
    check(decoded && (decoded->pixels == source.pixels), "PNG bytes in memory decode to the saved pixels");
-   check(!decodePng(bytes.data(), bytes.size() / 2), "cut-off PNG bytes are refused");
+   check(!decodeImage(bytes.data(), bytes.size() / 2), "cut-off PNG bytes are refused");
 
    const Image half = scaledDownAveraged(source, 2);
    check((half.width == 2) && (half.height == 1), "shrinking by two halves both sides");

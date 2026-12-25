@@ -259,6 +259,7 @@ add_library(
     src/io/spine_skeleton_file.h
     src/io/spine_transform_constraints.cpp
     src/io/spine_transform_constraints.h
+    src/io/utf8_path.h
     src/io/zip_archive.cpp
     src/io/zip_archive.h
     src/pixel/frame_renderer.cpp
@@ -567,6 +568,8 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/slot_commands.cpp
         src/editor/slot_properties.cpp
         src/editor/slot_properties.h
+        src/editor/snapshot.cpp
+        src/editor/snapshot.h
         src/editor/start_screen.cpp
         src/editor/unsaved_changes.cpp
         src/editor/status_bar.cpp
