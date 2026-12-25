@@ -202,7 +202,7 @@ void Editor::newCharacter()
    setProject(Project::create(untitled, std::string(newCharacterName) + skeletonExtension));
    _isUntitled = true;
    toggleRigMode();
-   showStatus("New character: drop your part images onto the stage, or click Add images");
+   showStatus("New character: drop your part images onto the stage, or click Add images as parts");
 }
 
 void Editor::chooseCharacterLocation()
@@ -277,7 +277,7 @@ void Editor::drawRigPathPopup()
       return;
    }
    const bool isAddingImages = _rigPathRequest == RigPathRequest::AddImages;
-   const char* title = isAddingImages ? "Add images" : saveTitle();
+   const char* title = isAddingImages ? "Add images as parts" : saveTitle();
    if (!ImGui::IsPopupOpen(title))
    {
       ImGui::OpenPopup(title);
