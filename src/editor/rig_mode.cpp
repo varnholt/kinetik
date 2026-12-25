@@ -350,7 +350,7 @@ void Editor::deleteSelectedRigItem()
 void Editor::toggleSelectedLimbEnd()
 {
    const int bone = _selectedBone;
-   const std::string& name = rig().bones[bone].name;
+   const std::string name = rig().bones[bone].name;  // a copy: marking adds bones, which moves the list
    if (limbEndConstraint(rig(), bone) >= 0)
    {
       editRig("unmark hand or foot", [&] { unmarkLimbEnd(*_project, bone); });

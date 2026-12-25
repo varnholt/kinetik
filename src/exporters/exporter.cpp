@@ -9,9 +9,15 @@ ExportJob::ExportJob(
    const std::vector<const Animation*>& animations,
    int skin,
    std::filesystem::path folder,
-   ExportReport& report
+   ExportReport& report,
+   std::function<void()> onSheetRowDrawn
 )
-    : _project(project), _animations(animations), _skin(skin), _folder(std::move(folder)), _report(report)
+    : _project(project),
+      _animations(animations),
+      _skin(skin),
+      _folder(std::move(folder)),
+      _report(report),
+      _onSheetRowDrawn(std::move(onSheetRowDrawn))
 {
 }
 
@@ -73,7 +79,7 @@ const std::vector<SheetRow>& ExportJob::sheetRows()
 {
    if (!_sheetRows)
    {
-      _sheetRows = buildSheetRows(_project, _animations, _skin);
+      _sheetRows = buildSheetRows(_project, _animations, _skin, _onSheetRowDrawn);
    }
    return *_sheetRows;
 }
@@ -131,6 +137,11 @@ OutputStyle Exporter::style() const
 bool Exporter::runsOnAnyThread() const
 {
    return true;
+}
+
+bool Exporter::drawsSheet() const
+{
+   return false;
 }
 
 void Exporter::exportSkin(ExportJob&) const
