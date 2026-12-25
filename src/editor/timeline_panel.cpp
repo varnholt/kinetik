@@ -1039,8 +1039,11 @@ void TimelinePanel::drawKeyMenu(Editor& editor, Animation& a)
    }
    commandMenuItem(editor, ICON_FA_ANGLES_LEFT "  Offset cycle earlier", "Offset cycle of the selected rows a frame earlier");
    commandMenuItem(editor, ICON_FA_ANGLES_RIGHT "  Offset cycle later", "Offset cycle of the selected rows a frame later");
+   commandMenuItem(editor, ICON_FA_EXPAND "  Stretch timing (slower)", "Stretch timing of selected keys (slower)");
+   commandMenuItem(editor, ICON_FA_COMPRESS "  Squash timing (faster)", "Squash timing of selected keys (faster)");
    ImGui::Separator();
    commandMenuItem(editor, ICON_FA_COPY "  Copy keys", "Copy keys");
+   commandMenuItem(editor, ICON_FA_PASTE "  Paste keys on this frame", "Paste keys");
    commandMenuItem(editor, ICON_FA_ERASER "  Delete keys", "Delete selected keys");
    ImGui::EndPopup();
 }

@@ -1,6 +1,7 @@
 #include "exporters/exporter.h"
 
 #include <algorithm>
+#include <cctype>
 #include <fstream>
 
 ExportJob::ExportJob(
@@ -29,6 +30,18 @@ void record(ExportReport& report, bool isWritten, const std::filesystem::path& p
 void ExportJob::record(bool isWritten, const std::filesystem::path& path)
 {
    ::record(_report, isWritten, path);
+}
+
+bool ExportJob::hasWritten(const std::filesystem::path& path) const
+{
+   auto folded = [](const std::filesystem::path& file)
+   {
+      std::string text = file.lexically_normal().generic_string();
+      std::ranges::transform(text, text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+      return text;
+   };
+   const std::string wanted = folded(path);
+   return std::ranges::any_of(_report.written, [&](const std::filesystem::path& written) { return folded(written) == wanted; });
 }
 
 void ExportJob::writeJson(const std::filesystem::path& path, const nlohmann::ordered_json& json)

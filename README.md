@@ -58,7 +58,7 @@ yours, and the example stays as it is.
 A drawing of your character. Three ways in, all on the start screen:
 
 - **New character**: drop in your part images (head, arms, legs) and connect them in Rig mode.
-- **Start from a Photoshop or Aseprite file**: every layer becomes a part, already in place.
+- **Import layers from Photoshop or Aseprite**: every layer becomes a part, already in place.
 - **Auto-rig a character picture**: drop in one picture; Kinetik suggests the bones and cuts the parts.
 
 No other tool needed. Kinetik saves characters as Spine JSON, so Spine runtimes can load them,

@@ -34,7 +34,7 @@ bool isPopupOpen()
 
 void scrollIntoView()
 {
-   ImGui::ScrollToItem(ImGuiScrollFlags_KeepVisibleEdgeY);
+   ImGui::ScrollToItem(ImGuiScrollFlags_KeepVisibleEdgeY | ImGuiScrollFlags_NoScrollParent);
 }
 
 void keyMarker(bool isKeyed)

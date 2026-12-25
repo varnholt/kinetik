@@ -379,6 +379,10 @@ void Editor::buildMainMenu()
    m.addItem("Edit", "Copy pose");
    m.addItem("Edit", "Paste pose (keys it)");
    m.addSeparator("Edit");
+   m.addItem("Edit", "Select the keys on this frame");
+   m.addItem("Edit", "Copy keys");
+   m.addItem("Edit", "Paste keys");
+   m.addSeparator("Edit");
    m.addItem("Edit", "Key the full pose on this frame");
    m.addItem("Edit", "Delete keys on this frame");
    m.addItem("Edit", "Toggle auto key");

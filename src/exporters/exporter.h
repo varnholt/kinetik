@@ -64,6 +64,8 @@ public:
 
    // Notes a file as written, or as an error when `isWritten` is false.
    void record(bool isWritten, const std::filesystem::path& path);
+   // Whether another format of this export already wrote `path` (letter case aside, as on Windows).
+   bool hasWritten(const std::filesystem::path& path) const;
    void writeJson(const std::filesystem::path& path, const nlohmann::ordered_json& json);
    void writePng(const Image& image, const std::filesystem::path& path);
    void addError(const std::string& error);

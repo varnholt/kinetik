@@ -16,6 +16,8 @@ namespace
 constexpr float dialogWidth = 560;
 constexpr float dialogHeight = 640;
 constexpr float viewportShare = 0.9f;
+constexpr float messageWidth = 440;  // the dialog when it only says why there is nothing to rig
+constexpr float buttonWidth = 110;
 constexpr float pivotRadius = 4;
 constexpr float boneThickness = 2;
 constexpr uint8_t tintStrength = 90;  // of 255: how strongly each part shows its colour
@@ -257,14 +259,27 @@ void AutoRigDialog::draw(Editor& editor)
       ImGui::OpenPopup(windowName);
       _openRequested = false;
    }
+   // A message is only as large as its text; the preview gets a large window, sized afresh when
+   // a loaded picture replaces the message.
+   const bool showsPreview = _problem.empty() && !_isAskingForPath;
+   const ImGuiCond sizing = (showsPreview == _showedPreview) ? ImGuiCond_Appearing : ImGuiCond_Always;
+   _showedPreview = showsPreview;
    const ImGuiViewport* viewport = ImGui::GetMainViewport();
-   ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Appearing, {0.5f, 0.5f});
-   ImGui::SetNextWindowSize(
-      {std::min(theme::px(dialogWidth), viewport->WorkSize.x * viewportShare),
-       std::min(theme::px(dialogHeight), viewport->WorkSize.y * viewportShare)},
-      ImGuiCond_Appearing
-   );
-   if (!ImGui::BeginPopupModal(windowName, nullptr, ImGuiWindowFlags_NoSavedSettings))
+   ImGui::SetNextWindowPos(viewport->GetCenter(), sizing, {0.5f, 0.5f});
+   if (showsPreview)
+   {
+      ImGui::SetNextWindowSize(
+         {std::min(theme::px(dialogWidth), viewport->WorkSize.x * viewportShare),
+          std::min(theme::px(dialogHeight), viewport->WorkSize.y * viewportShare)},
+         sizing
+      );
+   }
+   else
+   {
+      ImGui::SetNextWindowSize({std::min(theme::px(messageWidth), viewport->WorkSize.x * viewportShare), 0});
+   }
+   const ImGuiWindowFlags flags = ImGuiWindowFlags_NoSavedSettings | (showsPreview ? 0 : ImGuiWindowFlags_NoResize);
+   if (!ImGui::BeginPopupModal(windowName, nullptr, flags))
    {
       return;
    }
@@ -306,7 +321,7 @@ void AutoRigDialog::draw(Editor& editor)
             }
          }
       }
-      const float buttonsHeight = (ImGui::GetFrameHeightWithSpacing() * 2) + (ImGui::GetStyle().ItemSpacing.y * 2);
+      const float buttonsHeight = (ImGui::GetFrameHeightWithSpacing() * 2) + (ImGui::GetStyle().ItemSpacing.y * 3);
       drawPreview(ImGui::GetContentRegionAvail().y - buttonsHeight);
       ui::hint("Fix anything in Rig mode afterwards: drag pivots, draw bones, rename parts.");
    }
@@ -343,18 +358,27 @@ void AutoRigDialog::drawPreview(float height)
    ImGui::Dummy(available);
 }
 
+// Cancel and Auto-rig at the bottom right, as in the other dialogs; Auto-rig only when there is
+// something to rig.
 void AutoRigDialog::drawButtons(Editor& editor)
 {
-   if (ImGui::Button("Cancel"))
+   const bool canRig = _problem.empty() && !_isAskingForPath;
+   const float width = theme::px(buttonWidth);
+   const float buttonsWidth = canRig ? ((width * 2) + ImGui::GetStyle().ItemSpacing.x) : width;
+   ImGui::Spacing();
+   ImGui::Separator();
+   ImGui::Spacing();
+   ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - buttonsWidth);
+   if (ImGui::Button("Cancel", {width, 0}) || ImGui::IsKeyPressed(ImGuiKey_Escape))
    {
       ImGui::CloseCurrentPopup();
    }
-   if (!_problem.empty() || _isAskingForPath)
+   if (!canRig)
    {
       return;
    }
    ImGui::SameLine();
-   if (ui::primaryButton("Auto-rig"))
+   if (ui::primaryButton("Auto-rig", {width, 0}))
    {
       editor.applyAutoRig(plan());
       ImGui::CloseCurrentPopup();

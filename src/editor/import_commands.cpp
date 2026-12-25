@@ -102,7 +102,7 @@ void Editor::registerImporters()
        .fileKinds = layeredFileKinds(),
        .import = [](Editor& editor, const std::vector<std::filesystem::path>& files) { editor.importLayeredFile(files.front()); },
        .fileMenuCommand = importLayersCommand,
-       .startButton = ICON_FA_LAYER_GROUP "  Start from a Photoshop or Aseprite file...",
+       .startButton = ICON_FA_LAYER_GROUP "  Import layers from Photoshop or Aseprite...",
        .startTooltip = "Every layer becomes a part, in place, with a bone of its own to rig from"}
    );
    _importers.add(

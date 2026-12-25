@@ -179,7 +179,7 @@ void LiveLinkPanel::drawPopup(Editor& editor)
    ImGui::PushTextWrapPos(theme::px(popupWidth));
    ui::heading("Live link");
    bool isLinkOn = isOn();
-   if (ImGui::Checkbox("Send my edits to running games", &isLinkOn))
+   if (ImGui::Checkbox("Send edits to running games", &isLinkOn))
    {
       setOn(editor, isLinkOn);
    }
