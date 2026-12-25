@@ -24,7 +24,7 @@ void pickFiles(const std::string& accept, bool isMultiple, std::function<void(co
 // A folder named after `name` in the work folder that does not exist yet.
 std::filesystem::path newWorkFolder(const std::string& name);
 
-// The folder for the editor's settings and recent files, kept in the browser's storage.
+// The editor's settings folder, kept in the browser's storage: the panel layout and the open project.
 const std::filesystem::path& settingsFolder();
 
 bool isInWorkFolder(const std::filesystem::path& file);

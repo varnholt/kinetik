@@ -72,7 +72,7 @@ enum class UnsavedChangesAnswer
 class Editor
 {
 public:
-   // `settingsFolder` holds the recent files and the user settings; empty: the working folder.
+   // `settingsFolder` holds the user settings, with the recent files; empty: the working folder.
    explicit Editor(std::filesystem::path settingsFolder = {});
    ~Editor();
 
@@ -125,7 +125,7 @@ public:
    }
    const std::vector<std::string>& recentFiles() const
    {
-      return _recentFiles;
+      return _userSettings.recentFiles;
    }
    void clearRecentFiles();
    // Where the user settings and the recent files are kept.
@@ -571,7 +571,7 @@ private:
    }
 
    bool isContextActive(CommandContext context) const;
-   std::vector<std::string> loadRecentFiles() const;
+   void forgetMissingRecentFiles();
    void addBuiltInPanels();
    void buildMainMenu();  // in editor_commands.cpp
    void registerCommands();
@@ -683,7 +683,6 @@ private:
    char _openPath[1024] = {};
    std::filesystem::path _settingsFolder;
    UserSettings _userSettings;
-   std::vector<std::string> _recentFiles;
    bool _layoutResetRequested = false;
    static constexpr int framesToBringTabToFront = 60;
    std::map<std::string, int> _tabsToBringToFront;  // window name -> frames left to try

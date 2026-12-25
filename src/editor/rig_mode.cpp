@@ -174,6 +174,7 @@ void Editor::addParts(const std::vector<std::filesystem::path>& files, Vec2 cent
       }
    );
    selectPart(last);
+   _viewportPanel->requestFit();  // the new parts are often laid out past the stage's edges
    showStatus(
       "Added " + std::to_string(added.size()) + ((added.size() == 1) ? " part" : " parts") +
       ". Drag the dot to the joint, then drop the part onto the one it hangs from."

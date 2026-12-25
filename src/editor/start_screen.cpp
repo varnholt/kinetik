@@ -18,7 +18,7 @@
 
 namespace
 {
-constexpr float welcomeWidth = 460.0f;
+constexpr float welcomeWidth = 520.0f;  // wide enough for the tagline on one line
 constexpr float welcomeMargin = 40.0f;
 constexpr float welcomeHeightWithoutRecent = 300.0f;
 constexpr float welcomeOpenButtonHeight = 1.4f;  // in frame heights
@@ -45,9 +45,10 @@ void Editor::drawWelcome()
    ImGui::Begin(ViewportPanel::windowName);
    const ImVec2 available = ImGui::GetContentRegionAvail();
    const float width = std::min(available.x - theme::px(welcomeMargin), theme::px(welcomeWidth));
-   const float listHeight = static_cast<float>(_recentFiles.size()) * (ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.y);
+   const float listHeight =
+      static_cast<float>(_userSettings.recentFiles.size()) * (ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.y);
    const float examplesHeight =
-      examples().empty() ? 0.0f : 2 * theme::px(sectionGap) + ImGui::GetFrameHeight() + _exampleGallery->tilesHeight(width);
+      examples().empty() ? 0.0f : theme::px(sectionGap) + ImGui::GetFrameHeight() + _exampleGallery->tilesHeight(width);
    const float contentHeight = theme::px(welcomeHeightWithoutRecent) + examplesHeight + listHeight;
    const float left = (available.x - width) * 0.5f;
    ImGui::SetCursorPos(
@@ -87,17 +88,16 @@ void Editor::drawWelcome()
          runCommand(importer.fileMenuCommand);
       }
       ui::tooltip(importer.startTooltip.c_str());
-      ImGui::Dummy({0, theme::px(4)});
    }
    ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().textFaint);
    ImGui::TextUnformatted("or drop any of these files onto this window");
    ImGui::PopStyleColor();
-   if (!_recentFiles.empty())
+   if (!_userSettings.recentFiles.empty())
    {
       ImGui::Dummy({0, theme::px(sectionGap)});
       ui::heading("Recent");
       // A copy: opening a file reorders the list.
-      for (const std::string& file : std::vector<std::string>(_recentFiles))
+      for (const std::string& file : std::vector<std::string>(_userSettings.recentFiles))
       {
          drawRecentFileRow(file, width);
       }
@@ -125,7 +125,6 @@ void Editor::drawExamples(float width)
    {
       openExample(*clicked);
    }
-   ImGui::Dummy({0, theme::px(sectionGap)});
 }
 
 void Editor::drawRecentFileRow(const std::string& file, float width)

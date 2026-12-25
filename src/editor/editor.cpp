@@ -36,7 +36,7 @@ Editor::Editor(std::filesystem::path settingsFolder)
 {
    addBuiltInPanels();
    _userSettings = loadUserSettings(_settingsFolder);
-   _recentFiles = loadRecentFiles();
+   forgetMissingRecentFiles();
    _exampleGallery = std::make_unique<ExampleGallery>(findExamples(defaultExampleFolders()));
    registerCommands();
    registerImporters();
