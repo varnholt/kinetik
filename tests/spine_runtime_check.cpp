@@ -390,7 +390,7 @@ void checkCharacter(const std::filesystem::path& projectFile, const std::filesys
    {
       animations.push_back(&animation);
    }
-   ExportProgress progress;
+   JobProgress progress;
    const ExportReport report = exportAnimations(*project, animations, {defaultSkin}, {spineExporter()}, progress);
    const std::filesystem::path exported = skinExportFolder(*project, defaultSkin);
    const std::string name = runtimeSkeletonName(*project);

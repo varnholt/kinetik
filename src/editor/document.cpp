@@ -276,7 +276,7 @@ void Editor::cancelExport()
 
 void Editor::updateExport()
 {
-   if (auto report = _exportTask->takeReport())
+   if (auto report = _exportTask->takeResult())
    {
       finishExport(*report, _exportTask->isCancelled());
    }
