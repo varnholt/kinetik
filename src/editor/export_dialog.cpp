@@ -105,20 +105,24 @@ void ExportDialog::draw(Editor& editor)
    {
       return;
    }
-   ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().textDim);
-   ImGui::TextUnformatted("Writes the ticked animations with the settings below. The settings are saved with the project.");
-   ImGui::PopStyleColor();
+   ui::hint("Writes the ticked animations with the settings below. The settings are saved with the project.");
    ImGui::Spacing();
    editor.beginSettingsWidgets();
+   const float footerHeight = (_footerHeight > 0) ? _footerHeight : (ImGui::GetFrameHeightWithSpacing() * 2);
+   ui::beginDialogBody("settings", footerHeight);
    drawDestination(editor);
    drawAnimationChoice(editor);
    drawFiles(editor);
+   ui::endDialogBody();
+   const float footerTop = ImGui::GetCursorPosY();
    drawResult(editor);
    ImGui::Spacing();
    ImGui::Separator();
    ImGui::Spacing();
    drawButtons(editor);
+   _footerHeight = ImGui::GetCursorPosY() - footerTop;
    editor.endSettingsWidgets("export settings");
+   ui::keepDialogInWindow();
    ImGui::EndPopup();
 }
 

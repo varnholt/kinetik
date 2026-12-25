@@ -68,4 +68,12 @@ void heading(const char* text);
 
 // A one-line text field editing a std::string (up to 511 bytes).
 void inputText(const char* id, std::string& value);
+
+// The scrolling middle of a dialog: as tall as its content, but never so tall that the dialog,
+// with footerHeight left below the middle for its buttons, leaves the main window.
+void beginDialogBody(const char* id, float footerHeight);
+void endDialogBody();
+
+// Moves the current dialog up when it grew past the bottom of the main window after opening.
+void keepDialogInWindow();
 }  // namespace ui
