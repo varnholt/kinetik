@@ -707,6 +707,14 @@ void testSettingsAreRemembered(const Check& check)
    check((next.recentFiles().size() == 1), "the recent files are kept in the settings folder");
    next.clearRecentFiles();
    check(Editor(folder).recentFiles().empty(), "a cleared list of recent files stays cleared");
+
+   // Settings folders of earlier versions keep the recent files in a list of their own.
+   const auto older = emptyTestFolder("editor_settings_older");
+   std::ofstream(older / "kinetik_recent.txt") << EXAMPLE_PROJECT_FILE << '\n' << (older / "gone.kinetik.json").string() << '\n';
+   check(
+      Editor(older).recentFiles() == std::vector<std::string>{EXAMPLE_PROJECT_FILE},
+      "the recent files of an earlier version are taken over, without the files that are gone"
+   );
 }
 
 // Information fades from the status bar; an error stays until it is dismissed or replaced.

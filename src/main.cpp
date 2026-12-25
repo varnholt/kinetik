@@ -211,7 +211,8 @@ int main(int argc, char** argv)
    ImGui_ImplOpenGL3_Init(opengl::shaderVersion);
 
 #ifdef __EMSCRIPTEN__
-   // Settings, recent files and the panel layout go where the browser keeps them between visits.
+   // The panel layout goes where the browser keeps it between visits (the settings and the
+   // recent files are in the browser's local storage, see user_settings.cpp).
    static const std::string layoutFile = (browser_files::settingsFolder() / "imgui.ini").string();
    if (!snapshot.isActive())
    {

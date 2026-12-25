@@ -16,34 +16,21 @@
 
 namespace
 {
-constexpr const char* recentFilesName = "kinetik_recent.txt";
 constexpr size_t maxRecentFiles = 8;
 constexpr std::chrono::seconds fileWatchInterval{1};
-
-void saveRecentFiles(const std::vector<std::string>& files, const std::filesystem::path& folder)
-{
-   std::ofstream out(folder / recentFilesName);
-   for (const auto& f : files)
-   {
-      out << f << '\n';
-   }
-}
 }  // namespace
 
-std::vector<std::string> Editor::loadRecentFiles() const
+void Editor::forgetMissingRecentFiles()
 {
-   std::vector<std::string> files;
-   std::ifstream in(_settingsFolder / recentFilesName);
-   for (std::string line; std::getline(in, line);)
-   {
-      // A file that is gone, like one in a browser page's memory before a reload, is not offered.
-      std::error_code error;
-      if (!line.empty() && std::filesystem::exists(line, error))
+   // A file that is gone, like one in a browser page's memory before a reload, is not offered.
+   std::erase_if(
+      _userSettings.recentFiles,
+      [](const std::string& file)
       {
-         files.push_back(line);
+         std::error_code error;
+         return !std::filesystem::exists(file, error);
       }
-   }
-   return files;
+   );
 }
 
 void Editor::saveUserSettings() const
@@ -160,19 +147,20 @@ void Editor::followPixelOutput()
 
 void Editor::rememberRecentFile(const std::string& file)
 {
-   std::erase(_recentFiles, file);
-   _recentFiles.insert(_recentFiles.begin(), file);
-   if (_recentFiles.size() > maxRecentFiles)
+   std::vector<std::string>& recent = _userSettings.recentFiles;
+   std::erase(recent, file);
+   recent.insert(recent.begin(), file);
+   if (recent.size() > maxRecentFiles)
    {
-      _recentFiles.resize(maxRecentFiles);
+      recent.resize(maxRecentFiles);
    }
-   saveRecentFiles(_recentFiles, _settingsFolder);
+   saveUserSettings();
 }
 
 void Editor::clearRecentFiles()
 {
-   _recentFiles.clear();
-   saveRecentFiles(_recentFiles, _settingsFolder);
+   _userSettings.recentFiles.clear();
+   saveUserSettings();
 }
 
 void Editor::saveProject()

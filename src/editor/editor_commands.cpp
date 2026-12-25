@@ -314,12 +314,12 @@ void Editor::buildMainMenu()
       "File",
       [this]
       {
-         if (!ImGui::BeginMenu("Open recent", !_recentFiles.empty()))
+         if (!ImGui::BeginMenu("Open recent", !_userSettings.recentFiles.empty()))
          {
             return;
          }
          // A copy: opening a file reorders the list.
-         for (const std::string& f : std::vector<std::string>(_recentFiles))
+         for (const std::string& f : std::vector<std::string>(_userSettings.recentFiles))
          {
             if (ImGui::MenuItem(f.c_str()))
             {

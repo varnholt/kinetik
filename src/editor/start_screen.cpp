@@ -45,7 +45,8 @@ void Editor::drawWelcome()
    ImGui::Begin(ViewportPanel::windowName);
    const ImVec2 available = ImGui::GetContentRegionAvail();
    const float width = std::min(available.x - theme::px(welcomeMargin), theme::px(welcomeWidth));
-   const float listHeight = static_cast<float>(_recentFiles.size()) * (ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.y);
+   const float listHeight =
+      static_cast<float>(_userSettings.recentFiles.size()) * (ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.y);
    const float examplesHeight =
       examples().empty() ? 0.0f : 2 * theme::px(sectionGap) + ImGui::GetFrameHeight() + _exampleGallery->tilesHeight(width);
    const float contentHeight = theme::px(welcomeHeightWithoutRecent) + examplesHeight + listHeight;
@@ -90,12 +91,12 @@ void Editor::drawWelcome()
    ImGui::PushStyleColor(ImGuiCol_Text, theme::colors().textFaint);
    ImGui::TextUnformatted("or drop any of these files onto this window");
    ImGui::PopStyleColor();
-   if (!_recentFiles.empty())
+   if (!_userSettings.recentFiles.empty())
    {
       ImGui::Dummy({0, theme::px(sectionGap)});
       ui::heading("Recent");
       // A copy: opening a file reorders the list.
-      for (const std::string& file : std::vector<std::string>(_recentFiles))
+      for (const std::string& file : std::vector<std::string>(_userSettings.recentFiles))
       {
          drawRecentFileRow(file, width);
       }
