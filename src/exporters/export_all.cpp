@@ -54,7 +54,7 @@ void exportSkin(
    const std::vector<const Animation*>& animations,
    int skin,
    const std::vector<const Exporter*>& chosen,
-   ExportProgress& progress,
+   JobProgress& progress,
    const std::function<void()>& onSheetRowDrawn,
    ExportReport& report
 )
@@ -122,7 +122,7 @@ std::vector<const Exporter*> chosenExporters(const ExportSettings& settings)
 
 ExportReport exportAnimations(const Project& project, const std::vector<const Animation*>& animations, const std::vector<int>& skins)
 {
-   ExportProgress progress;
+   JobProgress progress;
    return exportAnimations(project, animations, skins, chosenExporters(project.settings.exports), progress);
 }
 
@@ -131,7 +131,7 @@ ExportReport exportAnimations(
    const std::vector<const Animation*>& animations,
    const std::vector<int>& skins,
    const std::vector<const Exporter*>& chosen,
-   ExportProgress& progress
+   JobProgress& progress
 )
 {
    const bool drawsSheet = std::ranges::any_of(chosen, [](const Exporter* exporter) { return exporter->drawsSheet(); });
