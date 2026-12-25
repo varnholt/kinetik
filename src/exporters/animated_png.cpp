@@ -3,10 +3,11 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <span>
+#include <string>
 #include <string_view>
 
-#include <stb_image_write.h>
-
+#include "io/crc32.h"
 #include "io/file_bytes.h"
 
 namespace
@@ -14,41 +15,11 @@ namespace
 using Bytes = std::vector<uint8_t>;
 
 constexpr std::array<uint8_t, 8> pngSignature{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'};
-constexpr int bytesPerPixel = 4;
 constexpr size_t chunkHeaderBytes = 8;  // length and type
 constexpr size_t chunkCrcBytes = 4;
 constexpr uint16_t millisecondsDenominator = 1000;
 constexpr uint8_t clearAfterShowing = 1;  // the frame's area is cleared before the next frame
 constexpr uint8_t replaceArea = 0;        // a frame replaces what was there, transparency included
-
-uint32_t crc32Of(std::string_view type, const Bytes& data)
-{
-   static const std::array<uint32_t, 256> table = []
-   {
-      std::array<uint32_t, 256> t{};
-      for (uint32_t n = 0; n < t.size(); ++n)
-      {
-         uint32_t c = n;
-         for (int k = 0; k < 8; ++k)
-         {
-            c = ((c & 1u) != 0) ? (0xedb88320u ^ (c >> 1)) : (c >> 1);
-         }
-         t[n] = c;
-      }
-      return t;
-   }();
-   uint32_t crc = 0xffffffffu;
-   auto add = [&crc](uint8_t byte) { crc = table[(crc ^ byte) & 0xffu] ^ (crc >> 8); };
-   for (const char c : type)
-   {
-      add(static_cast<uint8_t>(c));
-   }
-   for (const uint8_t byte : data)
-   {
-      add(byte);
-   }
-   return crc ^ 0xffffffffu;
-}
 
 void append32(Bytes& bytes, uint32_t value)
 {
@@ -74,28 +45,15 @@ void appendChunk(Bytes& file, std::string_view type, const Bytes& data)
    append32(file, static_cast<uint32_t>(data.size()));
    file.insert(file.end(), type.begin(), type.end());
    file.insert(file.end(), data.begin(), data.end());
-   append32(file, crc32Of(type, data));
+   const std::span<const uint8_t> typeBytes(reinterpret_cast<const uint8_t*>(type.data()), type.size());
+   append32(file, crc32(data, crc32(typeBytes)));  // a chunk's checksum covers its type and data
 }
 
-// A still PNG of the frame, as stb writes it.
+// A still PNG of the frame.
 Bytes encodedPng(const Image& image)
 {
-   Bytes png;
-   stbi_write_png_to_func(
-      [](void* context, void* data, int size)
-      {
-         auto* out = static_cast<Bytes*>(context);
-         const auto* bytes = static_cast<const uint8_t*>(data);
-         out->insert(out->end(), bytes, bytes + size);
-      },
-      &png,
-      image.width,
-      image.height,
-      bytesPerPixel,
-      image.pixels.data(),
-      image.width * bytesPerPixel
-   );
-   return png;
+   const std::string png = pngBytes(image);
+   return Bytes(png.begin(), png.end());
 }
 
 // The data of every chunk of `type` in a PNG, joined.

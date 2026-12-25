@@ -99,6 +99,9 @@ public:
    void importLayeredFile(const std::filesystem::path& path);
    void chooseLayeredFileToImport();
    void saveProject();
+   // Saves without a message; a project that has no place yet gets one as Save gives it. The
+   // browser page saves this way while the artist works, so the work is still there after a reload.
+   void saveQuietly();
    // Exports every animation with the last settings, on a thread of its own unless a script
    // format is chosen; the status bar shows how far it got.
    void exportAll();
@@ -585,6 +588,8 @@ private:
    // Opens the project of an earlier import of `drawing`, or starts one; true when started.
    bool ensureProjectFor(const std::filesystem::path& drawing);
    void chooseCharacterLocation();
+   // Writes the project where it is; false, with the reason shown, when that fails.
+   bool writeProject();
    void drawRigPathPopup();
    const char* saveTitle() const;  // of the popup asking where to save
    void deleteSelectedRigItem();
