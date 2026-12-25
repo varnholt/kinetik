@@ -13,6 +13,8 @@ constexpr double leftDegrees = 180.0;
 constexpr double aimDistance = 100.0;
 // An arm or leg bent less than this (sine of the angle at the joint) keeps the bend it had.
 constexpr double clearBend = 0.15;
+// IK targets stay this much inside an arm's or leg's full length, so the hand or foot reaches them.
+constexpr double reachableShare = 0.999;
 
 struct Limb
 {
@@ -216,6 +218,44 @@ Vec2 toRigDirection(const RetargetPlan& plan, Vec2 video)
    return {plan.isMirrored ? -video.x : video.x, -video.y};
 }
 
+// True if the joint has a place in this frame: seen there, or filled in from the frames around
+// it because the tracker saw it elsewhere in the clip.
+bool isJointPlaced(const RetargetPlan& plan, const BodyFrame& body, Joint joint)
+{
+   return isJointSeen(body, joint) || plan.isSeenInClip[static_cast<size_t>(joint)];
+}
+
+// Fingers are left out: a hand tracker loses them often and briefly, and a finger it lost keeps
+// its pose rather than following a guess.
+void findSeenJoints(const BodyTrack& track, RetargetPlan& plan)
+{
+   for (const BodyFrame& body : track.frames)
+   {
+      for (int joint = 0; joint < bodyJointCount; ++joint)
+      {
+         plan.isSeenInClip[static_cast<size_t>(joint)] =
+            plan.isSeenInClip[static_cast<size_t>(joint)] || isJointSeen(body, static_cast<Joint>(joint));
+      }
+   }
+}
+
+// `point`, or the nearest point at the same height that lies within `reach` of `root` (along the
+// line to `root` when none does).
+Vec2 withinReach(Vec2 root, Vec2 point, double reach)
+{
+   const Vec2 offset = point - root;
+   if (lengthOf(offset) <= reach)
+   {
+      return point;
+   }
+   if (std::abs(offset.y) < reach)
+   {
+      const double across = std::sqrt((reach * reach) - (offset.y * offset.y));
+      return root + Vec2{(offset.x < 0) ? -across : across, offset.y};
+   }
+   return root + offset * (reach / lengthOf(offset));
+}
+
 Vec2 partDirection(const RetargetPlan& plan, const BodyFrame& body, BodyPart part)
 {
    const BodyPartInfo& info = bodyPartInfo(part);
@@ -232,7 +272,7 @@ void turnPart(const Rig& rig, const RetargetPlan& plan, const BodyFrame& body, B
 {
    const int bone = plan.mapping[part];
    const BodyPartInfo& info = bodyPartInfo(part);
-   if ((bone == unmapped) || !isJointSeen(body, info.from) || !isJointSeen(body, info.to))
+   if ((bone == unmapped) || !isJointPlaced(plan, body, info.from) || !isJointPlaced(plan, body, info.to))
    {
       return;
    }
@@ -267,12 +307,14 @@ void placeHips(const Rig& rig, const RetargetPlan& plan, const BodyFrame& body, 
 // Places the hand or foot through the IK target and bends the elbow or knee to the same side.
 // The setup pose counts as standing with arms and legs hanging: the target moves from where the
 // drawing has it by as much as the person's hand or foot moves away from hanging straight down.
-// A drawing that sets its near and far legs apart for depth keeps that stance.
+// A drawing that sets its near and far legs apart for depth keeps that stance as far as the limb
+// reaches: a far leg drawn standing back cannot also swing back as far as the person's, so its
+// target comes in towards the hip, at the same height. The hand or foot always reaches its target.
 void placeIkLimb(const Rig& rig, const RetargetPlan& plan, const IkLimb& limb, const BodyFrame& body, Pose& pose)
 {
    const BodyPartInfo& upper = bodyPartInfo(limb.upper);
    const BodyPartInfo& lower = bodyPartInfo(limb.lower);
-   if (!isJointSeen(body, upper.from) || !isJointSeen(body, lower.to) || (limb.personLength <= 0))
+   if (!isJointPlaced(plan, body, upper.from) || !isJointPlaced(plan, body, lower.to) || (limb.personLength <= 0))
    {
       return;
    }
@@ -281,7 +323,7 @@ void placeIkLimb(const Rig& rig, const RetargetPlan& plan, const IkLimb& limb, c
    const Vec2 reach = toRigDirection(plan, jointPosition(body, lower.to) - jointPosition(body, upper.from)) * factor;
    const Vec2 hanging{0, -limb.rigLength};
    const Vec2 root = solveWorld(rig, pose).origin(ik.bones[0]);
-   moveBoneTo(rig, pose, ik.target, root + limb.restReach + (reach - hanging));
+   moveBoneTo(rig, pose, ik.target, withinReach(root, root + limb.restReach + (reach - hanging), limb.rigLength * reachableShare));
 
    const Vec2 bend = toRigDirection(plan, jointPosition(body, upper.to) - jointPosition(body, upper.from));
    const double sine = (reach.x * bend.y - reach.y * bend.x) / std::max(lengthOf(reach) * lengthOf(bend), 1e-9);
@@ -315,6 +357,7 @@ RetargetPlan planRetarget(const Rig& rig, const BodyMapping& mapping, const Body
    measureRig(rig, mapping, world, plan, rigLeg);
    chooseScale(rig, mapping, world, rigLeg, plan);
    measureTravel(scene, settings, plan);
+   findSeenJoints(scene, plan);
    for (int i = 0; i < bodyPartCount; ++i)
    {
       const int bone = mapping.bones[i];

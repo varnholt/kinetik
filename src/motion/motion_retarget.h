@@ -64,6 +64,10 @@ struct RetargetPlan
    std::vector<BodyPart> turnedHandParts;  // hands and fingers, when the track has fingers
    std::vector<int> movedBones;            // keyed by position: the hips and IK targets
    std::vector<int> ikConstraints;
+   // Body joints the tracker saw somewhere in the clip (fingers are not counted). Where it lost one
+   // for a while, the steadied track fills its place from the frames around, and that still drives
+   // the rig.
+   std::array<bool, jointCount> isSeenInClip{};
 };
 
 // The side of the person nearer to the camera, from the way they face.
