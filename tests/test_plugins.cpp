@@ -101,6 +101,17 @@ void testBrokenScripts(const Check& check)
    check((runaway != nullptr) && runaway->isLoaded(), "a broken script does not stop the others");
 }
 
+// Plugin files are found in any case, as importers find pictures: "BONE_COUNT.LUA" is a script.
+void testUpperCaseScript(const Check& check)
+{
+   const auto folder = testFolder("upper_case_script");
+   std::filesystem::copy_file(std::filesystem::path(EXAMPLE_PLUGINS_FOLDER) / "bone_count.lua", folder / "BONE_COUNT.LUA");
+   PluginManager manager(nullptr);
+   manager.loadFolders({folder});
+   const Plugin* script = pluginNamed(manager, "BONE_COUNT");
+   check((script != nullptr) && script->isLoaded(), "a plugin file named in upper case loads as a script");
+}
+
 #ifndef __EMSCRIPTEN__  // a browser page cannot load compiled add-ons
 void testNativeAddOns(const Check& check)
 {
@@ -348,6 +359,7 @@ void testPlugins(const Check& check)
 {
    testScriptExporter(check);
    testBrokenScripts(check);
+   testUpperCaseScript(check);
 #ifndef __EMSCRIPTEN__
    testNativeAddOns(check);
 #endif
