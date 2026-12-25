@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "core/project.h"
+#include "io/utf8_path.h"
 #include "plugins/plugin_edits.h"
 #include "plugins/plugin_exporter.h"
 
@@ -69,7 +70,7 @@ std::vector<std::string> textListOf(const char* const* list)
 
 std::filesystem::path pathOf(const char* text)
 {
-   return std::filesystem::path(reinterpret_cast<const char8_t*>(textOf(text).c_str()));
+   return utf8Path(textOf(text));
 }
 }  // namespace
 

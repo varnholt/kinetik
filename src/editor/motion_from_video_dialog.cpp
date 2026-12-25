@@ -13,6 +13,7 @@
 #include "editor/file_dialog.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
+#include "io/utf8_path.h"
 #include "motion/body_measures.h"
 #include "motion/motion_bake.h"
 #include "motion/pose_detector.h"
@@ -145,9 +146,10 @@ void MotionFromVideoDialog::startTracking(Editor& editor)
    _isPlaying = false;
    // fingers take two more looks per frame: only worth it for a character with hands to move
    const bool hasHands = autoMapBody(editor.rig(), NearSide::Left).mapsHands();
-   _job->start(std::filesystem::path(reinterpret_cast<const char8_t*>(_path)), hasHands ? FingerTracking::On : FingerTracking::Off);
-   const std::string stem = std::filesystem::path(reinterpret_cast<const char8_t*>(_path)).stem().string();
-   std::snprintf(_name, sizeof(_name), "%s", stem.c_str());
+   const std::filesystem::path video = utf8Path(_path);
+   _job->start(video, hasHands ? FingerTracking::On : FingerTracking::Off);
+   const std::u8string stem = video.stem().u8string();
+   std::snprintf(_name, sizeof(_name), "%.*s", static_cast<int>(stem.size()), reinterpret_cast<const char*>(stem.data()));
    _framesPerSecond = (editor.animation() != nullptr)
                          ? static_cast<int>(std::lround(framesPerSecond(editor.animation()->frameMilliseconds)))
                          : _framesPerSecond;
