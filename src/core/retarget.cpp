@@ -935,6 +935,35 @@ private:
          to.ik[targetIk] = std::move(converted);
       }
       keepSourceBends(from, to);
+      followCopiedRotations(to);
+   }
+
+   // An arm the source turns bone by bone stands still on a target that pulls the hand to an IK
+   // target: nothing moves that IK target. The IK is off in such an animation, so the copied
+   // rotations show.
+   void followCopiedRotations(Animation& to)
+   {
+      for (size_t i = 0; i < _target.ikConstraints.size(); ++i)
+      {
+         const int targetIk = static_cast<int>(i);
+         const IkConstraintData& ik = _target.ikConstraints[i];
+         const bool isTurned = std::ranges::any_of(
+            ik.bones,
+            [&to](int bone)
+            {
+               const auto keys = to.bones.find(bone);
+               return (keys != to.bones.end()) && !keys->second.rotate.empty();
+            }
+         );
+         const bool isSourceWithoutIk = (matchingIkConstraint(_source, _target, _mapping, targetIk) < 0);
+         if (isSourceWithoutIk && isTurned && !to.bones.contains(ik.target) && !to.ik.contains(targetIk))
+         {
+            Key<IkValue> off;
+            off.value = ik.setup;
+            off.value.mix = 0;
+            to.ik[targetIk] = {off};
+         }
+      }
    }
 
    bool isChainAnimated(const Animation& animation, const IkConstraintData& ik) const

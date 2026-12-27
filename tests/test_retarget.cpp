@@ -607,8 +607,43 @@ void testMissingPictureKeys(const Check& check, const SpineDocument& source, Rig
    );
 }
 
+// The storm mage's arms are turned bone by bone, the ninja's hands follow IK targets: the copied
+// walk still swings her arms.
+void testArmsWithoutIkInTheSource(const Check& check)
+{
+   const std::filesystem::path examples(EXAMPLES_FOLDER);
+   const auto mage = Project::open(examples / "storm_mage" / "spine" / "storm_mage.kinetik.json");
+   const auto ninja = Project::open(examples / "ninja" / "spine" / "ninja.kinetik.json");
+   check(mage && ninja, "the storm mage and the ninja open");
+   if (!mage || !ninja)
+   {
+      return;
+   }
+   const Rig& rig = ninja->spine.rig;
+   const RetargetResult result = retargetAnimations(mage->spine.rig, mage->spine.animations, rig, matchBones(mage->spine.rig, rig));
+   const Animation* walk = findAnimation(result.animations, "walk");
+   check(walk != nullptr, "the ninja gets the storm mage's walk");
+   if (walk == nullptr)
+   {
+      return;
+   }
+   for (const char* arm : {"upperarm_front", "upperarm_back"})
+   {
+      double lowest = 360;
+      double highest = -360;
+      for (int frame = 0; frame < walk->frameCount; ++frame)
+      {
+         const double angle = worldAngle(solveWorld(rig, samplePose(rig, *walk, frame)), rig.findBone(arm));
+         lowest = std::min(lowest, angle);
+         highest = std::max(highest, angle);
+      }
+      check(highest - lowest > 5, std::string("the copied walk swings ") + arm + " (by " + number(highest - lowest) + " degrees)");
+   }
+}
+
 void testRetarget(const Check& check)
 {
+   testArmsWithoutIkInTheSource(check);
    const SpineDocument shortDocument = loadCharacter(shortCharacter, "retarget_short.json");
    const SpineDocument tallDocument = loadCharacter(tallCharacter, "retarget_tall.json");
    check(!shortDocument.rig.bones.empty() && !tallDocument.rig.bones.empty(), "both test characters load");
