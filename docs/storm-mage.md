@@ -2,8 +2,8 @@
 
 ![The storm mage raises her hand and a spell circle lights up](media/storm_mage/cast.gif)
 
-A hero for a side-view game, drawn in a manga style: ink lines and flat colours. Open **File > Open example > Storm mage** and press
-play.
+A hero for a side-view game, drawn in a manga style: ink lines and flat colours. Open
+**File > Open example > Storm mage** and press play.
 
 She was painted as one picture with the FLUX.2 klein 4B model over a figure drawn by scripts, all
 run locally, then cut into pieces.
