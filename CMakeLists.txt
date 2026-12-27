@@ -738,12 +738,11 @@ if(KINETIK_BUILD_TESTS)
     endif()
     target_compile_definitions(
         kinetik_tests
-        PRIVATE
-            EXAMPLE_PROJECT_FILE="${CMAKE_SOURCE_DIR}/examples/ninja/spine/ninja.kinetik.json"
-            EXAMPLES_FOLDER="${CMAKE_SOURCE_DIR}/examples"
-            TEST_DATA_FOLDER="${CMAKE_SOURCE_DIR}/tests/data"
-            EXAMPLE_PLUGINS_FOLDER="${CMAKE_SOURCE_DIR}/plugins/examples"
-            TEST_PLUGINS_FOLDER="${CMAKE_SOURCE_DIR}/tests/plugins")
+        PRIVATE EXAMPLE_PROJECT_FILE="${CMAKE_SOURCE_DIR}/examples/ninja/spine/ninja.kinetik.json"
+                EXAMPLES_FOLDER="${CMAKE_SOURCE_DIR}/examples"
+                TEST_DATA_FOLDER="${CMAKE_SOURCE_DIR}/tests/data"
+                EXAMPLE_PLUGINS_FOLDER="${CMAKE_SOURCE_DIR}/plugins/examples"
+                TEST_PLUGINS_FOLDER="${CMAKE_SOURCE_DIR}/tests/plugins")
     if(EMSCRIPTEN)
         # The tests run in Node.js and read the examples from the real disk. A browser page has no
         # compiled add-ons and no network sockets, so their tests are left out there. main runs on a
