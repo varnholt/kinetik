@@ -64,7 +64,7 @@ struct KnownDifference
 };
 
 // None at the moment; add one with the issue that tracks it, for example
-// KnownDifference{"4.2", "player", "idle", "#123: what differs"}.
+// KnownDifference{"4.2", "ninja", "idle", "#123: what differs"}.
 constexpr std::array<KnownDifference, 0> knownDifferences{};
 
 const KnownDifference* knownDifference(const std::string& character, const std::string& animation)

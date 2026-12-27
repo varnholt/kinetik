@@ -266,10 +266,10 @@ void checkEveryTimeline(const Check& check)
 void checkOpeningAndSaving(const Check& check)
 {
    const auto folder = emptyTestFolder("spine_binary");
-   const auto player = std::filesystem::path(EXAMPLE_PROJECT_FILE).parent_path() / "player.json";
-   const SpineLoadResult json = loadSpineJson(player, {});
+   const auto ninja = std::filesystem::path(EXAMPLE_PROJECT_FILE).parent_path() / "ninja.json";
+   const SpineLoadResult json = loadSpineJson(ninja, {});
    std::string error;
-   const auto skel = folder / "player.skel";
+   const auto skel = folder / "ninja.skel";
    check(saveSpineSkeleton(json.document, skel, error), "a .skel file is saved" + (error.empty() ? "" : ": " + error));
    std::ifstream saved(skel, std::ios::binary);
    check(saved && (saved.peek() != '{'), "a .skel file holds the binary format, not JSON");

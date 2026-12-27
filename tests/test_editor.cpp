@@ -549,7 +549,7 @@ void testExportOnlyChosenAnimations(const Check& check)
    {
       exporter->setChosen(settings, exporter->id() == "gif");
    }
-   editor.exportOnly({"walk", "wave"});
+   editor.exportOnly({"walk", "jump"});
    check(waitForExport(editor), "the export of chosen animations finishes");
    std::vector<std::string> names;
    for (const auto& entry : std::filesystem::recursive_directory_iterator(folder))
@@ -558,8 +558,8 @@ void testExportOnlyChosenAnimations(const Check& check)
    }
    const auto hasFileFor = [&](const std::string& animation)
    { return std::ranges::any_of(names, [&](const std::string& name) { return name.contains(animation); }); };
-   check(hasFileFor("walk") && hasFileFor("wave"), "the chosen animations are written");
-   check(!hasFileFor("dance") && !hasFileFor("run"), "the other animations are not written");
+   check(hasFileFor("walk") && hasFileFor("jump"), "the chosen animations are written");
+   check(!hasFileFor("throw") && !hasFileFor("idle"), "the other animations are not written");
 }
 
 // The skin on screen is saved with the project and shown again when it opens.
@@ -657,9 +657,9 @@ void testSaveAs(const Check& check)
 void testExampleStaysUnchanged(const Check& check)
 {
    const auto folder = emptyTestFolder("example_copy");
-   const std::filesystem::path player = std::filesystem::path(EXAMPLE_PROJECT_FILE).parent_path().parent_path();
+   const std::filesystem::path ninja = std::filesystem::path(EXAMPLE_PROJECT_FILE).parent_path().parent_path();
    std::filesystem::create_directories(folder / "shipped");
-   std::filesystem::copy(player, folder / "shipped" / "player", std::filesystem::copy_options::recursive);
+   std::filesystem::copy(ninja, folder / "shipped" / "ninja", std::filesystem::copy_options::recursive);
    const std::vector<Example> examples = findExamples({folder / "shipped"});
    if (examples.empty())
    {
@@ -671,7 +671,7 @@ void testExampleStaysUnchanged(const Check& check)
       std::ifstream in(file, std::ios::binary);
       return std::string(std::istreambuf_iterator<char>(in), {});
    };
-   const std::filesystem::path shippedSkeleton = examples[0].projectFile.parent_path() / "player.json";
+   const std::filesystem::path shippedSkeleton = examples[0].projectFile.parent_path() / "ninja.json";
    const std::string before = readSkeleton(shippedSkeleton);
 
    Editor editor(folder);
@@ -679,7 +679,7 @@ void testExampleStaysUnchanged(const Check& check)
    check(editor.hasProject() && editor.needsSaveLocation(), "an example opens and asks where to save");
    editor.editRig("rename", [&] { renamePart(editor.project().spine.rig, 0, "renamed_part"); });
    editor.saveCharacterAs(folder / "mine");
-   const std::filesystem::path copy = folder / "mine" / "spine" / "player.kinetik.json";
+   const std::filesystem::path copy = folder / "mine" / "spine" / "ninja.kinetik.json";
    check(editor.project().projectFile() == copy, "saving goes on with a copy in the new folder");
    check(!editor.needsSaveLocation() && !editor.hasUnsavedChanges(), "the copy is saved and has its own place");
    check(readSkeleton(shippedSkeleton) == before, "the example's files stay as they are");
@@ -701,7 +701,7 @@ void testNewCharacterHasNeutralSettings(const Check& check)
    const nlohmann::json saved = nlohmann::json::parse(in, nullptr, false);
    check(saved.is_object(), "the new character's project file is written");
    const std::string text = saved.dump();
-   for (const char* example : {"player_", "spriteset.png", "grid_marker", "palette.json"})
+   for (const char* example : {"ninja_", "spriteset.png", "grid_marker", "palette.json"})
    {
       check(!text.contains(example), std::string("a new character's settings do not name ") + example);
    }

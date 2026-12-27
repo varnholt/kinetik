@@ -45,8 +45,8 @@ images as base64 PNG. Write them as `<name>.json`, `<name>.atlas` and each page'
 them with any Spine runtime.
 
 ```json
-{"type":"snapshot","revision":42,"name":"player","skeleton":"{...}","atlas":"player.png\nsize: ...",
- "pages":[{"name":"player.png","png":"iVBORw0..."}]}
+{"type":"snapshot","revision":42,"name":"hero","skeleton":"{...}","atlas":"hero.png\nsize: ...",
+ "pages":[{"name":"hero.png","png":"iVBORw0..."}]}
 ```
 
 `playback`: what the editor shows, sent whenever it changes, to scrub the game along. `animation`

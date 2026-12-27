@@ -20,7 +20,7 @@
   "folder": "../export",
   "sheet_name": "storm_mage",
   "name_prefix": "storm_mage_",
-  "engine_texture": "data/sprites/spriteset.png",
+  "engine_texture": "",
   "both_directions": false,
   "merge_identical_frames": true,
   "every_skin": false,

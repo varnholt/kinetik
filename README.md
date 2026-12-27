@@ -148,7 +148,7 @@ Rig format, project file, pixel conversion and scripting details: [technical not
 
 ## Credits
 
-- Character art of the player in the pictures and tests (`tests/data/player`): dstar, used with permission. The dragon example was made
+- The example characters (dragon, storm mage, ninja) were made
   for Kinetik and is MIT licensed like the rest. The dragon's parts were drawn by scripts and
   painted over with the Stable Diffusion XL base model, all run locally.
 - Built with [Dear ImGui](https://github.com/ocornut/imgui), [GLFW](https://www.glfw.org/),

@@ -55,7 +55,7 @@ bool near(double a, double b, double tolerance)
    return std::abs(a - b) <= tolerance;
 }
 
-// A side-view character facing right, like the example player: IK legs, plain (FK) arms.
+// A side-view character facing right, like the ninja: IK legs, plain (FK) arms.
 struct Character
 {
    Rig rig;

@@ -739,7 +739,7 @@ if(KINETIK_BUILD_TESTS)
     target_compile_definitions(
         kinetik_tests
         PRIVATE
-            EXAMPLE_PROJECT_FILE="${CMAKE_SOURCE_DIR}/tests/data/player/spine/player.kinetik.json"
+            EXAMPLE_PROJECT_FILE="${CMAKE_SOURCE_DIR}/examples/ninja/spine/ninja.kinetik.json"
             EXAMPLES_FOLDER="${CMAKE_SOURCE_DIR}/examples"
             TEST_DATA_FOLDER="${CMAKE_SOURCE_DIR}/tests/data"
             EXAMPLE_PLUGINS_FOLDER="${CMAKE_SOURCE_DIR}/plugins/examples"

@@ -98,17 +98,17 @@ void testServerAndClient(const Check& check)
    {
       return;
    }
-   check(snapshot->name == "player" && !snapshot->pages.empty(), "the snapshot holds the skeleton's name and atlas pages");
+   check(snapshot->name == "ninja" && !snapshot->pages.empty(), "the snapshot holds the skeleton's name and atlas pages");
    check(snapshot->pages[0].bytes.substr(1, 3) == "PNG", "the pages arrive as PNG files");
 
    const auto folder = testTempRoot() / "live_link";
    std::filesystem::remove_all(folder);
    check(live_link::writeSnapshot(*snapshot, folder), "the client writes the snapshot");
    check(
-      std::filesystem::exists(folder / "player.atlas") && std::filesystem::exists(folder / snapshot->pages[0].name),
+      std::filesystem::exists(folder / "ninja.atlas") && std::filesystem::exists(folder / snapshot->pages[0].name),
       "the written folder has the atlas and its pages"
    );
-   std::ifstream json(folder / "player.json");
+   std::ifstream json(folder / "ninja.json");
    const auto parsed = nlohmann::json::parse(json, nullptr, false);
    check(parsed.contains("bones") && parsed.contains("animations"), "the written skeleton is Spine JSON with bones and animations");
 
