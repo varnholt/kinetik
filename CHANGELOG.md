@@ -3,6 +3,7 @@
 ## Unreleased
 
 - New example: the **storm mage**, a manga-style character with staff and cape. She has four animations (idle, walk, cast, hurt), feet on IK, a free hand that opens for the spell, sleeves that bend at the elbow, and a cape, braid and skirt that sway. She takes the place of the pixel-art player on the start screen; the player stays in the source code as test data (`tests/data/player`).
+- New example: the **ninja**, all in black with a red scarf, a sword on her back and throwing stars in her belt. She takes the place of the robot Relay as the simple character to try things on: hands and feet have IK targets to drag, and she comes with four animations (idle, walk, jump, throw). Relay stays as test data (`tests/data/relay`).
 
 ## 1.3.0
 

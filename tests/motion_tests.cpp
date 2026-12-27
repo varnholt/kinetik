@@ -403,11 +403,11 @@ void testWalkRetarget()
    check(near(lowestAnkle, 0.0, 4.0), "the feet stay on the rig's ground (ankle at " + std::to_string(lowestAnkle) + ")");
 }
 
-// The example robot: a front view drawn facing right, its far leg standing back for depth, and
+// The test robot: a front view drawn facing right, its far leg standing back for depth, and
 // IK on arms and legs.
 std::filesystem::path relayExample()
 {
-   return std::filesystem::path(EXAMPLES_FOLDER) / "relay" / "spine" / "relay.kinetik.json";
+   return std::filesystem::path(TEST_DATA_FOLDER) / "relay" / "spine" / "relay.kinetik.json";
 }
 
 // How far the worst hand or foot of any frame stays from its IK target, in rig pixels.
@@ -427,13 +427,13 @@ double worstTargetMiss(const Rig& rig, const RetargetPlan& plan, const Animation
    return worst;
 }
 
-// A walk on the example robot (#213): the far leg, drawn standing back, cannot swing back as far
+// A walk on the test robot (#213): the far leg, drawn standing back, cannot swing back as far
 // as the person's, yet its foot stays on its target; and legs the tracker lost for a few frames
 // keep walking with the places filled in around them instead of jumping back to the drawing.
 void testWalkKeepsFeetOnTargets()
 {
    auto relay = Project::open(relayExample());
-   check(relay.has_value(), "the example robot opens");
+   check(relay.has_value(), "the test robot opens");
    if (!relay)
    {
       return;

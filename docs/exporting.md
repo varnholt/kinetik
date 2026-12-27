@@ -18,10 +18,9 @@ then **Export**. The settings are saved with the project.
   needs 4.2. Spine 4.2 games skip a two-bone IK when one of its bones does not inherit everything
   (Properties > Inherits); the export notes each one.
 - **Game runtime** files are checked against the official Spine runtime (spine-cpp 4.1 and 4.2):
-  every frame of the example characters poses the same in a game as in Kinetik. Known exceptions:
+  every frame of the example characters poses the same in a game as in Kinetik. One known exception:
   a two-bone IK limb whose upper bone is squashed unevenly bends slightly differently
-  ([#157](https://github.com/varnholt/kinetik/issues/157)), and the player and relay legs lose
-  their IK in 4.2 games ([#160](https://github.com/varnholt/kinetik/issues/160)).
+  ([#157](https://github.com/varnholt/kinetik/issues/157)).
 - **Animations** lists every animation with a checkbox. Untick the ones you do not need, to export
   one changed animation without rewriting the others. All are ticked at first.
 - **Both directions in sprite sheets** writes each animation facing right and mirrored left (`_r`, `_l`)
