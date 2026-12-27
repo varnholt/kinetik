@@ -210,23 +210,25 @@ void testScriptSlotEdits(const Check& check, Editor& editor)
    check(editor.animation()->colors.empty() && (editor.rig().findEvent("hit") < 0), "undo takes the colours and the event back");
 
    const auto folder = testFolder("slot_edits");
-   std::ofstream(folder / "outfit.lua") << "app.add_command{name = 'Outfit', run = function()\n"
-                                           "   local animation = 'nap'\n"
-                                           "   app.edit('outfit', function()\n"
-                                           "      app.add_animation(animation, 8)\n"
-                                           "      app.set_image(animation, 'head', 3, 'head_blink')\n"
-                                           "      app.set_image(animation, 'head', 5, nil)\n"
-                                           "      app.add_skin('sleepy')\n"
-                                           "      app.set_skin_image('sleepy', 'head', 'head_blink')\n"
-                                           "      app.add_skin('spare')\n"
-                                           "      app.remove_skin('spare')\n"
-                                           "      app.add_event('step', {int = 2, string = 'left'})\n"
-                                           "      app.set_event(animation, 'step', 4)\n"
-                                           "   end)\n"
-                                           "   local project = app.project()\n"
-                                           "   local keys = project.animations[#project.animations].parts.head.image\n"
-                                           "   app.log(#project.skins, project.skins[1], #keys, keys[1].image, project.events[#project.events].name)\n"
-                                           "end}\n";
+   std::ofstream(
+      folder / "outfit.lua"
+   ) << "app.add_command{name = 'Outfit', run = function()\n"
+        "   local animation = 'nap'\n"
+        "   app.edit('outfit', function()\n"
+        "      app.add_animation(animation, 8)\n"
+        "      app.set_image(animation, 'head', 3, 'head_blink')\n"
+        "      app.set_image(animation, 'head', 5, nil)\n"
+        "      app.add_skin('sleepy')\n"
+        "      app.set_skin_image('sleepy', 'head', 'head_blink')\n"
+        "      app.add_skin('spare')\n"
+        "      app.remove_skin('spare')\n"
+        "      app.add_event('step', {int = 2, string = 'left'})\n"
+        "      app.set_event(animation, 'step', 4)\n"
+        "   end)\n"
+        "   local project = app.project()\n"
+        "   local keys = project.animations[#project.animations].parts.head.image\n"
+        "   app.log(#project.skins, project.skins[1], #keys, keys[1].image, project.events[#project.events].name)\n"
+        "end}\n";
    editor.plugins().load({folder});
    editor.runCommand("Outfit");
    const Plugin* outfit = editor.plugins().manager().find(folder / "outfit.lua");
