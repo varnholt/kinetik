@@ -1,10 +1,10 @@
 # Copy animations from another character
 
-![Player and Relay walking side by side: the robot has the player's walk](media/clips/copy-animations.gif)
+![The storm mage and Relay walking side by side: the robot has her walk](media/clips/copy-animations.gif)
 
 A walk made for one character fits another, even with other proportions and bone names.
 
-The picture shows a pixel-art hero's walk. To try it yourself, open **File > Open example > Relay**.
+The picture shows the storm mage's walk on a robot. To try it yourself, open **File > Open example > Relay**.
 Click the two-people button above the animations list and choose
 `examples/storm_mage/spine/storm_mage.kinetik.json`.
 Pick **walk** in the menu below the two previews.
@@ -13,7 +13,7 @@ Relay has no staff, cape or skirt, so the preview lists their keys as skipped.
 
 ## Matching the characters
 
-![Copying the player's animations onto Relay: the bones matched by name, both characters previewed](media/copy-animations.png)
+![Copying the storm mage's animations onto Relay: the bones matched by name, both characters previewed](media/copy-animations.png)
 
 - Click the two-people button above the animations list and pick the other character.
 - Bones are matched by name, naming style and place in the skeleton. Front and back limbs (side

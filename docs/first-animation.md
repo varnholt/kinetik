@@ -3,8 +3,7 @@
 Let's make this jump. You pose 5 frames, Kinetik draws the rest.
 
 To follow along, click **Relay** under **Start from an example** on the start screen: the robot's
-hands and feet are ready to drag. The pictures below show another character; the steps are the
-same. Saving asks for a new folder for your copy; the example itself stays as it is.
+hands and feet are ready to drag. Saving asks for a new folder for your copy; the example itself stays as it is.
 
 ## 1. Plan a few key poses
 

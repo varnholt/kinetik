@@ -27,7 +27,7 @@ Press **R** (or the **Rig** button) to build or fix the character.
 - **N** draws extra bones. **Page Up** / **Page Down** move a part in front of or behind others.
 - **H** marks a hand or foot. It gets IK: drag it and the arm or leg follows.
 
-  ![The player: hands and a foot dragged, the arms and the leg follow](media/clips/ik.gif)
+  ![Relay: hands and a foot dragged, the arms and the leg follow](media/clips/ik.gif)
 
 - **Leave Rig mode** (or **R**) goes back to animating.
 
