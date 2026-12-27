@@ -441,18 +441,21 @@ int main(int argc, char** argv)
 {
    if (argc < 2)
    {
-      std::puts("usage: spine_runtime_check <examples folder>");
+      std::puts("usage: spine_runtime_check <folder with characters> [another folder ...]");
       return 2;
    }
    std::printf("Spine runtime %s (spine-cpp)\n", KINETIK_SPINE_RUNTIME_VERSION);
    Counts counts;
    const std::filesystem::path folder = emptyRunFolder();
    std::vector<std::filesystem::path> projects;
-   for (const auto& entry : std::filesystem::recursive_directory_iterator(argv[1]))
+   for (int i = 1; i < argc; ++i)
    {
-      if (entry.path().filename().string().ends_with(".kinetik.json"))
+      for (const auto& entry : std::filesystem::recursive_directory_iterator(argv[i]))
       {
-         projects.push_back(entry.path());
+         if (entry.path().filename().string().ends_with(".kinetik.json"))
+         {
+            projects.push_back(entry.path());
+         }
       }
    }
    std::ranges::sort(projects);
