@@ -15,8 +15,8 @@ so any agent that takes MCP servers can use it. For Claude Code:
 Use the path where you unzipped Kinetik (on macOS and Linux, the `kinetik_mcp` file there). Add
 `--scope user` before `kinetik` to have it in every project.
 
-Then just ask, for example: "Open a copy of the player example in C:/art/wave and make him wave
-with his front hand. Render a few frames and check them."
+Then just ask, for example: "Open a copy of the storm_mage example in C:/art/wave and make her wave
+with her free hand. Render a few frames and check them."
 
 ## Watch it work in the editor
 

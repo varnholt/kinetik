@@ -164,8 +164,8 @@ void checkRoundTrip(const Check& check, const OrderedJson& json, const std::stri
 
 void checkExamples(const Check& check)
 {
-   const auto examples = std::filesystem::path(EXAMPLE_PROJECT_FILE).parent_path().parent_path().parent_path();
-   for (const char* example : {"player", "relay", "boss"})
+   const std::filesystem::path examples(EXAMPLES_FOLDER);
+   for (const char* example : {"storm_mage", "relay", "boss"})
    {
       const auto file = examples / example / "spine" / (std::string(example) + ".json");
       const SpineLoadResult loaded = loadSpineJson(file, {});

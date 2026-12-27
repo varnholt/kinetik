@@ -50,8 +50,9 @@ yours, and the example stays as it is.
   neck and tail follow one path, four legs stand on IK, the wings are bending meshes, fire and
   glow use the Add blend mode, a second skin cracks it open with molten light, and hit boxes and
   events mark every attack. More: [the dragon](docs/dragon.md).
-- **Player**: dstar's pixel-art hero with 22 animations.
-- **Relay** is a long-legged robot with a standby animation. Try [copying the player's walk](docs/copy-animations.md) onto it.
+- **Storm mage**: a painted hero with staff and cape: idle, walk, a spell and a hit reaction.
+  More: [the storm mage](docs/storm-mage.md).
+- **Relay** is a long-legged robot with a standby animation. Try [copying the storm mage's walk](docs/copy-animations.md) onto it.
 
 ## What you need
 
@@ -145,7 +146,7 @@ Rig format, project file, pixel conversion and scripting details: [technical not
 
 ## Credits
 
-- Character art of the player example: dstar, used with permission. The dragon example was made
+- Character art of the player in the pictures and tests (`tests/data/player`): dstar, used with permission. The dragon example was made
   for Kinetik and is MIT licensed like the rest. The dragon's parts were drawn by scripts and
   painted over with the Stable Diffusion XL base model, all run locally.
 - Built with [Dear ImGui](https://github.com/ocornut/imgui), [GLFW](https://www.glfw.org/),

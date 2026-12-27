@@ -385,8 +385,8 @@ void AgentTools::addProjectTools()
        "Copies a sample character (see list_examples) with all its files into a new folder and opens the copy, so saving "
        "never changes the example.",
        objectSchema(
-          {{"name", stringProperty("The example's name, e.g. player")},
-           {"folder", stringProperty("A new or empty folder for the copy, e.g. C:/art/my_player")},
+          {{"name", stringProperty("The example's name, e.g. storm_mage")},
+           {"folder", stringProperty("A new or empty folder for the copy, e.g. C:/art/my_mage")},
            {"discard_changes", discardChangesProperty()}},
           {"name", "folder"}
        )},

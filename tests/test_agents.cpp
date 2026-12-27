@@ -149,14 +149,15 @@ void testMcpOverStdio(const Check& check)
 void testAgentStartsFromExample(const Check& check)
 {
    const auto folder = emptyTestFolder("mcp_example");
-   const auto shippedTime = std::filesystem::last_write_time(EXAMPLE_PROJECT_FILE);
+   const auto shipped = std::filesystem::path(EXAMPLES_FOLDER) / "storm_mage" / "spine" / "storm_mage.kinetik.json";
+   const auto shippedTime = std::filesystem::last_write_time(shipped);
    const auto answers = runServer(
       folder,
       {request(1, "initialize", {{"protocolVersion", "2025-06-18"}, {"capabilities", Json::object()}}),
        toolCall(2, "list_examples", Json::object()),
-       toolCall(3, "open_example", {{"name", "player"}, {"folder", (folder / "mine").string()}}),
+       toolCall(3, "open_example", {{"name", "storm_mage"}, {"folder", (folder / "mine").string()}}),
        toolCall(4, "save_project", Json::object()),
-       toolCall(5, "open_example", {{"name", "player"}, {"folder", (folder / "mine").string()}})}
+       toolCall(5, "open_example", {{"name", "storm_mage"}, {"folder", (folder / "mine").string()}})}
    );
    if (answers.size() != 5)
    {
@@ -164,12 +165,12 @@ void testAgentStartsFromExample(const Check& check)
       return;
    }
    const std::string listed = answers.at(2)["result"]["content"][0].value("text", "");
-   check(isOk(answers.at(2)) && listed.contains("\"player\""), "the agent sees the examples that ship with Kinetik");
+   check(isOk(answers.at(2)) && listed.contains("\"storm_mage\""), "the agent sees the examples that ship with Kinetik");
    check(
-      isOk(answers.at(3)) && isOk(answers.at(4)) && std::filesystem::exists(folder / "mine" / "spine" / "player.kinetik.json"),
+      isOk(answers.at(3)) && isOk(answers.at(4)) && std::filesystem::exists(folder / "mine" / "spine" / "storm_mage.kinetik.json"),
       "the agent opens and saves a copy of an example in its own folder"
    );
-   check(std::filesystem::last_write_time(EXAMPLE_PROJECT_FILE) == shippedTime, "the example itself stays as it is");
+   check(std::filesystem::last_write_time(shipped) == shippedTime, "the example itself stays as it is");
    check(!isOk(answers.at(5)), "a copy never goes into a folder that holds files");
 }
 

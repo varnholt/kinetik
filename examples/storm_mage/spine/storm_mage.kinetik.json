@@ -1,0 +1,80 @@
+{
+ "skeleton": "storm_mage.json",
+ "pixel": {
+  "scale": 4,
+  "cell": [
+   320,
+   416
+  ],
+  "origin": [
+   135,
+   400
+  ],
+  "marker_slot": "grid_marker",
+  "palette": "palette.json",
+  "inner_line_share": 0.15,
+  "outline": true,
+  "sole_colors": []
+ },
+ "export": {
+  "folder": "../export",
+  "sheet_name": "storm_mage",
+  "name_prefix": "storm_mage_",
+  "engine_texture": "data/sprites/spriteset.png",
+  "both_directions": false,
+  "merge_identical_frames": true,
+  "every_skin": false,
+  "engine_spriteset": false,
+  "aseprite_sheet": false,
+  "gifs": false,
+  "sprite_frames": false,
+  "large_frames": false,
+  "spine_runtime": false,
+  "png_sequences": false,
+  "videos": true,
+  "gif_scale": 4,
+  "gif_background": "#282834",
+  "smooth_scale": 1.0,
+  "video_format": "mp4",
+  "atlas": {
+   "padding": 2,
+   "max_page_size": 2048,
+   "power_of_two": false,
+   "rotate": false,
+   "trim": true
+  }
+ },
+ "reference": {
+  "sheet": "",
+  "animations": "",
+  "animation": ""
+ },
+ "animations": {
+  "idle": {
+   "frames": 138,
+   "frame_ms": 33.333,
+   "loop": "loop",
+   "faces": "right"
+  },
+  "cast": {
+   "frames": 138,
+   "frame_ms": 33.333,
+   "loop": "once",
+   "faces": "right"
+  },
+  "walk": {
+   "frames": 36,
+   "frame_ms": 33.333,
+   "loop": "loop",
+   "faces": "right"
+  },
+  "hurt": {
+   "frames": 33,
+   "frame_ms": 33.333,
+   "loop": "once",
+   "faces": "right"
+  }
+ },
+ "poses": [],
+ "mixes": []
+}
