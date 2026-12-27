@@ -11,7 +11,7 @@
    328
   ],
   "marker_slot": "",
-  "palette": "",
+  "palette": "palette.json",
   "inner_line_share": 0.15,
   "outline": true,
   "sole_colors": []
