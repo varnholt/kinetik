@@ -10,7 +10,7 @@ by its hands and feet, and get smooth frames, game files, videos or pixel-art sp
 install. Projects save as a zip download. Motion from video, the live camera, the live game link, MP4 and WebM
 export and compiled add-ons need the desktop version.
 
-[![Kinetik in 16 seconds: the dragon breathing fire, its tail on a path, its second skin, the player's animations, the walk copied onto the robot and the pixel-art sprite](docs/media/demo.gif)](docs/media/demo.mp4)
+[![Kinetik in 17 seconds: the dragon breathing fire, its second skin, the storm mage's spell, the ninja's moves, the mage's walk copied onto the ninja and the pixel-art sprite](docs/media/demo.gif)](docs/media/demo.mp4)
 
 The clip is also a [sharper video](docs/media/demo.mp4). Every frame of it was exported from the examples with
 `kinetik_cli`.
