@@ -50,7 +50,7 @@ yours, and the example stays as it is.
   neck and tail follow one path, four legs stand on IK, the wings are bending meshes, fire and
   glow use the Add blend mode, a second skin cracks it open with molten light, and hit boxes and
   events mark every attack. More: [the dragon](docs/dragon.md).
-- **Storm mage**: a painted hero with staff and cape: idle, walk, a spell and a hit reaction.
+- **Storm mage**: a manga-style hero with staff and cape: idle, walk, a spell and a hit reaction.
   More: [the storm mage](docs/storm-mage.md).
 - **Relay** is a long-legged robot with a standby animation. Try [copying the storm mage's walk](docs/copy-animations.md) onto it.
 

@@ -9,7 +9,7 @@ Click the two-people button above the animations list and choose
 `examples/storm_mage/spine/storm_mage.kinetik.json`.
 Pick **walk** in the menu below the two previews.
 The menu changes the preview only. The ticks under **Animations** decide what gets copied.
-Relay has no staff, fingers, cape or skirt, so the preview lists their keys as skipped.
+Relay has no staff, cape or skirt, so the preview lists their keys as skipped.
 
 ## Matching the characters
 

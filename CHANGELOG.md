@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- New example: the **storm mage**, a painted character with staff and cape. She has four animations (idle, walk, cast, hurt), feet on IK, fingers of their own, sleeves that bend at the elbow, and a cape, braid and skirt that sway. She takes the place of the pixel-art player on the start screen; the player stays in the source code as test data (`tests/data/player`).
+- New example: the **storm mage**, a manga-style character with staff and cape. She has four animations (idle, walk, cast, hurt), feet on IK, a free hand that opens for the spell, sleeves that bend at the elbow, and a cape, braid and skirt that sway. She takes the place of the pixel-art player on the start screen; the player stays in the source code as test data (`tests/data/player`).
 
 ## 1.3.0
 

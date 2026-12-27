@@ -2,11 +2,11 @@
 
 ![The storm mage raises her hand and a spell circle lights up](media/storm_mage/cast.gif)
 
-A hero for a side-view game with painted art. Open **File > Open example > Storm mage** and press
+A hero for a side-view game, drawn in a manga style: ink lines and flat colours. Open **File > Open example > Storm mage** and press
 play.
 
-Her parts were painted with the FLUX.2 klein 4B model over a figure drawn by scripts, all run
-locally, then cut into pieces.
+She was painted as one picture with the FLUX.2 klein 4B model over a figure drawn by scripts, all
+run locally, then cut into pieces.
 
 ## What it shows
 
@@ -16,7 +16,8 @@ locally, then cut into pieces.
   while the spell is on ([follow-through](follow-through.md)).
 - **Feet on IK**: the body moves, the boots stay planted. In the walk the staff is set down with
   every second step.
-- **Fingers**: five fingers of two bones each open with the spell.
+- **Two hand pictures**: the free hand is one picture, relaxed at her side. In the spell it changes
+  to an open hand in a single frame, while the arm moves fast, so the change does not show.
 - **Blend modes**: spell circle and glow are drawn with **Add** ([colour and blend](part-keys.md)).
 - **Events**: `spell_start` and `spell_end` tell a game when the spell is on.
 
