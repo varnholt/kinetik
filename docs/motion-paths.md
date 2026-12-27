@@ -1,6 +1,6 @@
 # Motion paths
 
-![The arc of a hand in the jumping jack: one dot per frame](media/motion-paths.png)
+![The arc of a hand in the throw: one dot per frame](media/motion-paths.png)
 
 See the arc a hand or foot travels, right on the stage.
 

@@ -194,6 +194,8 @@ const Key<double>* firstRotateKey(const Animation& animation)
 // The example command keys colours and an event; a script keys images and edits skins and events.
 void testScriptSlotEdits(const Check& check, Editor& editor)
 {
+   // The storm mage has a second picture of her head, with closed eyes.
+   editor.openProject(std::filesystem::path(EXAMPLES_FOLDER) / "storm_mage" / "spine" / "storm_mage.kinetik.json");
    editor.plugins().load({EXAMPLE_PLUGINS_FOLDER});
    editor.selectAnimation(0);
    editor.runCommand("Hit flash");
@@ -208,36 +210,38 @@ void testScriptSlotEdits(const Check& check, Editor& editor)
    check(editor.animation()->colors.empty() && (editor.rig().findEvent("hit") < 0), "undo takes the colours and the event back");
 
    const auto folder = testFolder("slot_edits");
-   std::ofstream(folder / "outfit.lua") << "app.add_command{name = 'Outfit', run = function()\n"
-                                           "   local animation = 'nap'\n"
-                                           "   app.edit('outfit', function()\n"
-                                           "      app.add_animation(animation, 8)\n"
-                                           "      app.set_image(animation, 'eyes', 3, 'eyes_closed')\n"
-                                           "      app.set_image(animation, 'eyes', 5, nil)\n"
-                                           "      app.add_skin('sleepy')\n"
-                                           "      app.set_skin_image('sleepy', 'eyes', 'eyes_closed')\n"
-                                           "      app.add_skin('spare')\n"
-                                           "      app.remove_skin('spare')\n"
-                                           "      app.add_event('step', {int = 2, string = 'left'})\n"
-                                           "      app.set_event(animation, 'step', 4)\n"
-                                           "   end)\n"
-                                           "   local project = app.project()\n"
-                                           "   local keys = project.animations[#project.animations].parts.eyes.image\n"
-                                           "   app.log(#project.skins, project.skins[1], #keys, keys[1].image, project.events[1].name)\n"
-                                           "end}\n";
+   std::ofstream(
+      folder / "outfit.lua"
+   ) << "app.add_command{name = 'Outfit', run = function()\n"
+        "   local animation = 'nap'\n"
+        "   app.edit('outfit', function()\n"
+        "      app.add_animation(animation, 8)\n"
+        "      app.set_image(animation, 'head', 3, 'head_blink')\n"
+        "      app.set_image(animation, 'head', 5, nil)\n"
+        "      app.add_skin('sleepy')\n"
+        "      app.set_skin_image('sleepy', 'head', 'head_blink')\n"
+        "      app.add_skin('spare')\n"
+        "      app.remove_skin('spare')\n"
+        "      app.add_event('step', {int = 2, string = 'left'})\n"
+        "      app.set_event(animation, 'step', 4)\n"
+        "   end)\n"
+        "   local project = app.project()\n"
+        "   local keys = project.animations[#project.animations].parts.head.image\n"
+        "   app.log(#project.skins, project.skins[1], #keys, keys[1].image, project.events[#project.events].name)\n"
+        "end}\n";
    editor.plugins().load({folder});
    editor.runCommand("Outfit");
    const Plugin* outfit = editor.plugins().manager().find(folder / "outfit.lua");
-   const int eyes = editor.rig().findSlot("eyes");
+   const int face = editor.rig().findSlot("head");
    const Animation& nap = editor.project().spine.animations.back();
-   const Keys<AttachmentName>& images = nap.attachments.at(eyes);
+   const Keys<AttachmentName>& images = nap.attachments.at(face);
    check(
-      (images.size() == 2) && (images[0].value == "eyes_closed") && !images[1].value, "a script keys the image a part shows, and hides it"
+      (images.size() == 2) && (images[0].value == "head_blink") && !images[1].value, "a script keys the image a part shows, and hides it"
    );
    const std::optional<int> sleepy = editor.rig().findSkin("sleepy");
    check(
       sleepy && (editor.rig().skins.size() == 1) &&
-         (editor.rig().resolveAttachment(eyes, *editor.rig().slots[eyes].setupAttachment, *sleepy)->imageName() == "eyes_closed"),
+         (editor.rig().resolveAttachment(face, *editor.rig().slots[face].setupAttachment, *sleepy)->imageName() == "head_blink"),
       "a script adds and removes skins and gives a skin its own image for a part"
    );
    const int step = editor.rig().findEvent("step");
@@ -247,7 +251,7 @@ void testScriptSlotEdits(const Check& check, Editor& editor)
    );
    check(
       (outfit != nullptr) && outfit->error().empty() && !outfit->messages().empty() &&
-         (outfit->messages().back() == "1 sleepy 2 eyes_closed step"),
+         (outfit->messages().back() == "1 sleepy 2 head_blink step"),
       "app.project() reads image keys, skins and events back"
    );
    editor.undo();

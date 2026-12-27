@@ -11,7 +11,7 @@
 // project file is one example. A new example needs no code, only its folder.
 struct Example
 {
-   std::string name;                   // the folder's name, e.g. "player"
+   std::string name;                   // the folder's name, e.g. "ninja"
    std::filesystem::path folder;       // everything of the example: skeleton, parts, palette
    std::filesystem::path projectFile;  // its .kinetik.json, in the folder or a folder below
    std::filesystem::path preview;      // its preview.png; empty when it has none

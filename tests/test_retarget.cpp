@@ -291,9 +291,7 @@ void testAutoRiggedTarget(const Check& check, const Project& example, double str
    const std::vector<Leg> sourceLegs{{"thigh_front", "shin_front"}, {"thigh_back", "shin_back"}};
    const std::vector<Leg> targetLegs{{"thigh_l", "shin_l"}, {"thigh_r", "shin_r"}};
    std::vector<Animation> moves;
-   std::ranges::copy_if(
-      example.spine.animations, std::back_inserter(moves), [](const Animation& a) { return (a.name == "walk") || (a.name == "run"); }
-   );
+   std::ranges::copy_if(example.spine.animations, std::back_inserter(moves), [](const Animation& a) { return a.name == "walk"; });
    const RetargetResult result = retargetAnimations(source, moves, target, matchBones(source, target));
 
    const WorldPose sourceSetup = solveWorld(source, setupPose(source));

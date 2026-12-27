@@ -27,7 +27,7 @@ The clip is also a [sharper video](docs/media/demo.mp4). Every frame of it was e
 <tr><td width="60%"><a href="docs/skins.md"><img src="docs/media/clips/skins.gif" alt="The dragon's idle in the default skin, then in the phase2 skin with glowing cracks"></a></td><td><b><a href="docs/skins.md">Skins</a></b><br>One click swaps a whole set of parts: an outfit, a variant, a boss phase.</td></tr>
 <tr><td width="60%"><a href="docs/part-keys.md#colour"><img src="docs/media/clips/blend-modes.gif" alt="The fire breath with the fire drawn normally (top) and with Add (bottom): Add brightens what is behind it"></a></td><td><b><a href="docs/part-keys.md#colour">Blend modes</a></b><br>Fire and glow brighten what is behind them.</td></tr>
 <tr><td width="60%"><a href="docs/act-it-out.md"><img src="docs/media/clips/act-it-out.gif" alt="After the count-in, the hand is dragged while the walk plays; the next loop plays the recorded wave"></a></td><td><b><a href="docs/act-it-out.md">Act it out</a></b><br>Drag a hand while the animation plays. Kinetik records the move as keys.</td></tr>
-<tr><td width="60%"><a href="docs/pixel-art.md"><img src="docs/media/clips/pixel-art.gif" alt="The walk and the run as smooth frames and as the pixel-art sprite, scaled up 6 times"></a></td><td><b><a href="docs/pixel-art.md">Pixel art</a></b><br>The pixel preview shows the game sprite of every frame; export sprite sheets and GIFs.</td></tr>
+<tr><td width="60%"><a href="docs/pixel-art.md"><img src="docs/media/clips/pixel-art.gif" alt="The walk and the throw as smooth frames and as the pixel-art sprite, scaled up 2 times"></a></td><td><b><a href="docs/pixel-art.md">Pixel art</a></b><br>The pixel preview shows the game sprite of every frame; export sprite sheets and GIFs.</td></tr>
 <tr><td width="60%"><a href="docs/ai-agents.md"><img src="docs/media/clips/ai-agents.gif" alt="An AI agent makes a greeting through the live link: each call shows in the open editor at once"></a></td><td><b><a href="docs/ai-agents.md">AI agents</a></b><br>Claude Code and other agents build and animate with you. Their keys show in your open editor at once.</td></tr>
 <tr><td width="60%"><a href="docs/copy-animations.md"><img src="docs/media/clips/copy-animations.gif" alt="The storm mage and the ninja walking side by side with the same walk"></a></td><td><b><a href="docs/copy-animations.md">Copy animations</a></b><br>Give the ninja the storm mage's walk in one step.</td></tr>
 </table>
@@ -148,7 +148,7 @@ Rig format, project file, pixel conversion and scripting details: [technical not
 
 ## Credits
 
-- Character art of the player in the pictures and tests (`tests/data/player`): dstar, used with permission. The dragon example was made
+- The example characters (dragon, storm mage, ninja) were made
   for Kinetik and is MIT licensed like the rest. The dragon's parts were drawn by scripts and
   painted over with the Stable Diffusion XL base model, all run locally.
 - Built with [Dear ImGui](https://github.com/ocornut/imgui), [GLFW](https://www.glfw.org/),

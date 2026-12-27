@@ -125,7 +125,7 @@ void testIk()
    check(near(lengthOf(stretched.tip(2, 50) - stretched.origin(2)), 50, 0.01), "an unreachable target keeps bone lengths");
 }
 
-// A leg squashed along its length, as the player's idle does it: the thigh at 0.8 of its length, the
+// A leg squashed along its length, as the ninja's idle does it: the thigh at 0.8 of its length, the
 // shin inheriting no scale. Games picture the shin squashed like the thigh, so a target the real
 // shin could reach is out of reach for them and they keep the leg straight. Kinetik shows that.
 void testIkUnderSquashedThigh()
@@ -153,7 +153,7 @@ void testIkUnderSquashedThigh()
    check(std::abs(wrapDegrees(shinTurn - thighTurn)) > 10, "a squashed leg bends for a target within its squashed reach");
 }
 
-// A leg below a hip that squashes it along its length (the player's idle): the runtimes solve the
+// A leg below a hip that squashes it along its length (the ninja's idle): the runtimes solve the
 // IK in the hip's own space, where the leg is not squashed, so the foot still lands on its target.
 void testIkBelowSquashingHip()
 {
@@ -1618,34 +1618,36 @@ void testMixProject()
       return;
    }
    const int idle = animationIndex(*project, "idle");
-   const int run = animationIndex(*project, "run");
-   const int punch = animationIndex(*project, "punch");
-   const MixSetup idleThenRun{"", {{{{idle, 0.2}, {run, 0.2}}, 1.0}}, 1.0};
-   project->mixSetups = {idleThenRun, {"run and punch", {{{{run, 0.2}}, 1.0}, {{{punch, 0.1}}, 0.8}}, 2.0}};
+   const int walk = animationIndex(*project, "walk");
+   const int throwing = animationIndex(*project, "throw");
+   const MixSetup idleThenWalk{"", {{{{idle, 0.2}, {walk, 0.2}}, 1.0}}, 1.0};
+   project->mixSetups = {idleThenWalk, {"walk and throw", {{{{walk, 0.2}}, 1.0}, {{{throwing, 0.1}}, 0.8}}, 2.0}};
    check(project->save(), "the project saves");
    const auto reopened = Project::open(file);
    check(
-      reopened.has_value() && (reopened->mixSetups.size() == 2) && (reopened->mixSetups[1].name == "run and punch") &&
-         (reopened->mixSetups[1].tracks.size() == 2) && (reopened->mixSetups[1].tracks[1].steps[0].animation == punch) &&
+      reopened.has_value() && (reopened->mixSetups.size() == 2) && (reopened->mixSetups[1].name == "walk and throw") &&
+         (reopened->mixSetups[1].tracks.size() == 2) && (reopened->mixSetups[1].tracks[1].steps[0].animation == throwing) &&
          near(reopened->mixSetups[1].speed, 2.0),
       "mixes are saved in the project and come back on opening it"
    );
 
-   const SpriteFrames mixed = renderMixSprites(*project, idleThenRun, defaultSkin, false);
-   const double stepMs = project->spine.animations[run].frameMilliseconds;  // the shorter of the two
-   const double mixMs = mixSeconds(project->spine.animations, idleThenRun.tracks) * millisecondsPerSecond;
+   // Without the scarf's sway: a loop alone starts already swinging, a mix starts at rest.
+   project->spine.rig.physicsConstraints.clear();
+   const SpriteFrames mixed = renderMixSprites(*project, idleThenWalk, defaultSkin, false);
+   const double stepMs = project->spine.animations[walk].frameMilliseconds;  // the shorter of the two
+   const double mixMs = mixSeconds(project->spine.animations, idleThenWalk.tracks) * millisecondsPerSecond;
    check(mixed.frames.size() == static_cast<size_t>(std::ceil(mixMs / stepMs)), "a mix GIF has one frame per step of its faster animation");
    const SpriteFrames idleAlone = renderAnimationSprites(*project, project->spine.animations[idle], defaultSkin, false);
-   const SpriteFrames runAlone = renderAnimationSprites(*project, project->spine.animations[run], defaultSkin, false);
+   const SpriteFrames walkAlone = renderAnimationSprites(*project, project->spine.animations[walk], defaultSkin, false);
    check(mixed.frames.front().pixels == idleAlone.frames.front().pixels, "a mix GIF starts like its first animation");
-   // Halfway through the crossfade from idle into run.
+   // Halfway through the crossfade from idle into walk.
    const double crossfadeMs = project->spine.animations[idle].frameMilliseconds * project->spine.animations[idle].frameCount + 100.0;
    const Image& blended = mixed.frames.at(static_cast<size_t>(std::ceil(crossfadeMs / stepMs)));
    const auto isAmong = [&blended](const SpriteFrames& sprites)
    { return std::ranges::any_of(sprites.frames, [&blended](const Image& frame) { return frame.pixels == blended.pixels; }); };
-   check(!isAmong(idleAlone) && !isAmong(runAlone), "a frame in the crossfade differs from every frame of both animations alone");
+   check(!isAmong(idleAlone) && !isAmong(walkAlone), "a frame in the crossfade differs from every frame of both animations alone");
 
-   MixSetup fast = idleThenRun;
+   MixSetup fast = idleThenWalk;
    fast.speed = 2.0;
    const SpriteFrames sped = renderMixSprites(*project, fast, defaultSkin, false);
    check(
@@ -1656,7 +1658,7 @@ void testMixProject()
    const ExportReport report = exportMixGifs(*project, {&project->mixSetups[0]}, defaultSkin);
    check(
       report.errors.empty() && (report.written.size() == 1) && std::filesystem::exists(report.written[0]) &&
-         (report.written[0].filename() == "mix_idle_run.gif"),
+         (report.written[0].filename() == "mix_idle_walk.gif"),
       "a mix GIF is written, named after the mix"
    );
 }
@@ -1701,8 +1703,8 @@ std::vector<std::string> layerNames(const LayeredImage& drawing)
 void testExamples()
 {
    const auto shipped = emptyTestFolder("examples_shipped");
-   const std::filesystem::path player = std::filesystem::path(EXAMPLE_PROJECT_FILE).parent_path().parent_path();
-   std::filesystem::copy(player, shipped / "hero", std::filesystem::copy_options::recursive);
+   const std::filesystem::path ninja = std::filesystem::path(EXAMPLE_PROJECT_FILE).parent_path().parent_path();
+   std::filesystem::copy(ninja, shipped / "hero", std::filesystem::copy_options::recursive);
    std::filesystem::create_directories(shipped / "notes");
    std::ofstream(shipped / "notes" / "readme.txt") << "not an example";
    std::filesystem::create_directories(shipped / "blob");
@@ -1718,7 +1720,7 @@ void testExamples()
    const Example& blob = examples[0];
    const Example& hero = examples[1];
    check((blob.name == "blob") && (hero.name == "hero"), "examples are named after their folders, in order");
-   check(hero.projectFile == shipped / "hero" / "spine" / "player.kinetik.json", "the project file is found below the example's folder");
+   check(hero.projectFile == shipped / "hero" / "spine" / "ninja.kinetik.json", "the project file is found below the example's folder");
    check((blob.preview == shipped / "blob" / "preview.png") && hero.preview.empty(), "a preview.png is found when there is one");
    check(exampleThumbnail(blob, 64).width == 4, "an example with a preview.png shows it");
    const Image drawn = exampleThumbnail(hero, 64);
@@ -1730,17 +1732,17 @@ void testExamples()
    const auto copies = emptyTestFolder("examples_copies");
    const auto copied = copyExample(hero, copies / "mine");
    check(
-      copied && std::filesystem::exists(*copied) && (*copied == copies / "mine" / "spine" / "player.kinetik.json"), "a copy has all files"
+      copied && std::filesystem::exists(*copied) && (*copied == copies / "mine" / "spine" / "ninja.kinetik.json"), "a copy has all files"
    );
    check(!copyExample(hero, copies / "mine"), "a copy never goes into a folder that holds files");
 }
 
-// The player example's fists stay clear of the head in every frame of every animation: a front
+// The ninja's fists stay clear of the head in every frame of every animation: a front
 // fist there is pressed into the face, a back one is hidden behind the head.
 void testExampleHandsClearOfHead()
 {
    const auto example = Project::open(EXAMPLE_PROJECT_FILE);
-   check(example.has_value(), "the player example opens");
+   check(example.has_value(), "the ninja opens");
    if (!example)
    {
       return;
@@ -1748,7 +1750,7 @@ void testExampleHandsClearOfHead()
    const Rig& rig = example->spine.rig;
    const int head = rig.findBone("head");
    const int forearms[] = {rig.findBone("forearm_front"), rig.findBone("forearm_back")};
-   check((head >= 0) && (forearms[0] >= 0) && (forearms[1] >= 0), "the player has a head and two forearms");
+   check((head >= 0) && (forearms[0] >= 0) && (forearms[1] >= 0), "the ninja has a head and two forearms");
    if ((head < 0) || (forearms[0] < 0) || (forearms[1] < 0))
    {
       return;
@@ -1776,24 +1778,24 @@ void testExampleHandsClearOfHead()
          touching += " " + animation.name;
       }
    }
-   check(touching.empty(), "the player's fists stay clear of the head" + (touching.empty() ? std::string() : " (not in" + touching + ")"));
+   check(touching.empty(), "the ninja's fists stay clear of the head" + (touching.empty() ? std::string() : " (not in" + touching + ")"));
 }
 
 // A project folder goes into a zip and comes out the same; zips made by other tools open too.
 void testZipArchives()
 {
    const auto unpacked = emptyTestFolder("zip_unpacked");
-   const std::filesystem::path player = std::filesystem::path(EXAMPLE_PROJECT_FILE).parent_path().parent_path();
+   const std::filesystem::path ninja = std::filesystem::path(EXAMPLE_PROJECT_FILE).parent_path().parent_path();
    std::vector<std::filesystem::path> files;
-   for (const auto& entry : std::filesystem::recursive_directory_iterator(player))
+   for (const auto& entry : std::filesystem::recursive_directory_iterator(ninja))
    {
       if (entry.is_regular_file())
       {
          files.push_back(entry.path());
       }
    }
-   const auto zip = testTempRoot() / "player.zip";
-   check(writeZip(zip, player, files).has_value(), "a project folder can be zipped");
+   const auto zip = testTempRoot() / "ninja.zip";
+   check(writeZip(zip, ninja, files).has_value(), "a project folder can be zipped");
    const auto extracted = extractZip(zip, unpacked);
    const auto contents = [](const std::filesystem::path& file)
    {
@@ -1802,10 +1804,10 @@ void testZipArchives()
    };
    check(
       extracted && (extracted->size() == files.size()) &&
-         (contents(unpacked / "spine" / "player.kinetik.json") == contents(EXAMPLE_PROJECT_FILE)),
+         (contents(unpacked / "spine" / "ninja.kinetik.json") == contents(EXAMPLE_PROJECT_FILE)),
       "a zipped project folder unpacks with all its files and folders"
    );
-   check(Project::open(unpacked / "spine" / "player.kinetik.json").has_value(), "an unpacked project opens");
+   check(Project::open(unpacked / "spine" / "ninja.kinetik.json").has_value(), "an unpacked project opens");
 
    // made by Python's zipfile: art/hello.txt compressed, and an entry that points outside
    const std::vector<unsigned char> deflated{
@@ -1839,8 +1841,8 @@ void testZipArchives()
 void testCommandLineFileNames()
 {
    const std::filesystem::path folder = emptyTestFolder("command_line") / u8"Ελληνικά 日本語";
-   const std::filesystem::path player = std::filesystem::path(EXAMPLE_PROJECT_FILE).parent_path().parent_path();
-   std::filesystem::copy(player, folder, std::filesystem::copy_options::recursive);
+   const std::filesystem::path ninja = std::filesystem::path(EXAMPLE_PROJECT_FILE).parent_path().parent_path();
+   std::filesystem::copy(ninja, folder, std::filesystem::copy_options::recursive);
    const std::filesystem::path project = folder / "spine" / u8"プレイヤー.kinetik.json";
    std::filesystem::rename(folder / "spine" / std::filesystem::path(EXAMPLE_PROJECT_FILE).filename(), project);
    const std::string animation = Project::open(project)->spine.animations.front().name;

@@ -16,7 +16,7 @@ A plugin with a mistake shows its error there; it never stops Kinetik or the oth
 
 The command line loads plugin exporters too:
 
-    kinetik_cli export player.kinetik.json --plugins my_plugins --format frame_list
+    kinetik_cli export hero.kinetik.json --plugins my_plugins --format frame_list
 
 ## Scripts
 

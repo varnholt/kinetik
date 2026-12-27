@@ -3,12 +3,12 @@
 Kinetik can turn your smooth animation into pixel-art sprites. You animate the large art as
 usual; Kinetik draws the sprite for every frame.
 
-![The walk and the run as smooth frames and as the pixel-art sprite, scaled up 6 times](media/clips/pixel-art.gif)
+![The walk and the throw as smooth frames and as the pixel-art sprite, scaled up 2 times](media/clips/pixel-art.gif)
 
 ## Switch it on
 
 Tick a pixel art format in [Export](exporting.md) (**Ctrl+E**), or open
-**View > Pixel preview**. The character in `tests/data/player` of the source code already exports pixel art.
+**View > Pixel preview**. The ninja and the storm mage examples come with their colours set up.
 
 ## Pixel preview
 

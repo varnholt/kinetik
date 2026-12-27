@@ -12,7 +12,7 @@
 // run from there.
 std::vector<std::filesystem::path> defaultExampleFolders();
 
-// The name people see: "Player" for the folder "player".
+// The name people see: "Ninja" for the folder "ninja".
 std::string exampleTitle(const Example& example);
 
 // The examples that ship with Kinetik as the start screen shows them: a tile with a picture and

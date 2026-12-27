@@ -20,7 +20,7 @@
   "folder": "../export",
   "sheet_name": "boss",
   "name_prefix": "boss_",
-  "engine_texture": "data/sprites/spriteset.png",
+  "engine_texture": "",
   "both_directions": true,
   "merge_identical_frames": true,
   "every_skin": false,
