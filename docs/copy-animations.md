@@ -4,12 +4,12 @@
 
 A walk made for one character fits another, even with other proportions and bone names.
 
-To try the walk above, open **File > Open example > Relay**. Click the two-people button
-above the animations list and choose `examples/player/spine/player.kinetik.json`.
-Pick **walk** in the menu below the two previews. Relay takes longer steps in the same time.
+The picture shows a pixel-art hero's walk. To try it yourself, open **File > Open example > Relay**.
+Click the two-people button above the animations list and choose
+`examples/storm_mage/spine/storm_mage.kinetik.json`.
+Pick **walk** in the menu below the two previews.
 The menu changes the preview only. The ticks under **Animations** decide what gets copied.
-Relay has no separate eyes or hair, so the preview lists skipped keys for `eyes`,
-`cowlick` and `hair_spike`. All 20 of Relay's bones have a match.
+Relay has no staff, cape or skirt, so the preview lists their keys as skipped.
 
 ## Matching the characters
 

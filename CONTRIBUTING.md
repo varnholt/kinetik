@@ -5,7 +5,7 @@ Thanks for helping! Bug reports and ideas are welcome as
 
 ## Code
 
-Build: see the [README](README.md#build-it-yourself). Try every change with `examples/player`.
+Build: see the [README](README.md#build-it-yourself). Try every change with `examples/storm_mage`.
 
 ### Layout
 

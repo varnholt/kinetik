@@ -407,7 +407,7 @@ void testWalkRetarget()
 // IK on arms and legs.
 std::filesystem::path relayExample()
 {
-   return std::filesystem::path(EXAMPLE_PROJECT_FILE).parent_path().parent_path().parent_path() / "relay" / "spine" / "relay.kinetik.json";
+   return std::filesystem::path(EXAMPLES_FOLDER) / "relay" / "spine" / "relay.kinetik.json";
 }
 
 // How far the worst hand or foot of any frame stays from its IK target, in rig pixels.
