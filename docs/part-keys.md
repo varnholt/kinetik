@@ -1,6 +1,6 @@
 # Colour, draw order, events and hitboxes
 
-![A hurt frame: the torso keyed with a red tint and given a hitbox](media/part-keys.png)
+![A hurt frame: the parts keyed with a red tint](media/part-keys.png)
 
 Select a bone while animating; its part's settings are in **Properties**.
 

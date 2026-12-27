@@ -2,10 +2,11 @@
 
 ## Unreleased
 
-- New example: the **storm mage**, a manga-style character with staff and cape. She has four animations (idle, walk, cast, hurt), feet on IK, a free hand that opens for the spell, sleeves that bend at the elbow, and a cape, braid and skirt that sway. She takes the place of the pixel-art player on the start screen; the player stays in the source code as test data (`tests/data/player`).
+- New example: the **storm mage**, a manga-style character with staff and cape. She has four animations (idle, walk, cast, hurt), feet on IK, a free hand that opens for the spell, sleeves that bend at the elbow, and a cape, braid and skirt that sway. She takes the place of the pixel-art player on the start screen.
 - New example: the **ninja**, all in black with a red scarf, a sword on her back and throwing stars in her belt. She takes the place of the robot Relay as the simple character to try things on: hands and feet have IK targets to drag, and she comes with four animations (idle, walk, jump, throw). Relay stays as test data (`tests/data/relay`).
 - **Copy animations** moves arms and legs that follow an IK target here but were turned bone by bone on the other character. They stood still, because nothing moved the target: the storm mage's walk left the ninja's arms hanging. The IK of such a limb is now off in the copied animation, so the copied movement shows.
 - The storm mage and the ninja have their own colours for pixel-art sprites. The storm mage's project named a palette file that was missing, so her sprites used the old player's colours (silver hair came out pink), and the ninja's face disappeared.
+- The old pixel-art player is gone from the source code, the tests and the pictures in the docs. The ninja and the storm mage take its place everywhere.
 
 ## 1.3.0
 

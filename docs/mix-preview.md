@@ -2,7 +2,7 @@
 
 See how your animations play together in a game, before you export.
 
-![A mix: idle crossfading into run, with a punch on a second track](media/mix-preview.png)
+![A mix: idle crossfading into walk, with a throw on a second track](media/mix-preview.png)
 
 - Open the **Mix preview** tab on the right. It shows your animation as the game plays it
   (the sprite, if you make [pixel art](pixel-art.md)).
