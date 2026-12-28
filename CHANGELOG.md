@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The storm mage's braid stays attached to her hair. Its upper end used to turn on its own below the fringe; now the hair from temple to braid belongs to the head and only the lower part of the braid sways.
+
 ## 1.4.0
 
 - New example: the **storm mage**, a manga-style character with staff and cape. She has four animations (idle, walk, cast, hurt), feet on IK, a free hand that opens for the spell, sleeves that bend at the elbow, and a cape, braid and skirt that sway. She takes the place of the pixel-art player on the start screen.
