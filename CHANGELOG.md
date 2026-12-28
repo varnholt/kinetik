@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.4.1
 
+- The **storm mage** and the **ninja** have a new walk. They used to walk with bent knees, as if squatting. Now the standing leg is nearly straight, the foot rolls from heel to toe without sliding, the ninja's arms swing less and the heads stay steady. Copying the storm mage's walk to another character gives the better walk too.
 - The storm mage's braid stays attached to her hair. Its upper end used to turn on its own below the fringe; now the hair from temple to braid belongs to the head and only the lower part of the braid sways.
 
 ## 1.4.0
