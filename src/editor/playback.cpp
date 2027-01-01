@@ -25,6 +25,8 @@ void Editor::setFrame(int frame)
    }
    _frame = frame;
    invalidateRenders();
+   stopSounds();
+   playEventSounds(_frame);
 }
 
 void Editor::stepFrame(int delta)
@@ -49,6 +51,11 @@ void Editor::togglePlay()
    const auto order = animation()->playbackFrames();
    const auto it = std::ranges::find(order, _frame);
    _playIndex = (it == order.end()) ? 0 : static_cast<size_t>(it - order.begin());
+   stopSounds();
+   if (_isPlaying)
+   {
+      playEventSounds(_frame);
+   }
 }
 
 void Editor::advancePlayback()
@@ -91,6 +98,7 @@ void Editor::advancePlayback()
          _endPauseMs = 0;
       }
       moved = true;
+      playEventSounds(order[_playIndex]);  // also on frames a slow screen skips
    }
    if (moved)
    {

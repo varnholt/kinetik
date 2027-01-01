@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kinetik</title>
+<!-- The page Kinetik's "Web page" export writes: one file, no downloads. src/exporters/web_page_data.h describes the data. -->
+<style>
+:root { --back: #23262d; --panel: #2d3139; --text: #eceef2; --quiet: #a8aeba; --line: #434955; --accent: #5aa2ff; --on-accent: #0b1a2e; }
+:root.light { --back: #eef0f3; --panel: #ffffff; --text: #1d2129; --quiet: #5a6270; --line: #cdd2da; --accent: #1f6fd6; --on-accent: #ffffff; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { display: flex; flex-direction: column; background: var(--back); color: var(--text); font: 15px/1.3 system-ui, sans-serif; overflow: hidden; }
+#stage { flex: 1; min-height: 0; position: relative; }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+canvas:active { cursor: grabbing; }
+#message { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; }
+#controls { background: var(--panel); border-top: 1px solid var(--line); padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.row { display: flex; gap: 8px; align-items: center; }
+.chips { overflow-x: auto; scrollbar-width: none; }
+.label { color: var(--quiet); flex: none; min-width: 72px; }
+button { font: inherit; color: var(--text); background: transparent; border: 1px solid var(--line); border-radius: 8px; min-height: 40px; min-width: 44px; padding: 0 12px; white-space: nowrap; flex: none; cursor: pointer; }
+button[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#play { min-width: 76px; }
+#frame { flex: 1; min-width: 0; height: 40px; accent-color: var(--accent); }
+[hidden] { display: none !important; }
+@media (min-width: 700px) { .chips { flex-wrap: wrap; max-height: 30vh; overflow-y: auto; scrollbar-width: thin; } }
+@media (max-width: 480px) { .label { display: none; } #transport button { padding: 0 10px; } #play { min-width: 64px; } }
+</style>
+</head>
+<body>
+<main id="stage"><canvas id="canvas" aria-label="The character"></canvas><p id="message" hidden></p></main>
+<section id="controls" aria-label="Controls">
+  <div class="row chips" id="animations"><span class="label">Animation</span></div>
+  <div class="row chips" id="skins"><span class="label">Skin</span></div>
+  <div class="row" id="transport">
+    <button id="play">Pause</button>
+    <input id="frame" type="range" min="0" step="any" aria-label="Position in the animation">
+    <button id="speed" title="Playing speed"></button>
+    <button id="fit" title="Show the whole character">Fit</button>
+    <button id="background" title="Light or dark background">Light</button>
+  </div>
+</section>
+<script id="data" type="application/json">@KINETIK_DATA@</script>
+<script>
+'use strict';
+const data = JSON.parse(document.getElementById('data').textContent);
+const element = id => document.getElementById(id);
+const canvas = element('canvas');
+const speeds = [1, 0.5, 0.25, 2];
+const maskEnd = -1, maskStart = -2;  // see web_page_data.h
+const endPause = 900;                // milliseconds a play-once animation rests on its last frame
+const margin = 0.05;                 // of the stage, around the whole character
+const floatsPerPoint = 11;           // x, y, u, v, colour (4), tint black (3)
+const white = [1, 1, 1, 1], black = [0, 0, 0];
+
+// Options after the # of the address: animation, skin, frame (stops there), speed, background
+// (light, dark or a colour such as 203040) and controls=0.
+const options = new URLSearchParams(location.hash.slice(1));
+
+const state = { animation: 0, skin: data.skin, time: 0, isPlaying: true, speed: 1, isFitted: true, scale: 1, x: 0, y: 0 };
+
+// ---- The data
+
+const packed = Uint8Array.from(atob(data.points), c => c.charCodeAt(0));
+
+// A track's points per shown frame, and where each frame of the animation finds them (-1: hidden).
+function unpack(track, frameCount) {
+  const shownAt = new Int32Array(frameCount).fill(-1);
+  let shown = 0;
+  for (let run = 0; run < track.shown.length; run += 2)
+    for (let i = 0; i < track.shown[run + 1]; ++i) shownAt[track.shown[run] + i] = shown++;
+  const width = track.count * 2;
+  const points = new Float32Array(shown * width);
+  let at = track.at;
+  for (let i = 0; i < points.length; ++i) {
+    let zigzag = 0, factor = 1, byte;
+    do {
+      byte = packed[at++];
+      zigzag += (byte & 127) * factor;
+      factor *= 128;
+    } while (byte & 128);
+    const difference = zigzag % 2 ? -(zigzag + 1) / 2 : zigzag / 2;
+    const reference = i >= width ? points[i - width] : i >= 2 ? points[i - 2] : 0;
+    points[i] = reference + difference;
+  }
+  track.shownAt = shownAt;
+  track.points = points;
+}
+
+// Left, top, right and bottom of everything the animation draws, in steps.
+function boundsOf(look) {
+  const bounds = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const track of look.tracks) {
+    if (track.shape === undefined) continue;
+    for (let i = 0; i < track.points.length; i += 2) {
+      bounds[0] = Math.min(bounds[0], track.points[i]);
+      bounds[1] = Math.min(bounds[1], track.points[i + 1]);
+      bounds[2] = Math.max(bounds[2], track.points[i]);
+      bounds[3] = Math.max(bounds[3], track.points[i + 1]);
+    }
+  }
+  return bounds[0] <= bounds[2] ? bounds : [0, 0, 1, 1];
+}
+
+function currentLook() {
+  const animation = data.animations[state.animation];
+  const look = animation.looks[state.skin];
+  if (!look.isUnpacked) {
+    look.tracks.forEach(track => unpack(track, animation.frames));
+    look.bounds = boundsOf(look);
+    look.isUnpacked = true;
+  }
+  return look;
+}
+
+// ---- Time
+
+// The frames of one playthrough; a loop is over when its first frame comes again.
+function length(animation) {
+  if (animation.playback === 'pingpong') return Math.max(1, 2 * (animation.frames - 1));
+  return animation.playback === 'once' ? Math.max(1, animation.frames - 1) : animation.frames;
+}
+
+// Between which two frames the animation is at `time` (in frames), and how far along.
+function frameAt(animation, time) {
+  const last = animation.frames - 1;
+  if (animation.playback === 'pingpong' && time > last) time = 2 * last - time;
+  const from = Math.min(Math.floor(time), last);
+  const to = from < last ? from + 1 : animation.playback === 'loop' ? 0 : last;
+  return { from, to, share: time - from };
+}
+
+function advance(milliseconds) {
+  const animation = data.animations[state.animation];
+  const end = length(animation);
+  state.time += milliseconds * state.speed / animation.ms;
+  if (animation.playback === 'once') {
+    if (state.time > end + endPause * state.speed / animation.ms) state.time = 0;
+  } else {
+    state.time %= end;
+  }
+}
+
+// ---- Drawing
+
+const gl = canvas.getContext('webgl2', { alpha: false, antialias: true, stencil: true });
+let program, viewUniform, textures = [], pageSizes = [];
+let points = new Float32Array(floatsPerPoint * 4096), pointCount = 0;
+
+const vertexShader = `#version 300 es
+layout(location = 0) in vec2 place;
+layout(location = 1) in vec2 texel;
+layout(location = 2) in vec4 color;
+layout(location = 3) in vec3 dark;
+uniform vec4 view;
+out vec2 uv;
+out vec4 light;
+out vec3 shadow;
+void main() {
+  uv = texel;
+  light = color;
+  shadow = dark;
+  gl_Position = vec4(place * view.xy + view.zw, 0.0, 1.0);
+}`;
+const fragmentShader = `#version 300 es
+precision mediump float;
+uniform sampler2D page;
+in vec2 uv;
+in vec4 light;
+in vec3 shadow;
+out vec4 result;
+void main() {
+  vec4 p = texture(page, uv);
+  result = vec4(p.rgb * light.rgb + (p.a - p.rgb) * shadow, p.a) * light.a;
+}`;
+
+function shader(type, source) {
+  const made = gl.createShader(type);
+  gl.shaderSource(made, source);
+  gl.compileShader(made);
+  return made;
+}
+
+async function setUpDrawing() {
+  program = gl.createProgram();
+  gl.attachShader(program, shader(gl.VERTEX_SHADER, vertexShader));
+  gl.attachShader(program, shader(gl.FRAGMENT_SHADER, fragmentShader));
+  gl.linkProgram(program);
+  gl.useProgram(program);
+  viewUniform = gl.getUniformLocation(program, 'view');
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  let offset = 0;
+  [2, 2, 4, 3].forEach((size, location) => {
+    gl.enableVertexAttribArray(location);
+    gl.vertexAttribPointer(location, size, gl.FLOAT, false, floatsPerPoint * 4, offset * 4);
+    offset += size;
+  });
+  gl.enable(gl.BLEND);
+  const images = await Promise.all(data.pages.map(async address => {
+    const image = new Image();
+    image.src = address;
+    await image.decode();
+    return image;
+  }));
+  pageSizes = images.map(image => [image.width, image.height]);
+  textures = images.map(uploadPage);
+}
+
+// A part too large for any page comes as a page of its own, which a device may not take in full size.
+function shrunkToDevice(image) {
+  const factor = gl.getParameter(gl.MAX_TEXTURE_SIZE) / Math.max(image.width, image.height);
+  if (factor >= 1) return image;
+  const smaller = document.createElement('canvas');
+  smaller.width = Math.floor(image.width * factor);
+  smaller.height = Math.floor(image.height * factor);
+  smaller.getContext('2d').drawImage(image, 0, 0, smaller.width, smaller.height);
+  return smaller;
+}
+
+function uploadPage(image) {
+  const texture = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, shrunkToDevice(image));
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 2);  // smaller copies would mix neighbouring parts
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  return texture;
+}
+
+// How a part is laid on the (opaque) background; textures hold colours times their alpha.
+function setBlend(name) {
+  if (name === 'add') gl.blendFunc(gl.ONE, gl.ONE);
+  else if (name === 'multiply') gl.blendFunc(gl.DST_COLOR, gl.ONE_MINUS_SRC_ALPHA);
+  else if (name === 'screen') gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR);
+  else gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+}
+
+function addPoint(x, y, u, v, color, dark) {
+  const at = pointCount * floatsPerPoint;
+  if (at + floatsPerPoint > points.length) {
+    const larger = new Float32Array(points.length * 2);
+    larger.set(points);
+    points = larger;
+  }
+  points[at] = x; points[at + 1] = y; points[at + 2] = u; points[at + 3] = v;
+  for (let i = 0; i < 4; ++i) points[at + 4 + i] = color[i];
+  for (let i = 0; i < 3; ++i) points[at + 8 + i] = dark[i];
+  ++pointCount;
+}
+
+function drawPoints() {
+  if (pointCount > 0) {
+    gl.bufferData(gl.ARRAY_BUFFER, points.subarray(0, pointCount * floatsPerPoint), gl.STREAM_DRAW);
+    gl.drawArrays(gl.TRIANGLES, 0, pointCount);
+  }
+  pointCount = 0;
+}
+
+// Where point `i` of a track is, and its colours: between the two frames when both show the part.
+function pointsAt(track, moment) {
+  const width = track.count * 2;
+  const a = track.shownAt[moment.from];
+  const b = moment.share > 0 ? track.shownAt[moment.to] : -1;
+  const isBetween = b >= 0;
+  const value = i => {
+    const from = track.points[a * width + i];
+    return isBetween ? from + (track.points[b * width + i] - from) * moment.share : from;
+  };
+  const entry = (list, plain) => {
+    if (!list) return plain;
+    if (list.length === 1) return list[0];
+    return isBetween ? list[a].map((from, i) => from + (list[b][i] - from) * moment.share) : list[a];
+  };
+  return { value, color: entry(track.colors, white), dark: entry(track.darks, black) };
+}
+
+// Marks the inside of a mask in the stencil: each triangle of the fan flips what it covers, so
+// outlines of any form come out right.
+function startMask(track, moment) {
+  const { value } = pointsAt(track, moment);
+  gl.enable(gl.STENCIL_TEST);
+  gl.clear(gl.STENCIL_BUFFER_BIT);
+  gl.colorMask(false, false, false, false);
+  gl.stencilFunc(gl.ALWAYS, 0, 1);
+  gl.stencilOp(gl.KEEP, gl.KEEP, gl.INVERT);
+  for (let i = 1; i + 1 < track.count; ++i)
+    for (const corner of [0, i, i + 1]) addPoint(value(corner * 2), value(corner * 2 + 1), 0, 0, white, black);
+  drawPoints();
+  gl.colorMask(true, true, true, true);
+  gl.stencilFunc(gl.EQUAL, 1, 1);
+  gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
+}
+
+function drawCharacter() {
+  const animation = data.animations[state.animation];
+  const look = currentLook();
+  const moment = frameAt(animation, Math.min(state.time, length(animation)));
+  let drawnWith = '';
+  for (const entry of look.lists[look.order[moment.from]]) {
+    if (entry < 0) {
+      drawPoints();
+      gl.disable(gl.STENCIL_TEST);
+      if (entry !== maskEnd) startMask(look.tracks[maskStart - entry], moment);
+      continue;
+    }
+    const track = look.tracks[entry];
+    const shape = data.shapes[track.shape];
+    const drawWith = shape.page + ' ' + (track.blend || '');
+    if (drawWith !== drawnWith) {
+      drawPoints();
+      gl.bindTexture(gl.TEXTURE_2D, textures[shape.page]);
+      setBlend(track.blend);
+      drawnWith = drawWith;
+    }
+    const { value, color, dark } = pointsAt(track, moment);
+    const [pageWidth, pageHeight] = pageSizes[shape.page];
+    for (const i of shape.triangles)
+      addPoint(value(i * 2), value(i * 2 + 1), shape.uvs[i * 2] / pageWidth, shape.uvs[i * 2 + 1] / pageHeight, color, dark);
+  }
+  drawPoints();
+  gl.disable(gl.STENCIL_TEST);
+}
+
+// ---- The view: `scale` is screen pixels per art pixel, `x` and `y` the art pixel in the middle
+
+function fit() {
+  const [left, top, right, bottom] = currentLook().bounds.map(value => value * data.step);
+  const room = options.get('controls') === '0' ? 1 : 1 - 2 * margin;
+  state.scale = Math.min(canvas.clientWidth / Math.max(1, right - left), canvas.clientHeight / Math.max(1, bottom - top)) * room;
+  state.x = (left + right) / 2;
+  state.y = (top + bottom) / 2;
+}
+
+function backgroundColor() {
+  const text = getComputedStyle(document.documentElement).getPropertyValue('--back').trim();
+  return [1, 3, 5].map(i => parseInt(text.slice(i, i + 2), 16) / 255);
+}
+
+function draw() {
+  const density = Math.min(window.devicePixelRatio || 1, 3);
+  const width = Math.max(1, Math.round(canvas.clientWidth * density));
+  const height = Math.max(1, Math.round(canvas.clientHeight * density));
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
+  }
+  if (state.isFitted) fit();
+  gl.viewport(0, 0, width, height);
+  gl.clearColor(...backgroundColor(), 1);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  const across = 2 * state.scale / canvas.clientWidth, down = -2 * state.scale / canvas.clientHeight;
+  gl.uniform4f(viewUniform, across * data.step, down * data.step, -state.x * across, -state.y * down);
+  drawCharacter();
+}
+
+// ---- Controls
+
+function showState() {
+  const animation = data.animations[state.animation];
+  element('play').textContent = state.isPlaying ? 'Pause' : 'Play';
+  element('speed').textContent = state.speed + 'x';
+  element('frame').max = length(animation);
+  document.querySelectorAll('#animations button').forEach((b, i) => b.setAttribute('aria-pressed', i === state.animation));
+  document.querySelectorAll('#skins button').forEach((b, i) => b.setAttribute('aria-pressed', i === state.skin));
+  element('background').textContent = document.documentElement.classList.contains('light') ? 'Dark' : 'Light';
+}
+
+function addChoices(row, names, choose) {
+  names.forEach((name, i) => {
+    const button = document.createElement('button');
+    button.textContent = name;
+    button.onclick = () => { choose(i); showState(); };
+    row.append(button);
+  });
+  row.hidden = names.length < 2;
+}
+
+function chooseAnimation(i) { state.animation = i; state.time = 0; }
+function togglePlaying() { state.isPlaying = !state.isPlaying; showState(); }
+
+function setUpControls() {
+  addChoices(element('animations'), data.animations.map(a => a.name), chooseAnimation);
+  addChoices(element('skins'), data.skins, i => { state.skin = i; });
+  element('controls').hidden = options.get('controls') === '0';
+  element('play').onclick = togglePlaying;
+  element('speed').onclick = () => { state.speed = speeds[(speeds.indexOf(state.speed) + 1) % speeds.length]; showState(); };
+  element('fit').onclick = () => { state.isFitted = true; };
+  element('background').onclick = () => {
+    document.documentElement.style.removeProperty('--back');
+    document.documentElement.classList.toggle('light');
+    showState();
+  };
+  element('frame').oninput = event => { state.isPlaying = false; state.time = Number(event.target.value); showState(); };
+  addEventListener('keydown', event => {
+    if (event.key === ' ' && !(event.target instanceof HTMLButtonElement)) { event.preventDefault(); togglePlaying(); }
+  });
+}
+
+function readOptions() {
+  const indexOf = (names, name, otherwise) => names.includes(name) ? names.indexOf(name) : otherwise;
+  state.animation = indexOf(data.animations.map(a => a.name), options.get('animation'), 0);
+  state.skin = indexOf(data.skins, options.get('skin'), state.skin);
+  const frame = parseFloat(options.get('frame'));
+  if (frame >= 0) {
+    state.isPlaying = false;
+    state.time = Math.min(frame, length(data.animations[state.animation]));
+  }
+  const speed = parseFloat(options.get('speed'));
+  if (speed > 0) state.speed = speed;
+  const background = options.get('background') || '';
+  const prefersLight = matchMedia('(prefers-color-scheme: light)').matches;
+  document.documentElement.classList.toggle('light', background === 'light' || (background !== 'dark' && prefersLight));
+  if (/^[0-9a-f]{6}$/i.test(background)) document.documentElement.style.setProperty('--back', '#' + background);
+}
+
+// Dragging moves the character, two fingers or the wheel zoom around the place they are at.
+function setUpMoving() {
+  const fingers = new Map();
+  const zoom = (factor, clientX, clientY) => {
+    const area = canvas.getBoundingClientRect();
+    const x = clientX - area.left - area.width / 2, y = clientY - area.top - area.height / 2;
+    const scale = Math.min(Math.max(state.scale * factor, 0.02), 50);
+    state.x += x / state.scale - x / scale;
+    state.y += y / state.scale - y / scale;
+    state.scale = scale;
+    state.isFitted = false;
+  };
+  const middle = () => {
+    const all = [...fingers.values()];
+    const x = all.reduce((sum, f) => sum + f.x, 0) / all.length, y = all.reduce((sum, f) => sum + f.y, 0) / all.length;
+    return { x, y, spread: all.length > 1 ? Math.hypot(all[0].x - all[1].x, all[0].y - all[1].y) : 0 };
+  };
+  canvas.addEventListener('pointerdown', event => {
+    canvas.setPointerCapture(event.pointerId);
+    fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+  });
+  canvas.addEventListener('pointermove', event => {
+    if (!fingers.has(event.pointerId)) return;
+    const before = middle();
+    fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    const after = middle();
+    state.x -= (after.x - before.x) / state.scale;
+    state.y -= (after.y - before.y) / state.scale;
+    state.isFitted = false;
+    if (before.spread > 0 && after.spread > 0) zoom(after.spread / before.spread, after.x, after.y);
+  });
+  for (const name of ['pointerup', 'pointercancel']) canvas.addEventListener(name, event => fingers.delete(event.pointerId));
+  canvas.addEventListener('wheel', event => { event.preventDefault(); zoom(Math.exp(-event.deltaY * 0.0015), event.clientX, event.clientY); }, { passive: false });
+  canvas.addEventListener('dblclick', () => { state.isFitted = true; });
+}
+
+function say(text) {
+  element('message').textContent = text;
+  element('message').hidden = false;
+}
+
+async function start() {
+  document.title = data.name;
+  if (data.animations.length === 0 || data.skins.length === 0) return say('This file holds no animation.');
+  if (!gl) return say('This browser cannot show the character: it has no WebGL 2.');
+  readOptions();
+  setUpControls();
+  showState();
+  setUpMoving();
+  await setUpDrawing();
+  canvas.addEventListener('webglcontextlost', event => event.preventDefault());
+  canvas.addEventListener('webglcontextrestored', setUpDrawing);
+  let before;  // the first tick has none: its time may lie before this moment
+  const tick = now => {
+    if (state.isPlaying && before !== undefined) advance(Math.max(0, now - before));
+    before = now;
+    element('frame').value = state.time;
+    if (!gl.isContextLost()) draw();
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+start().catch(error => say('The character could not be shown: ' + error.message));
+</script>
+</body>
+</html>

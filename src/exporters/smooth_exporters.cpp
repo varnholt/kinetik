@@ -4,6 +4,8 @@
 
 #include "exporters/animated_png.h"
 #include "exporters/video_export.h"
+#include "io/file_bytes.h"
+#include "io/sound_file.h"
 
 namespace
 {
@@ -17,6 +19,45 @@ std::string sequenceFileName(const std::string& name, int index)
    std::snprintf(number, sizeof(number), "_%04d.png", index);
    return name + number;
 }
+constexpr const char* soundLeftOut = "Animated PNGs have no sound: choose MP4 or WebM to hear the events";
+
+// The sounds of the events while a video shows `order`, its frames of one playthrough.
+std::vector<SoundStart> videoSounds(const Project& project, const Animation& animation, const std::vector<int>& order, double frameMs)
+{
+   const std::vector<int> playthrough = animation.playbackFrames();
+   std::vector<int> shownFrames;
+   for (const int index : order)
+   {
+      shownFrames.push_back(playthrough[static_cast<size_t>(index)]);
+   }
+   return soundsOfPlayback(
+      project.spine.rig, animation, shownFrames, frameMs, [&project](const std::string& name) { return project.soundClip(name); }
+   );
+}
+
+// A file that is gone again when the export is done with it.
+class TemporaryFile
+{
+public:
+   explicit TemporaryFile(std::filesystem::path path) : _path(std::move(path))
+   {
+   }
+   ~TemporaryFile()
+   {
+      std::error_code error;
+      std::filesystem::remove(_path, error);
+   }
+   TemporaryFile(const TemporaryFile&) = delete;
+   TemporaryFile& operator=(const TemporaryFile&) = delete;
+
+   const std::filesystem::path& path() const
+   {
+      return _path;
+   }
+
+private:
+   std::filesystem::path _path;
+};
 }  // namespace
 
 std::string_view PngSequenceExporter::id() const
@@ -104,18 +145,36 @@ void VideoExporter::exportAnimation(ExportJob& job, const Animation& animation) 
    const SmoothFrames& smooth = job.smoothFrames(animation);
    std::vector<const Image*> frames;
    const bool isPlayedOnce = (animation.loopMode == LoopMode::Once);
-   for (const int index :
-        videoFrameOrder(static_cast<int>(smooth.frames.size()), smooth.frameMilliseconds, job.settings().videoSeconds, isPlayedOnce))
+   const std::vector<int> order =
+      videoFrameOrder(static_cast<int>(smooth.frames.size()), smooth.frameMilliseconds, job.settings().videoSeconds, isPlayedOnce);
+   for (const int index : order)
    {
       frames.push_back(&smooth.frames[static_cast<size_t>(index)]);
    }
    const auto path = job.folder() / "video" / (animation.name + std::string(format->extension));
+   const std::vector<SoundStart> sounds = videoSounds(job.project(), animation, order, smooth.frameMilliseconds);
    if (!format->needsFfmpeg)
    {
+      if (!sounds.empty())
+      {
+         job.addNote(soundLeftOut);
+      }
       job.record(saveAnimatedPng(path, frames, smooth.frameMilliseconds), path);
       return;
    }
-   const auto error = saveVideoWithFfmpeg(path, frames, smooth.frameMilliseconds, format->format, job.settings().gifBackground);
+   const TemporaryFile soundFile(job.folder() / "video" / (animation.name + ".sound.wav"));
+   if (!sounds.empty())
+   {
+      const double seconds = static_cast<double>(order.size()) * smooth.frameMilliseconds / millisecondsPerSecond;
+      if (!writeFileBytes(soundFile.path(), wavFile(mixSounds(sounds, seconds))))
+      {
+         job.addError("The sound of " + animation.name + " could not be written");
+         return;
+      }
+   }
+   const auto error = saveVideoWithFfmpeg(
+      path, frames, smooth.frameMilliseconds, format->format, job.settings().gifBackground, sounds.empty() ? nullptr : &soundFile.path()
+   );
    if (error)
    {
       job.addError(*error);

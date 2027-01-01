@@ -120,6 +120,9 @@ private:
    SheetLayout computeLayout(Editor& editor, const Animation& animation) const;
    void drawSheet(Editor& editor, Animation& animation);
    void scrollToSelectedRow(const Editor& editor, const std::vector<KeyRow>& rows, const SheetLayout& layout);
+   void drawSoundCorner(Editor& editor, const SheetLayout& layout);
+   void drawWaveforms(ImDrawList* draw, Editor& editor, const Animation& a, const KeyRow& row, const SheetLayout& layout, float rowTop)
+      const;
    void drawRows(
       Editor& editor,
       const Animation& animation,

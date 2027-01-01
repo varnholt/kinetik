@@ -117,6 +117,7 @@ void readExports(const Json& j, ExportSettings& e)
    e.spineVersion = j.value("spine_version", e.spineVersion);
    e.pngSequences = j.value("png_sequences", e.pngSequences);
    e.videos = j.value("videos", e.videos);
+   e.webPage = j.value("web_page", e.webPage);
    e.gifScale = j.value("gif_scale", e.gifScale);
    e.smoothScale = j.value("smooth_scale", e.smoothScale);
    e.videoFormat = j.value("video_format", e.videoFormat);
@@ -148,6 +149,7 @@ Json writeExports(const ExportSettings& e)
       {"spine_version", e.spineVersion},
       {"png_sequences", e.pngSequences},
       {"videos", e.videos},
+      {"web_page", e.webPage},
       {"gif_scale", e.gifScale},
       {"gif_background", toHexColor(e.gifBackground)},
       {"smooth_scale", e.smoothScale},

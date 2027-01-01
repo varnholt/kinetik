@@ -112,10 +112,13 @@ void testMcpOverStdio(const Check& check)
        toolCall(16, "set_mesh_weight", {{"part", "arm"}, {"bone", "root"}, {"weight", 0.5}, {"points", {0, 1}}}),
        toolCall(18, "push_path_point", {{"animation", "swing"}, {"frame", 2}, {"path", "path"}, {"point", 1}, {"to", {100, 90}}}),
        toolCall(19, "list_keys", {{"animation", "swing"}, {"part", "path"}, {"channel", "mesh"}}),
+       toolCall(20, "add_mask", {{"bone", "arm"}, {"corners", {{-10, -10}, {10, -10}, {0, 20}}}, {"name", "window"}}),
+       toolCall(21, "set_mask", {{"mask", "window"}, {"cuts_to", "arm"}, {"corners", {{0, 0}, {10, 0}}}}),
+       toolCall(22, "make_sequence", {{"part", "arm"}}),
        toolCall(17, "copy_animations", {{"from", EXAMPLE_PROJECT_FILE}, {"animations", {"walk"}}})}
    );
-   check(answers.size() == 19, "kinetik_mcp answers every request and no notification");
-   if (answers.size() != 19)
+   check(answers.size() == 22, "kinetik_mcp answers every request and no notification");
+   if (answers.size() != 22)
    {
       return;
    }
@@ -135,6 +138,8 @@ void testMcpOverStdio(const Check& check)
    check(
       isOk(answers.at(18)) && (pathKeys.find("\"frame\":2") != std::string::npos), "the agent pushes a path point on a frame and keys it"
    );
+   check(isOk(answers.at(20)), "the agent adds a mask with its own outline");
+   check(!isOk(answers.at(21)) && !isOk(answers.at(22)), "two corners make no mask, and one picture no sequence");
    check(!isOk(answers.at(13)), "a windowless editor cannot capture a screenshot");
    const std::string copied = isOk(answers.at(17)) ? answers.at(17)["result"]["content"][0].value("text", "") : "";
    check(copied.find("\"copied\"") != std::string::npos, "the agent copies another character's walk and reads how its bones matched");
@@ -286,6 +291,25 @@ void testAgentChangesAppearance(const Check& check)
    );
 }
 
+void testAgentGivesEventSound(const Check& check)
+{
+   Editor editor(emptyTestFolder("agent_sound"));
+   AgentTools tools(editor);
+   tools.callTool("open_project", {{"path", EXAMPLE_PROJECT_FILE}});
+   const std::string sound = std::string(TEST_DATA_FOLDER) + "/sounds/blip.ogg";
+   const Json early = tools.callTool("set_event_sound", {{"event", "beep"}, {"file", sound}});
+   check(early.value("isError", false), "a sound needs an event that exists");
+   editor.setEvent(1, "beep", {});
+   const Json given = tools.callTool("set_event_sound", {{"event", "beep"}, {"file", sound}});
+   const int event = editor.rig().findEvent("beep");
+   check(
+      !given.value("isError", true) && (editor.rig().events[static_cast<size_t>(event)].audio == "blip.ogg"),
+      "an agent gives an event a sound"
+   );
+   tools.callTool("set_event_sound", {{"event", "beep"}});
+   check(editor.rig().events[static_cast<size_t>(event)].audio.empty(), "and takes it away");
+}
+
 // Motion from video for agents: the call reads the video and answers in words when it cannot
 // make a motion of it, without adding an animation. (A clip with a person in it needs the pose
 // model and a real video; the editor's dialog and the retargeting tests cover what follows.)
@@ -322,6 +346,7 @@ void testAgentMotionFromVideo(const Check& check)
 void testAgents(const Check& check)
 {
    testAgentChangesAppearance(check);
+   testAgentGivesEventSound(check);
    testAgentMotionFromVideo(check);
    testMcpOverStdio(check);
    testAgentStartsFromExample(check);

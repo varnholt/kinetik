@@ -206,9 +206,14 @@ Json describeProject(Editor& editor)
       skins.push_back(skin.name);
    }
    Json events = Json::array();
+   Json eventSounds = Json::object();
    for (const EventData& event : rig.events)
    {
       events.push_back(event.name);
+      if (!event.audio.empty())
+      {
+         eventSounds[event.name] = event.audio;
+      }
    }
    const Animation* shown = editor.animation();
    const CellLayout cell = editor.cell();
@@ -224,7 +229,8 @@ Json describeProject(Editor& editor)
       {"bones", describeBones(rig)},
       {"parts_back_to_front", describeParts(rig)},
       {"ik", describeIk(rig)},
-      {"events", events}
+      {"events", events},
+      {"event_sounds", eventSounds}
    };
 }
 
@@ -290,6 +296,7 @@ AgentTools::AgentTools(Editor& editor) : _editor(editor)
    addAnimationTools();
    addKeyTools();
    addRigTools();
+   addMaskTools();
    addCommandTools();
    addLookTools();
    addMotionTools();
@@ -664,6 +671,7 @@ void AgentTools::addAnimationTools()
          {
             copied.push_back(animation.name);
          }
+         project.adoptSounds(*source, result.newEvents);
          _editor.edit("copy animations", [&] { applyRetarget(project.spine.rig, project.spine.animations, std::move(result)); });
          answer["copied"] = copied;
          return textResult(answer.dump(1));

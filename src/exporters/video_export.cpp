@@ -58,6 +58,16 @@ const char* encoderOptions(VideoFormat format)
    return hasX264() ? " -c:v libx264 -pix_fmt yuv420p -crf 18 -movflags +faststart "
                     : " -c:v libopenh264 -pix_fmt yuv420p -b:v 20M -movflags +faststart ";
 }
+// The sound as a second input, and how each kind of video stores it.
+CommandText soundInput(const std::filesystem::path* sound)
+{
+   return (sound == nullptr) ? CommandText{} : (commandText(" -i ") + quoted(*sound) + commandText(" -map 0:v -map 1:a"));
+}
+
+const char* soundEncoderOptions(VideoFormat format)
+{
+   return (format == VideoFormat::WebM) ? " -c:a libopus -b:a 128k " : " -c:a aac -b:a 192k ";
+}
 }  // namespace
 
 const std::vector<VideoFormatInfo>& videoFormats()
@@ -106,7 +116,8 @@ std::optional<std::string> saveVideoWithFfmpeg(
    const std::vector<const Image*>& frames,
    double frameMilliseconds,
    VideoFormat format,
-   Rgba background
+   Rgba background,
+   const std::filesystem::path* sound
 )
 {
    if (frames.empty() || (frameMilliseconds <= 0))
@@ -127,8 +138,8 @@ std::optional<std::string> saveVideoWithFfmpeg(
       microsecondsPerSecond,
       std::lround(frameMilliseconds * microsecondsPerMillisecond)
    );
-   const CommandText command =
-      programCommand("ffmpeg") + commandText(input) + commandText(encoderOptions(format)) + quoted(path) + discardOutput();
+   const CommandText command = programCommand("ffmpeg") + commandText(input) + soundInput(sound) + commandText(encoderOptions(format)) +
+                               commandText((sound == nullptr) ? "" : soundEncoderOptions(format)) + quoted(path) + discardOutput();
    FILE* pipe = openPipe(command, PipeDirection::Write);
    if (pipe == nullptr)
    {

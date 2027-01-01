@@ -26,7 +26,8 @@ struct StageView
 // The stage in Rig mode: the parts drawn as they are placed, with their joints and bones, and
 // the mouse gestures that build the character. Arrange: drag a part to move it, its dot to
 // place its joint, the end of its bone to turn it; drop a loose part onto the part it hangs
-// from. Bones: drag to draw a bone from a joint. Mesh and Weights: see MeshTools.
+// from. Drag the root's cross to move the root; the character stays. Bones: drag to draw a bone
+// from a joint. Mesh and Weights: see MeshTools.
 class RigStage
 {
 public:

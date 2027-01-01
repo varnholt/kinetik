@@ -62,6 +62,13 @@ FetchContent_Declare(
     GIT_REPOSITORY https://github.com/charlietangora/gif-h.git
     GIT_TAG master
     GIT_SHALLOW TRUE)
+# Reading and playing the sounds of events (public domain or MIT-0), one header; OGG files go
+# through stb_vorbis of stb.
+FetchContent_Declare(
+    miniaudio
+    URL https://raw.githubusercontent.com/mackron/miniaudio/0.11.26/miniaudio.h
+    URL_HASH SHA256=6b376c7fbb1352ba1e0e432ab66069b335ea9405e45cb6c30b97ef0f3c9c3e0e
+    DOWNLOAD_NO_EXTRACT TRUE)
 
 # Editor fonts: Inter (SIL OFL 1.1) for text, Font Awesome 6 Free Solid (SIL OFL 1.1) for icons,
 # IconFontCppHeaders (zlib) for the icon code point names. The font files are embedded into the
@@ -92,7 +99,7 @@ set(JSON_BuildTests
     OFF
     CACHE BOOL "" FORCE)
 
-FetchContent_MakeAvailable(nlohmann_json tinyik stb gifh)
+FetchContent_MakeAvailable(nlohmann_json tinyik stb gifh miniaudio)
 
 # On Windows, programs get their arguments and turn file paths into text in the system's code page,
 # which has no letters of other scripts. This runs a program in UTF-8 instead, so files named in any
@@ -101,6 +108,19 @@ function(use_utf8_code_page target)
     if(MSVC)
         target_sources(${target} PRIVATE ${CMAKE_SOURCE_DIR}/resources/utf8.manifest)
     endif()
+endfunction()
+
+# Turns a data file (font, icon, page) into a generated source file holding its bytes and adds it to
+# `target` (see cmake/embed_file.cmake).
+function(embed_file target input symbol)
+    set(output ${CMAKE_BINARY_DIR}/embedded/${symbol}.cpp)
+    add_custom_command(
+        OUTPUT ${output}
+        COMMAND ${CMAKE_COMMAND} -DINPUT=${input} -DOUTPUT=${output} -DSYMBOL=${symbol} -P
+                ${CMAKE_SOURCE_DIR}/cmake/embed_file.cmake
+        DEPENDS ${input} ${CMAKE_SOURCE_DIR}/cmake/embed_file.cmake
+        COMMENT "Embedding ${symbol}")
+    target_sources(${target} PRIVATE ${output})
 endfunction()
 
 # Core: rig, animation, IK, rendering, pixel conversion and exporters. No UI, so tests and command
@@ -132,6 +152,8 @@ add_library(
     src/core/layer_import.cpp
     src/core/layer_import.h
     src/core/layered_image.h
+    src/core/masks.cpp
+    src/core/masks.h
     src/core/mesh.cpp
     src/core/mesh.h
     src/core/mesh_binding.cpp
@@ -156,6 +178,7 @@ add_library(
     src/core/paths.h
     src/core/physics.cpp
     src/core/physics.h
+    src/core/placed_outline.h
     src/core/pose.cpp
     src/core/pose.h
     src/core/project.cpp
@@ -170,6 +193,8 @@ add_library(
     src/core/rig_building.h
     src/core/sequence.cpp
     src/core/sequence.h
+    src/core/sequence_building.cpp
+    src/core/sequence_building.h
     src/core/skins.cpp
     src/core/skins.h
     src/core/slot_edits.cpp
@@ -178,6 +203,8 @@ add_library(
     src/core/slot_values.h
     src/core/smooth_frames.cpp
     src/core/smooth_frames.h
+    src/core/sound.cpp
+    src/core/sound.h
     src/core/stale_frames.cpp
     src/core/stale_frames.h
     src/core/sway.cpp
@@ -220,6 +247,10 @@ add_library(
     src/exporters/texture_atlas.h
     src/exporters/video_export.cpp
     src/exporters/video_export.h
+    src/exporters/web_page_data.cpp
+    src/exporters/web_page_data.h
+    src/exporters/web_page_exporter.cpp
+    src/exporters/web_page_exporter.h
     src/io/aseprite_reader.cpp
     src/io/aseprite_reader.h
     src/io/byte_reader.h
@@ -247,6 +278,8 @@ add_library(
     src/io/project_settings.h
     src/io/psd_reader.cpp
     src/io/psd_reader.h
+    src/io/sound_file.cpp
+    src/io/sound_file.h
     src/io/spine_43.cpp
     src/io/spine_sliders.cpp
     src/io/spine_43.h
@@ -271,8 +304,10 @@ add_library(
     src/pixel/palette.h
     src/pixel/shrinker.cpp
     src/pixel/shrinker.h)
+embed_file(kinetik_core ${CMAKE_SOURCE_DIR}/resources/web_player.html webPlayerPage)
 target_include_directories(kinetik_core PUBLIC src ${tinyik_SOURCE_DIR}/include ${stb_SOURCE_DIR}
                                                ${gifh_SOURCE_DIR})
+target_include_directories(kinetik_core SYSTEM PRIVATE ${miniaudio_SOURCE_DIR})
 target_link_libraries(kinetik_core PUBLIC nlohmann_json::nlohmann_json)
 # the version shown in the editor comes from project(VERSION) above, so a release changes one line
 target_compile_definitions(kinetik_core PUBLIC KINETIK_VERSION="${PROJECT_VERSION}")
@@ -422,32 +457,6 @@ if(KINETIK_BUILD_EDITOR)
         find_package(OpenGL REQUIRED)
     endif()
 
-    # Turns a data file (font, icon) into a generated source file holding its bytes (see
-    # cmake/embed_file.cmake).
-    set(EMBEDDED_DIR ${CMAKE_BINARY_DIR}/embedded)
-    function(embed_file input symbol)
-        set(output ${EMBEDDED_DIR}/${symbol}.cpp)
-        add_custom_command(
-            OUTPUT ${output}
-            COMMAND ${CMAKE_COMMAND} -DINPUT=${input} -DOUTPUT=${output} -DSYMBOL=${symbol} -P
-                    ${CMAKE_SOURCE_DIR}/cmake/embed_file.cmake
-            DEPENDS ${input} ${CMAKE_SOURCE_DIR}/cmake/embed_file.cmake
-            COMMENT "Embedding ${symbol}")
-        set(EMBEDDED_SOURCES
-            ${EMBEDDED_SOURCES} ${output}
-            PARENT_SCOPE)
-    endfunction()
-    embed_file(${inter_font_SOURCE_DIR}/extras/ttf/Inter-Regular.ttf interRegularFont)
-    embed_file(${inter_font_SOURCE_DIR}/extras/ttf/Inter-SemiBold.ttf interSemiBoldFont)
-    embed_file(${ICON_FONT_DIR}/fa-solid-900.ttf iconSolidFont)
-    # Japanese letters for file names (src/editor/fallback_letters.cpp): inside the desktop program,
-    # next to the browser page, which downloads them only when needed.
-    set(JAPANESE_FONT ${CMAKE_SOURCE_DIR}/resources/fonts/NotoSansJP-Subset.otf)
-    if(NOT EMSCRIPTEN)
-        embed_file(${JAPANESE_FONT} japaneseFont)
-    endif()
-    embed_file(${CMAKE_SOURCE_DIR}/resources/icon.png appIcon)
-
     add_library(
         imgui_lib STATIC
         ${imgui_SOURCE_DIR}/imgui.cpp
@@ -467,11 +476,11 @@ if(KINETIK_BUILD_EDITOR)
     # The editor without its window, so the tests can check its commands and importers.
     add_library(
         kinetik_editor STATIC
-        ${EMBEDDED_SOURCES}
         src/agent/agent_arguments.cpp
         src/agent/agent_arguments.h
         src/agent/agent_key_tools.cpp
         src/agent/agent_look_tools.cpp
+        src/agent/agent_mask_tools.cpp
         src/agent/agent_motion_tools.cpp
         src/agent/agent_rig_tools.cpp
         src/agent/agent_tools.cpp
@@ -484,12 +493,21 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/appearance.h
         src/editor/appearance_controls.cpp
         src/editor/appearance_controls.h
+        src/editor/auto_rig_commands.cpp
+        src/editor/auto_rig_dialog.cpp
+        src/editor/auto_rig_dialog.h
+        src/editor/character_pane.cpp
+        src/editor/character_pane.h
         src/editor/command_palette.cpp
         src/editor/command_palette.h
         src/editor/commands.cpp
         src/editor/commands.h
+        src/editor/copy_animations_dialog.cpp
+        src/editor/copy_animations_dialog.h
         src/editor/curve_panel.cpp
         src/editor/curve_panel.h
+        src/editor/deform_overlay.cpp
+        src/editor/deform_overlay.h
         src/editor/dock_layout.cpp
         src/editor/document.cpp
         src/editor/editor.cpp
@@ -515,8 +533,6 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/frame_cache.cpp
         src/editor/history.cpp
         src/editor/history.h
-        src/editor/deform_overlay.cpp
-        src/editor/deform_overlay.h
         src/editor/hitbox_overlay.cpp
         src/editor/hitbox_overlay.h
         src/editor/ik_bend_button.cpp
@@ -533,20 +549,21 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/main_menu.h
         src/editor/main_toolbar.cpp
         src/editor/main_toolbar.h
-        src/editor/auto_rig_commands.cpp
-        src/editor/auto_rig_dialog.cpp
-        src/editor/auto_rig_dialog.h
+        src/editor/mask_commands.cpp
+        src/editor/mask_overlay.cpp
+        src/editor/mask_overlay.h
+        src/editor/mesh_commands.cpp
+        src/editor/mesh_tools.cpp
+        src/editor/mesh_tools.h
         src/editor/motion_from_video_dialog.cpp
         src/editor/motion_from_video_dialog.h
         src/editor/motion_path_overlay.cpp
         src/editor/motion_path_overlay.h
-        src/editor/copy_animations_dialog.cpp
-        src/editor/copy_animations_dialog.h
-        src/editor/character_pane.cpp
-        src/editor/character_pane.h
         src/editor/new_cycle_dialog.cpp
         src/editor/new_cycle_dialog.h
         src/editor/opengl.h
+        src/editor/outline_overlay.cpp
+        src/editor/outline_overlay.h
         src/editor/panel.h
         src/editor/path_commands.cpp
         src/editor/path_overlay.cpp
@@ -569,9 +586,6 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/reference_sheet.cpp
         src/editor/reference_sheet.h
         src/editor/rig_mode.cpp
-        src/editor/mesh_commands.cpp
-        src/editor/mesh_tools.cpp
-        src/editor/mesh_tools.h
         src/editor/rig_panel.cpp
         src/editor/rig_panel.h
         src/editor/rig_stage.cpp
@@ -588,8 +602,11 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/slot_properties.h
         src/editor/snapshot.cpp
         src/editor/snapshot.h
+        src/editor/sound_commands.cpp
+        src/editor/sound_controls.cpp
+        src/editor/sound_controls.h
+        src/editor/sound_output.h
         src/editor/start_screen.cpp
-        src/editor/unsaved_changes.cpp
         src/editor/status_bar.cpp
         src/editor/status_log.cpp
         src/editor/status_log.h
@@ -607,6 +624,7 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/transform_commands.cpp
         src/editor/transform_properties.cpp
         src/editor/transform_properties.h
+        src/editor/unsaved_changes.cpp
         src/editor/user_settings.cpp
         src/editor/user_settings.h
         src/editor/viewport_panel.cpp
@@ -615,10 +633,30 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/widgets.h
         src/editor/window_icon.cpp
         src/editor/window_icon.h)
+    embed_file(kinetik_editor ${inter_font_SOURCE_DIR}/extras/ttf/Inter-Regular.ttf
+               interRegularFont)
+    embed_file(kinetik_editor ${inter_font_SOURCE_DIR}/extras/ttf/Inter-SemiBold.ttf
+               interSemiBoldFont)
+    embed_file(kinetik_editor ${ICON_FONT_DIR}/fa-solid-900.ttf iconSolidFont)
+    # Japanese letters for file names (src/editor/fallback_letters.cpp): inside the desktop program,
+    # next to the browser page, which downloads them only when needed.
+    set(JAPANESE_FONT ${CMAKE_SOURCE_DIR}/resources/fonts/NotoSansJP-Subset.otf)
+    if(NOT EMSCRIPTEN)
+        embed_file(kinetik_editor ${JAPANESE_FONT} japaneseFont)
+    endif()
+    embed_file(kinetik_editor ${CMAKE_SOURCE_DIR}/resources/icon.png appIcon)
     target_include_directories(kinetik_editor PUBLIC ${ICON_FONT_HEADERS_DIR})
     target_include_directories(kinetik_editor PRIVATE ${PORTABLE_FILE_DIALOGS_DIR})
     target_link_libraries(kinetik_editor PUBLIC kinetik_core kinetik_link kinetik_motion
                                                 kinetik_plugins imgui_lib)
+    # Sounds of events play on the desktop; a browser page stays silent.
+    if(KINETIK_IS_DESKTOP)
+        target_sources(kinetik_editor PRIVATE src/editor/sound_output_device.cpp)
+        target_include_directories(kinetik_editor SYSTEM PRIVATE ${miniaudio_SOURCE_DIR})
+        target_link_libraries(kinetik_editor PRIVATE ${CMAKE_DL_LIBS})
+    else()
+        target_sources(kinetik_editor PRIVATE src/editor/sound_output_unavailable.cpp)
+    endif()
     if(KINETIK_IS_DESKTOP)
         # a build run from the source tree finds the examples there
         target_compile_definitions(kinetik_editor
@@ -730,8 +768,10 @@ if(KINETIK_BUILD_TESTS)
         tests/test_sequences.cpp
         tests/test_slot_keys.cpp
         tests/test_smooth_output.cpp
+        tests/test_sounds.cpp
         tests/test_spine_binary.cpp
-        tests/test_transform_constraints.cpp)
+        tests/test_transform_constraints.cpp
+        tests/test_web_page.cpp)
     target_link_libraries(kinetik_tests PRIVATE kinetik_core kinetik_link kinetik_motion
                                                 kinetik_plugins)
     use_utf8_code_page(kinetik_tests)

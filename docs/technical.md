@@ -8,7 +8,7 @@ Spine 4.x JSON, read and written:
 
 - bones (with shear and all transform modes), slots, skins, events
 - region attachments, meshes with weights, linked meshes, paths, bounding boxes (hitboxes),
-  clipping masks (drawn, and saved as they were), sequences (pictures playing numbered images)
+  clipping masks, sequences (pictures playing numbered images)
 - IK (bend, mix, softness, stretch, compress, uniform), transform constraints (world and local,
   absolute and relative, offsets and mixes), path constraints, physics constraints
   (Spine 4.2)
@@ -56,6 +56,9 @@ One `Exporter` per format (see [CONTRIBUTING](../CONTRIBUTING.md#extending-kinet
 - A GIF per animation (`gif`); PNG frames, sprite size (`frames`) and large art (`large`)
 - Spine JSON with a packed texture atlas (`.atlas` and its pages) for the Spine runtimes (`spine`)
 - Full-size, anti-aliased PNG sequences (`sequence`)
+- A web page (`web`): one HTML file with the texture pages, every frame's points, colours, masks and
+  draw order, and a small WebGL 2 player of its own (`resources/web_player.html`; the data is described
+  in `src/exporters/web_page_data.h`)
 - Videos (`video`): MP4 or WebM through FFmpeg when it is installed, animated PNG otherwise
 
 Events and hitboxes go into each frame of the sheet JSON: `events` (name and optional value) and

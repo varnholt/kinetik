@@ -229,7 +229,7 @@ const TransformConstraintData& constraintNamed(const Rig& rig, const std::string
 // Spine 4.3 keeps all constraints in one list and lets any property drive any other.
 void testSpine43Files(const Check& check)
 {
-   const std::filesystem::path file = "tests/data/spine_4_3/spine/spine_4_3.json";
+   const std::filesystem::path file = std::filesystem::path(TEST_DATA_FOLDER) / "spine_4_3" / "spine" / "spine_4_3.json";
    const SpineLoadResult loaded = loadSpineJson(file, {});
    check(
       loaded.ok && (loaded.document.rig.transformConstraints.size() == 3) && (loaded.document.rig.ikConstraints.size() == 2),

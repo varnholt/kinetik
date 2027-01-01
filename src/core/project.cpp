@@ -4,11 +4,14 @@
 #include <cmath>
 
 #include "core/smooth_frames.h"
+#include "io/file_bytes.h"
 #include "io/file_kinds.h"
 #include "io/json_member.h"
 #include "io/mix_setup_json.h"
+#include "io/sound_file.h"
 #include "io/spine_43.h"
 #include "io/spine_skeleton_file.h"
+#include "io/utf8_path.h"
 
 namespace
 {
@@ -100,6 +103,15 @@ bool isOtherImage(const std::filesystem::path& file, const Image& image)
    }
    const auto existing = loadPng(file);
    return !existing || (existing->width != image.width) || (existing->pixels != image.pixels);
+}
+
+std::shared_ptr<const Sound> makeSound(std::vector<uint8_t> file)
+{
+   Sound sound;
+   sound.clip = decodeSound(file).value_or(SoundClip{});
+   sound.peaks = soundPeaks(sound.clip);
+   sound.file = std::move(file);
+   return std::make_shared<const Sound>(std::move(sound));
 }
 
 double positiveModulo(double value, double modulus)
@@ -209,6 +221,7 @@ std::expected<Project, std::string> Project::open(const std::filesystem::path& p
    project.spine = std::move(loaded.document);
    restoreMeshDetails(project.spine.rig, project.settings.meshDetails);
    project.loadMissingImages();
+   project.loadMissingSounds();
    project.loadPalette();
    project.readPoses();
    project.mixSetups = mixSetupsFromJson(project.settings.mixes, project.spine.animations);
@@ -240,7 +253,11 @@ Project Project::create(const std::filesystem::path& projectFile, const std::str
    exports.gifs = false;
    exports.pngSequences = true;
    project.spine.imagesFolder = project._projectFile.parent_path() / imagesFolder;
-   project.spine.original = OrderedJson{{"skeleton", {{"images", "./" + imagesFolder + "/"}}}, {"bones", OrderedJson::array()}};
+   const std::string soundsFolder = name + "_sounds";
+   project.spine.soundsFolder = project._projectFile.parent_path() / soundsFolder;
+   project.spine.original = OrderedJson{
+      {"skeleton", {{"images", "./" + imagesFolder + "/"}, {"audio", "./" + soundsFolder + "/"}}}, {"bones", OrderedJson::array()}
+   };
    return project;
 }
 
@@ -265,13 +282,21 @@ void Project::moveTo(const std::filesystem::path& projectFile, const std::string
    {
       _unsavedImages.insert(name);
    }
+   spine.soundsFolder = placed.spine.soundsFolder;
+   spine.original["skeleton"]["audio"] = placed.spine.original["skeleton"]["audio"];
+   for (const auto& [name, sound] : _sounds)
+   {
+      _unsavedSounds.insert(name);
+   }
 }
 
 void Project::relocate(const std::filesystem::path& projectFile)
 {
    const std::filesystem::path imagesInFolder = std::filesystem::relative(spine.imagesFolder, _projectFile.parent_path());
+   const std::filesystem::path soundsInFolder = std::filesystem::relative(spine.soundsFolder, _projectFile.parent_path());
    _projectFile = std::filesystem::absolute(projectFile);
    spine.imagesFolder = (_projectFile.parent_path() / imagesInFolder).lexically_normal();
+   spine.soundsFolder = (_projectFile.parent_path() / soundsInFolder).lexically_normal();
    _fileTimes.clear();
    for (const auto& [name, image] : _images)
    {
@@ -305,7 +330,8 @@ bool Project::save()
    written.poses = writePoses();
    written.mixes = mixSetupsToJson(mixSetups, spine.animations);
    _saveError.clear();
-   if (!saveChangedImages() || !saveSpineSkeleton(spine, skeletonFile(), _saveError) || !saveProjectSettings(written, _projectFile))
+   if (!saveChangedImages() || !saveChangedSounds() || !saveSpineSkeleton(spine, skeletonFile(), _saveError) ||
+       !saveProjectSettings(written, _projectFile))
    {
       return false;
    }
@@ -344,6 +370,32 @@ bool Project::saveChangedImages() const
       {
          return false;
       }
+   }
+   return true;
+}
+
+// Writes the sounds events use. One that was picked and dropped again waits: undo may bring it back.
+bool Project::saveChangedSounds()
+{
+   for (const EventData& event : spine.rig.events)
+   {
+      const std::string& name = event.audio;
+      if (!_unsavedSounds.contains(name))
+      {
+         continue;
+      }
+      const std::filesystem::path relative = utf8Path(name);
+      const auto it = _sounds.find(name);
+      // A file named by its full path, as a Spine file may do, stays where it is.
+      if ((it == _sounds.end()) || relative.is_absolute())
+      {
+         continue;
+      }
+      if (!writeFileBytes(spine.soundsFolder / relative, it->second->file))
+      {
+         return false;
+      }
+      _unsavedSounds.erase(name);
    }
    return true;
 }
@@ -421,6 +473,87 @@ void Project::loadMissingImages()
       {
          _images[name] = std::make_shared<const Image>(std::move(*image));
          _fileTimes[file.string()] = modificationTime(file);
+      }
+   }
+}
+
+const Sound* Project::sound(const std::string& name) const
+{
+   const auto it = _sounds.find(name);
+   return (it == _sounds.end()) ? nullptr : it->second.get();
+}
+
+const SoundClip* Project::soundClip(const std::string& name) const
+{
+   const Sound* found = sound(name);
+   return ((found == nullptr) || found->clip.samples.empty()) ? nullptr : &found->clip;
+}
+
+// Whether another sound than `file` is called `name`, in the project or on the disk.
+bool Project::isSoundNameTaken(const std::string& name, const std::vector<uint8_t>& file) const
+{
+   if (const Sound* loaded = sound(name))
+   {
+      return loaded->file != file;
+   }
+   const auto onDisk = readFileBytes(spine.soundsFolder / utf8Path(name));
+   return onDisk && (*onDisk != file);
+}
+
+std::expected<std::string, std::string> Project::addSound(const std::string& name, std::vector<uint8_t> file)
+{
+   const auto sound = makeSound(std::move(file));
+   if (sound->clip.samples.empty())
+   {
+      return std::unexpected(name + " is not a WAV, OGG or MP3 sound");
+   }
+   // A skeleton from elsewhere may have no sounds folder; its first sound makes one.
+   const bool hasSounds = std::ranges::any_of(spine.rig.events, [](const EventData& event) { return !event.audio.empty(); });
+   OrderedJson& skeleton = spine.original["skeleton"];
+   if (!hasSounds && skeleton.value("audio", "").empty())
+   {
+      const std::string folder = projectNameOf(_projectFile) + "_sounds";
+      skeleton["audio"] = "./" + folder + "/";
+      spine.soundsFolder = _projectFile.parent_path() / utf8Path(folder);
+   }
+   const size_t dot = std::min(name.rfind('.'), name.size());
+   std::string unique = name;
+   for (int number = 2; isSoundNameTaken(unique, sound->file); ++number)
+   {
+      unique = name.substr(0, dot) + "_" + std::to_string(number) + name.substr(dot);
+   }
+   _sounds[unique] = sound;
+   _unsavedSounds.insert(unique);
+   return unique;
+}
+
+void Project::adoptSounds(const Project& source, std::vector<EventData>& events)
+{
+   for (EventData& event : events)
+   {
+      const Sound* sound = event.audio.empty() ? nullptr : source.sound(event.audio);
+      if (sound == nullptr)
+      {
+         continue;
+      }
+      if (const auto name = addSound(event.audio, sound->file))
+      {
+         event.audio = *name;
+      }
+   }
+}
+
+void Project::loadMissingSounds()
+{
+   for (const EventData& event : spine.rig.events)
+   {
+      if (event.audio.empty() || _sounds.contains(event.audio))
+      {
+         continue;
+      }
+      if (auto file = readFileBytes(spine.soundsFolder / utf8Path(event.audio)))
+      {
+         _sounds[event.audio] = makeSound(std::move(*file));
       }
    }
 }

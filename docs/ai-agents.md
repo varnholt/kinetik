@@ -39,7 +39,7 @@ with her free hand. Render a few frames and check them."
 - **Rig**: add part images, place joints, move and turn bones, hang parts on each other, draw
   bones, rename; make parts bend, choose the bones a mesh follows and set exact weights.
 - **Animation**: new animations, keys for turning, moving and scaling bones, colour, pictures,
-  IK, draw order and events, with easing; list and delete keys.
+  IK, draw order and events, with easing; list and delete keys. Give events a sound.
 - **Motion from video**: turn a filmed person into a new animation in one call
   (`motion_from_video`), with the same choices as the editor's dialog: frames per second,
   detail, loop, facing and travel. The answer says which bone follows which body part, so the

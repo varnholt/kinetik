@@ -221,6 +221,7 @@ int runRetarget(const std::string& fromPath, const std::string& toPath, const st
    {
       std::printf("  %s\n", note.c_str());
    }
+   to->adoptSounds(*from, result.newEvents);
    applyRetarget(to->spine.rig, to->spine.animations, std::move(result));
    return to->save() ? 0 : 1;
 }

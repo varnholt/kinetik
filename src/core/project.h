@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <expected>
 #include <filesystem>
 #include <map>
@@ -12,12 +13,24 @@
 #include "core/animation_mixer.h"
 #include "core/image.h"
 #include "core/pose.h"
+#include "core/sound.h"
 #include "io/project_settings.h"
 #include "io/spine_json.h"
 #include "pixel/palette.h"
 
 // Part images by name. Shared and never changed in place, so undo steps can hold them cheaply.
 using PartImages = std::map<std::string, std::shared_ptr<const Image>>;
+
+// The sound of an event: the file as it is, and what it holds.
+struct Sound
+{
+   std::vector<uint8_t> file;
+   SoundClip clip;            // empty when the file cannot be read
+   std::vector<float> peaks;  // the outline the timeline draws (soundPeaks)
+};
+
+// Sounds by file name in the sounds folder ("step.wav"). Shared and never changed, like the images.
+using Sounds = std::map<std::string, std::shared_ptr<const Sound>>;
 
 struct SavedPose
 {
@@ -84,6 +97,22 @@ public:
    // skin got a new part.
    void loadMissingImages();
 
+   // The sound an event names, or null when its file is missing.
+   const Sound* sound(const std::string& name) const;
+
+   // The clip of a sound that can be played, else null; the lookup of core/sound.h.
+   const SoundClip* soundClip(const std::string& name) const;
+
+   // Takes in the bytes of the sound file `name`, or why it cannot be used. It is written to the
+   // sounds folder on the next save. Returns the name it got: another one if a different sound has it.
+   std::expected<std::string, std::string> addSound(const std::string& name, std::vector<uint8_t> file);
+
+   // Takes in the sounds of `events` copied from `source`, and names them as they are called here.
+   void adoptSounds(const Project& source, std::vector<EventData>& events);
+
+   // Loads the sounds of all events that are not loaded yet.
+   void loadMissingSounds();
+
    // Every PNG in the images folder and its subfolders, as image names (no extension, `/` between folders).
    std::vector<std::string> imagesInFolder() const;
 
@@ -108,6 +137,8 @@ public:
 
 private:
    bool saveChangedImages() const;
+   bool saveChangedSounds();
+   bool isSoundNameTaken(const std::string& name, const std::vector<uint8_t>& file) const;
    void readPoses();
    nlohmann::ordered_json writePoses() const;
 
@@ -115,5 +146,7 @@ private:
    std::string _saveError;
    PartImages _images;
    std::set<std::string> _unsavedImages;
+   Sounds _sounds;
+   std::set<std::string> _unsavedSounds;
    std::map<std::string, std::filesystem::file_time_type> _fileTimes;
 };
