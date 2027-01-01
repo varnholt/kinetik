@@ -25,6 +25,21 @@ Select a bone while animating; its part's settings are in **Properties**.
 - **Shift+E** or the flag in the timeline adds an event on this frame: footstep, hit, spawn.
 - Optional values (a number or text) go with it, e.g. how much damage a hit does.
 
+### Sounds
+
+![The footsteps of a walk in the timeline, with their waveforms, and the event's popup](media/event-sound.png)
+
+- **Choose a sound...** in the event's popup picks a WAV, OGG or MP3 file. The event plays it on
+  every frame it is on; **Volume** and **Balance** (left to right) belong to the one frame.
+- You hear it while the animation plays and when you move onto the frame. The waveform in the
+  timeline shows how long it lasts.
+- The speaker button and the volume in the corner of the timeline set how loud Kinetik is. They
+  also are in **Edit > Preferences** and do not change the exports.
+- MP4 and WebM videos contain the sounds. Animated PNGs cannot.
+- Saving copies the sounds into `<name>_sounds` next to the character, and the Spine export puts
+  them next to the game's skeleton.
+- The browser page shows and keeps sounds, but does not play them.
+
 ## Hitboxes
 
 - **Add hitbox** under **Hitboxes** in Properties puts one on the selected bone.

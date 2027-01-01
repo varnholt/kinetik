@@ -25,13 +25,17 @@ public:
 
 private:
    void drawNameChoices(Editor& editor);
+   void drawSound(Editor& editor);
    void drawValues();
    void drawButtons(Editor& editor);
    void apply(Editor& editor);
+   void applyChanges(Editor& editor);
 
    bool _openRequested = false;
    int _frame = 0;
    int _event = -1;
    std::string _name;
    EventValue _value;
+   std::string _sound;       // the sound the event will play, empty for none
+   std::string _soundError;  // why the last picked file cannot be used
 };

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Events can have a **sound**. In the event's popup, **Choose a sound** takes a WAV, OGG or MP3 file, with a volume and a balance for each frame. The sound plays during playback and when you move onto the event's frame, its waveform shows in the timeline, and MP4 and WebM exports contain it. A mute button and a volume sit in the timeline's corner. Sounds are kept in a folder next to the character, move along with **Save As**, and are written next to the Spine export for the game. AI agents use `set_event_sound`. The browser page shows sounds but does not play them.
 - New tutorial: [Rig a character step by step](docs/rig-a-character.md), from the ninja's loose pictures to her first pose, with a list of what Spine's tutorials call the same things.
 - The root bone can be moved in Rig mode. Drag its cross, use the arrow keys, or type its **Position** in the Rig tab; the character stays where it is. The root could be picked before, but nothing moved it.
 - A bone drawn from the end of the picked bone continues it, also where a picture lies over that spot. It used to hang on the picture's own bone, so a chain drawn along a scarf or tail did not hold together.

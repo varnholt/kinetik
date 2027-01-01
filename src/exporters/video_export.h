@@ -41,11 +41,13 @@ bool isFfmpegInstalled();
 // for the rest of the time instead of starting over.
 std::vector<int> videoFrameOrder(int frameCount, double frameMilliseconds, double seconds, bool isPlayedOnce);
 
-// Writes the frames with FFmpeg; MP4 frames are drawn over `background`. The error, if any.
+// Writes the frames with FFmpeg; MP4 frames are drawn over `background`. `sound`, when not null, is
+// a WAV file that plays along. The error, if any.
 std::optional<std::string> saveVideoWithFfmpeg(
    const std::filesystem::path& path,
    const std::vector<const Image*>& frames,
    double frameMilliseconds,
    VideoFormat format,
-   Rgba background
+   Rgba background,
+   const std::filesystem::path* sound = nullptr
 );

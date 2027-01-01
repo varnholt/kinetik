@@ -56,6 +56,8 @@ std::vector<FileFilter> filtersFor(FileChoice choice)
          return {{"A new folder for the copy", "*."}};
       case FileChoice::CharacterPicture:
          return {{"Character pictures (*.png, *.psd, *.aseprite)", "*.png *.psd *.aseprite *.ase"}, allFiles};
+      case FileChoice::Sound:
+         return {{"Sounds (*.wav, *.ogg, *.mp3)", "*.wav *.ogg *.mp3"}, allFiles};
       case FileChoice::Video:
          return {{"Videos (*.mp4, *.mov, *.m4v, *.avi, *.wmv, *.mkv, *.webm)", "*.mp4 *.mov *.m4v *.avi *.wmv *.mkv *.webm"}, allFiles};
    }

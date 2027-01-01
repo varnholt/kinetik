@@ -22,6 +22,7 @@
 #include "editor/main_menu.h"
 #include "editor/panel.h"
 #include "editor/reference_sheet.h"
+#include "editor/sound_output.h"
 #include "editor/status_log.h"
 #include "editor/texture.h"
 #include "editor/user_settings.h"
@@ -288,6 +289,18 @@ public:
    // Fires `name` on `frame` with `value`; a new name becomes a new event of the rig.
    void setEvent(int frame, const std::string& name, const EventValue& value);
    void removeEvent(int event, int frame);
+   // --- sounds of events (sound_commands.cpp) ----------------------------------------------------
+   // Where sounds play; without one (agents, tests, recordings, the browser page) all is silent.
+   void setSoundOutput(std::unique_ptr<SoundOutput> output);
+   bool canPlaySounds() const;
+   void setSoundSettings(const SoundSettings& settings);
+   // Adds a sound file to the character: the name events use for it, or why it cannot be used.
+   std::expected<std::string, std::string> takeInSound(const std::filesystem::path& file);
+   // The sound `event` plays on all its keys; empty: none.
+   void setEventSound(const std::string& event, const std::string& sound);
+   // Plays one sound now, as an event with `value` would.
+   void playSound(const std::string& sound, const EventValue& value);
+
    // Opens the small editor for the event on `frame`; `event` -1 adds a new one.
    void openEventPopup(int frame, int event = -1);
    void addHitboxToSelectedBone();
@@ -627,6 +640,10 @@ private:
    void updateFromChangedLayeredFile();
    void handleShortcuts();
    void advancePlayback();
+   void playEventSounds(int frame);
+   void stopSounds();
+   void applySoundSettings();
+   void registerSoundCommands();
    void fillFrameCache();
    void renderInto(RenderedFrame& rendered, const Pose& shownPose);
    void drawDockspace();
@@ -710,6 +727,7 @@ private:
    char _openPath[1024] = {};
    std::filesystem::path _settingsFolder;
    UserSettings _userSettings;
+   std::unique_ptr<SoundOutput> _soundOutput;
    bool _layoutResetRequested = false;
    static constexpr int framesToBringTabToFront = 60;
    std::map<std::string, int> _tabsToBringToFront;  // window name -> frames left to try

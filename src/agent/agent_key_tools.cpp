@@ -290,6 +290,8 @@ EventValue eventValue(const Rig& rig, const std::string& name, const Json& entry
    value.intValue = entry.value("int", value.intValue);
    value.floatValue = entry.value("float", value.floatValue);
    value.stringValue = entry.value("string", value.stringValue);
+   value.volume = entry.value("volume", value.volume);
+   value.balance = entry.value("balance", value.balance);
    return value;
 }
 
@@ -456,7 +458,13 @@ Json describeKeyValue(const Rig& rig, const Animation& animation, const KeyRef& 
       {
          const Keys<EventValue>& keys = animation.events.at(key.target);
          const EventValue& value = std::ranges::find(keys, key.frame, &Key<EventValue>::frame)->value;
-         return {{"int", value.intValue}, {"float", value.floatValue}, {"string", value.stringValue}};
+         return {
+            {"int", value.intValue},
+            {"float", value.floatValue},
+            {"string", value.stringValue},
+            {"volume", value.volume},
+            {"balance", value.balance}
+         };
       }
       default:
          break;
@@ -569,6 +577,8 @@ Json keyEntrySchema()
        {"int", integerProperty("Event: its whole number")},
        {"float", numberProperty("Event: its decimal number")},
        {"string", stringProperty("Event: its text")},
+       {"volume", numberProperty("Event: how loud its sound is, 1 as recorded (see set_event_sound)")},
+       {"balance", numberProperty("Event: from which side its sound comes, -1 left to 1 right")},
        {"easing", stringProperty("Optional: how the keys ease towards the next ones: " + easingLabels())}},
       {"frame"}
    );

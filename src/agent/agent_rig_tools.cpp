@@ -7,6 +7,7 @@
 #include "core/rig_building.h"
 #include "core/transform_constraint_edits.h"
 #include "editor/editor.h"
+#include "io/utf8_path.h"
 
 // Building the character as Rig mode does: parts from images, pivots, bones and what hangs on
 // what. Every change works on the setup pose and is one undo step.
@@ -93,6 +94,36 @@ void AgentTools::addRigTools()
          const auto name = args.at("skin").get<std::string>();
          _editor.showSkin(skinNamed(openProject(_editor).spine.rig, name));
          return textResult("Showing " + name);
+      }
+   );
+   add(
+      {"set_event_sound",
+       "Gives an event a sound: it plays in the editor on every frame with that event, shows in the timeline and is in exported "
+       "videos. The file is copied into the character's sounds folder on save. Volume and balance go with the event's keys (set_keys).",
+       objectSchema(
+          {{"event", stringProperty("Event name; set_keys adds events")},
+           {"file", stringProperty("A WAV, OGG or MP3 file; leave out to take the event's sound away")}},
+          {"event"}
+       )},
+      [this](const Json& args)
+      {
+         const auto event = args.at("event").get<std::string>();
+         if (openProject(_editor).spine.rig.findEvent(event) < 0)
+         {
+            throw ToolError("there is no event " + event);
+         }
+         if (!args.contains("file"))
+         {
+            _editor.setEventSound(event, "");
+            return textResult(event + " has no sound");
+         }
+         const auto sound = _editor.takeInSound(utf8Path(args["file"].get<std::string>()));
+         if (!sound)
+         {
+            throw ToolError(sound.error());
+         }
+         _editor.setEventSound(event, *sound);
+         return textResult(event + " plays " + *sound);
       }
    );
    add(

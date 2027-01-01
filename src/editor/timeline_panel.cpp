@@ -13,6 +13,7 @@
 #include "core/path_attachments.h"
 #include "editor/act_out_panel.h"
 #include "editor/editor.h"
+#include "editor/sound_controls.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
 #include "exporters/exporter_registry.h"
@@ -32,6 +33,8 @@ constexpr float cellZoomStep = 1.15f;
 constexpr float keySize = 5.0f;
 constexpr float minimumLabeledCell = 22.0f;
 constexpr int rulerLabelEvery = 5;
+constexpr float waveformStep = 2.0f;  // one bar and the gap after it
+constexpr float waveformOpacity = 0.55f;
 constexpr float playbackSpeedMinimum = 0.1f;
 constexpr float playbackSpeedMaximum = 2.0f;
 constexpr float keyOutlineAlpha = 0.63f;
@@ -568,6 +571,8 @@ void TimelinePanel::drawSheet(Editor& editor, Animation& a)
    drawLabels(editor, rows, layout);
    draw->PopClipRect();
 
+   drawSoundCorner(editor, layout);
+
    handleSheetMouse(editor, a, rows, layout, hovered);
    _shownCellWidth = layout.cellWidth;
    if (hovered && io.KeyCtrl && (io.MouseWheel != 0))
@@ -610,6 +615,45 @@ void TimelinePanel::scrollToSelectedRow(const Editor& editor, const std::vector<
    }
 }
 
+// The sound of an event, drawn from each key for as long as it lasts.
+void TimelinePanel::drawWaveforms(
+   ImDrawList* draw,
+   Editor& editor,
+   const Animation& a,
+   const KeyRow& row,
+   const SheetLayout& layout,
+   float rowTop
+) const
+{
+   const Sound* sound = editor.project().sound(editor.project().spine.rig.events[static_cast<size_t>(row.index)].audio);
+   if ((sound == nullptr) || sound->peaks.empty())
+   {
+      return;
+   }
+   const float middle = rowTop + layout.rowHeight * 0.5f;
+   const float tallest = layout.rowHeight * 0.5f - theme::px(1);
+   const float step = theme::px(waveformStep);
+   const float end = layout.frameX(a.frameCount);
+   const double peaksPerPixel = a.frameMilliseconds / millisecondsPerSecond * soundPeaksPerSecond / layout.cellWidth;
+   const ImU32 color = theme::color(theme::colors().key, waveformOpacity);
+   for (const auto& key : a.events.at(row.index))
+   {
+      const float start = layout.frameX(key.frame) + layout.cellWidth * 0.5f;
+      for (float x = start; x < end; x += step)
+      {
+         const auto first = static_cast<size_t>((x - start) * peaksPerPixel);
+         if (first >= sound->peaks.size())
+         {
+            break;
+         }
+         const auto last = std::clamp(static_cast<size_t>((x + step - start) * peaksPerPixel), first + 1, sound->peaks.size());
+         const float peak = *std::max_element(sound->peaks.begin() + first, sound->peaks.begin() + last);
+         const float height = std::max(0.5f, tallest * std::min(1.0f, peak * static_cast<float>(key.value.volume)));
+         draw->AddRectFilled({x, middle - height}, {x + step * 0.5f, middle + height}, color);
+      }
+   }
+}
+
 void TimelinePanel::drawRows(
    Editor& editor,
    const Animation& a,
@@ -649,6 +693,14 @@ void TimelinePanel::drawRows(
    const float endX = layout.frameX(a.frameCount);
    draw->AddRectFilled({endX, top}, {endX + layout.cellWidth, bottom}, theme::color(theme::colors().shadow, 0.235f));
    drawHatching(draw, {endX, top}, {endX + layout.cellWidth, bottom});
+
+   for (size_t r = 0; r < rows.size(); ++r)
+   {
+      if (rows[r].kind == RowKind::Event)
+      {
+         drawWaveforms(draw, editor, a, rows[r], layout, layout.rowY(static_cast<int>(r)));
+      }
+   }
 
    // Keys: a frame's diamond is highlighted when any of its keys is selected.
    const float size = theme::px(keySize);
@@ -755,6 +807,21 @@ void TimelinePanel::drawHeader(Editor& editor, const Animation& a, const SheetLa
    );
 }
 
+// The editor's sound, in the corner left of the frame strip, where it takes no room from the buttons.
+void TimelinePanel::drawSoundCorner(Editor& editor, const SheetLayout& layout)
+{
+   if (!sound_controls::isNeeded(editor))
+   {
+      return;
+   }
+   const ImVec2 cursor = ImGui::GetCursorPos();
+   const float right = layout.origin.x + layout.labelWidth - theme::px(labelPadding);
+   const float top = layout.origin.y + (layout.headerHeight - ImGui::GetFrameHeight()) * 0.5f;
+   ImGui::SetCursorScreenPos({right - sound_controls::width(), top});
+   sound_controls::draw(editor);
+   ImGui::SetCursorPos(cursor);
+}
+
 void TimelinePanel::drawLabels(Editor& editor, const std::vector<KeyRow>& rows, const SheetLayout& layout)
 {
    ImDrawList* draw = ImGui::GetWindowDrawList();
@@ -807,12 +874,15 @@ void TimelinePanel::drawLabels(Editor& editor, const std::vector<KeyRow>& rows, 
 
    // Corner over the ruler and filmstrip.
    draw->AddRectFilled(layout.origin, {right, layout.origin.y + layout.headerHeight}, theme::color(theme::colors().panelBackground));
-   const std::string frames = std::to_string(editor.animation()->frameCount) + " frames";
-   draw->AddText(
-      {left + padding, layout.origin.y + layout.rulerHeight + (layout.thumbHeight - ImGui::GetFontSize()) * 0.5f},
-      theme::color(theme::colors().textFaint),
-      frames.c_str()
-   );
+   if (!sound_controls::isNeeded(editor))  // they take the place of the text
+   {
+      const std::string frames = std::to_string(editor.animation()->frameCount) + " frames";
+      draw->AddText(
+         {left + padding, layout.origin.y + layout.rulerHeight + (layout.thumbHeight - ImGui::GetFontSize()) * 0.5f},
+         theme::color(theme::colors().textFaint),
+         frames.c_str()
+      );
+   }
    draw->AddLine({right - 0.5f, layout.origin.y}, {right - 0.5f, bottom}, theme::color(theme::colors().border));
    draw->AddLine(
       {left, layout.origin.y + layout.headerHeight - 0.5f},

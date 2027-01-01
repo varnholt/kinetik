@@ -2159,7 +2159,7 @@ void writeEventDefinitions(const Rig& rig, OrderedJson& root)
    for (const EventData& event : rig.events)
    {
       OrderedJson out = original.value(event.name, OrderedJson::object());
-      for (const char* field : {"int", "float", "string", "volume", "balance"})
+      for (const char* field : {"int", "float", "string", "volume", "balance", "audio"})
       {
          out.erase(field);
       }
@@ -2533,6 +2533,9 @@ spineDocumentFrom(OrderedJson root, const std::filesystem::path& path, const std
 
    const std::string images = root.contains("skeleton") ? root["skeleton"].value("images", "") : "";
    doc.imagesFolder = std::filesystem::absolute(path.parent_path() / (images.empty() ? std::string("images") : images)).lexically_normal();
+   // Without a folder of their own, Spine's sounds are named from the skeleton's folder.
+   const std::string sounds = root.contains("skeleton") ? root["skeleton"].value("audio", "") : "";
+   doc.soundsFolder = std::filesystem::absolute(path.parent_path() / sounds).lexically_normal();
 
    for (const auto& [name, a] : memberOrEmptyObject(root, "animations").items())
    {
