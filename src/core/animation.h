@@ -204,6 +204,11 @@ constexpr int allPhysicsConstraints = -1;
 // A slider's keys: the frame it stands on and how much of it shows, each with keys of its own.
 struct SliderTimelines
 {
+   bool isEmpty() const
+   {
+      return frame.empty() && mix.empty();
+   }
+
    friend bool operator==(const SliderTimelines&, const SliderTimelines&) = default;
 
    Keys<double> frame;

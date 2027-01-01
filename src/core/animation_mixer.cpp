@@ -41,6 +41,7 @@ struct TrackPose
    std::vector<double> ikWeights;                   // by IK constraint
    std::vector<double> pathWeights;                 // by path constraint
    std::vector<double> transformWeights;            // by transform constraint
+   std::vector<double> sliderWeights;               // by slider
    std::vector<double> colorWeights;                // by slot
    std::map<DeformTarget, double> sequenceWeights;  // sequence pictures the track shows an image of
    double drawOrderWeight = 0;
@@ -119,6 +120,7 @@ TrackPose sampleAnimation(const Rig& rig, const Animation& animation, double sec
    sampled.ikWeights.assign(rig.ikConstraints.size(), 0.0);
    sampled.pathWeights.assign(rig.pathConstraints.size(), 0.0);
    sampled.transformWeights.assign(rig.transformConstraints.size(), 0.0);
+   sampled.sliderWeights.assign(rig.sliders.size(), 0.0);
    sampled.colorWeights.assign(rig.slots.size(), 0.0);
    sampled.drawOrderWeight = keyedWeight(!animation.drawOrder.empty());
    for (const auto& [bone, timelines] : animation.bones)
@@ -162,6 +164,13 @@ TrackPose sampleAnimation(const Rig& rig, const Animation& animation, double sec
       if (constraint < static_cast<int>(rig.pathConstraints.size()))
       {
          sampled.pathWeights[constraint] = keyedWeight(!timelines.isEmpty());
+      }
+   }
+   for (const auto& [slider, timelines] : animation.sliders)
+   {
+      if (slider < static_cast<int>(rig.sliders.size()))
+      {
+         sampled.sliderWeights[slider] = keyedWeight(!timelines.isEmpty());
       }
    }
    for (const auto& [constraint, keys] : animation.transforms)
@@ -232,6 +241,11 @@ TrackPose crossfade(const TrackPose& from, const TrackPose& to, double progress)
    {
       mixWeights(from.pathWeights[i], to.pathWeights[i], mixed.pathWeights[i], share);
       mixed.pose.paths[i] = interpolate(from.pose.paths[i], mixed.pose.paths[i], share);
+   }
+   for (size_t i = 0; i < mixed.pose.sliders.size(); ++i)
+   {
+      mixWeights(from.sliderWeights[i], to.sliderWeights[i], mixed.sliderWeights[i], share);
+      mixed.pose.sliders[i] = interpolate(from.pose.sliders[i], mixed.pose.sliders[i], share);
    }
    for (size_t i = 0; i < mixed.pose.transforms.size(); ++i)
    {
@@ -334,6 +348,10 @@ void layer(MixedPose& mixed, const TrackPose& upper, double alpha)
    for (size_t i = 0; i < lower.paths.size(); ++i)
    {
       lower.paths[i] = interpolate(lower.paths[i], upper.pose.paths[i], alpha * upper.pathWeights[i]);
+   }
+   for (size_t i = 0; i < lower.sliders.size(); ++i)
+   {
+      lower.sliders[i] = interpolate(lower.sliders[i], upper.pose.sliders[i], alpha * upper.sliderWeights[i]);
    }
    for (size_t i = 0; i < lower.transforms.size(); ++i)
    {

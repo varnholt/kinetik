@@ -22,6 +22,8 @@ enum class Channel
    PathPosition,
    PathSpacing,
    PathMix,
+   SliderFrame,
+   SliderMix,
    TransformMix,  // the mixes of a transform constraint
    Color,
    DarkColor,  // tint black of a slot

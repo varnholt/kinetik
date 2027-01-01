@@ -137,6 +137,19 @@ void dropKeysEqualToSetup(const Rig& rig, Animation& animation)
    {
       dropPathKeysEqualToSetup(timelines, rig.pathConstraints[constraint].setup);
    }
+   for (auto& [index, timelines] : animation.sliders)
+   {
+      const SliderValue& setup = rig.sliders[index].setup;
+      const auto clearIfAll = [](Keys<double>& keys, double value)
+      {
+         if (std::ranges::all_of(keys, [value](const auto& k) { return !differs(k.value, value); }))
+         {
+            keys.clear();
+         }
+      };
+      clearIfAll(timelines.frame, setup.frame);
+      clearIfAll(timelines.mix, setup.mix);
+   }
    std::erase_if(
       animation.transforms,
       [&rig](const auto& entry)
@@ -189,6 +202,7 @@ void dropEmptyTimelines(Animation& animation)
    std::erase_if(animation.attachments, [](const auto& entry) { return entry.second.empty(); });
    std::erase_if(animation.ik, [](const auto& entry) { return entry.second.empty(); });
    std::erase_if(animation.paths, [](const auto& entry) { return entry.second.isEmpty(); });
+   std::erase_if(animation.sliders, [](const auto& entry) { return entry.second.isEmpty(); });
    std::erase_if(animation.transforms, [](const auto& entry) { return entry.second.empty(); });
    std::erase_if(animation.colors, [](const auto& entry) { return entry.second.empty(); });
    std::erase_if(animation.darkColors, [](const auto& entry) { return entry.second.empty(); });
@@ -216,6 +230,17 @@ void keyPose(const Rig& rig, Animation& animation, int frame, const Pose& pose, 
    for (size_t i = 0; (i < rig.pathConstraints.size()) && (i < pose.paths.size()); ++i)
    {
       keyPathChannels(animation.paths[static_cast<int>(i)], frame, pose.paths[i], current.paths[i], scope);
+   }
+   for (size_t i = 0; (i < rig.sliders.size()) && (i < pose.sliders.size()); ++i)
+   {
+      SliderTimelines& timelines = animation.sliders[static_cast<int>(i)];
+      const SliderValue& value = pose.sliders[i];
+      keyChannel(timelines.mix, frame, value.mix, differs(value.mix, current.sliders[i].mix), scope);
+      // A driven slider takes its frame from the bone: keys would do nothing.
+      if (!rig.sliders[i].isDrivenByBone())
+      {
+         keyChannel(timelines.frame, frame, value.frame, differs(value.frame, current.sliders[i].frame), scope);
+      }
    }
    for (size_t i = 0; (i < rig.transformConstraints.size()) && (i < pose.transforms.size()); ++i)
    {

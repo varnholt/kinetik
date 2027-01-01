@@ -1,5 +1,7 @@
 #include "io/spine_sliders.h"
 
+#include <cmath>
+
 #include <nlohmann/json.hpp>
 
 #include "io/json_fields.h"
@@ -10,6 +12,13 @@ namespace
 using Json = nlohmann::ordered_json;
 
 constexpr const char* listName = "slider";
+
+// Without the noise of counting in frames meanwhile, so an unchanged slider keeps its numbers.
+double seconds(double frames, double frameMs)
+{
+   constexpr double precision = 1e6;
+   return std::round(frames * frameMs / millisecondsPerSecond * precision) / precision;
+}
 }  // namespace
 
 void readSliders(const Json& root, Rig& rig, const std::function<double(const std::string& animation)>& frameMsOf)
@@ -54,7 +63,7 @@ void writeSliders(const Rig& rig, Json& root)
    for (const SliderConstraintData& slider : rig.sliders)
    {
       Json out = entryNamed(original, slider.name);
-      const double secondsPerFrame = slider.played.frameMilliseconds / millisecondsPerSecond;
+      const double frameMs = slider.played.frameMilliseconds;
       out["animation"] = slider.animation;
       writeIfChanged(out, "additive", slider.isAdditive, false);
       writeIfChanged(out, "loop", slider.isLooped, false);
@@ -65,8 +74,8 @@ void writeSliders(const Rig& rig, Json& root)
          out["property"] = bonePropertyName(slider.property);
          writeIfChanged(out, "local", slider.isSourceLocal, false);
          writeIfChanged(out, "from", slider.from, 0.0);
-         writeIfChanged(out, "to", slider.to * secondsPerFrame, 0.0);
-         writeIfChanged(out, "scale", slider.framesPerUnit * secondsPerFrame, 1.0);
+         writeIfChanged(out, "to", seconds(slider.to, frameMs), 0.0);
+         writeIfChanged(out, "scale", seconds(slider.framesPerUnit, frameMs), 1.0);
          out.erase("time");
       }
       else
@@ -75,7 +84,7 @@ void writeSliders(const Rig& rig, Json& root)
          {
             out.erase(driven);
          }
-         writeIfChanged(out, "time", slider.setup.frame * secondsPerFrame, 0.0);
+         writeIfChanged(out, "time", seconds(slider.setup.frame, frameMs), 0.0);
       }
       sliders.push_back(std::move(out));
    }
