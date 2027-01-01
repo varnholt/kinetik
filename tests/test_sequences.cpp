@@ -12,8 +12,10 @@
 #include "core/mesh_binding.h"
 #include "core/rasterizer.h"
 #include "core/rig_building.h"
+#include "core/sequence_building.h"
 #include "core/slot_edits.h"
 #include "io/spine_json.h"
+#include "io/spine_skeleton_file.h"
 
 namespace
 {
@@ -184,6 +186,115 @@ void testSpineFiles(const Check& check)
       "saving keeps the numbering"
    );
 }
+
+Image filled(int width, int height, uint8_t red)
+{
+   Image image(width, height);
+   image.clear({red, 0, 0, 255});
+   return image;
+}
+
+// A part "mouth" switching between pictures of these widths, as Photoshop and Aseprite layers come in.
+Project switchingProject(const std::vector<std::pair<std::string, int>>& pictures)
+{
+   Project project;
+   project.spine.rig.bones.push_back({"root", -1, {0, 0}, 0, {1, 1}, 0, ""});
+   SlotData slot;
+   slot.name = "mouth";
+   slot.setupAttachment = pictures[1].first;
+   Animation talk;
+   talk.frameCount = 10;
+   for (size_t i = 0; i < pictures.size(); ++i)
+   {
+      const auto& [name, width] = pictures[i];
+      project.setImage(name, filled(width, 4, static_cast<uint8_t>(50 * (i + 1))));
+      RegionAttachment picture;
+      picture.name = name;
+      picture.width = width;
+      picture.height = 4;
+      picture.position = {width / 2.0, 0};
+      slot.attachments.push_back(picture);
+      setKey(talk.attachments[0], static_cast<int>(i) * 3, AttachmentName(name));
+   }
+   project.spine.rig.slots.push_back(slot);
+   project.spine.animations.push_back(talk);
+   return project;
+}
+
+Image renderedFrame(const Project& project, double frame)
+{
+   const Rig& rig = project.spine.rig;
+   Image canvas(40, 20);
+   RenderOptions options;
+   options.view = Affine{1, 0, 0, -1, 10, 10};
+   const Pose pose = samplePose(rig, project.spine.animations[0], frame);
+   renderPose(rig, pose, solveWorld(rig, pose), [&](const std::string& name) { return project.image(name); }, options, canvas);
+   return canvas;
+}
+
+void testMakingSequences(const Check& check)
+{
+   check(
+      numberedNames({"flame_10", "flame_2", "hat", "flame_1"}) == std::vector<std::string>({"flame_1", "flame_2", "flame_10"}),
+      "numbered pictures are found in the order of their numbers"
+   );
+   // The same sizes and running numbers use the images as they are; other ones get copies.
+   for (const auto& pictures :
+        {std::vector<std::pair<std::string, int>>{{"lip_1", 8}, {"lip_2", 8}, {"lip_3", 8}},
+         std::vector<std::pair<std::string, int>>{{"lip", 6}, {"lip_2", 12}, {"lip_5", 20}}})
+   {
+      Project project = switchingProject(pictures);
+      std::vector<Image> before;
+      for (int frame = 0; frame < 10; ++frame)
+      {
+         before.push_back(renderedFrame(project, frame));
+      }
+      const auto made = makeSequence(project, 0, numberedPictures(project.spine.rig, 0));
+      const SlotData& slot = project.spine.rig.slots[0];
+      check(made && (*made == "lip") && (slot.attachments.size() == 1), "numbered pictures become one sequence picture");
+      if (!made)
+      {
+         return;
+      }
+      check((slot.setupAttachment == "lip") && (slot.attachments[0].sequence->setupIndex == 1), "its setup image is the one shown before");
+      bool isSame = true;
+      for (int frame = 0; frame < 10; ++frame)
+      {
+         isSame = isSame && (renderedFrame(project, frame).pixels == before[frame].pixels);
+      }
+      check(isSame, "every frame of the animation looks as before");
+      for (const char* file : {"lip.json", "lip.skel"})
+      {
+         const auto path = emptyTestFolder("sequences") / file;
+         std::string error;
+         saveSpineSkeleton(project.spine, path, error);
+         const SpineLoadResult again = loadSpineSkeleton(path, {});
+         const bool isBack = again.ok && !again.document.rig.slots.empty() && !again.document.rig.slots[0].attachments.empty();
+         check(
+            isBack && (again.document.rig.slots[0].attachments[0].sequence == slot.attachments[0].sequence),
+            std::string("it comes back from ") + file
+         );
+      }
+   }
+
+   Project project = switchingProject({{"lip_1", 8}, {"lip_2", 8}});
+   project.spine.rig.skins.push_back({"red", {{0, project.spine.rig.slots[0].attachments[0]}}, {}});
+   check(!makeSequence(project, 0, {"lip_1", "lip_2"}), "pictures a skin replaces stay single");
+
+   Project empty;
+   const auto added = addSequencePart(empty, {{"fire_02", filled(10, 10, 100)}, {"fire_01", filled(6, 10, 50)}}, {0, 0});
+   check(added && (empty.spine.rig.slots[*added].attachments[0].imageName() == "fire_01"), "numbered files become a part that plays them");
+   check(!addSequencePart(empty, {{"fire", filled(4, 4, 1)}, {"ice", filled(4, 4, 1)}}, {0, 0}), "files of different names do not");
+   if (added)
+   {
+      const DeformTarget fire{defaultSkinName, *added, "fire"};
+      empty.spine.animations.resize(2);
+      check(!firstKeyInEveryAnimation(empty, fire), "a new sequence has no keys");
+      playInEveryAnimation(empty, fire, {SequenceMode::Loop, 0, 2});
+      const auto first = firstKeyInEveryAnimation(empty, fire);
+      check(first && (first->mode == SequenceMode::Loop), "it can be set to play in every animation at once");
+   }
+}
 }  // namespace
 
 void testSequences(const Check& check)
@@ -192,5 +303,6 @@ void testSequences(const Check& check)
    testPosesAndFrames(check);
    testMixPreview(check);
    testPartEdits(check);
+   testMakingSequences(check);
    testSpineFiles(check);
 }

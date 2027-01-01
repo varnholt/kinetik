@@ -132,6 +132,8 @@ add_library(
     src/core/layer_import.cpp
     src/core/layer_import.h
     src/core/layered_image.h
+    src/core/masks.cpp
+    src/core/masks.h
     src/core/mesh.cpp
     src/core/mesh.h
     src/core/mesh_binding.cpp
@@ -156,6 +158,7 @@ add_library(
     src/core/paths.h
     src/core/physics.cpp
     src/core/physics.h
+    src/core/placed_outline.h
     src/core/pose.cpp
     src/core/pose.h
     src/core/project.cpp
@@ -170,6 +173,8 @@ add_library(
     src/core/rig_building.h
     src/core/sequence.cpp
     src/core/sequence.h
+    src/core/sequence_building.cpp
+    src/core/sequence_building.h
     src/core/skins.cpp
     src/core/skins.h
     src/core/slot_edits.cpp
@@ -470,6 +475,7 @@ if(KINETIK_BUILD_EDITOR)
         src/agent/agent_look_tools.cpp
         src/agent/agent_motion_tools.cpp
         src/agent/agent_rig_tools.cpp
+        src/agent/agent_mask_tools.cpp
         src/agent/agent_tools.cpp
         src/agent/agent_tools.h
         src/editor/act_out_panel.cpp
@@ -515,6 +521,11 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/deform_overlay.h
         src/editor/hitbox_overlay.cpp
         src/editor/hitbox_overlay.h
+        src/editor/mask_commands.cpp
+        src/editor/mask_overlay.cpp
+        src/editor/mask_overlay.h
+        src/editor/outline_overlay.cpp
+        src/editor/outline_overlay.h
         src/editor/ik_bend_button.cpp
         src/editor/ik_bend_button.h
         src/editor/import_commands.cpp

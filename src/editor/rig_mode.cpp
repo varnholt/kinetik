@@ -278,8 +278,9 @@ void Editor::drawRigPathPopup()
    {
       return;
    }
-   const bool isAddingImages = _rigPathRequest == RigPathRequest::AddImages;
-   const char* title = isAddingImages ? "Add images as parts" : saveTitle();
+   const bool isAddingSequence = _rigPathRequest == RigPathRequest::AddSequence;
+   const bool isAddingImages = isAddingSequence || (_rigPathRequest == RigPathRequest::AddImages);
+   const char* title = isAddingSequence ? "Add a picture sequence" : (isAddingImages ? "Add images as parts" : saveTitle());
    if (!ImGui::IsPopupOpen(title))
    {
       ImGui::OpenPopup(title);
@@ -313,7 +314,11 @@ void Editor::drawRigPathPopup()
          ImGui::EndPopup();
          return;
       }
-      if (isAddingImages)
+      if (isAddingSequence)
+      {
+         addSequencePart(paths, _viewportPanel->partDropPoint());
+      }
+      else if (isAddingImages)
       {
          addParts(paths, _viewportPanel->partDropPoint());
       }
@@ -388,6 +393,7 @@ void Editor::registerRigCommands()
       "New character", "Ctrl+N", ImGuiMod_Ctrl | ImGuiKey_N, [this] { closeProjectThen([this] { newCharacter(); }); }, [] { return true; }
    );
    addCommand("Add images as parts...", "", 0, [this] { chooseImagesToAdd(); }, hasProjectCheck);
+   addCommand("Add a picture sequence...", "", 0, [this] { chooseSequenceImages(); }, hasProjectCheck);
    addCommand(
       "Arrange tool (move parts, their joints and bones)",
       "V",

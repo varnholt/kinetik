@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Masks** can be made in Kinetik. **Properties > Masks > Add mask** puts an outline on the selected bone: of the parts it cuts, only what is inside shows. Drag its corners on the stage, choose the first and last part it cuts, rename it, delete it, and show or hide it per frame. Masks used to come from Spine files only. AI agents have `add_mask`, `set_mask` and `delete_mask`.
+- **Picture sequences** can be made in Kinetik. **Add a picture sequence...** in Rig mode turns numbered PNG images into one part that plays them, and **Play ... as one** in **Properties > Attachments** does it with a part that already switches between numbered pictures; its animations look the same afterwards. Without an animation open, **plays** sets how the images play in every animation at once. AI agents have `make_sequence`.
+- A mask without an end part keeps cutting everything in front of it when the character is saved as a Spine binary skeleton (`.skel`). It used to end at the first part.
+- Deleting the last part a mask cuts ends the mask at the part before. It used to cut everything in front of it from then on.
+- Moving a joint in Rig mode leaves masks on that bone in place, as it does with pictures.
+
 ## 1.4.1
 
 - The **storm mage** and the **ninja** have a new walk. They used to walk with bent knees, as if squatting. Now the standing leg is nearly straight, the foot rolls from heel to toe without sliding, the ninja's arms swing less and the heads stay steady. Copying the storm mage's walk to another character gives the better walk too.

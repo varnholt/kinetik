@@ -244,6 +244,15 @@ public:
    // Animating: keys `key` on the current frame. In Rig mode: makes `key.index` the image shown
    // without animation.
    void setSequenceKey(int slot, const SequenceKey& key);
+   // Turns pictures of a part into one sequence picture; false, with the reason in the status bar,
+   // when they cannot be one.
+   bool makeSequence(int slot, const std::vector<std::string>& pictures);
+   // Adds a part that plays numbered PNG files (or those of folders) as one sequence.
+   bool addSequencePart(const std::vector<std::filesystem::path>& files, Vec2 centre);
+   void chooseSequenceImages();
+   // How `slot`'s shown sequence starts in every animation, when it is the same in all.
+   std::optional<SequenceKey> sequenceStart(int slot);
+   void setSequenceStart(int slot, const SequenceKey& key);
    // Keys an IK change like a pose change: on this frame (auto key), unkeyed (press K), or the setup.
    void setIkValue(int constraint, const IkValue& value);
 
@@ -285,6 +294,21 @@ public:
    void removeHitbox(int slot, const std::string& name);
    // Changes a hitbox's corners while it is dragged; the drag records its undo step (beginEdit).
    void setHitboxCorners(int slot, const std::string& name, const std::vector<Vec2>& corners);
+
+   // --- masks (mask_commands.cpp) ------------------------------------------------------------------
+   // Adds a mask around the picture of `bone`; returns its slot.
+   int addMaskToBone(int bone);
+   void removeMask(int slot, const std::string& name);
+   bool renameMask(int slot, const std::string& name, const std::string& newName);
+   // Chooses the parts a mask cuts, from `first` to `last` in the setup draw order; returns the
+   // mask's slot, which moves behind them.
+   int setMaskedParts(int slot, const std::string& name, int first, int last);
+   // The whole outline in rig space of the setup pose, as one undo step.
+   void setMaskCorners(int slot, const std::string& name, const std::vector<Vec2>& corners);
+   // Corner changes in rig space on the pose shown; the undo step is the caller's (beginEdit).
+   void moveMaskCorner(int slot, const std::string& name, int corner, Vec2 to);
+   void insertMaskCorner(int slot, const std::string& name, int cornerBefore, Vec2 at);
+   void removeMaskCorner(int slot, const std::string& name, int corner);
 
    // --- transform constraints (transform_commands.cpp) -------------------------------------------
    // Keys a transform constraint's mixes like a pose change: on this frame (auto key), unkeyed
@@ -575,7 +599,10 @@ private:
    void addBuiltInPanels();
    void buildMainMenu();  // in editor_commands.cpp
    void registerCommands();
-   void registerKeyCommands();      // the dopesheet's, in key_commands.cpp
+   void registerKeyCommands();   // the dopesheet's, in key_commands.cpp
+   void registerMaskCommands();  // in mask_commands.cpp
+   // Like editRig, for changes that renumber slots: the picked part and path stay picked.
+   void editSlots(const std::string& label, const std::function<void()>& change);
    void registerSlotCommands();     // draw order, events and hitboxes, in slot_commands.cpp
    void registerPathCommands();     // in path_commands.cpp
    void registerImportCommands();   // in import_commands.cpp
@@ -698,7 +725,8 @@ private:
    {
       None,
       SaveCharacter,
-      AddImages
+      AddImages,
+      AddSequence
    };
    RigPathRequest _rigPathRequest = RigPathRequest::None;
    char _rigPath[1024] = {};

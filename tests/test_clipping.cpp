@@ -8,9 +8,12 @@
 
 #include "check.h"
 #include "core/clipping.h"
+#include "core/masks.h"
 #include "core/rasterizer.h"
 #include "core/rig_building.h"
+#include "core/slot_edits.h"
 #include "io/spine_json.h"
+#include "io/spine_skeleton_file.h"
 
 namespace
 {
@@ -189,6 +192,86 @@ void testSpineFiles(const Check& check)
    const SpineLoadResult again = loadSpineJson(writeTemporary("masked_saved.json", saved.dump()), {});
    check(again.ok && (again.document.rig.slots[0].clippings == loaded.document.rig.slots[0].clippings), "masks survive a save");
 }
+
+// Masks made in Kinetik: what they cut, their edits, and the files they are saved to.
+void testMaskEdits(const Check& check)
+{
+   Project project;
+   Rig& rig = project.spine.rig;
+   rig.bones.push_back({"root", -1, {0, 0}, 0, {1, 1}, 0, ""});
+   rig.bones.push_back({"arm", 0, {5, 0}, 90, {1, 1}, 0, ""});
+   rig.slots.push_back(pictureSlotNamed("back", {0, 0}, 40));
+   rig.slots.push_back(pictureSlotNamed("arm", {0, 0}, 20));
+   rig.slots.push_back(pictureSlotNamed("front", {0, 0}, 40));
+   rig.slots[1].bone = 1;
+   Animation wave;
+   wave.name = "wave";
+   project.spine.animations.push_back(wave);
+
+   const int mask = addMask(project, 1);
+   check(
+      (mask == 1) && (rig.slots[1].name == "arm_mask") && (rig.slots[2].name == "arm"), "a new mask sits right behind its bone's picture"
+   );
+   MaskedParts cut = partsCutBy(rig, mask, rig.slots[mask].clippings[0]);
+   check((cut.first == 2) && (cut.last == 2), "and cuts that picture only");
+
+   const WorldPose world = solveWorld(rig, setupPose(rig));
+   ClippingAttachment& outline = rig.slots[mask].clippings[0];
+   const Vec2 corner = clippingOutline(outline, world)[0];
+   moveMaskCorner(outline, world, 0, {30, 7});
+   const Vec2 moved = clippingOutline(outline, world)[0];
+   check(near(moved.x, 30) && near(moved.y, 7), "a dragged corner lands where it is dropped, on a turned bone too");
+   insertMaskCorner(outline, world, 0, corner);
+   check((outline.points.size() == 5) && near(clippingOutline(outline, world)[1].x, corner.x), "a new corner goes after the one before it");
+
+   setKey(project.spine.animations[0].attachments[mask], 3, AttachmentName("arm_mask"));
+   check(renameMask(project, mask, "arm_mask", "window") && !renameMask(project, mask, "window", "back"), "a mask takes a free name only");
+   check(
+      (project.spine.animations[0].attachments[mask][0].value == "window") && (rig.slots[mask].setupAttachment == "window"),
+      "its keys follow the new name"
+   );
+   const int wide = setMaskedParts(project, mask, "window", rig.findSlot("front"), rig.findSlot("back"));
+   cut = partsCutBy(rig, wide, rig.slots[wide].clippings[0]);
+   check((wide == 0) && (rig.slots[cut.first].name == "back") && (rig.slots[cut.last].name == "front"), "a mask can cut a range of parts");
+
+   for (const char* file : {"made.json", "made.skel"})
+   {
+      const auto path = emptyTestFolder("clipping") / file;
+      std::string error;
+      check(saveSpineSkeleton(project.spine, path, error), std::string("a mask saves to ") + file);
+      const SpineLoadResult again = loadSpineSkeleton(path, {});
+      const bool isBack = again.ok && !again.document.rig.slots.empty() && (again.document.rig.slots[0].clippings.size() == 1);
+      check(
+         isBack && (again.document.rig.slots[0].clippings[0].endSlot == 3) && (again.document.rig.slots[0].clippings[0].points.size() == 5),
+         std::string("and comes back from ") + file
+      );
+   }
+
+   removeSlot(project, rig.findSlot("front"));
+   check(rig.slots[0].clippings[0].endSlot == rig.findSlot("arm"), "deleting the last masked part ends the mask at the part before");
+   removeMask(project, 0, "window");
+   check((rig.findSlot("window") < 0) && project.spine.animations[0].attachments.empty(), "deleting a mask takes its slot and keys along");
+}
+
+// A deleted mask, and keys pushing the corners of a changed one, leave the file.
+void testOutdatedMasksLeaveTheFile(const Check& check)
+{
+   const std::string json = R"({"skeleton": {"spine": "4.1.00"}, "bones": [{"name": "root"}],
+   "slots": [{"name": "mask", "bone": "root", "attachment": "window"}],
+   "skins": [{"name": "default", "attachments": {"mask": {
+      "window": {"type": "clipping", "vertexCount": 3, "vertices": [0, 0, 10, 0, 0, 10]}}}}],
+   "animations": {"open": {"attachments": {"default": {"mask": {"window": {"deform": [{"vertices": [1, 1]}]}}}}}}})";
+   SpineLoadResult loaded = loadSpineJson(writeTemporary("pushed.json", json), {});
+   check(toSpineJson(loaded.document)["animations"]["open"].contains("attachments"), "keys pushing an unchanged mask stay in the file");
+   auto& masks = loaded.document.rig.slots[0].clippings;
+   masks[0].points.push_back({{0, {5, 5}, 1.0}});
+   check(
+      toSpineJson(loaded.document)["animations"]["open"].value("attachments", OrderedJson::object()).empty(), "with another corner they go"
+   );
+   masks.clear();
+   const OrderedJson saved = toSpineJson(loaded.document);
+   check(!saved["skins"][0]["attachments"]["mask"].contains("window"), "a deleted mask leaves the file");
+}
 }  // namespace
 
 void testClipping(const Check& check)
@@ -197,4 +280,6 @@ void testClipping(const Check& check)
    testClippedTriangles(check);
    testRendering(check);
    testSpineFiles(check);
+   testMaskEdits(check);
+   testOutdatedMasksLeaveTheFile(check);
 }
