@@ -248,6 +248,7 @@ add_library(
     src/io/psd_reader.cpp
     src/io/psd_reader.h
     src/io/spine_43.cpp
+    src/io/spine_sliders.cpp
     src/io/spine_43.h
     src/io/spine_binary.cpp
     src/io/spine_binary.h

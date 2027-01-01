@@ -1,6 +1,8 @@
 {
  "skeleton": "spine_4_3.json",
  "animations": {
+  "open": {"frames": 30, "frame_ms": 33.333333, "loop": "once", "faces": "right"},
+  "nod": {"frames": 15, "frame_ms": 33.333333, "loop": "once", "faces": "right"},
   "turn": {"frames": 30, "frame_ms": 33.333333, "loop": "once", "faces": "right"}
  }
 }

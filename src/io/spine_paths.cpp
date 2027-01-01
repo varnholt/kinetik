@@ -20,7 +20,7 @@ constexpr std::array<const char*, 4> spacingModeNames{"length", "fixed", "percen
 constexpr std::array<const char*, 3> rotateModeNames{"tangent", "chain", "chainScale"};
 
 // The constraint lists of a Spine file in the order Spine sorts constraints of equal order.
-constexpr std::array<const char*, 4> constraintLists{"ik", "transform", "path", "physics"};
+constexpr std::array<const char*, 5> constraintLists{"ik", "transform", "path", "physics", "slider"};
 
 template <typename Mode, size_t count>
 Mode modeNamed(const Json& j, const char* key, Mode fallback, const std::array<const char*, count>& names)
@@ -324,6 +324,10 @@ void writeConstraintOrder(const Rig& rig, Json& root)
          else if ((name == std::string("physics")) && (i < rig.physicsConstraints.size()))
          {
             order = rig.physicsConstraints[i].order;
+         }
+         else if ((name == std::string("slider")) && (i < rig.sliders.size()))
+         {
+            order = rig.sliders[i].order;
          }
          entries.push_back({order, list, i});
       }

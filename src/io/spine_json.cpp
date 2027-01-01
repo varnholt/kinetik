@@ -1,4 +1,5 @@
 #include "io/spine_json.h"
+#include "core/slider.h"
 
 #include <array>
 #include <cmath>
@@ -14,6 +15,7 @@
 #include "io/spine_43.h"
 #include "io/spine_mesh_json.h"
 #include "io/spine_paths.h"
+#include "io/spine_sliders.h"
 #include "io/spine_transform_constraints.h"
 
 namespace
@@ -911,6 +913,38 @@ void readTransformTimelines(const OrderedJson& a, const Rig& rig, double frameMs
    }
 }
 
+// A slider's keys hold seconds of the animation it plays.
+void readSliderTimelines(const OrderedJson& a, const Rig& rig, double frameMs, Animation& animation)
+{
+   for (const auto& [name, timelines] : memberOrEmptyObject(a, "slider").items())
+   {
+      const int index = rig.findSlider(name);
+      if (index < 0)
+      {
+         continue;
+      }
+      const SliderConstraintData& slider = rig.sliders[index];
+      const auto readNumber = [](double unit)
+      {
+         return [unit](const OrderedJson& k, CurveValues& raw)
+         {
+            raw[0] = numberOr(k, "value", 1);
+            return raw[0] * unit;
+         };
+      };
+      const double framesPerSecond = millisecondsPerSecond / slider.played.frameMilliseconds;
+      SliderTimelines t;
+      t.frame = readKeys<double>(timelines.value("time", OrderedJson::array()), frameMs, 1, readNumber(framesPerSecond));
+      t.mix = readKeys<double>(timelines.value("mix", OrderedJson::array()), frameMs, 1, readNumber(1));
+      holdSetupBeforeFirstKey(t.frame, slider.setup.frame);
+      holdSetupBeforeFirstKey(t.mix, slider.setup.mix);
+      if (!t.frame.empty() || !t.mix.empty())
+      {
+         animation.sliders[index] = std::move(t);
+      }
+   }
+}
+
 // The colour keys of one slot: Spine 4's "rgba", or "rgb" and "alpha" (merged), or Spine 3's "color".
 Keys<Color> readColorKeys(const OrderedJson& timelines, const Color& setup, double frameMs)
 {
@@ -1280,6 +1314,7 @@ Animation readAnimation(const std::string& name, const OrderedJson& a, Rig& rig,
    readIkTimelines(a, rig, frameMs, animation);
    readPathTimelines(a, rig, frameMs, animation);
    readTransformTimelines(a, rig, frameMs, animation);
+   readSliderTimelines(a, rig, frameMs, animation);
    readColorTimelines(a, rig, frameMs, animation);
    readDrawOrderTimeline(a, rig, frameMs, animation);
    readEventTimeline(a, rig, frameMs, animation);
@@ -1722,6 +1757,41 @@ void writePathTimelines(const Animation& animation, const Rig& rig, OrderedJson&
       paths[rig.pathConstraints[constraint].name] = out;
    }
    a["path"] = paths;
+}
+
+void writeSliderTimelines(const Animation& animation, const Rig& rig, OrderedJson& a)
+{
+   a.erase("slider");
+   if (animation.sliders.empty())
+   {
+      return;
+   }
+   // Always written: Spine takes a missing value as 1, for the time too.
+   const auto writeNumber = [](double unit)
+   {
+      return [unit](OrderedJson& k, double value)
+      {
+         k["value"] = value * unit;
+         return std::vector<double>{value * unit};
+      };
+   };
+   OrderedJson sliders = OrderedJson::object();
+   for (const auto& [index, timelines] : animation.sliders)
+   {
+      const SliderConstraintData& slider = rig.sliders[index];
+      OrderedJson out = OrderedJson::object();
+      if (!timelines.frame.empty())
+      {
+         out["time"] =
+            writeKeys(timelines.frame, animation.frameMilliseconds, writeNumber(slider.played.frameMilliseconds / millisecondsPerSecond));
+      }
+      if (!timelines.mix.empty())
+      {
+         out["mix"] = writeKeys(timelines.mix, animation.frameMilliseconds, writeNumber(1));
+      }
+      sliders[slider.name] = out;
+   }
+   a["slider"] = sliders;
 }
 
 void writeTransformTimelines(const Animation& animation, const Rig& rig, OrderedJson& a)
@@ -2447,6 +2517,7 @@ OrderedJson writeAnimation(const Animation& animation, const Rig& rig, DeformLay
    writeIkTimelines(animation, rig, a);
    writePathTimelines(animation, rig, a);
    writeTransformTimelines(animation, rig, a);
+   writeSliderTimelines(animation, rig, a);
    writeDrawOrderTimeline(animation, rig, a);
    writeEventTimeline(animation, rig, a);
    writeDeformTimelines(animation, rig, deformLayout, a);
@@ -2493,14 +2564,22 @@ spineDocumentFrom(OrderedJson root, const std::filesystem::path& path, const std
    const std::string images = root.contains("skeleton") ? root["skeleton"].value("images", "") : "";
    doc.imagesFolder = std::filesystem::absolute(path.parent_path() / (images.empty() ? std::string("images") : images)).lexically_normal();
 
-   for (const auto& [name, a] : memberOrEmptyObject(root, "animations").items())
+   const auto timingOf = [&](const std::string& name)
    {
       const auto timing = timings.find(name);
-      const AnimationTiming* t = (timing != timings.end()) ? &timing->second : nullptr;
-      const double frameMs =
-         ((t != nullptr) && (t->frameMilliseconds > 0)) ? t->frameMilliseconds : millisecondsPerSecond / doc.skeletonFps;
-      doc.animations.push_back(readAnimation(name, a, doc.rig, frameMs, t));
+      return (timing != timings.end()) ? &timing->second : nullptr;
+   };
+   const auto frameMsOf = [&](const std::string& name)
+   {
+      const AnimationTiming* t = timingOf(name);
+      return ((t != nullptr) && (t->frameMilliseconds > 0)) ? t->frameMilliseconds : millisecondsPerSecond / doc.skeletonFps;
+   };
+   readSliders(root, doc.rig, frameMsOf);
+   for (const auto& [name, a] : memberOrEmptyObject(root, "animations").items())
+   {
+      doc.animations.push_back(readAnimation(name, a, doc.rig, frameMsOf(name), timingOf(name)));
    }
+   syncSliders(doc.rig, doc.animations);
    doc.original = std::move(root);
    result.ok = true;
    return result;
@@ -2532,6 +2611,7 @@ OrderedJson toSpineJson(const SpineDocument& document)
    writePaths(rig, root);
    writePathConstraints(rig, root);
    writeTransformConstraints(rig, root);
+   writeSliders(rig, root);
    writeConstraintOrder(rig, root);
    writeEventDefinitions(rig, root);
 
