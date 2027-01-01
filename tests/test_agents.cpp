@@ -112,10 +112,13 @@ void testMcpOverStdio(const Check& check)
        toolCall(16, "set_mesh_weight", {{"part", "arm"}, {"bone", "root"}, {"weight", 0.5}, {"points", {0, 1}}}),
        toolCall(18, "push_path_point", {{"animation", "swing"}, {"frame", 2}, {"path", "path"}, {"point", 1}, {"to", {100, 90}}}),
        toolCall(19, "list_keys", {{"animation", "swing"}, {"part", "path"}, {"channel", "mesh"}}),
+       toolCall(20, "add_mask", {{"bone", "arm"}, {"corners", {{-10, -10}, {10, -10}, {0, 20}}}, {"name", "window"}}),
+       toolCall(21, "set_mask", {{"mask", "window"}, {"cuts_to", "arm"}, {"corners", {{0, 0}, {10, 0}}}}),
+       toolCall(22, "make_sequence", {{"part", "arm"}}),
        toolCall(17, "copy_animations", {{"from", EXAMPLE_PROJECT_FILE}, {"animations", {"walk"}}})}
    );
-   check(answers.size() == 19, "kinetik_mcp answers every request and no notification");
-   if (answers.size() != 19)
+   check(answers.size() == 22, "kinetik_mcp answers every request and no notification");
+   if (answers.size() != 22)
    {
       return;
    }
@@ -135,6 +138,8 @@ void testMcpOverStdio(const Check& check)
    check(
       isOk(answers.at(18)) && (pathKeys.find("\"frame\":2") != std::string::npos), "the agent pushes a path point on a frame and keys it"
    );
+   check(isOk(answers.at(20)), "the agent adds a mask with its own outline");
+   check(!isOk(answers.at(21)) && !isOk(answers.at(22)), "two corners make no mask, and one picture no sequence");
    check(!isOk(answers.at(13)), "a windowless editor cannot capture a screenshot");
    const std::string copied = isOk(answers.at(17)) ? answers.at(17)["result"]["content"][0].value("text", "") : "";
    check(copied.find("\"copied\"") != std::string::npos, "the agent copies another character's walk and reads how its bones matched");

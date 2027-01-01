@@ -5,6 +5,11 @@
 - Spine 4.3: **Export > Game runtime** writes files for games on the Spine 4.3 runtime, and Spine JSON files of 4.3 open with all their constraints, play as in Spine and are saved as 4.3. Before, they opened without IK, paths and sway. New in them and supported: one bone property driving another (a dial that lifts a door), limits, and the draw order of a folder's parts. An export for 4.2 or 4.1 says what that version cannot do and leaves it out.
 - A limb that stretches can keep its volume, longer is thinner: **Properties > Inverse kinematics > width**. Games need Spine 4.3 for it.
 - Every build checks the exports of the example characters in the official Spine 4.3 runtime too, as it does for 4.1 and 4.2.
+- **Masks** can be made in Kinetik. **Properties > Masks > Add mask** puts an outline on the selected bone: of the parts it cuts, only what is inside shows. Drag its corners on the stage, choose the first and last part it cuts, rename it, delete it, and show or hide it per frame. Masks used to come from Spine files only. AI agents have `add_mask`, `set_mask` and `delete_mask`.
+- **Picture sequences** can be made in Kinetik. **Add a picture sequence...** in Rig mode turns numbered PNG images into one part that plays them, and **Play ... as one** in **Properties > Attachments** does it with a part that already switches between numbered pictures; its animations look the same afterwards. Without an animation open, **plays** sets how the images play in every animation at once. AI agents have `make_sequence`.
+- A mask without an end part keeps cutting everything in front of it when the character is saved as a Spine binary skeleton (`.skel`). It used to end at the first part.
+- Deleting the last part a mask cuts ends the mask at the part before. It used to cut everything in front of it from then on.
+- Moving a joint in Rig mode leaves masks on that bone in place, as it does with pictures.
 
 ## 1.4.1
 

@@ -22,6 +22,7 @@ struct ViewOptions
    bool showCell = true;
    bool showMotionPath = false;
    bool showHitboxes = true;
+   bool showMasks = true;  // the outlines; masks always cut
    bool showReferenceGhost = false;
    float referenceOpacity = 0.4f;
    OnionSkin onion;

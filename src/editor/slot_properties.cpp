@@ -5,6 +5,7 @@
 
 #include <IconsFontAwesome6.h>
 
+#include "core/masks.h"
 #include "core/slot_edits.h"
 #include "editor/editor.h"
 #include "editor/theme.h"
@@ -29,6 +30,15 @@ constexpr std::array<ColorPreset, 3> colorPresets{{
    {ICON_FA_BURST, "Hit: tinted red", {1, 0.35, 0.35, 1}},
    {ICON_FA_EYE_SLASH, "Invisible: faded out", {1, 1, 1, 0}},
 }};
+
+const char* slotIcon(const SlotData& slot)
+{
+   if (!slot.boundingBoxes.empty())
+   {
+      return ICON_FA_VECTOR_SQUARE;
+   }
+   return slot.clippings.empty() ? ICON_FA_IMAGE : ICON_FA_CROP_SIMPLE;
+}
 
 std::string orderHint(Editor& editor)
 {
@@ -226,7 +236,7 @@ void SlotProperties::drawOrderList(Editor& editor, const DrawOrder& order)
       const SlotData& data = rig.slots[slot];
       ImGui::PushID(slot);
       const bool isSelected = data.bone == editor.selectedBone();
-      const std::string label = std::string(data.boundingBoxes.empty() ? ICON_FA_IMAGE : ICON_FA_VECTOR_SQUARE) + "  " + data.name;
+      const std::string label = std::string(slotIcon(data)) + "  " + data.name;
       if (ImGui::Selectable(label.c_str(), isSelected))
       {
          editor.selectBone(data.bone);
@@ -256,6 +266,18 @@ void SlotProperties::drawOrderList(Editor& editor, const DrawOrder& order)
    ImGui::EndChild();
 }
 
+// The eye that shows or hides a hitbox or mask on this frame.
+void SlotProperties::drawShownToggle(Editor& editor, int slot, const std::string& name)
+{
+   const bool isShown = editor.pose().attachments[slot] == name;
+   const char* showTip =
+      (editor.animation() != nullptr) ? "Active on this frame: click to switch (keyed)" : "Active in the setup pose: click to switch";
+   if (ui::toggleButton(isShown ? ICON_FA_EYE : ICON_FA_EYE_SLASH, isShown, showTip))
+   {
+      editor.setAttachment(slot, isShown ? AttachmentName() : AttachmentName(name));
+   }
+}
+
 void SlotProperties::drawHitboxes(Editor& editor)
 {
    const int bone = editor.selectedBone();
@@ -270,13 +292,7 @@ void SlotProperties::drawHitboxes(Editor& editor)
       {
          ImGui::PushID(slot);
          ImGui::PushID(box.name.c_str());
-         const bool isShown = editor.pose().attachments[slot] == box.name;
-         const char* showTip =
-            (editor.animation() != nullptr) ? "Active on this frame: click to switch (keyed)" : "Active in the setup pose: click to switch";
-         if (ui::toggleButton(isShown ? ICON_FA_EYE : ICON_FA_EYE_SLASH, isShown, showTip))
-         {
-            editor.setAttachment(slot, isShown ? AttachmentName() : AttachmentName(box.name));
-         }
+         drawShownToggle(editor, slot, box.name);
          ImGui::SameLine();
          ImGui::AlignTextToFramePadding();
          ImGui::TextUnformatted(box.name.c_str());
@@ -299,4 +315,105 @@ void SlotProperties::drawHitboxes(Editor& editor)
    ui::tooltip("A polygon on this bone that the game can test for hits; it is exported with every frame");
    ui::hint("Drag the corners on the stage. Double-click an edge for a new corner, right-click a corner to remove it.");
    ImGui::Spacing();
+}
+
+void SlotProperties::drawMasks(Editor& editor)
+{
+   const int bone = editor.selectedBone();
+   if ((bone < 0) || !ui::section("Masks"))
+   {
+      return;
+   }
+   const Rig& rig = editor.rig();
+   for (int slot : slotsOfBone(rig, bone))
+   {
+      for (const ClippingAttachment& mask : rig.slots[slot].clippings)
+      {
+         ImGui::PushID(slot);
+         ImGui::PushID(mask.name.c_str());
+         const bool isUnchanged = drawMask(editor, slot, mask);
+         ImGui::PopID();
+         ImGui::PopID();
+         if (!isUnchanged)
+         {
+            return;  // the slots may be in another order now
+         }
+      }
+   }
+   if (ImGui::Button(ICON_FA_PLUS "  Add mask"))
+   {
+      editor.addMaskToBone(bone);
+   }
+   ui::tooltip("An outline on this bone: of the parts it cuts, only what is inside shows");
+   ui::hint("Drag the corners on the stage. Double-click an edge for a new corner, right-click a corner to remove it.");
+   ImGui::Spacing();
+}
+
+// One mask's rows: shown or hidden, name, delete, and the parts it cuts. False when the rig changed.
+bool SlotProperties::drawMask(Editor& editor, int slot, const ClippingAttachment& mask)
+{
+   drawShownToggle(editor, slot, mask.name);
+   ImGui::SameLine();
+   const std::string id = std::to_string(slot) + "/" + mask.name;
+   if (_namedMask != id)
+   {
+      _maskName = mask.name;
+   }
+   ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - ImGui::GetFrameHeight() - ImGui::GetStyle().ItemSpacing.x);
+   ui::inputText("##name", _maskName);
+   if (ImGui::IsItemActive())
+   {
+      _namedMask = id;
+   }
+   else if (_namedMask == id)
+   {
+      _namedMask.clear();
+      if (ImGui::IsItemDeactivatedAfterEdit() && (_maskName != mask.name))
+      {
+         return !editor.renameMask(slot, mask.name, _maskName);
+      }
+   }
+   ImGui::SameLine();
+   if (ui::iconButton(ICON_FA_TRASH_CAN, "Delete this mask"))
+   {
+      editor.removeMask(slot, mask.name);
+      return false;
+   }
+   const MaskedParts parts = partsCutBy(editor.rig(), slot, mask);
+   MaskedParts chosen = parts;
+   if (ui::beginProperties("masked parts", labelWidth))
+   {
+      drawMaskedPart(editor, "cuts from", "The first part this mask cuts, in the draw order from back to front", chosen.first);
+      drawMaskedPart(editor, "up to", "The last part this mask cuts; parts in front of it show whole", chosen.last);
+      ui::endProperties();
+   }
+   if ((chosen.first == parts.first) && (chosen.last == parts.last))
+   {
+      return true;
+   }
+   // A choice past the other end takes the other end along: one part is cut then.
+   if (chosen.first > chosen.last)
+   {
+      (chosen.first != parts.first) ? (chosen.last = chosen.first) : (chosen.first = chosen.last);
+   }
+   editor.setMaskedParts(slot, mask.name, chosen.first, chosen.last);
+   return false;
+}
+
+void SlotProperties::drawMaskedPart(Editor& editor, const char* label, const char* help, int& part)
+{
+   const Rig& rig = editor.rig();
+   ui::property(label, help);
+   ImGui::SetNextItemWidth(-FLT_MIN);
+   if (ImGui::BeginCombo((std::string("##") + label).c_str(), (part >= 0) ? rig.slots[part].name.c_str() : "(no part)"))
+   {
+      for (int slot = 0; slot < static_cast<int>(rig.slots.size()); ++slot)
+      {
+         if (isPictureSlot(rig, slot) && ImGui::Selectable(rig.slots[slot].name.c_str(), slot == part))
+         {
+            part = slot;
+         }
+      }
+      ImGui::EndCombo();
+   }
 }

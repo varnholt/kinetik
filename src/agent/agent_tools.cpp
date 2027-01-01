@@ -290,6 +290,7 @@ AgentTools::AgentTools(Editor& editor) : _editor(editor)
    addAnimationTools();
    addKeyTools();
    addRigTools();
+   addMaskTools();
    addCommandTools();
    addLookTools();
    addMotionTools();

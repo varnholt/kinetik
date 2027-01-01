@@ -38,7 +38,7 @@ FrameMetadata frameMetadata(const Project& project, const Animation& animation, 
 
    const Affine view = project.canvasView(project.cellOf(&animation));
    const double scale = project.settings.pixel.scale;
-   for (const PlacedHitbox& hitbox : visibleHitboxes(rig, pose, solveWorld(rig, pose)))
+   for (const PlacedOutline& hitbox : visibleHitboxes(rig, pose, solveWorld(rig, pose)))
    {
       FrameHitbox placed{hitbox.name, {}};
       for (const Vec2& point : hitbox.points)
