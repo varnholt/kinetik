@@ -28,7 +28,7 @@ std::vector<int> slotsOfBone(const Rig& rig, int bone);
 
 // The slots whose image the artist keys in Properties: every slot that swaps between several
 // images, and every slot of `selectedBone` with an image, such as a muzzle flash shown for a few
-// frames. Hitboxes are switched on and off in their own section.
+// frames. Hitboxes and masks are switched on and off in their own sections.
 std::vector<int> slotsToKeyAttachments(const Rig& rig, int selectedBone);
 
 // True if `frame` holds a key of `target`'s timeline (a slot's colour or attachment).

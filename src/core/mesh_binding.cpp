@@ -172,22 +172,27 @@ void renumberMeshBones(Rig& rig, const std::vector<int>& newIndex)
 
 void keepMeshPointsInPlace(Rig& rig, int bone, const Affine& keepInPlace)
 {
-   forEachMesh(
-      rig,
-      [&](int, RegionAttachment& attachment)
+   auto keep = [&](std::vector<std::vector<BoneInfluence>>& points)
+   {
+      for (auto& influences : points)
       {
-         for (auto& influences : attachment.mesh->influences)
+         for (BoneInfluence& influence : influences)
          {
-            for (BoneInfluence& influence : influences)
+            if (influence.bone == bone)
             {
-               if (influence.bone == bone)
-               {
-                  influence.position = keepInPlace.apply(influence.position);
-               }
+               influence.position = keepInPlace.apply(influence.position);
             }
          }
       }
-   );
+   };
+   forEachMesh(rig, [&](int, RegionAttachment& attachment) { keep(attachment.mesh->influences); });
+   for (SlotData& slot : rig.slots)
+   {
+      for (ClippingAttachment& clipping : slot.clippings)
+      {
+         keep(clipping.points);
+      }
+   }
 }
 
 void syncLinkedMeshes(Rig& rig)
