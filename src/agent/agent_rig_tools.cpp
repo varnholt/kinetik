@@ -48,8 +48,9 @@ Json placeBone(Editor& editor, const std::string& label, const Json& arguments, 
       label,
       [&]
       {
+         const Rig before = project.spine.rig;
          change(project.spine.rig, bone);
-         fitIkTargetsToChains(project.spine.rig);
+         fitIkTargetsToChains(project.spine.rig, before);
       }
    );
    return textResult(describeBone(project.spine.rig, bone).dump());

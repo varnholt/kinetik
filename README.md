@@ -77,9 +77,26 @@ and it opens Spine JSON files too. Spine binary skeletons (`.skel`) open and sav
 
 ## Start here
 
+In Kinetik, press **F1** or click the question mark: **Show me how** leads you through the first steps, one click at
+a time, on your own character.
+
+**Tutorials**
+
 - [Your first animation](docs/first-animation.md): a jump in five steps
 - [Rig a character step by step](docs/rig-a-character.md): from loose pictures to the first pose
+- [Make your character walk](docs/walk.md): borrow a walk, or pose one in four poses
+
+**Build a character**
+
 - [Your own character](docs/your-character.md): Rig mode, layered files, auto-rig
+- [Meshes](docs/meshes.md): parts that bend
+- [Paths](docs/paths.md): tails and ropes that follow a curve
+- [Follow-through](docs/follow-through.md): hair and cloth that sway by themselves
+- [Skins](docs/skins.md): outfits and variants
+- [Sliders](docs/sliders.md): a dial or a bone that plays a whole animation
+
+**Animate**
+
 - [Editing keys in the timeline](docs/dopesheet.md)
 - [Shaping motion with curves](docs/curves.md): ease, overshoot and hold between keys
 - [Motion paths](docs/motion-paths.md): see and drag the arc of a hand or foot
@@ -88,19 +105,21 @@ and it opens Spine JSON files too. Spine binary skeletons (`.skel`) open and sav
 - [Live camera](docs/live-camera.md): the character copies you in front of the webcam, record it as keys
 - [Copy animations from another character](docs/copy-animations.md)
 - [Mix preview](docs/mix-preview.md): crossfades and layered animations, as a game plays them
-- [Skins](docs/skins.md): outfits and variants
 - [Colour, draw order, events, sounds, hitboxes, masks and picture sequences](docs/part-keys.md)
-- [Sliders](docs/sliders.md): a dial or a bone that plays a whole animation
-- [Meshes](docs/meshes.md): parts that bend
-- [Paths](docs/paths.md): tails and ropes that follow a curve
-- [Follow-through](docs/follow-through.md): hair and cloth that sway by themselves
+
+**Use it in a game or a video**
+
 - [Exporting](docs/exporting.md): smooth frames, game files, videos, command line
 - [Pixel art](docs/pixel-art.md): sprites, palette, reference sheet, pixel exports
 - [Live link](docs/live-link.md): see your edits in the running game
+
+**Extend it**
+
 - [Plugins](docs/plugins.md): new formats, importers, panels and commands
 - [AI agents](docs/ai-agents.md): Claude Code and other agents build and animate with you
-- Dark or light: **View > Appearance** sets the theme (or follows the system), the text size and
-  the accent colour
+
+Dark or light: **View > Appearance** sets the theme (or follows the system), the text size and
+the accent colour
 
 ## Command line
 

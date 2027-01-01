@@ -2,6 +2,8 @@
 
 Let's make this jump. You pose 5 frames, Kinetik draws the rest.
 
+Rather be shown than read? Press **F1** and pick **Make a first animation**.
+
 To follow along, click **Ninja** under **Start from an example** on the start screen: her
 hands and feet are ready to drag. Saving asks for a new folder for your copy; the example itself stays as it is.
 
@@ -15,9 +17,9 @@ Frames 1, 4 and 6 are filled in for you.
 
 ## 2. Make a new animation
 
-Click **New cycle** (the plus above the animation list), or press **Ctrl+Shift+N**.
+Click **New animation** (the plus above the animation list), or press **Ctrl+Shift+N**.
 
-![New cycle](media/new_cycle.png)
+![New animation](media/new_cycle.png)
 
 - Name: **my_jump**
 - Frames: **8**
@@ -77,9 +79,7 @@ Something looks off? Change that frame and play again.
 
 ## Walking or running?
 
-- Set **Playback** to **Loop**.
-- Tick **Two-step cycle** when you create it.
-- Pose only the first step, then press **Ctrl+M**. The second step is made for you.
+Pose only the first step; the second one is made for you: [Make your character walk](walk.md).
 
 ## Next
 

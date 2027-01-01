@@ -81,8 +81,13 @@ int markLimbEnd(Project& project, int bone);
 void unmarkLimbEnd(Project& project, int bone);
 
 // Puts every IK target on the end of its chain and picks the bend the limb has now, so the
-// IK holds the setup pose exactly. Rig mode calls it after each change.
+// IK holds the setup pose exactly.
 void fitIkTargetsToChains(Rig& rig);
+
+// The same after a change of the rig that looked like `before`: a knee or elbow keeps its bend
+// unless the change moved it to the other side. Animations rely on the bend, and in a nearly
+// straight limb the drawing does not tell it. Rig mode calls it after each change.
+void fitIkTargetsToChains(Rig& rig, const Rig& before);
 
 // World transforms of the setup pose, before the constraints (IK and paths).
 WorldPose setupWorldWithoutIk(const Rig& rig);

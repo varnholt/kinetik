@@ -13,6 +13,8 @@
 #include "editor/example_gallery.h"
 #include "editor/export_dialog.h"
 #include "editor/export_task.h"
+#include "editor/guide_card.h"
+#include "editor/guide_gallery.h"
 #include "editor/live_camera_panel.h"
 #include "editor/live_link_panel.h"
 #include "editor/main_toolbar.h"
@@ -72,6 +74,8 @@ void Editor::addBuiltInPanels()
    _liveLinkPanel = addBuiltInPanel<LiveLinkPanel>();
    _actOutPanel = addBuiltInPanel<ActOutPanel>();
    _liveCameraPanel = addBuiltInPanel<LiveCameraPanel>();
+   _guideGallery = addBuiltInPanel<GuideGallery>();
+   _guideCard = addBuiltInPanel<GuideCard>();
 }
 
 void Editor::addPanel(std::unique_ptr<Panel> panel)

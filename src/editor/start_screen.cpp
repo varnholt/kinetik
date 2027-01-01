@@ -70,11 +70,18 @@ void Editor::drawWelcome()
    }
    ui::tooltip("A project (*.kinetik.json, *.puppet.json) or a Spine skeleton (*.json, *.skel)", "Ctrl+O");
    ImGui::Dummy({0, theme::px(2)});
-   if (ImGui::Button(ICON_FA_PERSON_CIRCLE_PLUS "  New character", {width, ImGui::GetFrameHeight() * welcomeOpenButtonHeight}))
+   const float halfWidth = (width - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+   if (ImGui::Button(ICON_FA_PERSON_CIRCLE_PLUS "  New character", {halfWidth, ImGui::GetFrameHeight() * welcomeOpenButtonHeight}))
    {
       newCharacter();
    }
    ui::tooltip("Start from your own part images: drop them in, place the joints, connect them", "Ctrl+N");
+   ImGui::SameLine();
+   if (ImGui::Button(ICON_FA_SIGNS_POST "  Show me how...", {halfWidth, ImGui::GetFrameHeight() * welcomeOpenButtonHeight}))
+   {
+      openGuides();
+   }
+   ui::tooltip("Pick what you want to do: Kinetik leads you through it, one click at a time", "F1");
    drawExamples(width);
    ImGui::Dummy({0, theme::px(4)});
    for (const Importer& importer : _importers.all())

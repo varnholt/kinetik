@@ -550,6 +550,7 @@ bool setParent(Project& project, int bone, int parent)
 bool hangOn(Project& project, int bone, int parent)
 {
    Rig& rig = project.spine.rig;
+   const Rig before = rig;
    const std::string name = rig.bones[bone].name;
    if (!setParent(project, bone, parent))
    {
@@ -565,7 +566,7 @@ bool hangOn(Project& project, int bone, int parent)
          aimBone(rig, holder, world.origin(next));
       }
    }
-   fitIkTargetsToChains(rig);
+   fitIkTargetsToChains(rig, before);
    return true;
 }
 
@@ -749,6 +750,37 @@ void unmarkLimbEnd(Project& project, int bone)
    removeIkConstraints(project, [&name](const IkConstraintData& ik) { return ik.name == name; });
 }
 
+namespace
+{
+// On which side of the line from hip to foot the knee is drawn: positive on the left.
+double bendSide(const Rig& rig, const IkConstraintData& ik)
+{
+   const WorldPose world = setupWorldWithoutIk(rig);
+   const Vec2 hip = world.origin(ik.bones[0]);
+   const Vec2 reach = world.tip(ik.bones[1], rig.bones[ik.bones[1]].length) - hip;
+   const Vec2 toJoint = world.origin(ik.bones[1]) - hip;
+   return (reach.x * toJoint.y) - (reach.y * toJoint.x);
+}
+}  // namespace
+
+void fitIkTargetsToChains(Rig& rig, const Rig& before)
+{
+   const Rig changed = rig;
+   fitIkTargetsToChains(rig);
+   for (IkConstraintData& ik : rig.ikConstraints)
+   {
+      const auto old = std::ranges::find(before.ikConstraints, ik.name, &IkConstraintData::name);
+      if ((old == before.ikConstraints.end()) || !old->hasBend() || !ik.hasBend())
+      {
+         continue;
+      }
+      if (bendSide(before, *old) * bendSide(changed, ik) > 0)
+      {
+         ik.setup.bendPositive = old->setup.bendPositive;
+      }
+   }
+}
+
 void fitIkTargetsToChains(Rig& rig)
 {
    for (IkConstraintData& ik : rig.ikConstraints)
@@ -759,9 +791,7 @@ void fitIkTargetsToChains(Rig& rig)
       if (ik.hasBend())
       {
          // A positive bend puts the joint on the right of the line from the root to the target.
-         const Vec2 reach = tip - world.origin(ik.bones[0]);
-         const Vec2 toJoint = world.origin(ik.bones[1]) - world.origin(ik.bones[0]);
-         const double side = (reach.x * toJoint.y) - (reach.y * toJoint.x);
+         const double side = bendSide(rig, ik);
          if (std::abs(side) > straightLimbTolerance)
          {
             ik.setup.bendPositive = side < 0;

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.6.0
+
+- **Show me how** (F1, the question mark in the toolbar, or the start screen) leads through the things people want to do: make a first animation, rig a character, move a joint or the root bone, make it walk, make hair or cloth sway, and get it into a game. It works on your own character. Each step says what to do, outlines the button for it and goes on by itself when it is done. No pictures at hand? The rigging guide brings the ninja's. The guides are in the command palette too, so an AI agent can start one for you.
+- New tutorial: [Make your character walk](docs/walk.md), with the four poses every walk has and what to do when it looks off.
+- The Help menu links to all tutorials, and the list of pages in the README is sorted by what you want to do.
+- **Mirror pose** and **Build second half from first half** work for characters drawn with their feet or arms apart, like the ninja. Her arms spread and her legs slid apart in the mirrored step. Both steps are now equally long: each foot lands where the other one did. They also swap limbs named `near` and `far`.
+- Moving the root bone or a joint in Rig mode no longer turns a knee or elbow around in the animations. It happened with limbs drawn nearly straight, like the front leg of the ninja.
+- **New cycle** is now called **New animation**. It suggests a name the character does not have yet; before, it offered "walk" even when there was one already.
+
 ## 1.5.0
 
 - **Sliders**: a dial that plays an animation on top of whatever else plays, to open a flower, turn a head or blink. Add one in Rig mode under **Properties > Sliders**. Set or key its frame and how much of it shows, or let a bone drive it: turning or moving that bone runs the animation. Games need Spine 4.3; an export for an older version leaves sliders out and says so. AI agents have `add_slider`, `set_slider` and `delete_slider`.

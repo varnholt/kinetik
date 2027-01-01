@@ -13,6 +13,7 @@
 #include "core/path_attachments.h"
 #include "editor/act_out_panel.h"
 #include "editor/editor.h"
+#include "editor/guide_marks.h"
 #include "editor/sound_controls.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
@@ -22,6 +23,7 @@ namespace
 {
 constexpr float labelWidth = 150.0f;
 constexpr float rulerHeight = 20.0f;
+constexpr float guideMarkInset = 6.0f;  // keeps the outline of the frames inside the sheet
 constexpr float rowHeight = 22.0f;
 constexpr float minimumThumbHeight = 28.0f;
 constexpr float maximumThumbHeight = 64.0f;
@@ -298,7 +300,7 @@ void TimelinePanel::draw(Editor& editor)
    Animation* a = editor.animation();
    if (a == nullptr)
    {
-      ui::emptyState(ICON_FA_FILM, "Setup pose", "Pick an animation on the left, or create a new cycle (Ctrl+Shift+N), to animate.");
+      ui::emptyState(ICON_FA_FILM, "Setup pose", "Pick an animation on the left, or make a new one (Ctrl+Shift+N), to animate.");
       ImGui::End();
       return;
    }
@@ -346,6 +348,7 @@ void TimelinePanel::drawTransport(Editor& editor)
    {
       editor.togglePlay();
    }
+   guide_marks::item("timeline:play");
    if (playing)
    {
       ImGui::PopStyleColor();
@@ -767,6 +770,12 @@ void TimelinePanel::drawHeader(Editor& editor, const Animation& a, const SheetLa
    const float thumbTop = top + layout.rulerHeight;
    const float bottom = top + layout.headerHeight;
    draw->AddRectFilled({layout.origin.x, top}, {layout.origin.x + layout.visible.x, bottom}, theme::color(theme::colors().panelBackground));
+
+   guide_marks::area(
+      "timeline:frames",
+      {layout.frameX(0), top},
+      {std::min(layout.frameX(a.frameCount), layout.origin.x + layout.visible.x - theme::px(guideMarkInset)), thumbTop}
+   );
 
    const bool hasRoomForEveryLabel = layout.cellWidth >= theme::px(minimumLabeledCell);
    for (int f = 0; f <= a.frameCount; ++f)

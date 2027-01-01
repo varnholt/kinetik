@@ -106,7 +106,8 @@ Steps, applied in order before the first frame:
 | `reference=<name>` | compare with this animation of the reference sheet |
 | `palette=<query>` | open the command palette with a search |
 | `command=<name>` | run a command by its name, as in the command palette (names with commas cannot be used) |
-| `export`, `newcycle`, `graph` | open the export dialog, the new cycle dialog, the Graph |
+| `export`, `newcycle`, `graph` | open the export dialog, the new animation dialog, the Graph |
+| `guides`, `guide=<id>` | open the list of guides, start one (`first_animation`, `rig`, `joint`, `walk`, `sway`, `export`) |
 | `motion=<video>` | open motion from video with a video |
 | `copyfrom=<project>` | open copy animations with another character |
 | `preview=<a>><b>;<c>@<seconds>` | mix preview: tracks split by `;`, animations played in turn by `>`, shown at a time |

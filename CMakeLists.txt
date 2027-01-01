@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 project(
     kinetik
-    VERSION 1.5.0
+    VERSION 1.6.0
     LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 23)
@@ -535,6 +535,17 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/filmstrip.cpp
         src/editor/filmstrip.h
         src/editor/frame_cache.cpp
+        src/editor/guide_card.cpp
+        src/editor/guide_card.h
+        src/editor/guide_commands.cpp
+        src/editor/guide_gallery.cpp
+        src/editor/guide_gallery.h
+        src/editor/guide_marks.cpp
+        src/editor/guide_marks.h
+        src/editor/guides.cpp
+        src/editor/guides.h
+        src/editor/help_pages.cpp
+        src/editor/help_pages.h
         src/editor/history.cpp
         src/editor/history.h
         src/editor/hitbox_overlay.cpp
@@ -826,7 +837,7 @@ if(KINETIK_BUILD_TESTS)
     endif()
     if(KINETIK_BUILD_EDITOR AND KINETIK_IS_DESKTOP)
         target_sources(kinetik_tests PRIVATE tests/test_agents.cpp tests/test_editor.cpp
-                                             src/agent/editor_link.cpp)
+                                             tests/test_guides.cpp src/agent/editor_link.cpp)
         target_link_libraries(kinetik_tests PRIVATE kinetik_editor)
         # the agent tests drive kinetik_mcp as an agent does
         add_dependencies(kinetik_tests kinetik_mcp)

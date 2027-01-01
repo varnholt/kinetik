@@ -52,6 +52,13 @@ class ActOutPanel;
 class LiveCameraPanel;
 class EditorPlugins;
 class ExampleGallery;
+class GuideCard;
+class GuideGallery;
+
+namespace guides
+{
+struct Guide;
+}
 
 // A rendered frame: the large art and its sprite, as images and textures.
 struct RenderedFrame
@@ -109,6 +116,11 @@ public:
    // Exports the animations of these names, like exportAll.
    void exportOnly(const std::set<std::string>& animationNames);
    bool isExporting() const;
+   // How many exports ran to their end since the editor started.
+   int finishedExports() const
+   {
+      return _finishedExports;
+   }
    void cancelExport();
    // Takes the report of a finished export; called once per frame.
    void updateExport();
@@ -481,6 +493,15 @@ public:
    // Brings in and rigs what the Auto-rig dialog suggests, as one undoable step.
    void applyAutoRig(const AutoRigPlan& plan);
 
+   // Opens "Show me how": the things people want to do, each with a guide.
+   void openGuides();
+   // Leads through a guide, on the character it needs: the open one, an example or a new one.
+   void startGuide(const guides::Guide& guide);
+   const GuideCard& guideCard() const
+   {
+      return *_guideCard;
+   }
+
    void openCommandPalette(const std::string& query = {});
    void openExportDialog();
    void openPreferences();
@@ -632,6 +653,7 @@ private:
    void registerSwayCommands();     // follow-through, in sway_commands.cpp
    void registerAutoRigCommands();  // in auto_rig_commands.cpp
    void registerActOutCommands();   // recording drags, in act_out_panel.cpp
+   void registerGuideCommands();    // in guide_commands.cpp
    // Opens the project of an earlier import of `drawing`, or starts one; true when started.
    bool ensureProjectFor(const std::filesystem::path& drawing);
    void chooseCharacterLocation();
@@ -758,6 +780,7 @@ private:
 
    std::unique_ptr<MainToolbar> _toolbar;
    std::unique_ptr<ExportTask> _exportTask;
+   int _finishedExports = 0;
    std::vector<std::unique_ptr<Panel>> _panels;  // in drawing order
    // The built-in panels and dialogs the editor itself calls; owned by _panels.
    AnimationsPanel* _animationsPanel = nullptr;
@@ -779,5 +802,7 @@ private:
    LiveLinkPanel* _liveLinkPanel = nullptr;
    ActOutPanel* _actOutPanel = nullptr;
    LiveCameraPanel* _liveCameraPanel = nullptr;
+   GuideGallery* _guideGallery = nullptr;
+   GuideCard* _guideCard = nullptr;
    std::unique_ptr<EditorPlugins> _plugins;  // last, so plugins go before what they registered into
 };

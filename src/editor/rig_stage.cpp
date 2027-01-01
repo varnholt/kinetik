@@ -628,6 +628,7 @@ void RigStage::continueDrag(Editor& editor, Vec2 mouse)
    editor.changeRig(
       [&]
       {
+         const Rig before = rig;
          switch (_drag.kind)
          {
             case DragKind::MovePart:
@@ -643,7 +644,7 @@ void RigStage::continueDrag(Editor& editor, Vec2 mouse)
             case DragKind::DrawBone:
                break;
          }
-         fitIkTargetsToChains(rig);
+         fitIkTargetsToChains(rig, before);
       }
    );
 }
@@ -721,6 +722,7 @@ void RigStage::handleNudges(Editor& editor)
       "nudge part",
       [&]
       {
+         const Rig before = rig;
          if (rig.bones[bone].parent < 0)
          {
             movePivot(rig, bone, origin + move);  // the root moves alone, as when dragged
@@ -729,7 +731,7 @@ void RigStage::handleNudges(Editor& editor)
          {
             moveBone(rig, bone, origin + move);
          }
-         fitIkTargetsToChains(rig);
+         fitIkTargetsToChains(rig, before);
       }
    );
 }
