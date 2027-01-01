@@ -6,6 +6,7 @@
 #include <IconsFontAwesome6.h>
 
 #include "editor/editor.h"
+#include "editor/guide_marks.h"
 #include "editor/skins_panel.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
@@ -71,12 +72,18 @@ void MainToolbar::draw(Editor& editor)
    ImGui::SameLine(searchX);
    drawCommandSearch(editor, search);
 
+   ImGui::SameLine(windowWidth - exportWidth - ImGui::GetFrameHeight() - theme::px(barPaddingX + groupSpacing));
+   if (ui::iconButton(ICON_FA_CIRCLE_QUESTION, "Show me how", "F1"))
+   {
+      editor.openGuides();
+   }
    ImGui::SameLine(windowWidth - exportWidth - theme::px(barPaddingX));
    ImGui::BeginDisabled(!editor.hasProject());
    if (ui::primaryButton(ICON_FA_FILE_EXPORT "  Export", {exportWidth, 0}))
    {
       editor.openExportDialog();
    }
+   guide_marks::item("toolbar:export");
    ImGui::EndDisabled();
    ui::tooltip("Export spritesheets, GIFs and frames", "Ctrl+E");
    ImGui::End();
@@ -92,6 +99,7 @@ void MainToolbar::drawRigToggle(Editor& editor)
    {
       editor.toggleRigMode();
    }
+   guide_marks::item("toolbar:rig");
    ImGui::PopStyleColor(2);
    ui::tooltip(
       on ? "Rig mode is on: build the character. Click to go back to animating."
@@ -178,6 +186,7 @@ void MainToolbar::drawKeying(Editor& editor)
    {
       editor.runCommand("Toggle auto key");
    }
+   guide_marks::item("toolbar:auto key");
    ImGui::PopStyleColor(3);
    ui::tooltip(
       on ? "Auto key is on: every change on the stage is keyed on the current frame."

@@ -280,6 +280,7 @@ void Editor::finishExport(const ExportReport& report, bool isCancelled)
    }
    else if (report.errors.empty())
    {
+      ++_finishedExports;
       showStatus(
          "Exported " + std::to_string(report.written.size()) + " files to " + _project->resolve(_project->settings.exports.folder).string()
       );

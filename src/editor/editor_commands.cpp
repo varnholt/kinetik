@@ -6,6 +6,7 @@
 #include "editor/command_palette.h"
 #include "editor/editor.h"
 #include "editor/example_gallery.h"
+#include "editor/help_pages.h"
 #include "editor/live_link_panel.h"
 #include "editor/main_menu.h"
 #include "editor/pixel_panel.h"
@@ -20,29 +21,6 @@ namespace
 std::string openExampleCommand(const Example& example)
 {
    return "Open example: " + exampleTitle(example);
-}
-
-// The Help menu's pages, opened in the web browser.
-struct HelpPage
-{
-   const char* command;
-   const char* url;
-};
-
-constexpr HelpPage helpPages[] = {
-   {"Documentation", "https://github.com/varnholt/kinetik#start-here"},
-   {"Your first animation", "https://github.com/varnholt/kinetik/blob/main/docs/first-animation.md"},
-   {"Editing keys in the timeline", "https://github.com/varnholt/kinetik/blob/main/docs/dopesheet.md"},
-   {"Report a problem", "https://github.com/varnholt/kinetik/issues/new"},
-};
-
-void openInBrowser(const char* url)
-{
-   const ImGuiPlatformIO& platform = ImGui::GetPlatformIO();
-   if (platform.Platform_OpenInShellFn != nullptr)
-   {
-      platform.Platform_OpenInShellFn(ImGui::GetCurrentContext(), url);
-   }
 }
 }  // namespace
 
@@ -108,6 +86,7 @@ void Editor::registerCommands()
    registerPathCommands();
    registerSwayCommands();
    registerActOutCommands();
+   registerGuideCommands();
 
    addCommand("Open project or Spine skeleton...", "Ctrl+O", ImGuiMod_Ctrl | ImGuiKey_O, [this] { choosePathToOpen(); }, always);
    for (const Example& example : examples())
@@ -234,7 +213,7 @@ void Editor::registerCommands()
    );
    addCommand("Reverse animation", "", 0, [this] { edit("reverse", [this] { reverseAnimation(*animation()); }); }, hasAnimation);
    addCommand(
-      "New cycle...", "Ctrl+Shift+N", ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_N, [this] { openNewCyclePopup(); }, hasProjectCheck
+      "New animation...", "Ctrl+Shift+N", ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_N, [this] { openNewCyclePopup(); }, hasProjectCheck
    );
    addCommand("Motion from video...", "", 0, [this] { openMotionFromVideo(); }, hasProjectCheck);
    addCommand("Live camera...", "", 0, [this] { openLiveCamera(); }, hasProjectCheck);
@@ -297,9 +276,13 @@ void Editor::registerCommands()
    addCommand("Preferences...", "Ctrl+,", ImGuiMod_Ctrl | ImGuiKey_Comma, [this] { openPreferences(); }, always);
    appearance_controls::addCommands(*this);
    addCommand("Command palette", "Ctrl+K", ImGuiMod_Ctrl | ImGuiKey_K, [this] { openCommandPalette(); }, always);
-   for (const HelpPage& page : helpPages)
+   for (const HelpPage& page : help_pages::tutorials())
    {
-      addCommand(page.command, "", 0, [url = page.url] { openInBrowser(url); }, always);
+      addCommand(page.command, "", 0, [page] { help_pages::open(page); }, always);
+   }
+   for (const HelpPage& page : {help_pages::all, help_pages::problem})
+   {
+      addCommand(page.command, "", 0, [page] { help_pages::open(page); }, always);
    }
    for (const EasingPreset& preset : easingPresets())
    {
@@ -419,7 +402,7 @@ void Editor::buildMainMenu()
    m.addItem("Edit", "Preferences...");
 
    for (const char* command :
-        {"New cycle...",
+        {"New animation...",
          "Motion from video...",
          "Live camera...",
          "Copy animations from another character...",
@@ -491,12 +474,16 @@ void Editor::buildMainMenu()
       }
    );
 
+   m.addItem("Help", "Show me how...");
    m.addItem("Help", "Command palette");
    m.addSeparator("Help");
-   for (const HelpPage& page : helpPages)
+   for (const HelpPage& page : help_pages::tutorials())
    {
       m.addItem("Help", page.command);
    }
+   m.addItem("Help", help_pages::all.command);
+   m.addSeparator("Help");
+   m.addItem("Help", help_pages::problem.command);
    m.addSeparator("Help");
    m.addCustomItem("Help", [] { ImGui::MenuItem("Kinetik " KINETIK_VERSION, nullptr, false, false); });
 }

@@ -1,10 +1,12 @@
 #include "editor/new_cycle_dialog.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <string>
 
 #include "core/cycle_tools.h"
 #include "editor/editor.h"
+#include "editor/guide_marks.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
 
@@ -14,6 +16,7 @@ constexpr float dialogWidth = 440.0f;
 constexpr float labelWidth = 110.0f;
 constexpr float buttonWidth = 96.0f;
 constexpr int maxFrameCount = 240;
+constexpr const char* defaultName = "animation";
 
 // The entries of the "Start from" list after the setup pose (entry 0): the pose on the stage,
 // then the saved poses in their order.
@@ -26,6 +29,7 @@ void NewCycleDialog::draw(Editor& editor)
    if (_openRequested)
    {
       ImGui::OpenPopup(windowName);
+      suggestName(editor);
       _openRequested = false;
    }
    ImGui::SetNextWindowSize({theme::px(dialogWidth), 0});
@@ -55,12 +59,31 @@ void NewCycleDialog::draw(Editor& editor)
       ImGui::CloseCurrentPopup();
    }
    ImGui::SameLine();
-   if (ui::primaryButton("Create", {width, 0}) || ImGui::IsKeyPressed(ImGuiKey_Enter))
+   const bool isCreateClicked = ui::primaryButton("Create", {width, 0});
+   guide_marks::item("new animation:create");
+   if (isCreateClicked || ImGui::IsKeyPressed(ImGuiKey_Enter))
    {
       createCycle(editor);
       ImGui::CloseCurrentPopup();
    }
    ImGui::EndPopup();
+}
+
+// A name no animation of this character has yet, so two never share one.
+void NewCycleDialog::suggestName(Editor& editor)
+{
+   if (!editor.hasProject())
+   {
+      return;
+   }
+   const auto isTaken = [&](const std::string& name)
+   { return std::ranges::find(editor.project().spine.animations, name, &Animation::name) != editor.project().spine.animations.end(); };
+   std::string name = defaultName;
+   for (int number = 2; isTaken(name); ++number)
+   {
+      name = std::string(defaultName) + "_" + std::to_string(number);
+   }
+   std::snprintf(_name, sizeof(_name), "%s", name.c_str());
 }
 
 void NewCycleDialog::drawFields(Editor& editor)
@@ -124,7 +147,7 @@ void NewCycleDialog::createCycle(Editor& editor)
    const Pose start = startPose(editor);
    const std::string cycleName = _name;
    editor.edit(
-      "new cycle",
+      "new animation",
       [&]
       {
          Animation cycle = newCycle(cycleName, _frameCount, frameMillisecondsAt(_framesPerSecond));

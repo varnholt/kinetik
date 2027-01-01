@@ -680,8 +680,8 @@ void testCycleTools()
    keyPose(rig, walk, 0, contact, KeyScope::Everything);
    mirrorFirstHalf(rig, walk);
    const Pose half = samplePose(rig, walk, 4);
-   check(near(half.bones[5].position.x - rig.bones[5].position.x, -20), "mirroring swaps the front foot's offset");
-   check(near(half.bones[6].position.x - rig.bones[6].position.x, 20), "mirroring swaps the back foot's offset");
+   check(near(half.bones[5].position.x, contact.bones[6].position.x), "mirrored, the front foot is where the back foot was");
+   check(near(half.bones[6].position.x, contact.bones[5].position.x), "and the back foot where the front foot was");
    const Pose end = samplePose(rig, walk, 8);
    check(near(end.bones[5].position.x, contact.bones[5].position.x), "the loop is closed on the first pose");
 
@@ -714,6 +714,27 @@ void testMirrorIk()
    check(
       near(half.ik[1].softness, 10) && half.ik[1].stretch && half.ik[1].bendPositive, "the mirrored half carries the IK settings and bend"
    );
+}
+
+// A character drawn in a stride: the second step has to look like the first, not like the first plus
+// the distance between the resting feet.
+void testMirrorFromAStride()
+{
+   const Rig rig = Project::open(EXAMPLE_PROJECT_FILE)->spine.rig;
+   Pose pose = setupPose(rig);
+   const auto bone = [&](const char* name) { return rig.findBone(name); };
+   pose.bones[bone("ik_foot_front")].position.x = 60;
+   pose.bones[bone("ik_foot_back")].position.x = -90;
+   pose.bones[bone("upperarm_front")].rotation = 160;
+   const Pose mirrored = mirroredPose(rig, pose);
+   check(
+      near(mirrored.bones[bone("ik_foot_back")].position.x, 60) && near(mirrored.bones[bone("ik_foot_front")].position.x, -90),
+      "mirrored, each foot is where the other one was, so both steps are equally long"
+   );
+   check(near(std::remainder(mirrored.bones[bone("upperarm_back")].rotation - 160, 360.0), 0), "and an arm points where the other arm did");
+   const Pose again = mirroredPose(rig, mirrored);
+   check(near(again.bones[bone("ik_foot_front")].position.x, 60), "mirroring twice gives the first pose back");
+   check(counterpartName("near_arm") == "far_arm", "near and far limbs belong together like front and back ones");
 }
 
 void testEngineExport()
@@ -2192,6 +2213,7 @@ int main(int argc, char** argv)
    testShrink();
    testCycleTools();
    testMirrorIk();
+   testMirrorFromAStride();
    testKeyEdits();
    testEngineExport();
    testRigParts();
@@ -2243,6 +2265,7 @@ int main(int argc, char** argv)
    testPlugins(check);
 #ifdef KINETIK_HAS_EDITOR
    testEditor(check);
+   testGuides(check);
    testAgents(check);
 #endif
    const MotionTestCounts motion = runMotionTests();

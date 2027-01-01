@@ -7,6 +7,7 @@
 #include "core/physics.h"
 #include "core/sway.h"
 #include "editor/editor.h"
+#include "editor/guide_marks.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
 
@@ -79,6 +80,7 @@ void SwayProperties::drawStart(Editor& editor, int bone)
    {
       editor.runCommand(swayCommand::add);
    }
+   guide_marks::item("sway:start");
    ImGui::Spacing();
 }
 
@@ -91,6 +93,7 @@ void SwayProperties::drawStrandsBelow(Editor& editor, int bone)
       return;
    }
    ui::hint("Swaying below this bone; pick one to tune or stop it:");
+   ImGui::BeginGroup();
    for (size_t i = 0; i < strands.size(); ++i)
    {
       const std::string label = std::string(ICON_FA_WIND "  ") + rig.bones[strands[i]].name;
@@ -101,6 +104,8 @@ void SwayProperties::drawStrandsBelow(Editor& editor, int bone)
       }
       ui::tooltip("Select this strand");
    }
+   ImGui::EndGroup();
+   guide_marks::item("sway:strands");
    ImGui::Spacing();
 }
 
@@ -110,6 +115,7 @@ void SwayProperties::drawStyles(Editor& editor, int bone)
    const PhysicsConstraintData& strand = rig.physicsConstraints[swayConstraintsFrom(rig, bone).front()];
    const int current = styleOf(strand);
    const std::vector<SwayStyle>& styles = swayStyles();
+   ImGui::BeginGroup();
    for (size_t i = 0; i < styles.size(); ++i)
    {
       placeNextButton(styles[i].label, i == 0);
@@ -119,6 +125,8 @@ void SwayProperties::drawStyles(Editor& editor, int bone)
       }
       ui::tooltip(styles[i].tip);
    }
+   ImGui::EndGroup();
+   guide_marks::item("sway:styles");
    ImGui::Spacing();
 }
 

@@ -6,6 +6,7 @@
 #include <IconsFontAwesome6.h>
 
 #include "editor/editor.h"
+#include "editor/guide_marks.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
 
@@ -59,11 +60,13 @@ void AnimationsPanel::drawHeader(Editor& editor)
    {
       editor.openCopyAnimations();
    }
+   guide_marks::item("animations:copy");
    ImGui::SameLine();
-   if (ui::iconButton(ICON_FA_CIRCLE_PLUS, "New cycle", "Ctrl+Shift+N"))
+   if (ui::iconButton(ICON_FA_CIRCLE_PLUS, "New animation", "Ctrl+Shift+N"))
    {
       editor.openNewCyclePopup();
    }
+   guide_marks::item("animations:new");
 }
 
 void AnimationsPanel::drawList(Editor& editor)
@@ -84,6 +87,7 @@ void AnimationsPanel::drawList(Editor& editor)
       drawRow(editor, i);
    }
    ImGui::EndChild();
+   guide_marks::item("animations:list");
    ImGui::PopStyleVar(2);
    ImGui::PopStyleColor();
    drawContextMenu(editor);

@@ -12,6 +12,7 @@
 #include "core/path_edits.h"
 #include "core/rig_building.h"
 #include "editor/editor.h"
+#include "editor/guide_marks.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
 
@@ -82,6 +83,7 @@ void RigPanel::drawActions(Editor& editor)
    {
       editor.chooseImagesToAdd();
    }
+   guide_marks::item("rig:add");
    ui::tooltip("PNG images of the parts, one image per part. You can also drop them, or a folder of them, onto the stage.");
    if (ImGui::Button(ICON_FA_FILM "  Add a picture sequence...", {ImGui::GetContentRegionAvail().x, 0}))
    {
@@ -105,6 +107,7 @@ void RigPanel::drawActions(Editor& editor)
       editor.toggleRigMode();
    }
    ui::tooltip("Back to animating", "R");
+   guide_marks::item("rig:leave");
 
    ImGui::Spacing();
 }
@@ -135,6 +138,7 @@ void RigPanel::drawPartList(Editor& editor)
       drawPartRow(editor, slot);
    }
    ImGui::EndChild();
+   guide_marks::item("rig:parts");
    ImGui::PopStyleVar();
    ImGui::PopStyleColor();
    ImGui::Spacing();
@@ -179,6 +183,7 @@ void RigPanel::drawSkeleton(Editor& editor)
       return;
    }
    const Rig& rig = editor.rig();
+   ImGui::BeginGroup();
    for (int bone = 0; bone < static_cast<int>(rig.bones.size()); ++bone)
    {
       if (rig.bones[bone].parent < 0)
@@ -186,6 +191,8 @@ void RigPanel::drawSkeleton(Editor& editor)
          drawBoneNode(editor, bone);
       }
    }
+   ImGui::EndGroup();
+   guide_marks::item("rig:skeleton");
    ImGui::Spacing();
 }
 
@@ -355,8 +362,10 @@ void RigPanel::drawParentChoice(Editor& editor, int bone)
    }
    ui::property("Hangs on", "The part or bone it moves with");
    ImGui::SetNextItemWidth(-1);
-   if (!ImGui::BeginCombo("##parent", rig.bones[parent].name.c_str()))
+   const bool isOpen = ImGui::BeginCombo("##parent", rig.bones[parent].name.c_str());
+   if (!isOpen)
    {
+      guide_marks::item("rig:hangs on");
       return;
    }
    for (int candidate = 0; candidate < static_cast<int>(rig.bones.size()); ++candidate)
@@ -382,7 +391,9 @@ void RigPanel::drawRootPosition(Editor& editor, int root)
    float position[2] = {static_cast<float>(current.x), static_cast<float>(current.y)};
    ui::property("Position", "Art pixels from the point the game places the character by; 0, 0 puts the root back on it");
    ImGui::SetNextItemWidth(-1);
-   if (ImGui::DragFloat2("##root position", position, 1.0f, 0, 0, "%.0f"))
+   const bool isMoved = ImGui::DragFloat2("##root position", position, 1.0f, 0, 0, "%.0f");
+   guide_marks::item("rig:position");
+   if (isMoved)
    {
       if (!_isRootHeld)
       {
@@ -413,6 +424,7 @@ void RigPanel::drawLimbSwitch(Editor& editor, int bone)
    {
       editor.runCommand("Hand or foot: set up IK for the selected part");
    }
+   guide_marks::item("rig:hand or foot");
    if (isLimbEnd)
    {
       ImGui::PopStyleColor(2);

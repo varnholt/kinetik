@@ -9,6 +9,7 @@
 #include "core/pose.h"
 #include "editor/editor.h"
 #include "editor/file_dialog.h"
+#include "editor/guide_marks.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
 #include "io/utf8_path.h"
@@ -491,6 +492,7 @@ void CopyAnimationsDialog::drawAnimations(Editor& editor)
       ImGui::PopID();
    }
    ImGui::EndChild();
+   guide_marks::item("copy:list");
 }
 
 void CopyAnimationsDialog::drawBones(Editor& editor)
@@ -573,7 +575,13 @@ void CopyAnimationsDialog::drawButtons(Editor& editor)
    }
    ImGui::SameLine();
    // Without ticked animations there is nothing to copy: the button stays away instead of looking dim.
-   if (!_result.animations.empty() && ui::primaryButton("Copy animations", {apply, 0}))
+   if (_result.animations.empty())
+   {
+      return;
+   }
+   const bool isApplied = ui::primaryButton("Copy animations", {apply, 0});
+   guide_marks::item("copy:apply");
+   if (isApplied)
    {
       this->apply(editor);
       close();

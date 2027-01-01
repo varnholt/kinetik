@@ -11,6 +11,7 @@
 
 #include "core/parallel.h"
 #include "editor/editor.h"
+#include "editor/guides.h"
 #include "editor/opengl.h"
 #include "editor/preview_panel.h"
 #include "io/utf8_path.h"
@@ -78,6 +79,19 @@ void applyStep(Editor& editor, const std::string& name, const std::string& value
       if (const auto it = std::ranges::find(examples, value, &Example::name); it != examples.end())
       {
          editor.openExample(*it);
+      }
+      return;
+   }
+   if (name == "guides")
+   {
+      editor.openGuides();
+      return;
+   }
+   if (name == "guide")
+   {
+      if (const guides::Guide* guide = guides::find(value))
+      {
+         editor.startGuide(*guide);
       }
       return;
    }

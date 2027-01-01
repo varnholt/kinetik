@@ -1,5 +1,6 @@
 #include "core/cycle_tools.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <type_traits>
@@ -8,6 +9,8 @@
 namespace
 {
 constexpr double epsilon = 1e-6;
+constexpr double fullTurn = 360.0;
+constexpr double quarterTurn = 90.0;
 
 bool differs(double a, double b)
 {
@@ -194,6 +197,23 @@ std::string replaceWord(const std::string& name, const std::string& from, const 
    const size_t at = name.find(from);
    return (at == std::string::npos) ? std::string() : name.substr(0, at) + to + name.substr(at + from.size());
 }
+
+// Seen from the side, the two arms and the two legs lie behind each other and take the same poses,
+// however far apart they rest. Left and right limbs, seen from the front, face each other instead.
+bool isLimbOfSideView(const std::string& name)
+{
+   return std::ranges::any_of(
+      std::array{"front", "back", "near", "far"}, [&](const char* word) { return !replaceWord(name, word, "x").empty(); }
+   );
+}
+
+// How much further `theirs` is turned at rest than `mine`. Nothing for bones that point opposite
+// ways: one of them was drawn from its other end, so their angles mean different things.
+double restingTurn(const BoneData& mine, const BoneData& theirs)
+{
+   const double turn = std::remainder(theirs.rotation - mine.rotation, fullTurn);
+   return (std::abs(turn) < quarterTurn) ? turn : 0.0;
+}
 }  // namespace
 
 void dropEmptyTimelines(Animation& animation)
@@ -299,9 +319,11 @@ void removeKeysAt(Animation& animation, int frame)
 
 std::string counterpartName(const std::string& name)
 {
-   static const std::array<std::pair<const char*, const char*>, 6> pairs{{
+   static const std::array<std::pair<const char*, const char*>, 8> pairs{{
       {"front", "back"},
       {"back", "front"},
+      {"near", "far"},
+      {"far", "near"},
       {"left", "right"},
       {"right", "left"},
       {"_l", "_r"},
@@ -337,6 +359,15 @@ Pose mirroredPose(const Rig& rig, const Pose& pose)
          mine.scale.x * scaleRatio(source.scale, theirs.scale).x, mine.scale.y * scaleRatio(source.scale, theirs.scale).y
       };
       result.bones[i].shear = mine.shear + (source.shear - theirs.shear);
+      if (isLimbOfSideView(mine.name))
+      {
+         result.bones[i].rotation += restingTurn(mine, theirs);
+         // A foot lands where the other one did, so both steps are equally long.
+         if (rig.isIkTarget(static_cast<int>(i)) && (mine.parent == theirs.parent))
+         {
+            result.bones[i].position.x = source.position.x;
+         }
+      }
    }
    for (size_t i = 0; i < rig.ikConstraints.size(); ++i)
    {

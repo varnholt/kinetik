@@ -1,7 +1,8 @@
 # Rig a character step by step
 
 In this tutorial you turn 15 loose pictures into a ninja you can pose. It takes one sitting, and
-the same steps work for your own drawings.
+the same steps work for your own drawings. Rather be shown than read? Press **F1** and pick
+**Rig my own character**.
 
 The pictures are in `examples/ninja/parts` next to Kinetik. Copy these 15 into a folder of their own:
 `head`, `scarf`, `torso`, and the `_front` and `_back` picture of `upperarm`, `forearm`, `hand`, `thigh`,
@@ -124,7 +125,7 @@ The dark rectangle is the size of an exported sprite. If the head sticks out, ti
 **Animation settings** and raise the second number of **Size**. In the picture, Size is 72 x 64
 and Origin 36, 62.
 
-Press **Ctrl+S** to save. Next: [Your first animation](first-animation.md).
+Press **Ctrl+S** to save. Next: [Make your character walk](walk.md).
 
 ## Coming from Spine?
 

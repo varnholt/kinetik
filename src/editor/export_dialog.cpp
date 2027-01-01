@@ -10,6 +10,7 @@
 
 #include "editor/editor.h"
 #include "editor/file_dialog.h"
+#include "editor/guide_marks.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
 #include "exporters/export_all.h"
@@ -242,7 +243,11 @@ void ExportDialog::drawPresets(ExportSettings& e)
       segments.push_back(preset.segment);
    }
    int selected = matchingPreset(e);
-   if (ui::segmented("presets", &selected, segments))
+   ImGui::BeginGroup();
+   const bool isPicked = ui::segmented("presets", &selected, segments);
+   ImGui::EndGroup();
+   guide_marks::item("export:presets");
+   if (isPicked)
    {
       for (const auto& exporter : exporters())
       {
@@ -536,8 +541,9 @@ void ExportDialog::drawButtons(Editor& editor)
    }
    const std::set<std::string> chosen = chosenAnimations(editor);
    ImGui::BeginDisabled(chosen.empty());
-   if (ui::primaryButton(ICON_FA_FILE_EXPORT "  Export", {width, 0}) ||
-       (!chosen.empty() && ImGui::IsKeyPressed(ImGuiKey_Enter) && !ImGui::GetIO().WantTextInput))
+   const bool isExportClicked = ui::primaryButton(ICON_FA_FILE_EXPORT "  Export", {width, 0});
+   guide_marks::item("export:start");
+   if (isExportClicked || (!chosen.empty() && ImGui::IsKeyPressed(ImGuiKey_Enter) && !ImGui::GetIO().WantTextInput))
    {
       editor.exportOnly(chosen);
    }
