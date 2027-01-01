@@ -6,6 +6,7 @@
 #include "core/mesh_binding.h"
 #include "io/file_bytes.h"
 #include "io/file_kinds.h"
+#include "io/json_member.h"
 #include "io/spine_43.h"
 #include "io/spine_binary.h"
 
@@ -32,11 +33,12 @@ SpineLoadResult loadSpineBinary(const std::filesystem::path& path, const std::ma
 bool saveSpineBinary(const SpineDocument& document, const std::filesystem::path& path, std::string& error)
 {
    SpineDocument written = document;
-   OrderedJson& version = written.original["skeleton"]["spine"];
-   if (version.is_string() && keepsConstraintsInOneList(version.get<std::string>()))
+   // A character made in Kinetik has no file it came from, and so no version.
+   const bool hasFile = written.original.is_object();
+   if (hasFile && keepsConstraintsInOneList(memberOrEmptyObject(written.original, "skeleton").value("spine", "")))
    {
       // Kinetik writes binary skeletons of Spine 4.2 only; what that cannot hold must not vanish.
-      version = binarySpineVersion;
+      written.original["skeleton"]["spine"] = binarySpineVersion;
       OrderedJson reduced = toSpineJson(written);
       if (unlinkMeshesOfOtherSlots(written.rig) || !withoutNewerFeatures(reduced).empty())
       {
