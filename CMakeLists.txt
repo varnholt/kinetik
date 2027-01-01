@@ -62,6 +62,13 @@ FetchContent_Declare(
     GIT_REPOSITORY https://github.com/charlietangora/gif-h.git
     GIT_TAG master
     GIT_SHALLOW TRUE)
+# Reading and playing the sounds of events (public domain or MIT-0), one header; OGG files go
+# through stb_vorbis of stb.
+FetchContent_Declare(
+    miniaudio
+    URL https://raw.githubusercontent.com/mackron/miniaudio/0.11.26/miniaudio.h
+    URL_HASH SHA256=6b376c7fbb1352ba1e0e432ab66069b335ea9405e45cb6c30b97ef0f3c9c3e0e
+    DOWNLOAD_NO_EXTRACT TRUE)
 
 # Editor fonts: Inter (SIL OFL 1.1) for text, Font Awesome 6 Free Solid (SIL OFL 1.1) for icons,
 # IconFontCppHeaders (zlib) for the icon code point names. The font files are embedded into the
@@ -92,7 +99,7 @@ set(JSON_BuildTests
     OFF
     CACHE BOOL "" FORCE)
 
-FetchContent_MakeAvailable(nlohmann_json tinyik stb gifh)
+FetchContent_MakeAvailable(nlohmann_json tinyik stb gifh miniaudio)
 
 # On Windows, programs get their arguments and turn file paths into text in the system's code page,
 # which has no letters of other scripts. This runs a program in UTF-8 instead, so files named in any
@@ -183,6 +190,8 @@ add_library(
     src/core/slot_values.h
     src/core/smooth_frames.cpp
     src/core/smooth_frames.h
+    src/core/sound.cpp
+    src/core/sound.h
     src/core/stale_frames.cpp
     src/core/stale_frames.h
     src/core/sway.cpp
@@ -251,6 +260,8 @@ add_library(
     src/io/project_settings.h
     src/io/psd_reader.cpp
     src/io/psd_reader.h
+    src/io/sound_file.cpp
+    src/io/sound_file.h
     src/io/spine_43.cpp
     src/io/spine_43.h
     src/io/spine_binary.cpp
@@ -276,6 +287,7 @@ add_library(
     src/pixel/shrinker.h)
 target_include_directories(kinetik_core PUBLIC src ${tinyik_SOURCE_DIR}/include ${stb_SOURCE_DIR}
                                                ${gifh_SOURCE_DIR})
+target_include_directories(kinetik_core SYSTEM PRIVATE ${miniaudio_SOURCE_DIR})
 target_link_libraries(kinetik_core PUBLIC nlohmann_json::nlohmann_json)
 # the version shown in the editor comes from project(VERSION) above, so a release changes one line
 target_compile_definitions(kinetik_core PUBLIC KINETIK_VERSION="${PROJECT_VERSION}")
@@ -597,6 +609,10 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/slot_properties.h
         src/editor/snapshot.cpp
         src/editor/snapshot.h
+        src/editor/sound_commands.cpp
+        src/editor/sound_controls.cpp
+        src/editor/sound_controls.h
+        src/editor/sound_output.h
         src/editor/start_screen.cpp
         src/editor/unsaved_changes.cpp
         src/editor/status_bar.cpp
@@ -628,6 +644,14 @@ if(KINETIK_BUILD_EDITOR)
     target_include_directories(kinetik_editor PRIVATE ${PORTABLE_FILE_DIALOGS_DIR})
     target_link_libraries(kinetik_editor PUBLIC kinetik_core kinetik_link kinetik_motion
                                                 kinetik_plugins imgui_lib)
+    # Sounds of events play on the desktop; a browser page stays silent.
+    if(KINETIK_IS_DESKTOP)
+        target_sources(kinetik_editor PRIVATE src/editor/sound_output_device.cpp)
+        target_include_directories(kinetik_editor SYSTEM PRIVATE ${miniaudio_SOURCE_DIR})
+        target_link_libraries(kinetik_editor PRIVATE ${CMAKE_DL_LIBS})
+    else()
+        target_sources(kinetik_editor PRIVATE src/editor/sound_output_unavailable.cpp)
+    endif()
     if(KINETIK_IS_DESKTOP)
         # a build run from the source tree finds the examples there
         target_compile_definitions(kinetik_editor
@@ -739,6 +763,7 @@ if(KINETIK_BUILD_TESTS)
         tests/test_sequences.cpp
         tests/test_slot_keys.cpp
         tests/test_smooth_output.cpp
+        tests/test_sounds.cpp
         tests/test_spine_binary.cpp
         tests/test_transform_constraints.cpp)
     target_link_libraries(kinetik_tests PRIVATE kinetik_core kinetik_link kinetik_motion

@@ -17,14 +17,17 @@ Start from what you have:
 
 ![Rig mode: the torso picked, its joint and the parts list](media/rig-mode.png)
 
-Press **R** (or the **Rig** button) to build or fix the character.
+Press **R** (or the **Rig** button) to build or fix the character. New to this?
+[Rig a character step by step](rig-a-character.md) goes through it with the ninja's pictures.
 
 - **Drag a part's round dot** to the joint it turns around, the end of its bone to where the next
   part starts.
 - **Drop a loose part onto the part it hangs from**, or pick it under **Hangs on**.
 - **Right-click a part or bone** for its commands: rename it, make it a hand or foot, move it
   forward or back, make it bend, let a tail follow a path, delete it.
-- **N** draws extra bones. **Page Up** / **Page Down** move a part in front of or behind others.
+- **Drag the root's cross** to move the root bone, or type its **Position** in the Rig tab. The
+  character stays where it is.
+- **N** draws extra bones; one started at the end of the picked bone continues it. **Page Up** / **Page Down** move a part in front of or behind others.
 - **H** marks a hand or foot. It gets IK: drag it and the arm or leg follows.
 
   ![The ninja: hands and a foot dragged, the arms and the leg follow](media/clips/ik.gif)

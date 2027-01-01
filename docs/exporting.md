@@ -32,6 +32,8 @@ then **Export**. The settings are saved with the project.
 
 Videos need [FFmpeg](https://ffmpeg.org). The Windows and Linux downloads include it; on macOS, install it. Without it videos come out as animated PNGs.
 
+MP4 and WebM videos contain the [sounds of events](part-keys.md#sounds).
+
 Each video plays its animation once. To get a longer clip, such as 10 seconds of a walk cycle, set
 **Video length** below the formats: the animation loops until the video is that long, rounded up
 to a whole frame. An animation longer than the length still plays once in full. An

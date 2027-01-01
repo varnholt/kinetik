@@ -29,6 +29,7 @@ struct SpineDocument
    Rig rig;
    std::vector<Animation> animations;
    std::filesystem::path imagesFolder;  // absolute
+   std::filesystem::path soundsFolder;  // absolute; the sounds of events are in it
    double skeletonFps = 30;
    OrderedJson original;
 };

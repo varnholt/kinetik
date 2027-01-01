@@ -77,6 +77,7 @@ and it opens Spine JSON files too. Spine binary skeletons (`.skel`) open and sav
 ## Start here
 
 - [Your first animation](docs/first-animation.md): a jump in five steps
+- [Rig a character step by step](docs/rig-a-character.md): from loose pictures to the first pose
 - [Your own character](docs/your-character.md): Rig mode, layered files, auto-rig
 - [Editing keys in the timeline](docs/dopesheet.md)
 - [Shaping motion with curves](docs/curves.md): ease, overshoot and hold between keys
@@ -87,7 +88,7 @@ and it opens Spine JSON files too. Spine binary skeletons (`.skel`) open and sav
 - [Copy animations from another character](docs/copy-animations.md)
 - [Mix preview](docs/mix-preview.md): crossfades and layered animations, as a game plays them
 - [Skins](docs/skins.md): outfits and variants
-- [Colour, draw order, events, hitboxes, masks and picture sequences](docs/part-keys.md)
+- [Colour, draw order, events, sounds, hitboxes, masks and picture sequences](docs/part-keys.md)
 - [Meshes](docs/meshes.md): parts that bend
 - [Paths](docs/paths.md): tails and ropes that follow a curve
 - [Follow-through](docs/follow-through.md): hair and cloth that sway by themselves
@@ -156,6 +157,7 @@ Rig format, project file, pixel conversion and scripting details: [technical not
   [gif-h](https://github.com/charlietangora/gif-h), [tinyik](https://github.com/varnholt/tinyik),
   [Lua](https://www.lua.org/) and, for the file dialogs on macOS and Linux,
   [portable-file-dialogs](https://github.com/samhocevar/portable-file-dialogs).
+- The sounds of events: [miniaudio](https://miniaud.io/) (public domain or MIT-0) and stb_vorbis, part of stb.
 - Motion from video: [RTMPose](https://github.com/open-mmlab/mmpose/tree/main/projects/rtmpose)
   by OpenMMLab (Apache 2.0), run by [ONNX Runtime](https://onnxruntime.ai/) (MIT).
 - The Windows and Linux downloads include [FFmpeg](https://ffmpeg.org/) 9.1 (LGPL v2.1 or later),
