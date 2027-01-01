@@ -184,6 +184,7 @@ add_library(
     src/core/sway.h
     src/core/thread_count.cpp
     src/core/thread_count.h
+    src/core/slider.cpp
     src/core/transform_constraint.cpp
     src/core/transform_constraint.h
     src/core/transform_constraint_edits.cpp
