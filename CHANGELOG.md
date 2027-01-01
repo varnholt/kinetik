@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- New tutorial: [Rig a character step by step](docs/rig-a-character.md), from the ninja's loose pictures to her first pose, with a list of what Spine's tutorials call the same things.
+- The root bone can be moved in Rig mode. Drag its cross, use the arrow keys, or type its **Position** in the Rig tab; the character stays where it is. The root could be picked before, but nothing moved it.
+- A bone drawn from the end of the picked bone continues it, also where a picture lies over that spot. It used to hang on the picture's own bone, so a chain drawn along a scarf or tail did not hold together.
 - **Masks** can be made in Kinetik. **Properties > Masks > Add mask** puts an outline on the selected bone: of the parts it cuts, only what is inside shows. Drag its corners on the stage, choose the first and last part it cuts, rename it, delete it, and show or hide it per frame. Masks used to come from Spine files only. AI agents have `add_mask`, `set_mask` and `delete_mask`.
 - **Picture sequences** can be made in Kinetik. **Add a picture sequence...** in Rig mode turns numbered PNG images into one part that plays them, and **Play ... as one** in **Properties > Attachments** does it with a part that already switches between numbered pictures; its animations look the same afterwards. Without an animation open, **plays** sets how the images play in every animation at once. AI agents have `make_sequence`.
 - A mask without an end part keeps cutting everything in front of it when the character is saved as a Spine binary skeleton (`.skel`). It used to end at the first part.
