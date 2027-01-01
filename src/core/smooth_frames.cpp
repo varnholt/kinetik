@@ -78,6 +78,38 @@ SmoothFraming frameAnimations(const Project& project, const std::vector<const An
    return framing;
 }
 
+CellLayout cellAroundSetupPose(const Project& project)
+{
+   Animation still;
+   still.frameCount = 1;
+   still.loopMode = LoopMode::Once;
+   const SmoothFraming framing = frameAnimation(project, still, defaultSkin, 1.0);
+   const double scale = project.settings.pixel.scale;
+   // How far the character reaches from the cell's origin, in sprite pixels.
+   const double left = framing.view.tx / scale;
+   const double up = framing.view.ty / scale;
+   const double right = (framing.width / scale) - left;
+   const double down = (framing.height / scale) - up;
+   const CellLayout usual;
+   const double usualRight = usual.width - usual.origin.x;
+   const double usualDown = usual.height - usual.origin.y;
+   // Feet on the cell's lower edge are fine: the framing's border reaches just past it.
+   constexpr double tolerance = 1.0;
+   const bool isInside = (left <= usual.origin.x + tolerance) && (up <= usual.origin.y + tolerance) && (right <= usualRight + tolerance) &&
+                         (down <= usualDown + tolerance);
+   if (isInside)
+   {
+      return usual;
+   }
+   constexpr double roomShare = 0.25;  // of the character's longer side, on every side
+   const double room = std::max(framing.width, framing.height) / scale * roomShare;
+   CellLayout cell;
+   cell.origin = {std::max(usual.origin.x, std::ceil(left + room)), std::max(usual.origin.y, std::ceil(up + room))};
+   cell.width = static_cast<int>(cell.origin.x + std::max(usualRight, std::ceil(right + room)));
+   cell.height = static_cast<int>(cell.origin.y + std::max(usualDown, std::ceil(down + room)));
+   return cell;
+}
+
 SmoothFraming scaledFraming(const SmoothFraming& framing, double factor)
 {
    Affine scale;

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.1
+
+- A new character is no longer cut off when you leave Rig mode. The sprite cell, which is all the stage shows outside Rig mode, now grows around the character, with room to pose. Before, the rigging guide ended with only the ninja's legs in view. A cell you chose yourself stays, and so does the cell of a character that already has animations.
+
 ## 1.6.0
 
 - **Show me how** (F1, the question mark in the toolbar, or the start screen) leads through the things people want to do: make a first animation, rig a character, move a joint or the root bone, make it walk, make hair or cloth sway, and get it into a game. It works on your own character. Each step says what to do, outlines the button for it and goes on by itself when it is done. No pictures at hand? The rigging guide brings the ninja's. The guides are in the command palette too, so an AI agent can start one for you.
