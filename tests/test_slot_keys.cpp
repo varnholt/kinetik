@@ -429,7 +429,7 @@ void testHitboxes(const Check& check)
    check((rig.slots.size() == 2) && (rig.slots[slot].name == "fist_hitbox"), "a hitbox gets a slot of its own");
    check(project.poses[0].pose.attachments.size() == 2, "saved poses learn about the new slot");
    const Pose pose = setupPose(rig);
-   const std::vector<PlacedHitbox> shown = visibleHitboxes(rig, pose, solveWorld(rig, pose));
+   const std::vector<PlacedOutline> shown = visibleHitboxes(rig, pose, solveWorld(rig, pose));
    check((shown.size() == 1) && near(shown[0].points[1].x, 20) && near(shown[0].points[2].y, 10), "a new hitbox outlines the bone's image");
 
    const Animation& animation = project.spine.animations[0];

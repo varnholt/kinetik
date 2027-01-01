@@ -8,6 +8,7 @@
 #include <IconsFontAwesome6.h>
 
 #include "core/bone_transform.h"
+#include "core/sequence_building.h"
 #include "core/slot_edits.h"
 #include "editor/editor.h"
 #include "editor/theme.h"
@@ -68,6 +69,7 @@ void PropertiesPanel::draw(Editor& editor)
    _slots.drawColors(editor);
    drawAttachments(editor);
    _slots.drawHitboxes(editor);
+   _slots.drawMasks(editor);
    _slots.drawDrawOrder(editor);
    drawIk(editor);
    ImGui::End();
@@ -208,6 +210,11 @@ void PropertiesPanel::drawAttachments(Editor& editor)
             ImGui::EndCombo();
          }
          drawSequence(editor, s);
+         if (drawMakeSequence(editor, s))
+         {
+            ImGui::PopID();
+            break;  // the pictures listed are gone
+         }
          ImGui::PopID();
       }
       ui::endProperties();
@@ -237,20 +244,32 @@ void PropertiesPanel::drawSequence(Editor& editor, int slot)
       key.index = number - 1;
       editor.setSequenceKey(slot, key);
    }
-   if (!isAnimating)
+   // Without an animation, how the images play is set for all of them at once.
+   const std::optional<SequenceKey> start = isAnimating ? std::nullopt : editor.sequenceStart(slot);
+   if (!isAnimating && editor.project().spine.animations.empty())
    {
       return;
    }
+   if (!isAnimating)
+   {
+      key = start.value_or(SequenceKey{SequenceMode::Hold, key.index, 1});
+   }
+   const auto setKey = [&] { isAnimating ? editor.setSequenceKey(slot, key) : editor.setSequenceStart(slot, key); };
    static constexpr std::array<const char*, sequenceModes.size()> modeLabels{
       "Hold", "Play once", "Loop", "Ping-pong", "Play once backwards", "Loop backwards", "Ping-pong backwards"
    };
-   ui::property("plays", "How the images go on from this key: hold the image, or play through them");
+   ui::property(
+      "plays",
+      isAnimating ? "How the images go on from this key: hold the image, or play through them"
+                  : "How the images play in every animation, from its first frame on. Open an animation to change it there only"
+   );
    int mode = static_cast<int>(key.mode);
    ImGui::SetNextItemWidth(-FLT_MIN);
    if (ImGui::Combo("##sequenceMode", &mode, modeLabels.data(), static_cast<int>(modeLabels.size())))
    {
       key.mode = sequenceModes[static_cast<size_t>(mode)];
-      editor.setSequenceKey(slot, key);
+      key.index = (isAnimating || (key.mode == SequenceMode::Hold)) ? key.index : 0;  // play from the first image on
+      setKey();
    }
    if (key.mode == SequenceMode::Hold)
    {
@@ -262,8 +281,25 @@ void PropertiesPanel::drawSequence(Editor& editor, int slot)
    if (ImGui::InputFloat("##sequenceDelay", &delay, 0.5f, 1.0f, "%.1f", ImGuiInputTextFlags_EnterReturnsTrue))
    {
       key.delay = std::max(0.1f, delay);
-      editor.setSequenceKey(slot, key);
+      setKey();
    }
+}
+
+// Numbered pictures (flame_01, flame_02, ...) can play as one. True when they were made one.
+bool PropertiesPanel::drawMakeSequence(Editor& editor, int slot)
+{
+   const std::vector<std::string> pictures = numberedPictures(editor.rig(), slot);
+   if (pictures.empty())
+   {
+      return false;
+   }
+   ui::property("sequence", "Numbered pictures can play one after the other as one picture");
+   const std::string label = ICON_FA_FILM "  Play " + std::to_string(pictures.size()) + " as one";
+   const bool isMade = ImGui::Button(label.c_str(), {-FLT_MIN, 0}) && editor.makeSequence(slot, pictures);
+   ui::tooltip(
+      (pictures.front() + " to " + pictures.back() + " become one picture that plays them. Keys that switch between them stay.").c_str()
+   );
+   return isMade;
 }
 
 bool PropertiesPanel::sliderOnRelease(const char* id, double& value, float min, float max, const char* format)

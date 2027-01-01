@@ -64,6 +64,7 @@ private:
    void addAnimationTools();
    void addKeyTools();
    void addRigTools();
+   void addMaskTools();  // and sequence pictures
    void addCommandTools();
    void addLookTools();
    void addMotionTools();

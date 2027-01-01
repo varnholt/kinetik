@@ -8,6 +8,7 @@
 #include "core/rasterizer.h"
 #include "editor/deform_overlay.h"
 #include "editor/hitbox_overlay.h"
+#include "editor/mask_overlay.h"
 #include "editor/motion_path_overlay.h"
 #include "editor/panel.h"
 #include "editor/path_overlay.h"
@@ -114,6 +115,7 @@ private:
    Drag _drag;
    int _hoverBone = -1;
    HitboxOverlay _hitboxes;
+   MaskOverlay _masks;
    DeformOverlay _deforms;
    MotionPathOverlay _motionPath;
    PathOverlay _paths;

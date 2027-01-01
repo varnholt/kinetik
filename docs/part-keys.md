@@ -1,4 +1,4 @@
-# Colour, draw order, events and hitboxes
+# Colour, draw order, events, hitboxes, masks and picture sequences
 
 ![A hurt frame: the parts keyed with a red tint](media/part-keys.png)
 
@@ -48,3 +48,35 @@ Select a bone while animating; its part's settings are in **Properties**.
 - **Shift+H** shows or hides them.
 
 Events and hitboxes go into Spine JSON and, per frame, into the sheet JSON exports.
+
+## Masks
+
+A mask is an outline on a bone: of the parts it cuts, only what is inside shows. Use it for light
+that stays on a blade, eyes behind a visor or a body rising out of the ground.
+
+- **Add mask** under **Masks** in Properties puts one around the selected bone's picture. It cuts
+  that picture only, until you choose other parts.
+- Drag its corners on the stage, while animating or in Rig mode. Double-click an edge for one more
+  corner, right-click a corner to remove it.
+- **Cuts from** and **up to** choose the parts it cuts, in the draw order from back to front.
+- The eye shows or hides the mask on this frame (keyed while animating). Hidden, it cuts nothing.
+- Type in its name to rename it. The command **Toggle masks** hides the outlines; masks still cut.
+
+Only one mask cuts at a time, as in Spine's runtimes: one that starts while another still cuts is
+ignored. Masks are saved as Spine's clipping attachments.
+
+## Picture sequences
+
+A sequence is one picture that plays numbered images: a flame, a blink, a spinning star.
+
+- From files: in Rig mode, **Add a picture sequence...** and choose the numbered PNG images, such
+  as `flame_01.png` and `flame_02.png`. They become one part.
+- From a part that already switches between numbered pictures: select it, then **Play ... as one**
+  under **Attachments** in Properties. Its animations look the same afterwards. Pictures of
+  different sizes get copies of one size.
+- **image** chooses the image shown without animation, or on this frame while animating.
+- **plays** chooses how the images go on: hold, once, loop, ping-pong, or backwards. Without an
+  animation open (in Rig mode) it sets this for every animation at once.
+
+Parts that bend have to be made rigid first, and a picture that a skin replaces cannot join a
+sequence.

@@ -3,6 +3,11 @@
 ## Unreleased
 
 - Events can have a **sound**. In the event's popup, **Choose a sound** takes a WAV, OGG or MP3 file, with a volume and a balance for each frame. The sound plays during playback and when you move onto the event's frame, its waveform shows in the timeline, and MP4 and WebM exports contain it. A mute button and a volume sit in the timeline's corner. Sounds are kept in a folder next to the character, move along with **Save As**, and are written next to the Spine export for the game. AI agents use `set_event_sound`. The browser page shows sounds but does not play them.
+- **Masks** can be made in Kinetik. **Properties > Masks > Add mask** puts an outline on the selected bone: of the parts it cuts, only what is inside shows. Drag its corners on the stage, choose the first and last part it cuts, rename it, delete it, and show or hide it per frame. Masks used to come from Spine files only. AI agents have `add_mask`, `set_mask` and `delete_mask`.
+- **Picture sequences** can be made in Kinetik. **Add a picture sequence...** in Rig mode turns numbered PNG images into one part that plays them, and **Play ... as one** in **Properties > Attachments** does it with a part that already switches between numbered pictures; its animations look the same afterwards. Without an animation open, **plays** sets how the images play in every animation at once. AI agents have `make_sequence`.
+- A mask without an end part keeps cutting everything in front of it when the character is saved as a Spine binary skeleton (`.skel`). It used to end at the first part.
+- Deleting the last part a mask cuts ends the mask at the part before. It used to cut everything in front of it from then on.
+- Moving a joint in Rig mode leaves masks on that bone in place, as it does with pictures.
 
 ## 1.4.1
 

@@ -497,10 +497,12 @@ void ViewportPanel::drawOverlays(Editor& editor, ImDrawList* draw)
    {
       _rigStage.draw(editor, stageView(), draw);
       _paths.draw(editor, draw, stageMapping());
+      _masks.draw(editor, draw, stageMapping());
       return;
    }
    _paths.draw(editor, draw, stageMapping());
    _hitboxes.draw(editor, draw, stageMapping());
+   _masks.draw(editor, draw, stageMapping());
    editor.actOutPanel().drawStageOverlay(draw, stageMapping());
    if (editor.view.showBones)
    {
@@ -594,7 +596,10 @@ void ViewportPanel::handleMouse(Editor& editor)
       !editor.isRigMode() && (_drag.kind == DragKind::None) &&
       (_motionPath.handleMouse(editor, stageMapping(), _canvasHovered) || _deforms.handleMouse(editor, stageMapping(), _canvasHovered) ||
        _hitboxes.handleMouse(editor, stageMapping(), _canvasHovered));
-   if (isOverlayGrab)
+   // Masks are part of the rig: Rig mode drags their corners too, unless another tool is in hand.
+   const bool isMaskGrab = (_drag.kind == DragKind::None) && (!editor.isRigMode() || (editor.rigTool == RigTool::Arrange)) &&
+                           !isOverlayGrab && _masks.handleMouse(editor, stageMapping(), _canvasHovered);
+   if (isOverlayGrab || isMaskGrab)
    {
       _hoverBone = -1;
       return;

@@ -2510,7 +2510,9 @@ private:
          {
             writeFlags(isWeighted ? bit4 : 0);
             const std::optional<std::string> end = textOf(attachment, "end");
-            out.varint(end ? _slots.at(*end, "slot") : 0);
+            // The binary format has no "no end": the front slot of the setup order comes closest.
+            const uint32_t frontSlot = static_cast<uint32_t>(std::max<size_t>(_slots.size(), 1) - 1);
+            out.varint(end ? _slots.at(*end, "slot") : frontSlot);
             writeVertices(out, vertices, vertexCount, isWeighted, key);
             out.int32(colorOr(attachment, "color", defaultClippingColor));
             break;
