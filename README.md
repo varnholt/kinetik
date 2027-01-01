@@ -87,7 +87,7 @@ and it opens Spine JSON files too. Spine binary skeletons (`.skel`) open and sav
 - [Copy animations from another character](docs/copy-animations.md)
 - [Mix preview](docs/mix-preview.md): crossfades and layered animations, as a game plays them
 - [Skins](docs/skins.md): outfits and variants
-- [Colour, draw order, events and hitboxes](docs/part-keys.md)
+- [Colour, draw order, events, hitboxes, masks and picture sequences](docs/part-keys.md)
 - [Meshes](docs/meshes.md): parts that bend
 - [Paths](docs/paths.md): tails and ropes that follow a curve
 - [Follow-through](docs/follow-through.md): hair and cloth that sway by themselves

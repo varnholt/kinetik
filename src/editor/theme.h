@@ -64,6 +64,8 @@ struct Palette
    ImVec4 pathHandle;
    ImVec4 hitbox;
    ImVec4 hitboxCorner;
+   ImVec4 mask;
+   ImVec4 maskCorner;
    ImVec4 deformPoint;
    ImVec4 deformPushed;
    ImVec4 motionEarlier;  // motion path before the current frame

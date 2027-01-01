@@ -138,6 +138,8 @@ Palette darkColors()
    p.pathHandle = {1.0f, 0.784f, 0.588f, 0.78f};
    p.hitbox = {0.376f, 0.941f, 0.0f, 0.78f};
    p.hitboxCorner = {0.863f, 1.0f, 0.784f, 1.0f};
+   p.mask = {0.949f, 0.392f, 0.706f, 0.95f};
+   p.maskCorner = {1.0f, 0.863f, 0.933f, 1.0f};
    p.deformPoint = {1.0f, 0.784f, 0.314f, 0.9f};
    p.deformPushed = {1.0f, 0.471f, 0.157f, 1.0f};
    p.motionEarlier = {1.0f, 0.62f, 0.32f, 1.0f};
@@ -187,6 +189,8 @@ Palette lightColors()
    p.pathHandle = {0.749f, 0.420f, 0.149f, 0.85f};
    p.hitbox = {0.220f, 0.600f, 0.0f, 0.85f};
    p.hitboxCorner = {0.118f, 0.380f, 0.0f, 1.0f};
+   p.mask = {0.784f, 0.118f, 0.471f, 0.95f};
+   p.maskCorner = {1.0f, 0.863f, 0.933f, 1.0f};
    p.deformPoint = {0.871f, 0.537f, 0.0f, 0.95f};
    p.deformPushed = {0.871f, 0.290f, 0.0f, 1.0f};
    p.motionEarlier = {0.890f, 0.400f, 0.102f, 1.0f};

@@ -65,7 +65,7 @@ void forEachMesh(Rig& rig, Visit&& visit)
 void renumberMeshBones(Rig& rig, const std::vector<int>& newIndex);
 
 // The setup transform of `bone` changes so that a point on it at p will be at `keepInPlace` * p
-// in the bone's new space; mesh points on it stay where they are.
+// in the bone's new space; points of meshes and masks on it stay where they are.
 void keepMeshPointsInPlace(Rig& rig, int bone, const Affine& keepInPlace);
 
 // The mesh part `link` (of a part in `slot`) shares, or null when there is none.
