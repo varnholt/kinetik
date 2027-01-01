@@ -10,6 +10,7 @@ then **Export**. The settings are saved with the project.
 | **Game runtime** | Spine JSON and a packed texture atlas: any Spine runtime loads them as they are |
 | **Video** | a smooth MP4 or WebM of each animation |
 | **PNG frames** | smooth, full-size PNG frames of each animation, for video editors and engines |
+| **Web page** | one HTML file that plays the character in any browser ([more](#web-page)) |
 | **Pixel art sheet** | sprite sheets, Aseprite JSON and GIFs: see [Pixel art](pixel-art.md) |
 
 - A new character starts with **PNG frames**.
@@ -42,6 +43,35 @@ far left the slider reads **Play once**.
 
 ![Six PNG frames of the dragon's bite, as the export writes them](media/export-frames.png)
 
+## Web page
+
+**Web page** writes `<name>.html`: one file that plays the character in any browser. Open it with a
+double click, send it to someone, or upload it to your web site or to itch.io. It needs no server and
+loads nothing from the internet.
+
+- Buttons pick the animation and the skin. The slider moves through the animation; **1x** changes the
+  speed, and the last button switches between a light and a dark background.
+- Drag to move the character, zoom with the mouse wheel or two fingers. **Fit** shows all of it again.
+- The page holds the ticked animations and every skin. It opens with the skin you exported.
+- A play-once animation starts over after a short rest on its last frame.
+
+Every frame is the one Kinetik draws, with IK, meshes, masks and sway; between two frames the page
+moves the parts smoothly. The examples give pages of about 1 MB (ninja), 4 MB (storm mage) and 8 MB
+(dragon, two skins). Most of that is the pictures, so smaller part images make a smaller page.
+
+Words after a `#` in the address choose what it shows, for example in a page of your own:
+
+    <iframe src="ninja.html#animation=walk&controls=0&background=203040"></iframe>
+
+| Option | Meaning |
+|---|---|
+| `animation=walk` | the animation it starts with |
+| `skin=phase2` | the skin it starts with |
+| `frame=12` | stops on this frame |
+| `speed=0.5` | playing speed |
+| `background=dark` | `dark`, `light` or a colour such as `203040` |
+| `controls=0` | the character only, without the buttons |
+
 ## Command line
 
 The same exports from build scripts, without opening the editor:
@@ -52,7 +82,7 @@ The same exports from build scripts, without opening the editor:
     kinetik_cli retarget <from project> <to project> [animation ...]
 
 - `export` writes what the project's export settings ask for, or the formats `--format` names:
-  `engine`, `aseprite`, `gif`, `frames`, `large`, `spine`, `sequence`, `video`.
+  `engine`, `aseprite`, `gif`, `frames`, `large`, `spine`, `sequence`, `video`, `web`.
 - `frame` renders one frame, sprite size and optionally large.
 - `mix` saves the [mix preview's](mix-preview.md) mixes as GIFs, all of them or the ones named.
 - `retarget` [copies animations](copy-animations.md) from one character to another.

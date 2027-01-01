@@ -57,6 +57,7 @@ struct ExportSettings
    std::string spineVersion = "4.2";  // the Spine runtime the game loads them with: "4.2" or "4.1"
    bool pngSequences = false;         // smooth PNG frames
    bool videos = false;               // smooth video
+   bool webPage = false;              // one HTML file that plays the character
    bool everySkin = false;            // every skin, each but the default one in a folder of its own
    int gifScale = 4;
    Rgba gifBackground{40, 40, 52, 255};

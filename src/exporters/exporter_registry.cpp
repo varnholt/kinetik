@@ -6,6 +6,7 @@
 #include "exporters/sheet_exporters.h"
 #include "exporters/smooth_exporters.h"
 #include "exporters/spine_runtime_exporter.h"
+#include "exporters/web_page_exporter.h"
 
 namespace
 {
@@ -20,6 +21,7 @@ std::vector<std::unique_ptr<Exporter>> builtInExporters()
    list.push_back(std::make_unique<SpineRuntimeExporter>());
    list.push_back(std::make_unique<PngSequenceExporter>());
    list.push_back(std::make_unique<VideoExporter>());
+   list.push_back(std::make_unique<WebPageExporter>());
    return list;
 }
 

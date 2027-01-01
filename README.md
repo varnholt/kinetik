@@ -71,6 +71,7 @@ and it opens Spine JSON files too. Spine binary skeletons (`.skel`) open and sav
 
 - **Smooth art**: Spine JSON with a packed texture atlas, full-size PNG sequences, MP4 or WebM
   videos
+- **Web page**: one HTML file that plays the character in any browser ([more](docs/exporting.md#web-page))
 - **Pixel art**: sprite sheets, Aseprite JSON and GIFs, drawn from your animation ([more](docs/pixel-art.md))
 - Events and hitboxes on every frame, for the game
 
