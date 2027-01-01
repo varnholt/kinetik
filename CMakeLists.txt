@@ -464,9 +464,9 @@ if(KINETIK_BUILD_EDITOR)
         src/agent/agent_arguments.h
         src/agent/agent_key_tools.cpp
         src/agent/agent_look_tools.cpp
+        src/agent/agent_mask_tools.cpp
         src/agent/agent_motion_tools.cpp
         src/agent/agent_rig_tools.cpp
-        src/agent/agent_mask_tools.cpp
         src/agent/agent_tools.cpp
         src/agent/agent_tools.h
         src/editor/act_out_panel.cpp
@@ -519,11 +519,6 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/history.h
         src/editor/hitbox_overlay.cpp
         src/editor/hitbox_overlay.h
-        src/editor/mask_commands.cpp
-        src/editor/mask_overlay.cpp
-        src/editor/mask_overlay.h
-        src/editor/outline_overlay.cpp
-        src/editor/outline_overlay.h
         src/editor/ik_bend_button.cpp
         src/editor/ik_bend_button.h
         src/editor/import_commands.cpp
@@ -538,6 +533,9 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/main_menu.h
         src/editor/main_toolbar.cpp
         src/editor/main_toolbar.h
+        src/editor/mask_commands.cpp
+        src/editor/mask_overlay.cpp
+        src/editor/mask_overlay.h
         src/editor/mesh_commands.cpp
         src/editor/mesh_tools.cpp
         src/editor/mesh_tools.h
@@ -548,6 +546,8 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/new_cycle_dialog.cpp
         src/editor/new_cycle_dialog.h
         src/editor/opengl.h
+        src/editor/outline_overlay.cpp
+        src/editor/outline_overlay.h
         src/editor/panel.h
         src/editor/path_commands.cpp
         src/editor/path_overlay.cpp
