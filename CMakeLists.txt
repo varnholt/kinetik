@@ -197,6 +197,10 @@ add_library(
     src/core/sequence_building.h
     src/core/skins.cpp
     src/core/skins.h
+    src/core/slider.cpp
+    src/core/slider.h
+    src/core/slider_edits.cpp
+    src/core/slider_edits.h
     src/core/slot_edits.cpp
     src/core/slot_edits.h
     src/core/slot_values.cpp
@@ -211,7 +215,6 @@ add_library(
     src/core/sway.h
     src/core/thread_count.cpp
     src/core/thread_count.h
-    src/core/slider.cpp
     src/core/transform_constraint.cpp
     src/core/transform_constraint.h
     src/core/transform_constraint_edits.cpp
@@ -281,7 +284,6 @@ add_library(
     src/io/sound_file.cpp
     src/io/sound_file.h
     src/io/spine_43.cpp
-    src/io/spine_sliders.cpp
     src/io/spine_43.h
     src/io/spine_binary.cpp
     src/io/spine_binary.h
@@ -293,6 +295,7 @@ add_library(
     src/io/spine_paths.h
     src/io/spine_skeleton_file.cpp
     src/io/spine_skeleton_file.h
+    src/io/spine_sliders.cpp
     src/io/spine_transform_constraints.cpp
     src/io/spine_transform_constraints.h
     src/io/utf8_path.h
@@ -483,6 +486,7 @@ if(KINETIK_BUILD_EDITOR)
         src/agent/agent_mask_tools.cpp
         src/agent/agent_motion_tools.cpp
         src/agent/agent_rig_tools.cpp
+        src/agent/agent_slider_tools.cpp
         src/agent/agent_tools.cpp
         src/agent/agent_tools.h
         src/editor/act_out_panel.cpp
@@ -597,6 +601,9 @@ if(KINETIK_BUILD_EDITOR)
         src/editor/sequence_commands.cpp
         src/editor/skins_panel.cpp
         src/editor/skins_panel.h
+        src/editor/slider_commands.cpp
+        src/editor/slider_properties.cpp
+        src/editor/slider_properties.h
         src/editor/slot_commands.cpp
         src/editor/slot_properties.cpp
         src/editor/slot_properties.h
@@ -766,6 +773,7 @@ if(KINETIK_BUILD_TESTS)
         tests/test_plugins.cpp
         tests/test_retarget.cpp
         tests/test_sequences.cpp
+        tests/test_sliders.cpp
         tests/test_slot_keys.cpp
         tests/test_smooth_output.cpp
         tests/test_sounds.cpp

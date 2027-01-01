@@ -291,6 +291,32 @@ void testAgentChangesAppearance(const Check& check)
    );
 }
 
+void testAgentMakesSlider(const Check& check)
+{
+   Editor editor(emptyTestFolder("agent_slider"));
+   AgentTools tools(editor);
+   tools.callTool("open_project", {{"path", EXAMPLE_PROJECT_FILE}});
+   const std::string animation = editor.project().spine.animations[0].name;
+   const std::string bone = editor.rig().bones[1].name;
+   const Json added = tools.callTool("add_slider", {{"animation", animation}, {"bone", bone}, {"from", 0}, {"to", 30}, {"amount", 0.5}});
+   check(
+      !added.value("isError", true) && (editor.rig().sliders.size() == 1) && editor.rig().sliders[0].isDrivenByBone(),
+      "an agent makes a slider that a bone drives"
+   );
+   const Json refused = tools.callTool("set_slider", {{"slider", animation}, {"frame", 2}});
+   check(refused.value("isError", false), "the bone sets its frame, not the agent");
+   editor.selectAnimation(1);
+   tools.callTool("set_slider", {{"slider", animation}, {"bone", ""}, {"frame", 2}});
+   check(editor.animation()->sliders.contains(0) && (editor.pose().sliders[0].frame == 2), "without one the agent keys the frame");
+   editor.undo();
+   editor.setSliderValue(0, {1, 1});
+   editor.dragSlider(0, {3, 1});
+   editor.undo();
+   check(!editor.animation()->sliders.contains(0), "one drag is one undo step");
+   tools.callTool("delete_slider", {{"slider", animation}});
+   check(editor.rig().sliders.empty(), "and deletes the slider");
+}
+
 void testAgentGivesEventSound(const Check& check)
 {
    Editor editor(emptyTestFolder("agent_sound"));
@@ -346,6 +372,7 @@ void testAgentMotionFromVideo(const Check& check)
 void testAgents(const Check& check)
 {
    testAgentChangesAppearance(check);
+   testAgentMakesSlider(check);
    testAgentGivesEventSound(check);
    testAgentMotionFromVideo(check);
    testMcpOverStdio(check);

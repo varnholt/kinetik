@@ -143,6 +143,18 @@ OrderedJson runtimeSkeleton(const Project& project, std::vector<std::string>* no
    {
       changes.push_back("Parts that share a mesh of another part got a copy of it: sharing it needs Spine 4.3.");
    }
+   if (!keepsConstraintsInOneList(version))
+   {
+      for (const SliderConstraintData& slider : document.rig.sliders)
+      {
+         changes.push_back("The slider " + slider.name + " is left out: sliders need Spine 4.3.");
+      }
+      document.rig.sliders.clear();
+      for (Animation& animation : document.animations)
+      {
+         animation.sliders.clear();
+      }
+   }
    OrderedJson json = toSpineJson(document);
    if (!keepsConstraintsInOneList(version))
    {

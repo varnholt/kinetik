@@ -284,7 +284,8 @@ void testSpine43Files(const Check& check)
    Rig opened = rig;
    opened.bones[static_cast<size_t>(rig.findBone("dial"))].rotation = 20;
    const int petal = rig.findBone("petal");
-   const auto petalScale = [&](const Rig& shown) { return lengthOf(solved(shown).bones[static_cast<size_t>(petal)].applyToDirection({1, 0})); };
+   const auto petalScale = [&](const Rig& shown)
+   { return lengthOf(solved(shown).bones[static_cast<size_t>(petal)].applyToDirection({1, 0})); };
    check(petalScale(opened) > petalScale(rig), "turning the bone that drives a slider moves the slider's animation on");
 
    std::string error;

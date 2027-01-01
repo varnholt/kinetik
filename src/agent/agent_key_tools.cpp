@@ -29,6 +29,8 @@ constexpr ChannelInfo channelNames[]{
    {Channel::Attachment, "picture"},
    {Channel::Ik, "ik"},
    {Channel::TransformMix, "copy"},
+   {Channel::SliderFrame, "slider_frame"},
+   {Channel::SliderMix, "slider_amount"},
    {Channel::PathPosition, "path_position"},
    {Channel::PathSpacing, "path_spacing"},
    {Channel::PathMix, "path_mix"},
@@ -125,6 +127,9 @@ std::string targetName(const Rig& rig, const KeyRef& key)
    {
       case Channel::Ik:
          return rig.ikConstraints[key.target].name;
+      case Channel::SliderFrame:
+      case Channel::SliderMix:
+         return rig.sliders[key.target].name;
       case Channel::TransformMix:
          return rig.transformConstraints[key.target].name;
       case Channel::Event:
@@ -438,6 +443,10 @@ Json describeKeyValue(const Rig& rig, const Animation& animation, const KeyRef& 
             {"compress", ik.compress}
          };
       }
+      case Channel::SliderFrame:
+         return pose.sliders[key.target].frame;
+      case Channel::SliderMix:
+         return pose.sliders[key.target].mix;
       case Channel::TransformMix:
       {
          const TransformMix& mix = pose.transforms[key.target];

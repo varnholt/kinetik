@@ -126,6 +126,13 @@ std::vector<KeyRow> buildRows(const Rig& rig, const Animation& a, const std::set
       appendKeys(row, Channel::PathMix, constraint, t.mix);
       rows.push_back(row);
    }
+   for (const auto& [slider, t] : a.sliders)
+   {
+      KeyRow row{rig.sliders[slider].name, {}, RowKind::Slider, slider};
+      appendKeys(row, Channel::SliderFrame, slider, t.frame);
+      appendKeys(row, Channel::SliderMix, slider, t.mix);
+      rows.push_back(row);
+   }
    for (const auto& [constraint, keys] : a.transforms)
    {
       KeyRow row{rig.transformConstraints[constraint].name, {}, RowKind::Transform, constraint};
@@ -202,6 +209,8 @@ const char* rowIcon(RowKind kind)
          return ICON_FA_LINK;
       case RowKind::Path:
          return ICON_FA_BEZIER_CURVE;
+      case RowKind::Slider:
+         return ICON_FA_SLIDERS;
       case RowKind::Transform:
          return ICON_FA_CLONE;
       case RowKind::Physics:

@@ -2664,6 +2664,10 @@ OrderedJson toSpineJson(const SpineDocument& document)
    {
       root["skeleton"]["spine"] = physicsSpineVersion;
    }
+   if (!rig.sliders.empty() && !keepsConstraintsInOneList(root["skeleton"]["spine"].get<std::string>()))
+   {
+      root["skeleton"]["spine"] = std::string(firstSingleListVersion) + ".00";  // older ones have no sliders
+   }
    root["skeleton"]["fps"] = document.skeletonFps;
 
    writeBones(rig, root);

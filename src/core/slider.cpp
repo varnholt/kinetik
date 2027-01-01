@@ -3,7 +3,64 @@
 #include <algorithm>
 #include <cmath>
 
+#include "core/bone_transform.h"
 #include "core/transform_constraint.h"
+
+namespace
+{
+// Mixes the values `keyed` has keys for from `current` towards `sampled`.
+template <typename Keyed, typename Values>
+void mixKeyed(const Keyed& keyed, Values& current, const Values& sampled, double mix)
+{
+   for (const auto& [index, keys] : keyed)
+   {
+      if ((index >= 0) && (index < static_cast<int>(current.size())))
+      {
+         current[index] = interpolate(current[index], sampled[index], mix);
+      }
+   }
+}
+
+// What the slider's animation does to slots: fading where it can, switching where it cannot.
+void applyPictures(const Rig& rig, const SliderConstraintData& slider, const SliderValue& value, Pose& pose)
+{
+   const Animation& played = slider.played;
+   const Pose sampled = samplePose(rig, played, sliderFrame(slider, value.frame));
+   for (const auto& [slot, keys] : played.attachments)
+   {
+      if (slot < static_cast<int>(pose.attachments.size()))
+      {
+         pose.attachments[slot] = sampled.attachments[slot];
+      }
+   }
+   mixKeyed(played.colors, pose.colors, sampled.colors, value.mix);
+   for (const auto& [slot, keys] : played.darkColors)
+   {
+      if ((slot < static_cast<int>(pose.darkColors.size())) && pose.darkColors[slot] && sampled.darkColors[slot])
+      {
+         pose.darkColors[slot] = interpolate(*pose.darkColors[slot], *sampled.darkColors[slot], value.mix);
+      }
+   }
+   if (!played.drawOrder.empty())
+   {
+      pose.drawOrder = sampled.drawOrder;
+   }
+   for (const auto& [target, offsets] : sampled.deforms)
+   {
+      VertexOffsets& current = pose.deforms[target];
+      current.resize(std::max(current.size(), offsets.size()));
+      for (size_t i = 0; i < offsets.size(); ++i)
+      {
+         const Vec2 change = slider.isAdditive ? offsets[i] : (offsets[i] - current[i]);
+         current[i] = current[i] + (change * value.mix);
+      }
+   }
+   for (const auto& [target, image] : sampled.sequenceIndices)
+   {
+      pose.sequenceIndices[target] = image;
+   }
+}
+}  // namespace
 
 double sliderFrame(const SliderConstraintData& slider, double frame)
 {
@@ -60,6 +117,43 @@ void applySliderBones(const Rig& rig, const SliderConstraintData& slider, const 
          local.shear = {moved(local.shear.x, setup.shear.x, s->x), moved(local.shear.y, setup.shear.y, s->y)};
       }
    }
+   const Animation& played = slider.played;
+   if (played.ik.empty() && played.paths.empty() && played.transforms.empty() && played.sliders.empty())
+   {
+      return;
+   }
+   const Pose sampled = samplePose(rig, played, frame);
+   mixKeyed(played.ik, pose.ik, sampled.ik, value.mix);
+   mixKeyed(played.paths, pose.paths, sampled.paths, value.mix);
+   mixKeyed(played.transforms, pose.transforms, sampled.transforms, value.mix);
+   mixKeyed(played.sliders, pose.sliders, sampled.sliders, value.mix);
+}
+
+Pose withSliderPictures(const Rig& rig, const Pose& pose, const WorldPose& world)
+{
+   Pose shown = pose;
+   for (const ConstraintStep& step : rig.constraintSolveOrder())
+   {
+      if (step.kind != ConstraintStep::Kind::Slider)
+      {
+         continue;
+      }
+      const size_t index = static_cast<size_t>(step.index);
+      const SliderConstraintData& slider = rig.sliders[index];
+      SliderValue value = (index < pose.sliders.size()) ? pose.sliders[index] : slider.setup;
+      if (slider.isDrivenByBone())
+      {
+         const int parent = rig.bones[slider.source].parent;
+         const Affine parentWorld = (parent >= 0) ? world.bones[parent] : Affine{};
+         const Affine& source = world.bones[slider.source];
+         value.frame = drivenFrame(slider, source, boneLocalFromWorld(rig.bones[slider.source].transform, parentWorld, source));
+      }
+      if (value.mix != 0)
+      {
+         applyPictures(rig, slider, value, shown);
+      }
+   }
+   return shown;
 }
 
 void syncSliders(Rig& rig, const std::vector<Animation>& animations)

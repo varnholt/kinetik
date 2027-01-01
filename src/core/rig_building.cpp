@@ -9,6 +9,7 @@
 
 #include "core/mesh_binding.h"
 #include "core/path_edits.h"
+#include "core/slider_edits.h"
 #include "core/slot_edits.h"
 #include "core/sway.h"
 #include "core/transform_constraint_edits.h"
@@ -275,6 +276,7 @@ void reorderBones(Project& project, const std::vector<int>& order)
    }
    renumberPathBones(rig, newIndex);
    renumberTransformConstraintBones(rig, newIndex);
+   renumberSliderBones(rig, newIndex);
    for (PhysicsConstraintData& physics : rig.physicsConstraints)
    {
       physics.bone = newIndex[physics.bone];
@@ -420,6 +422,7 @@ WorldPose setupWorldWithoutIk(const Rig& rig)
    withoutIk.ikConstraints.clear();
    withoutIk.pathConstraints.clear();
    withoutIk.transformConstraints.clear();
+   withoutIk.sliders.clear();
    return solveWorld(withoutIk, setupPose(withoutIk));
 }
 
@@ -660,6 +663,7 @@ void deleteBone(Project& project, int bone)
    }
    detachPathsFromBone(project, current, parent);
    detachTransformConstraintsFromBone(project, current);
+   detachSlidersFromBone(project, current);
    reorderBones(project, allIndicesExcept(rig.bones.size(), [current](int b) { return b == current; }));
 }
 
