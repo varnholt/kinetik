@@ -20,6 +20,7 @@ struct Pose
    std::vector<IkValue> ik;                        // by IK constraint
    std::vector<PathValue> paths;                   // by path constraint
    std::vector<TransformMix> transforms;           // by transform constraint
+   std::vector<SliderValue> sliders;               // by slider
    std::vector<Color> colors;                      // by slot
    DrawOrder drawOrder;                            // every slot, back to front
    std::map<DeformTarget, VertexOffsets> deforms;  // meshes and paths without an entry are not pushed
