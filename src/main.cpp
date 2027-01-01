@@ -270,6 +270,7 @@ int main(int argc, char** argv)
       true
    );
 #else
+   editor.setSoundOutput(snapshot.isActive() ? std::make_unique<SilentSoundOutput>() : createSoundOutput());
    FrameLoop loop{editor, std::move(snapshot), window, snapshotFrame};
    loop.displayScale = displayScale(window);
    while (!glfwWindowShouldClose(window))

@@ -597,6 +597,7 @@ void CopyAnimationsDialog::apply(Editor& editor)
    const std::string first = _result.animations.front().name;
    const size_t count = _result.animations.size();
    RetargetResult result = _result;
+   editor.project().adoptSounds(*_source, result.newEvents);
    editor.edit("copy animations", [&] { applyRetarget(editor.project().spine.rig, editor.project().spine.animations, std::move(result)); });
    const auto& animations = editor.project().spine.animations;
    const auto copied = std::ranges::find(animations, first, &Animation::name);

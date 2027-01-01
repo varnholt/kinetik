@@ -40,15 +40,21 @@ void mergeSameBones(std::vector<BoneInfluence>& influences)
 }
 }  // namespace
 
+int linkedSlot(const Rig& rig, int slot, const MeshLink& link)
+{
+   return link.slot.empty() ? slot : rig.findSlot(link.slot);
+}
+
 const RegionAttachment* linkedParent(const Rig& rig, int slot, const MeshLink& link)
 {
    const std::optional<int> skin = rig.findSkin(link.skin);
-   if (!skin)
+   const int parentSlot = linkedSlot(rig, slot, link);
+   if (!skin || (parentSlot < 0))
    {
       return nullptr;
    }
    const RegionAttachment* parent =
-      (*skin == defaultSkin) ? rig.findAttachment(slot, link.parent) : rig.skins[*skin].find(slot, link.parent);
+      (*skin == defaultSkin) ? rig.findAttachment(parentSlot, link.parent) : rig.skins[*skin].find(parentSlot, link.parent);
    return ((parent != nullptr) && parent->mesh && !parent->link) ? parent : nullptr;
 }
 
@@ -103,7 +109,7 @@ DeformTarget deformTargetOf(const Rig& rig, int slot, const std::string& name, i
    const RegionAttachment* attachment = (own != nullptr) ? own : rig.findAttachment(slot, name);
    if ((attachment != nullptr) && attachment->link && attachment->link->usesParentDeforms)
    {
-      return {attachment->link->skin, slot, attachment->link->parent};
+      return {attachment->link->skin, linkedSlot(rig, slot, *attachment->link), attachment->link->parent};
    }
    return {(own != nullptr) ? rig.skins[skin].name : std::string(defaultSkinName), slot, name};
 }
@@ -193,6 +199,28 @@ void keepMeshPointsInPlace(Rig& rig, int bone, const Affine& keepInPlace)
          keep(clipping.points);
       }
    }
+}
+
+bool unlinkMeshesOfOtherSlots(Rig& rig)
+{
+   bool isAnyUnlinked = false;
+   const auto unlink = [&](RegionAttachment& attachment)
+   {
+      if (attachment.link && !attachment.link->slot.empty())
+      {
+         attachment.link.reset();
+         isAnyUnlinked = true;
+      }
+   };
+   for (SlotData& slot : rig.slots)
+   {
+      std::ranges::for_each(slot.attachments, unlink);
+   }
+   for (Skin& skin : rig.skins)
+   {
+      std::ranges::for_each(skin.attachments, unlink, &SkinAttachment::attachment);
+   }
+   return isAnyUnlinked;
 }
 
 void syncLinkedMeshes(Rig& rig)

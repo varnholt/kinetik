@@ -145,6 +145,7 @@ jobs:
         run: |
           build/spine_runtime_check_4_1${{ matrix.exe }} examples tests/data
           build/spine_runtime_check_4_2${{ matrix.exe }} examples tests/data
+          build/spine_runtime_check_4_3${{ matrix.exe }} examples tests/data
 
       - name: Package
         shell: bash

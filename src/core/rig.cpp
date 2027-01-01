@@ -1,6 +1,8 @@
 #include "core/rig.h"
 
 #include <algorithm>
+#include <array>
+#include <utility>
 
 namespace
 {
@@ -8,7 +10,44 @@ auto isSkinEntry(int slot, const std::string& name)
 {
    return [slot, name](const SkinAttachment& entry) { return (entry.slot == slot) && (entry.attachment.name == name); };
 }
+
+constexpr std::array<std::pair<WidthMode, const char*>, 3> widthModeNames{{
+   {WidthMode::Keep, "none"},
+   {WidthMode::Uniform, "uniform"},
+   {WidthMode::Volume, "volume"},
+}};
+
+constexpr std::array<std::pair<BoneProperty, const char*>, 6> bonePropertyNames{{
+   {BoneProperty::Rotate, "rotate"},
+   {BoneProperty::X, "x"},
+   {BoneProperty::Y, "y"},
+   {BoneProperty::ScaleX, "scaleX"},
+   {BoneProperty::ScaleY, "scaleY"},
+   {BoneProperty::ShearY, "shearY"},
+}};
 }  // namespace
+
+const char* widthModeName(WidthMode mode)
+{
+   return widthModeNames[static_cast<size_t>(mode)].second;
+}
+
+WidthMode widthModeNamed(const std::string& name)
+{
+   const auto known = std::ranges::find_if(widthModeNames, [&name](const auto& entry) { return name == entry.second; });
+   return (known != widthModeNames.end()) ? known->first : WidthMode::Keep;
+}
+
+const char* bonePropertyName(BoneProperty property)
+{
+   return bonePropertyNames[static_cast<size_t>(property)].second;
+}
+
+std::optional<BoneProperty> bonePropertyNamed(const std::string& name)
+{
+   const auto known = std::ranges::find_if(bonePropertyNames, [&name](const auto& entry) { return name == entry.second; });
+   return (known != bonePropertyNames.end()) ? std::optional(known->first) : std::nullopt;
+}
 
 const RegionAttachment* Skin::find(int slot, const std::string& attachmentName) const
 {

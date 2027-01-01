@@ -17,6 +17,7 @@ public:
 private:
    void drawStart(Editor& editor);
    void drawMixes(Editor& editor, int constraint);
+   void drawMappings(const TransformConstraintData& data);
    void drawSettings(Editor& editor, int constraint);
 
    // A percent slider that reports its value once the drag ends: one drag, one undo step, one key.

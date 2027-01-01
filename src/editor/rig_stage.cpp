@@ -356,7 +356,7 @@ void RigStage::drawSelectedHandles(Editor& editor, const StageView& stage, ImDra
 {
    const int bone = editor.selectedBone();
    const Rig& rig = editor.rig();
-   if ((bone < 0) || (rig.bones[bone].parent < 0) || rig.isIkTarget(bone))
+   if ((bone < 0) || rig.isIkTarget(bone))
    {
       return;
    }
@@ -404,6 +404,14 @@ int RigStage::partAt(Editor& editor, const StageView& stage, ImVec2 screen, int 
    const Rig& rig = editor.rig();
    const Pose& pose = editor.pose();
    const WorldPose world = solveWorld(rig, pose, editor.shownSkin());
+   // The root's cross lies on top of the pictures, often on a foot, so it can always be picked.
+   const int root = rootBone(rig);
+   const bool isOnRoot =
+      editor.view.showBones && (root >= 0) && (distance(screen, stage.toScreen(world.origin(root))) <= theme::px(boneHitDistance));
+   if (isOnRoot && (skippedBone < 0))
+   {
+      return -1;
+   }
    const Vec2 canvas{(screen.x - stage.origin.x) / stage.zoom, (screen.y - stage.origin.y) / stage.zoom};
    const int hiddenSlot = editor.project().markerSlot();
    for (int slot = static_cast<int>(rig.slots.size()) - 1; slot >= 0; --slot)
@@ -508,7 +516,8 @@ void RigStage::handleMouse(Editor& editor, const StageView& stage, bool isCanvas
       }
       else if (_hoverBone >= 0)
       {
-         ImGui::SetTooltip("%s", editor.rig().bones[_hoverBone].name.c_str());
+         const BoneData& bone = editor.rig().bones[_hoverBone];
+         ImGui::SetTooltip((bone.parent < 0) ? "%s: drag to move it, the character stays" : "%s", bone.name.c_str());
       }
    }
    const bool isMeshTool = (editor.rigTool == RigTool::MeshPoints) || (editor.rigTool == RigTool::Weights);
@@ -557,14 +566,18 @@ void RigStage::startDrag(Editor& editor, const StageView& stage)
    _drag.mouse = _drag.startMouse;
    const int part = partAt(editor, stage, mouse);
    const int bone = (part >= 0) ? rig.slots[part].bone : boneAt(editor, stage, mouse);
+   const int selected = editor.selectedBone();
    if (editor.rigTool == RigTool::Bones)
    {
+      // Drawing on from the end of the picked bone continues it, also where a picture lies over it.
+      const bool continuesPicked =
+         (selected >= 0) && (rig.bones[selected].length > 0) &&
+         (distance(mouse, stage.toScreen(world.tip(selected, rig.bones[selected].length))) <= theme::px(handleHitRadius));
       _drag.kind = DragKind::DrawBone;
-      _drag.bone = (bone >= 0) ? bone : 0;
+      _drag.bone = continuesPicked ? selected : std::max(bone, 0);
       return;
    }
-   const int selected = editor.selectedBone();
-   if ((selected >= 0) && (rig.bones[selected].parent >= 0) && !rig.isIkTarget(selected))
+   if ((selected >= 0) && !rig.isIkTarget(selected))
    {
       const float hit = theme::px(handleHitRadius);
       const bool hasTip = rig.bones[selected].length > 0;
@@ -589,9 +602,10 @@ void RigStage::startDrag(Editor& editor, const StageView& stage)
    {
       editor.selectBone(bone);
    }
-   if ((bone >= 0) && (rig.bones[bone].parent >= 0) && !rig.isIkTarget(bone))
+   if ((bone >= 0) && !rig.isIkTarget(bone))
    {
-      _drag.kind = DragKind::MovePart;
+      // The root moves alone: the character hangs on it, and moving both would change nothing to see.
+      _drag.kind = (rig.bones[bone].parent < 0) ? DragKind::MovePivot : DragKind::MovePart;
       _drag.bone = bone;
       _drag.startOrigin = world.origin(bone);
    }
@@ -675,7 +689,7 @@ void RigStage::handleNudges(Editor& editor)
 {
    const int bone = editor.selectedBone();
    const ImGuiIO& io = ImGui::GetIO();
-   if ((bone < 0) || io.WantTextInput || io.KeyCtrl || (editor.rig().bones[bone].parent < 0))
+   if ((bone < 0) || io.WantTextInput || io.KeyCtrl)
    {
       return;
    }
@@ -707,7 +721,14 @@ void RigStage::handleNudges(Editor& editor)
       "nudge part",
       [&]
       {
-         moveBone(rig, bone, origin + move);
+         if (rig.bones[bone].parent < 0)
+         {
+            movePivot(rig, bone, origin + move);  // the root moves alone, as when dragged
+         }
+         else
+         {
+            moveBone(rig, bone, origin + move);
+         }
          fitIkTargetsToChains(rig);
       }
    );

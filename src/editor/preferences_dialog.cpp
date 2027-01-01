@@ -8,6 +8,7 @@
 #include "editor/editor.h"
 #include "editor/live_link_panel.h"
 #include "editor/plugins_panel.h"
+#include "editor/sound_controls.h"
 #include "editor/theme.h"
 #include "editor/widgets.h"
 
@@ -47,6 +48,10 @@ void PreferencesDialog::draw(Editor& editor)
    if (ui::section("Live link"))
    {
       editor.liveLinkPanel().drawSettings(editor);
+   }
+   if (editor.canPlaySounds() && ui::section("Sound"))
+   {
+      sound_controls::draw(editor);
    }
    if (ui::section("Plugins"))
    {

@@ -223,7 +223,7 @@ void testIkOptions()
    check(near(lengthOf(stretched.tip(2, 50)), 0, 0.01), "stretch lets a leg reach a target out of reach");
    check(near(bakeIk(rig, far).bones[1].scale.y, 1), "stretch keeps the width unless uniform");
    Rig uniformRig = rig;
-   uniformRig.ikConstraints[0].uniform = true;
+   uniformRig.ikConstraints[0].width = WidthMode::Uniform;
    check(near(bakeIk(uniformRig, far).bones[1].scale.y, 1.6, 0.01), "uniform stretch scales the width too");
 
    Pose straight = setupPose(rig);
@@ -596,7 +596,9 @@ void testSpineIkRoundTrip()
       return;
    }
    const IkConstraintData& ik = loaded.document.rig.ikConstraints.at(0);
-   check(near(ik.setup.mix, 0.8) && near(ik.setup.softness, 5) && ik.setup.stretch && ik.uniform, "IK setup options load");
+   check(
+      near(ik.setup.mix, 0.8) && near(ik.setup.softness, 5) && ik.setup.stretch && (ik.width == WidthMode::Uniform), "IK setup options load"
+   );
    const Keys<IkValue>& keys = loaded.document.animations.at(0).ik.at(0);
    check(near(keys[0].value.softness, 2) && keys[0].value.stretch && !keys[0].value.bendPositive, "IK key options load");
    check(!keys[1].value.stretch && keys[1].value.bendPositive, "an IK key without a switch takes Spine's default");
@@ -613,7 +615,8 @@ void testSpineIkRoundTrip()
    }
    const IkConstraintData& again = reloaded.document.rig.ikConstraints.at(0);
    check(
-      !again.setup.bendPositive && near(again.setup.softness, 0) && again.setup.stretch && again.uniform, "IK setup edits survive a save"
+      !again.setup.bendPositive && near(again.setup.softness, 0) && again.setup.stretch && (again.width == WidthMode::Uniform),
+      "IK setup edits survive a save"
    );
    const Keys<IkValue>& keysAgain = reloaded.document.animations.at(0).ik.at(0);
    check(
@@ -1354,6 +1357,19 @@ void testRigParts()
 
    check(renamePart(project.spine.rig, torso, "body") && (rig.bones[bone].name == "body"), "renaming a part renames its own bone");
    check(!renamePart(project.spine.rig, torso, "torso_2") && (rig.slots[torso].name == "body"), "a part cannot take a name in use");
+}
+
+// The root is the character's ground point: placing it leaves the pictures, hands and feet in place.
+void testMovingTheRoot()
+{
+   Project project = makeArmProject();
+   Rig& rig = project.spine.rig;
+   markLimbEnd(project, boneOfPart(rig, "hand"));
+   const std::vector<Vec2> before = allImageCorners(rig);
+   movePivot(rig, rootBone(rig), {25, 200});
+   fitIkTargetsToChains(rig);
+   check(samePoint(solveWorld(rig, setupPose(rig)).origin(rootBone(rig)), {25, 200}), "the root can be moved");
+   check(sameCorners(before, allImageCorners(rig)), "moving the root leaves the character in place");
 }
 
 void testRigParents()
@@ -2179,6 +2195,7 @@ int main(int argc, char** argv)
    testKeyEdits();
    testEngineExport();
    testRigParts();
+   testMovingTheRoot();
    testRigParents();
    testRigBonesFollowPictures();
    testRigLimbs();
@@ -2206,6 +2223,7 @@ int main(int argc, char** argv)
    testMeshes(check);
    testPaths(check);
    testSequences(check);
+   testSounds(check);
    testTransformConstraints(check);
    testClipping(check);
    testPhysics(check);

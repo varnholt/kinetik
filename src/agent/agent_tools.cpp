@@ -206,9 +206,14 @@ Json describeProject(Editor& editor)
       skins.push_back(skin.name);
    }
    Json events = Json::array();
+   Json eventSounds = Json::object();
    for (const EventData& event : rig.events)
    {
       events.push_back(event.name);
+      if (!event.audio.empty())
+      {
+         eventSounds[event.name] = event.audio;
+      }
    }
    const Animation* shown = editor.animation();
    const CellLayout cell = editor.cell();
@@ -224,7 +229,8 @@ Json describeProject(Editor& editor)
       {"bones", describeBones(rig)},
       {"parts_back_to_front", describeParts(rig)},
       {"ik", describeIk(rig)},
-      {"events", events}
+      {"events", events},
+      {"event_sounds", eventSounds}
    };
 }
 
@@ -455,7 +461,7 @@ void AgentTools::addProjectTools()
            {"animations", stringListProperty("Optional: only these animations")},
            {"skin", stringProperty("Optional: only this skin")},
            {"folder", stringProperty("Optional: the folder to write into, else the project's export folder")},
-           {"spine_version", stringProperty("Optional: the Spine runtime version the game uses for the spine format, 4.2 or 4.1")},
+           {"spine_version", stringProperty("Optional: the Spine runtime version the game uses for the spine format: 4.3, 4.2 or 4.1")},
            {"video_seconds",
             numberProperty("Optional: for the video format, loop each animation until its video lasts this many seconds; 0 plays it once")}}
        )},
@@ -478,7 +484,7 @@ void AgentTools::addProjectTools()
             const std::string version = arguments["spine_version"].get<std::string>();
             if (std::ranges::find(runtimeSpineVersions(), version) == runtimeSpineVersions().end())
             {
-               throw ToolError("no Spine version " + version + "; there are 4.2 and 4.1");
+               throw ToolError("no Spine version " + version + "; there are 4.3, 4.2 and 4.1");
             }
             project.settings.exports.spineVersion = version;
          }
@@ -665,6 +671,7 @@ void AgentTools::addAnimationTools()
          {
             copied.push_back(animation.name);
          }
+         project.adoptSounds(*source, result.newEvents);
          _editor.edit("copy animations", [&] { applyRetarget(project.spine.rig, project.spine.animations, std::move(result)); });
          answer["copied"] = copied;
          return textResult(answer.dump(1));

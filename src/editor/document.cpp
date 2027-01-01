@@ -514,6 +514,7 @@ void Editor::documentChanged()
    markUnsaved();
    ++_renderRevision;
    _project->loadMissingImages();
+   _project->loadMissingSounds();
    invalidateRenders();
 }
 

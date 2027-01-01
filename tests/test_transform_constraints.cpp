@@ -8,7 +8,9 @@
 #include "core/pose.h"
 #include "core/rig_building.h"
 #include "core/transform_constraint_edits.h"
+#include "io/spine_43.h"
 #include "io/spine_json.h"
+#include "io/spine_skeleton_file.h"
 
 namespace
 {
@@ -218,10 +220,81 @@ void testSpineFiles(const Check& check)
       "transform constraints and their keys survive a save"
    );
 }
+
+const TransformConstraintData& constraintNamed(const Rig& rig, const std::string& name)
+{
+   return rig.transformConstraints.at(static_cast<size_t>(rig.findTransformConstraint(name)));
+}
+
+// Spine 4.3 keeps all constraints in one list and lets any property drive any other.
+void testSpine43Files(const Check& check)
+{
+   const std::filesystem::path file = std::filesystem::path(TEST_DATA_FOLDER) / "spine_4_3" / "spine" / "spine_4_3.json";
+   const SpineLoadResult loaded = loadSpineJson(file, {});
+   check(
+      loaded.ok && (loaded.document.rig.transformConstraints.size() == 3) && (loaded.document.rig.ikConstraints.size() == 2),
+      "a Spine 4.3 file loads the constraints of its one list"
+   );
+   if (!loaded.ok || (loaded.document.rig.transformConstraints.size() != 3) || (loaded.document.rig.ikConstraints.size() != 2))
+   {
+      return;
+   }
+   const Rig& rig = loaded.document.rig;
+   check(
+      (rig.ikConstraints[0].width == WidthMode::Volume) && (rig.ikConstraints[1].width == WidthMode::Uniform),
+      "what stretching does to the width loads"
+   );
+   check(constraintNamed(rig, "gears").mappings.size() == 2, "one property can drive two others");
+   const TransformConstraintData& follow = constraintNamed(rig, "follow");
+   check(
+      follow.mappings.empty() && near(follow.setup.rotate, 0.5) && near(follow.setup.x, 1) && near(follow.setup.y, 0),
+      "a plain copy loads as one, and what it does not list is not copied"
+   );
+
+   Rig turned = rig;
+   turned.bones[static_cast<size_t>(rig.findBone("dial"))].rotation = 30;
+   const double lifted = solved(turned).origin(rig.findBone("lift")).y;
+   turned.bones[static_cast<size_t>(rig.findBone("dial"))].rotation = 170;
+   const double limited = solved(turned).origin(rig.findBone("lift")).y;
+   check(near(lifted, 60) && near(limited, 90), "turning one bone lifts another, up to its limit");
+
+   const Keys<DrawOrder>& order = loaded.document.animations.at(0).drawOrder;
+   check(
+      (order.size() == 3) && (order[0].value == DrawOrder{0, 2, 3, 1}) && (order[1].value == DrawOrder{2, 3, 1, 0}),
+      "the order of a folder's parts joins the order of all parts"
+   );
+
+   const OrderedJson saved = toSpineJson(loaded.document);
+   check(
+      saved.contains("constraints") && !saved.contains("ik") && !saved.contains("transform") && (saved["constraints"].size() == 5) &&
+         (saved["constraints"][0]["name"] == "gears") && (saved["constraints"][4]["scaleY"] == "uniform"),
+      "a 4.3 file is saved as one, in the order the constraints run"
+   );
+   const SpineLoadResult again = loadSpineJson(writeTemporary("saved_4_3.json", saved.dump()), {});
+   check(again.ok && (again.document.rig == rig), "the character survives a save as Spine 4.3");
+
+   const auto project = Project::open(writeTemporary("for_4_3.json", saved.dump()));
+   check(project && (project->settings.exports.spineVersion == "4.3"), "a character from Spine 4.3 exports for 4.3 games");
+
+   std::string error;
+   check(
+      !saveSpineSkeleton(loaded.document, emptyTestFolder("skel_4_3") / "a.skel", error) && (error.find("4.3") != std::string::npos),
+      "a 4.2 binary skeleton that would lose a 4.3 feature is refused with the reason"
+   );
+
+   OrderedJson older = saved;
+   toConstraintLists(older);
+   const std::vector<std::string> notes = withoutNewerFeatures(older);
+   check(
+      (notes.size() == 3) && (older["transform"].size() == 1) && !older["animations"]["turn"]["transform"].contains("gears"),
+      "an export for an older Spine says what it leaves out"
+   );
+}
 }  // namespace
 
 void testTransformConstraints(const Check& check)
 {
+   testSpine43Files(check);
    testWorldMode(check);
    testLocalMode(check);
    testKeepInPlace(check);

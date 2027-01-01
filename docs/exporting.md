@@ -14,11 +14,11 @@ then **Export**. The settings are saved with the project.
 | **Pixel art sheet** | sprite sheets, Aseprite JSON and GIFs: see [Pixel art](pixel-art.md) |
 
 - A new character starts with **PNG frames**.
-- **Game runtime** asks for the **Spine version** of your game's runtime: 4.2 (spine-godot,
-  spine-unity and the other current runtimes) or 4.1. A runtime loads no other version. Physics
-  needs 4.2. Spine 4.2 games skip a two-bone IK when one of its bones does not inherit everything
+- **Game runtime** asks for the **Spine version** of your game's runtime: 4.3, 4.2
+  or 4.1. A runtime loads no other version, so pick the one your game has. Physics needs 4.2 or
+  newer. What only 4.3 can do is left out for an older version, and the export says so. Spine 4.2 and 4.3 games skip a two-bone IK when one of its bones does not inherit everything
   (Properties > Inherits); the export notes each one.
-- **Game runtime** files are checked against the official Spine runtime (spine-cpp 4.1 and 4.2):
+- **Game runtime** files are checked against the official Spine runtime (spine-cpp 4.1, 4.2 and 4.3):
   every frame of the example characters poses the same in a game as in Kinetik. One known exception:
   a two-bone IK limb whose upper bone is squashed unevenly bends slightly differently
   ([#157](https://github.com/varnholt/kinetik/issues/157)).
@@ -32,6 +32,8 @@ then **Export**. The settings are saved with the project.
 - Export runs next to the editor: keep working, or **Cancel** it.
 
 Videos need [FFmpeg](https://ffmpeg.org). The Windows and Linux downloads include it; on macOS, install it. Without it videos come out as animated PNGs.
+
+MP4 and WebM videos contain the [sounds of events](part-keys.md#sounds).
 
 Each video plays its animation once. To get a longer clip, such as 10 seconds of a walk cycle, set
 **Video length** below the formats: the animation loops until the video is that long, rounded up
