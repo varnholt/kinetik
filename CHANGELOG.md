@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Events can have a **sound**. In the event's popup, **Choose a sound** takes a WAV, OGG or MP3 file, with a volume and a balance for each frame. The sound plays during playback and when you move onto the event's frame, its waveform shows in the timeline, and MP4 and WebM exports contain it. A mute button and a volume sit in the timeline's corner. Sounds are kept in a folder next to the character, move along with **Save As**, and are written next to the Spine export for the game. AI agents use `set_event_sound`. The browser page shows sounds but does not play them.
+
 ## 1.4.1
 
 - The **storm mage** and the **ninja** have a new walk. They used to walk with bent knees, as if squatting. Now the standing leg is nearly straight, the foot rolls from heel to toe without sliding, the ninja's arms swing less and the heads stay steady. Copying the storm mage's walk to another character gives the better walk too.

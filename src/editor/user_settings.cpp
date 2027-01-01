@@ -1,5 +1,6 @@
 #include "editor/user_settings.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <fstream>
 #include <sstream>
@@ -156,6 +157,12 @@ UserSettings loadUserSettings(const std::filesystem::path& folder)
       settings.link.isOpenToNetwork = link.value("open_to_network", settings.link.isOpenToNetwork);
       settings.link.acceptsAgents = link.value("agents", settings.link.acceptsAgents);
    }
+   const auto sound = json.value("sound", nlohmann::json::object());
+   if (sound.is_object())
+   {
+      settings.sound.volume = std::clamp(sound.value("volume", settings.sound.volume), 0.0f, 1.0f);
+      settings.sound.isMuted = sound.value("muted", settings.sound.isMuted);
+   }
    const auto disabled = json.value("disabled_plugins", nlohmann::json::array());
    for (const auto& name : disabled)
    {
@@ -177,6 +184,7 @@ void saveUserSettings(const UserSettings& settings, const std::filesystem::path&
       {"appearance", appearanceJson(settings.appearance)},
       {"live_link",
        {{"port", settings.link.port}, {"open_to_network", settings.link.isOpenToNetwork}, {"agents", settings.link.acceptsAgents}}},
+      {"sound", {{"volume", settings.sound.volume}, {"muted", settings.sound.isMuted}}},
       {"disabled_plugins", settings.disabledPlugins},
       {"recent_files", settings.recentFiles},
    };

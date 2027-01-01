@@ -3,11 +3,14 @@
 #include <algorithm>
 #include <array>
 #include <fstream>
+#include <set>
 #include <string_view>
 
 #include "core/mesh_binding.h"
 #include "exporters/texture_atlas.h"
+#include "io/file_bytes.h"
 #include "io/spine_json.h"
+#include "io/utf8_path.h"
 
 namespace
 {
@@ -89,6 +92,24 @@ std::vector<NamedImage> partImages(ExportJob& job)
       images.push_back({name, image, !isMeshImage(project.spine.rig, name)});
    }
    return images;
+}
+// The sounds of events go next to the skeleton, in the folder it names.
+void writeSounds(ExportJob& job, const std::string& folderName)
+{
+   const Project& project = job.project();
+   const std::filesystem::path folder = utf8Path(folderName);
+   std::set<std::string> written;
+   for (const EventData& event : project.spine.rig.events)
+   {
+      const Sound* sound = project.sound(event.audio);
+      const std::filesystem::path name = utf8Path(event.audio);
+      if ((sound == nullptr) || folder.is_absolute() || name.is_absolute() || !written.insert(event.audio).second)
+      {
+         continue;
+      }
+      const std::filesystem::path path = (job.folder() / folder / name).lexically_normal();
+      job.record(writeFileBytes(path, sound->file), path);
+   }
 }
 }  // namespace
 
@@ -201,5 +222,6 @@ void SpineRuntimeExporter::exportSkin(ExportJob& job) const
    }
    const OrderedJson skeleton = runtimeSkeleton(project);
    job.writeJson(skeletonPath, skeleton);
+   writeSounds(job, skeleton["skeleton"].value("audio", ""));
    noteIkSkippedByRuntime(job, skeleton["skeleton"].value("spine", ""));
 }

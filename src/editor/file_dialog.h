@@ -15,6 +15,7 @@ enum class FileChoice
    Skeleton,          // where to save a new character's Spine skeleton
    CopyFolder,        // a new folder for a copy of an example
    Video,             // a film of a move, for motion from video
+   Sound,             // the sound of an event
    CharacterPicture   // a picture or layered drawing of a character, to auto-rig
 };
 

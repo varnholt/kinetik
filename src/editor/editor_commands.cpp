@@ -103,6 +103,7 @@ void Editor::registerCommands()
    registerKeyCommands();
    registerImportCommands();
    registerSlotCommands();
+   registerSoundCommands();
    registerPathCommands();
    registerSwayCommands();
    registerActOutCommands();

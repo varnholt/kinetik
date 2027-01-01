@@ -51,6 +51,8 @@ void testPaths(const Check& check);
 
 // Pictures playing a list of images: Spine's sequence attachments (test_sequences.cpp).
 void testSequences(const Check& check);
+// The sounds of events: files, mixing, saving, the editor and videos (test_sounds.cpp).
+void testSounds(const Check& check);
 // Masks: Spine's clipping attachments (test_clipping.cpp).
 void testClipping(const Check& check);
 

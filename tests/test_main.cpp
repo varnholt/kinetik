@@ -2206,6 +2206,7 @@ int main(int argc, char** argv)
    testMeshes(check);
    testPaths(check);
    testSequences(check);
+   testSounds(check);
    testTransformConstraints(check);
    testClipping(check);
    testPhysics(check);

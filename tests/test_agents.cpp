@@ -286,6 +286,25 @@ void testAgentChangesAppearance(const Check& check)
    );
 }
 
+void testAgentGivesEventSound(const Check& check)
+{
+   Editor editor(emptyTestFolder("agent_sound"));
+   AgentTools tools(editor);
+   tools.callTool("open_project", {{"path", EXAMPLE_PROJECT_FILE}});
+   const std::string sound = std::string(TEST_DATA_FOLDER) + "/sounds/blip.ogg";
+   const Json early = tools.callTool("set_event_sound", {{"event", "beep"}, {"file", sound}});
+   check(early.value("isError", false), "a sound needs an event that exists");
+   editor.setEvent(1, "beep", {});
+   const Json given = tools.callTool("set_event_sound", {{"event", "beep"}, {"file", sound}});
+   const int event = editor.rig().findEvent("beep");
+   check(
+      !given.value("isError", true) && (editor.rig().events[static_cast<size_t>(event)].audio == "blip.ogg"),
+      "an agent gives an event a sound"
+   );
+   tools.callTool("set_event_sound", {{"event", "beep"}});
+   check(editor.rig().events[static_cast<size_t>(event)].audio.empty(), "and takes it away");
+}
+
 // Motion from video for agents: the call reads the video and answers in words when it cannot
 // make a motion of it, without adding an animation. (A clip with a person in it needs the pose
 // model and a real video; the editor's dialog and the retargeting tests cover what follows.)
@@ -322,6 +341,7 @@ void testAgentMotionFromVideo(const Check& check)
 void testAgents(const Check& check)
 {
    testAgentChangesAppearance(check);
+   testAgentGivesEventSound(check);
    testAgentMotionFromVideo(check);
    testMcpOverStdio(check);
    testAgentStartsFromExample(check);
