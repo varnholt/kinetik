@@ -1356,6 +1356,19 @@ void testRigParts()
    check(!renamePart(project.spine.rig, torso, "torso_2") && (rig.slots[torso].name == "body"), "a part cannot take a name in use");
 }
 
+// The root is the character's ground point: placing it leaves the pictures, hands and feet in place.
+void testMovingTheRoot()
+{
+   Project project = makeArmProject();
+   Rig& rig = project.spine.rig;
+   markLimbEnd(project, boneOfPart(rig, "hand"));
+   const std::vector<Vec2> before = allImageCorners(rig);
+   movePivot(rig, rootBone(rig), {25, 200});
+   fitIkTargetsToChains(rig);
+   check(samePoint(solveWorld(rig, setupPose(rig)).origin(rootBone(rig)), {25, 200}), "the root can be moved");
+   check(sameCorners(before, allImageCorners(rig)), "moving the root leaves the character in place");
+}
+
 void testRigParents()
 {
    Project project = makeArmProject();
@@ -2179,6 +2192,7 @@ int main(int argc, char** argv)
    testKeyEdits();
    testEngineExport();
    testRigParts();
+   testMovingTheRoot();
    testRigParents();
    testRigBonesFollowPictures();
    testRigLimbs();
