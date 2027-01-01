@@ -25,6 +25,7 @@ enum class RowKind
    Slot,
    Ik,
    Path,
+   Slider,     // the frame and amount of a slider
    Transform,  // the mixes of a transform constraint
    Physics,    // the physics keys (sway settings and resets) of one constraint
    Color,

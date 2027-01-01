@@ -58,6 +58,8 @@ const std::vector<EasingPreset>& easingPresets();
 template <typename Value>
 struct Key
 {
+   friend bool operator==(const Key&, const Key&) = default;
+
    int frame = 0;
    Value value{};
    Curve curve;                  // easing towards the next key; of move and scale keys: x, and y while linked
@@ -114,6 +116,8 @@ struct TransformMix
 // bones and the mixes. Values are absolute, as in Spine's path timelines.
 struct PathTimelines
 {
+   friend bool operator==(const PathTimelines&, const PathTimelines&) = default;
+
    Keys<double> position;
    Keys<double> spacing;
    Keys<PathMix> mix;
@@ -157,6 +161,8 @@ inline PhysicsReset interpolate(PhysicsReset a, PhysicsReset, double)
 // Keys of the physics settings, and the frames on which the sway starts over.
 struct PhysicsTimelines
 {
+   friend bool operator==(const PhysicsTimelines&, const PhysicsTimelines&) = default;
+
    Keys<double> inertia;
    Keys<double> strength;
    Keys<double> damping;
@@ -195,8 +201,24 @@ inline constexpr std::array<PhysicsProperty, 7> physicsProperties{{
 // skeleton (Spine's global physics timelines).
 constexpr int allPhysicsConstraints = -1;
 
+// A slider's keys: the frame it stands on and how much of it shows, each with keys of its own.
+struct SliderTimelines
+{
+   bool isEmpty() const
+   {
+      return frame.empty() && mix.empty();
+   }
+
+   friend bool operator==(const SliderTimelines&, const SliderTimelines&) = default;
+
+   Keys<double> frame;
+   Keys<double> mix;
+};
+
 struct BoneTimelines
 {
+   friend bool operator==(const BoneTimelines&, const BoneTimelines&) = default;
+
    Keys<double> rotate;
    Keys<Vec2> translate;
    Keys<Vec2> scale;
@@ -250,6 +272,8 @@ inline int wrapFrame(int frame, int frameCount)
 
 struct Animation
 {
+   friend bool operator==(const Animation&, const Animation&) = default;
+
    std::string name;
    int frameCount = 12;
    double frameMilliseconds = 1000.0 / 12.0;
@@ -262,6 +286,7 @@ struct Animation
    std::map<int, Keys<IkValue>> ik;                  // by IK constraint index
    std::map<int, PathTimelines> paths;               // by path constraint index
    std::map<int, Keys<TransformMix>> transforms;     // by transform constraint index
+   std::map<int, SliderTimelines> sliders;           // by slider index
    std::map<int, Keys<Color>> colors;                // by slot index
    std::map<int, Keys<Color>> darkColors;            // by slot index: tint black, RGB (Spine's two-colour keys)
    Keys<DrawOrder> drawOrder;
@@ -302,6 +327,11 @@ void forEachKeyList(AnimationType& animation, Visit&& visit)
    for (auto& [constraint, keys] : animation.ik)
    {
       visit(keys);
+   }
+   for (auto& [slider, timelines] : animation.sliders)
+   {
+      visit(timelines.frame);
+      visit(timelines.mix);
    }
    for (auto& [constraint, timelines] : animation.paths)
    {
@@ -351,6 +381,7 @@ Vec2 interpolate(Vec2 a, Vec2 b, double t);
 IkValue interpolate(const IkValue& a, const IkValue& b, double t);
 PathMix interpolate(const PathMix& a, const PathMix& b, double t);
 TransformMix interpolate(const TransformMix& a, const TransformMix& b, double t);
+SliderValue interpolate(const SliderValue& a, const SliderValue& b, double t);
 AttachmentName interpolate(const AttachmentName& a, const AttachmentName& b, double t);
 
 // The value at normalized time t between two neighbouring keys, eased by the first key's curves.

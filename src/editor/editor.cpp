@@ -1,6 +1,7 @@
 #include "editor/editor.h"
 
 #include "core/cycle_tools.h"
+#include "core/slider_edits.h"
 #include "editor/act_out_panel.h"
 #include "editor/animations_panel.h"
 #include "editor/auto_rig_dialog.h"
@@ -266,7 +267,20 @@ void Editor::renameAnimation(int index, const std::string& name)
    {
       return;
    }
-   edit("rename animation", [&] { _project->spine.animations[index].name = name; });
+   edit(
+      "rename animation",
+      [&]
+      {
+         for (SliderConstraintData& slider : _project->spine.rig.sliders)
+         {
+            if (slider.animation == _project->spine.animations[index].name)
+            {
+               slider.animation = name;
+            }
+         }
+         _project->spine.animations[index].name = name;
+      }
+   );
 }
 
 void Editor::deleteAnimation(int index)
@@ -276,6 +290,7 @@ void Editor::deleteAnimation(int index)
       "delete animation",
       [&]
       {
+         removeSlidersOf(*_project, name);
          _project->spine.animations.erase(_project->spine.animations.begin() + index);
          forgetAnimation(_project->mixSetups, index);
       }

@@ -32,6 +32,11 @@ SpineLoadResult loadSpineBinary(const std::filesystem::path& path, const std::ma
 
 bool saveSpineBinary(const SpineDocument& document, const std::filesystem::path& path, std::string& error)
 {
+   if (!document.rig.sliders.empty())
+   {
+      error = "The character has sliders, a feature of Spine 4.3, which a binary skeleton of Spine 4.2 cannot hold; save it as Spine JSON";
+      return false;
+   }
    SpineDocument written = document;
    // A character made in Kinetik has no file it came from, and so no version.
    const bool hasFile = written.original.is_object();

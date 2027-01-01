@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.5.0
 
+- **Sliders**: a dial that plays an animation on top of whatever else plays, to open a flower, turn a head or blink. Add one in Rig mode under **Properties > Sliders**. Set or key its frame and how much of it shows, or let a bone drive it: turning or moving that bone runs the animation. Games need Spine 4.3; an export for an older version leaves sliders out and says so. AI agents have `add_slider`, `set_slider` and `delete_slider`.
 - **Export > Web page** writes one HTML file that plays the character in any browser, on a computer or a phone. It holds the pictures, every ticked animation and every skin, and has buttons for the animation, the skin, play and pause, the speed and the view. It loads nothing from the internet and needs no server: open it from a folder, send it, or put it on a web site. Scripts and AI agents use the format id `web` ([Exporting](docs/exporting.md#web-page)).
 - Spine 4.3: **Export > Game runtime** writes files for games on the Spine 4.3 runtime, and Spine JSON files of 4.3 open with all their constraints, play as in Spine and are saved as 4.3. Before, they opened without IK, paths and sway. New in them and supported: one bone property driving another (a dial that lifts a door), limits, and the draw order of a folder's parts. An export for 4.2 or 4.1 says what that version cannot do and leaves it out.
 - A limb that stretches can keep its volume, longer is thinner: **Properties > Inverse kinematics > width**. Games need Spine 4.3 for it.

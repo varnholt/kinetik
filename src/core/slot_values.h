@@ -62,3 +62,12 @@ DrawOrder movedInDrawOrder(const DrawOrder& order, const std::vector<int>& slots
 
 // `order` with `slot` taken out and put in at `position` (0: the back).
 DrawOrder movedToPosition(const DrawOrder& order, int slot, int position);
+
+// Where a slider stands: the frame of the animation it plays, and how much of it shows (0..1).
+struct SliderValue
+{
+   friend bool operator==(const SliderValue&, const SliderValue&) = default;
+
+   double frame = 0;
+   double mix = 1;
+};

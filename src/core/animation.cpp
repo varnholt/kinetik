@@ -181,6 +181,11 @@ PathMix interpolate(const PathMix& a, const PathMix& b, double t)
    return {interpolate(a.rotate, b.rotate, t), interpolate(a.x, b.x, t), interpolate(a.y, b.y, t)};
 }
 
+SliderValue interpolate(const SliderValue& a, const SliderValue& b, double t)
+{
+   return {interpolate(a.frame, b.frame, t), interpolate(a.mix, b.mix, t)};
+}
+
 TransformMix interpolate(const TransformMix& a, const TransformMix& b, double t)
 {
    return {

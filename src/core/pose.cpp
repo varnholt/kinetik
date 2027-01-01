@@ -7,6 +7,7 @@
 
 #include "core/path_attachments.h"
 #include "core/path_constraint.h"
+#include "core/slider.h"
 #include "core/transform_constraint.h"
 
 namespace
@@ -440,6 +441,19 @@ void applyTransformConstraint(const Rig& rig, Pose& pose, WorldPose& world, int 
    updateBelow(rig, pose, world, data.bones);
 }
 
+// Lets a slider's animation move the bones; a bone that drives the slider sets its frame.
+void applySlider(const Rig& rig, Pose& pose, WorldPose& world, int index)
+{
+   const SliderConstraintData& slider = rig.sliders[index];
+   SliderValue value = (index < static_cast<int>(pose.sliders.size())) ? pose.sliders[index] : slider.setup;
+   if (slider.isDrivenByBone())
+   {
+      value.frame = drivenFrame(slider, world.bones[slider.source], pose.bones[slider.source]);
+   }
+   applySliderBones(rig, slider, value, pose);
+   updateWorld(rig, pose, world, -1);
+}
+
 // Runs FK and all constraints; `pose` receives the constrained local transforms. Path
 // constraints follow the paths `skin` shows. Physics constraints run only with a
 // `physicsStep`; a solved pose gets FK only.
@@ -464,6 +478,9 @@ WorldPose solveInPlace(const Rig& rig, Pose& pose, int skin, PhysicsStep* physic
             break;
          case ConstraintStep::Kind::Path:
             applyPathConstraint(rig, pose, world, step.index, skin);
+            break;
+         case ConstraintStep::Kind::Slider:
+            applySlider(rig, pose, world, step.index);
             break;
          case ConstraintStep::Kind::Physics:
             if (physicsStep != nullptr)
@@ -512,6 +529,10 @@ Pose setupPose(const Rig& rig)
    for (const PathConstraintData& path : rig.pathConstraints)
    {
       pose.paths.push_back(path.setup);
+   }
+   for (const SliderConstraintData& slider : rig.sliders)
+   {
+      pose.sliders.push_back(slider.setup);
    }
    for (const TransformConstraintData& transform : rig.transformConstraints)
    {
@@ -587,6 +608,15 @@ Pose samplePose(const Rig& rig, const Animation& animation, double frame)
       if (const auto value = sampleKeys(keys, frame); value && (constraint < static_cast<int>(pose.ik.size())))
       {
          pose.ik[constraint] = *value;
+      }
+   }
+   for (const auto& [slider, timelines] : animation.sliders)
+   {
+      if (slider < static_cast<int>(pose.sliders.size()))
+      {
+         SliderValue& value = pose.sliders[slider];
+         value.frame = sampleKeys(timelines.frame, frame).value_or(value.frame);
+         value.mix = sampleKeys(timelines.mix, frame).value_or(value.mix);
       }
    }
    for (const auto& [constraint, timelines] : animation.paths)
@@ -750,6 +780,10 @@ Pose blendPoses(const Pose& a, const Pose& b, double t)
    for (size_t i = 0; (i < result.ik.size()) && (i < b.ik.size()); ++i)
    {
       result.ik[i] = interpolate(a.ik[i], b.ik[i], t);
+   }
+   for (size_t i = 0; (i < result.sliders.size()) && (i < b.sliders.size()); ++i)
+   {
+      result.sliders[i] = interpolate(a.sliders[i], b.sliders[i], t);
    }
    for (size_t i = 0; (i < result.paths.size()) && (i < b.paths.size()); ++i)
    {

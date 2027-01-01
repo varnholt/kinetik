@@ -258,7 +258,7 @@ void testSpine43Files(const Check& check)
    const double limited = solved(turned).origin(rig.findBone("lift")).y;
    check(near(lifted, 60) && near(limited, 90), "turning one bone lifts another, up to its limit");
 
-   const Keys<DrawOrder>& order = loaded.document.animations.at(0).drawOrder;
+   const Keys<DrawOrder>& order = loaded.document.animations.back().drawOrder;
    check(
       (order.size() == 3) && (order[0].value == DrawOrder{0, 2, 3, 1}) && (order[1].value == DrawOrder{2, 3, 1, 0}),
       "the order of a folder's parts joins the order of all parts"
@@ -266,7 +266,7 @@ void testSpine43Files(const Check& check)
 
    const OrderedJson saved = toSpineJson(loaded.document);
    check(
-      saved.contains("constraints") && !saved.contains("ik") && !saved.contains("transform") && (saved["constraints"].size() == 5) &&
+      saved.contains("constraints") && !saved.contains("ik") && !saved.contains("transform") && (saved["constraints"].size() == 7) &&
          (saved["constraints"][0]["name"] == "gears") && (saved["constraints"][4]["scaleY"] == "uniform"),
       "a 4.3 file is saved as one, in the order the constraints run"
    );
@@ -275,6 +275,18 @@ void testSpine43Files(const Check& check)
 
    const auto project = Project::open(writeTemporary("for_4_3.json", saved.dump()));
    check(project && (project->settings.exports.spineVersion == "4.3"), "a character from Spine 4.3 exports for 4.3 games");
+
+   const SliderConstraintData& bloom = rig.sliders.at(0);
+   check(
+      bloom.isDrivenByBone() && bloom.isLooped && bloom.isAdditive && near(bloom.to, 3, 1e-4) && !rig.sliders.at(1).isDrivenByBone(),
+      "sliders load, with their times in frames"
+   );
+   Rig opened = rig;
+   opened.bones[static_cast<size_t>(rig.findBone("dial"))].rotation = 20;
+   const int petal = rig.findBone("petal");
+   const auto petalScale = [&](const Rig& shown)
+   { return lengthOf(solved(shown).bones[static_cast<size_t>(petal)].applyToDirection({1, 0})); };
+   check(petalScale(opened) > petalScale(rig), "turning the bone that drives a slider moves the slider's animation on");
 
    std::string error;
    check(
@@ -286,7 +298,7 @@ void testSpine43Files(const Check& check)
    toConstraintLists(older);
    const std::vector<std::string> notes = withoutNewerFeatures(older);
    check(
-      (notes.size() == 3) && (older["transform"].size() == 1) && !older["animations"]["turn"]["transform"].contains("gears"),
+      (notes.size() == 5) && (older["transform"].size() == 1) && !older["animations"]["turn"]["transform"].contains("gears"),
       "an export for an older Spine says what it leaves out"
    );
 }

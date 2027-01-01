@@ -2225,6 +2225,7 @@ int main(int argc, char** argv)
    testSequences(check);
    testSounds(check);
    testTransformConstraints(check);
+   testSliders(check);
    testClipping(check);
    testPhysics(check);
    testSpineBinary(check);

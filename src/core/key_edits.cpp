@@ -48,6 +48,11 @@ void forEachChannel(AnimationType& animation, Visit&& visit)
       visit(Channel::PathSpacing, constraint, timelines.spacing);
       visit(Channel::PathMix, constraint, timelines.mix);
    }
+   for (auto& [slider, timelines] : animation.sliders)
+   {
+      visit(Channel::SliderFrame, slider, timelines.frame);
+      visit(Channel::SliderMix, slider, timelines.mix);
+   }
    for (auto& [constraint, keys] : animation.transforms)
    {
       visit(Channel::TransformMix, constraint, keys);
@@ -118,6 +123,12 @@ void visitChannel(Animation& animation, Channel channel, int target, Visit&& vis
          return;
       case Channel::PathMix:
          visit(animation.paths[target].mix);
+         return;
+      case Channel::SliderFrame:
+         visit(animation.sliders[target].frame);
+         return;
+      case Channel::SliderMix:
+         visit(animation.sliders[target].mix);
          return;
       case Channel::TransformMix:
          visit(animation.transforms[target]);
@@ -486,8 +497,8 @@ KeySelection pasteKeys(Animation& animation, const KeyClipboard& clipboard, int 
 {
    const Animation& copied = clipboard.keys;
    const bool isFromOneBone = (copied.bones.size() == 1) && copied.attachments.empty() && copied.ik.empty() && copied.paths.empty() &&
-                              copied.transforms.empty() && copied.colors.empty() && copied.darkColors.empty() && copied.drawOrder.empty() &&
-                              copied.events.empty() && copied.physics.empty();
+                              copied.sliders.empty() && copied.transforms.empty() && copied.colors.empty() && copied.darkColors.empty() &&
+                              copied.drawOrder.empty() && copied.events.empty() && copied.physics.empty();
    const bool isRetargeted = ontoBone.has_value() && isFromOneBone;
    KeySelection pasted;
    forEachChannel(

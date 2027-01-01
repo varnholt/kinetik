@@ -9,6 +9,7 @@
 #include "core/clipping.h"
 #include "core/mesh_binding.h"
 #include "core/parallel.h"
+#include "core/slider.h"
 #include "core/thread_count.h"
 
 namespace
@@ -438,8 +439,9 @@ Affine attachmentToCanvas(const RegionAttachment& attachment, const Image& image
 }
 
 std::vector<DrawnPart>
-drawnParts(const Rig& rig, const Pose& pose, const WorldPose& world, const ImageLookup& images, const RenderOptions& options)
+drawnParts(const Rig& rig, const Pose& sampledPose, const WorldPose& world, const ImageLookup& images, const RenderOptions& options)
 {
+   const Pose pose = withSliderPictures(rig, sampledPose, world);
    std::vector<DrawnPart> parts;
    const int slotCount = static_cast<int>(rig.slots.size());
    const DrawOrder order = completeDrawOrder(pose.drawOrder, slotCount);

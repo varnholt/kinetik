@@ -18,7 +18,7 @@ Spine 4.x JSON, read and written:
 
 Files of Spine 4.3 are read and written in their own layout (one list of constraints). Kinetik plays
 their transform constraints with mapped properties and limits and keeps them as they are; only the mixes change in the
-editor. The draw order keys of a folder become keys of the whole order. A mask that Spine 4.3 turned
+editor. The draw order keys of a folder become keys of the whole order. Sliders play as in Spine. A mask that Spine 4.3 turned
 inside out or made convex is kept, but drawn as a plain mask.
 
 Anything else in the file is kept on save. A new character is written as `<name>.json` with its

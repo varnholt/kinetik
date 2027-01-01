@@ -99,6 +99,7 @@ void PropertiesPanel::draw(Editor& editor)
    drawBone(editor);
    _paths.draw(editor);
    _transforms.draw(editor);
+   _sliders.draw(editor);
    _sway.draw(editor);
    _slots.drawColors(editor);
    drawAttachments(editor);

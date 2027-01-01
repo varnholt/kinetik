@@ -215,7 +215,8 @@ struct ConstraintStep
       Ik,
       Transform,
       Path,
-      Physics
+      Physics,
+      Slider
    };
 
    Kind kind = Kind::Ik;
@@ -280,6 +281,34 @@ struct TransformConstraintData
    bool isClamped = false;
 };
 
+// Plays an animation on top of the others, at a time a dial sets: by hand, by keys, or by a property
+// of a bone (Spine 4.3's slider). Turning one bone can open a whole flower this way.
+struct SliderConstraintData
+{
+   friend bool operator==(const SliderConstraintData&, const SliderConstraintData&) = default;
+
+   bool isDrivenByBone() const
+   {
+      return source >= 0;
+   }
+
+   std::string name;
+   std::string animation;  // by name, as Spine stores it
+   Animation played;       // a copy of that animation, kept up to date by syncSliders: a rig knows no animations
+   SliderValue setup;
+   bool isAdditive = false;  // added to the pose instead of replacing it
+   bool isLooped = false;    // starts over past the end instead of holding the last frame
+
+   int source = -1;  // the bone that drives the time, -1 for none
+   BoneProperty property = BoneProperty::Rotate;
+   bool isSourceLocal = false;
+   double from = 0;           // the property's value at the frame `to`
+   double to = 0;             // in frames
+   double framesPerUnit = 1;  // of the property: degrees, pixels or a scale factor
+
+   int order = 0;  // among all constraints
+};
+
 // A bone that sways behind the movement and settles by itself, like hair, cloth, a tail or ears
 // (Spine 4.2's physics constraint). x, y, rotate, scaleX and shearX say how much of each kind of
 // sway the bone takes (0..1); shear sways as a turn here.
@@ -314,6 +343,7 @@ struct Rig
    std::vector<TransformConstraintData> transformConstraints;
    std::vector<Skin> skins;  // besides the default skin
    std::vector<EventData> events;
+   std::vector<SliderConstraintData> sliders;              // run by their order among the constraints
    std::vector<PhysicsConstraintData> physicsConstraints;  // run by their order among the constraints
    double referenceScale = 100;                            // Spine's: wind and gravity grow with it
 
@@ -323,6 +353,7 @@ struct Rig
    int findPathConstraint(const std::string& name) const;
    int findTransformConstraint(const std::string& name) const;
    int findEvent(const std::string& name) const;
+   int findSlider(const std::string& name) const;
    int findPhysicsConstraint(const std::string& name) const;
    // The physics constraint that makes `bone` sway, or -1.
    int physicsConstraintOn(int bone) const;

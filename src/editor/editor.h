@@ -326,6 +326,13 @@ public:
    // --- transform constraints (transform_commands.cpp) -------------------------------------------
    // Keys a transform constraint's mixes like a pose change: on this frame (auto key), unkeyed
    // (press K), or the setup.
+   // Sliders (slider_commands.cpp): where one stands and how much of it shows, keyed like a pose.
+   void setSliderValue(int slider, const SliderValue& value);
+   void dragSlider(int slider, const SliderValue& value);  // goes on with the undo step setSliderValue began
+   void setSlider(int slider, const SliderConstraintData& data);
+   int addSliderFor(const std::string& animation);
+   void deleteSlider(int slider);
+
    void setTransformMix(int constraint, const TransformMix& mix);
    // Changes what a transform constraint copies and how (mode, offsets): a rig change, never keyed.
    void setTransformConstraint(int constraint, const TransformConstraintData& data);

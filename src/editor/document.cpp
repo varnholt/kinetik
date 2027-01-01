@@ -2,6 +2,7 @@
 #include <filesystem>
 #include <fstream>
 
+#include "core/slider.h"
 #include "editor/act_out_panel.h"
 #include "editor/editor.h"
 #include "editor/example_gallery.h"
@@ -515,6 +516,7 @@ void Editor::documentChanged()
    ++_renderRevision;
    _project->loadMissingImages();
    _project->loadMissingSounds();
+   syncSliders(_project->spine.rig, _project->spine.animations);
    invalidateRenders();
 }
 

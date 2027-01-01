@@ -43,6 +43,9 @@ void testBoneTransforms(const Check& check);
 // Bones copying other bones: Spine's transform constraints (test_transform_constraints.cpp).
 void testTransformConstraints(const Check& check);
 
+// Animations played by a dial: Spine 4.3's sliders (test_sliders.cpp).
+void testSliders(const Check& check);
+
 // Meshes, weights and deform keys (test_meshes.cpp).
 void testMeshes(const Check& check);
 

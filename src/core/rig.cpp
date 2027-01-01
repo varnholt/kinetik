@@ -114,6 +114,12 @@ int Rig::findEvent(const std::string& name) const
    return (it == events.end()) ? -1 : static_cast<int>(it - events.begin());
 }
 
+int Rig::findSlider(const std::string& name) const
+{
+   const auto it = std::ranges::find(sliders, name, &SliderConstraintData::name);
+   return (it == sliders.end()) ? -1 : static_cast<int>(it - sliders.begin());
+}
+
 int Rig::findPhysicsConstraint(const std::string& name) const
 {
    const auto it = std::ranges::find(physicsConstraints, name, &PhysicsConstraintData::name);
@@ -357,6 +363,10 @@ std::vector<ConstraintStep> Rig::constraintSolveOrder() const
    {
       all.push_back({physicsConstraints[i].order, {ConstraintStep::Kind::Physics, static_cast<int>(i)}});
    }
+   for (size_t i = 0; i < sliders.size(); ++i)
+   {
+      all.push_back({sliders[i].order, {ConstraintStep::Kind::Slider, static_cast<int>(i)}});
+   }
    std::ranges::stable_sort(all, {}, &Ordered::order);
    std::vector<ConstraintStep> steps;
    for (const Ordered& entry : all)
@@ -384,6 +394,10 @@ int Rig::nextConstraintOrder() const
    for (const PhysicsConstraintData& physics : physicsConstraints)
    {
       next = std::max(next, physics.order + 1);
+   }
+   for (const SliderConstraintData& slider : sliders)
+   {
+      next = std::max(next, slider.order + 1);
    }
    return next;
 }
