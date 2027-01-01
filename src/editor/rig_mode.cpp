@@ -8,6 +8,7 @@
 
 #include "core/image.h"
 #include "core/rig_building.h"
+#include "core/smooth_frames.h"
 #include "editor/editor.h"
 #include "editor/file_dialog.h"
 #include "editor/importers.h"
@@ -55,17 +56,38 @@ void Editor::toggleRigMode()
    if (_isRigMode)
    {
       _isRigMode = false;
+      if (_doesCellFollowRig)
+      {
+         fitCellToNewCharacter();
+      }
       const int count = static_cast<int>(_project->spine.animations.size());
       selectAnimation(((_animationBeforeRig >= 0) && (_animationBeforeRig < count)) ? _animationBeforeRig : -1);
       showStatus("Rig mode off: pose and animate your character");
       return;
    }
    _animationBeforeRig = _animationIndex;
+   const CellLayout& cell = _project->settings.pixel.cell;
+   _doesCellFollowRig = (cell == CellLayout{}) || (cell == cellAroundSetupPose(*_project));
    selectAnimation(-1);
    _isRigMode = true;
    _isPlaying = false;
    bringToFront(RigPanel::windowName);
    showStatus("Rig mode: drop images in, drag a part's dot to place its joint, drop a loose part onto the part it hangs from");
+}
+
+// Outside Rig mode the stage shows only what lies in the sprite cell. Once there are animations,
+// sprite sheets may depend on the cell's size, so it stays.
+void Editor::fitCellToNewCharacter()
+{
+   if (!_project->spine.animations.empty())
+   {
+      return;
+   }
+   const CellLayout fitted = cellAroundSetupPose(*_project);
+   if (fitted != _project->settings.pixel.cell)
+   {
+      editSettings("fit sprite cell", [&] { _project->settings.pixel.cell = fitted; });
+   }
 }
 
 void Editor::selectPart(int slot)

@@ -171,6 +171,50 @@ void testRigGuide(const Check& check)
    artist.isAtTheEnd();
 }
 
+bool isInCell(Editor& editor, const std::string& bone)
+{
+   const Vec2 at = setupWorldWithoutIk(editor.rig()).origin(editor.rig().findBone(bone));
+   const PixelSettings& pixel = editor.project().settings.pixel;
+   const double x = pixel.cell.origin.x + (at.x / pixel.scale);
+   const double y = pixel.cell.origin.y - (at.y / pixel.scale);
+   return (x > 0) && (x < pixel.cell.width) && (y > 0) && (y < pixel.cell.height);
+}
+
+// Outside Rig mode, whatever lies past the sprite cell is cut off.
+void testNewCharacterIsNotCutOff(const Check& check)
+{
+   Editor editor(emptyTestFolder("guide_cell"));
+   editor.newCharacter();
+   editor.toggleRigMode();
+   check(editor.project().settings.pixel.cell == CellLayout{}, "a character without pictures keeps the usual cell");
+   editor.toggleRigMode();
+   guides::find("rig")->steps[1].shortcut.run(editor);
+   check(!isInCell(editor, "head"), "the sample head starts outside the usual cell");
+   editor.toggleRigMode();
+   check(isInCell(editor, "head") && isInCell(editor, "boot_back"), "leaving Rig mode fits the cell around the character");
+
+   const auto moveHeadUp = [&]
+   {
+      editor.toggleRigMode();
+      editor.editRig("move", [&] { editor.project().spine.rig.bones[editor.rig().findBone("head")].position.y += 2000; });
+      editor.toggleRigMode();
+   };
+   moveHeadUp();
+   check(isInCell(editor, "head"), "the cell keeps following a character that is still being built");
+   editor.undo();
+   check(!isInCell(editor, "head"), "fitting the cell can be undone");
+
+   const CellLayout chosen{100, 90, {50, 80}};
+   editor.editSettings("cell", [&] { editor.project().settings.pixel.cell = chosen; });
+   moveHeadUp();
+   check(editor.project().settings.pixel.cell == chosen, "a cell chosen by hand stays");
+
+   editor.editSettings("cell", [&] { editor.project().settings.pixel.cell = {}; });
+   addAnimation(editor);
+   moveHeadUp();
+   check(editor.project().settings.pixel.cell == CellLayout{}, "a character with animations keeps its cell");
+}
+
 void testJointGuide(const Check& check)
 {
    Editor editor(emptyTestFolder("guide_joint"));
@@ -284,6 +328,7 @@ void testGuides(const Check& check)
    testEveryGuideIsComplete(check);
    testFirstAnimationGuide(check);
    testRigGuide(check);
+   testNewCharacterIsNotCutOff(check);
    testJointGuide(check);
    testWalkGuide(check);
    testSwayGuide(check);

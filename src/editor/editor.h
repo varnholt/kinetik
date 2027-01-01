@@ -649,6 +649,7 @@ private:
    void registerImportCommands();   // in import_commands.cpp
    void registerImporters();        // in import_commands.cpp
    void registerRigCommands();      // Rig mode's, in rig_mode.cpp
+   void fitCellToNewCharacter();    // in rig_mode.cpp
    void registerMeshCommands();     // in mesh_commands.cpp
    void registerSwayCommands();     // follow-through, in sway_commands.cpp
    void registerAutoRigCommands();  // in auto_rig_commands.cpp
@@ -766,6 +767,7 @@ private:
    std::unique_ptr<ExampleGallery> _exampleGallery;
    std::optional<Example> _openExample;  // the example open unchanged from its shipped files
    int _animationBeforeRig = -1;
+   bool _doesCellFollowRig = false;  // nobody chose the sprite cell by hand when Rig mode was turned on
    int _selectedPart = -1;
    int _selectedPathSlot = -1;
    enum class RigPathRequest

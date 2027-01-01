@@ -24,6 +24,9 @@ struct SmoothFraming
 SmoothFraming frameAnimation(const Project& project, const Animation& animation, int skin, double scale);
 // A canvas that fits every frame of all `animations`, like the ones a mix plays together.
 SmoothFraming frameAnimations(const Project& project, const std::vector<const Animation*>& animations, int skin, double scale);
+// The sprite cell for a character still being built: the usual one, or a larger one with room to
+// pose around the character where the usual one would cut it off. The pixel scale stays.
+CellLayout cellAroundSetupPose(const Project& project);
 // The same framing at `factor` times its size.
 SmoothFraming scaledFraming(const SmoothFraming& framing, double factor);
 
