@@ -737,6 +737,23 @@ void testMirrorFromAStride()
    check(counterpartName("near_arm") == "far_arm", "near and far limbs belong together like front and back ones");
 }
 
+// The ninja's front knee is drawn a touch to the other side than it bends: moving the root, which
+// changes no leg, must not turn it around in her animations.
+void testMovedRootKeepsKnees()
+{
+   Rig rig = Project::open(EXAMPLE_PROJECT_FILE)->spine.rig;
+   const Rig before = rig;
+   movePivot(rig, rootBone(rig), {60, 30});
+   fitIkTargetsToChains(rig, before);
+   for (size_t i = 0; i < rig.ikConstraints.size(); ++i)
+   {
+      check(
+         rig.ikConstraints[i].setup.bendPositive == before.ikConstraints[i].setup.bendPositive,
+         "moving the root keeps the bend of " + rig.ikConstraints[i].name
+      );
+   }
+}
+
 void testEngineExport()
 {
    SheetRow row;
@@ -2214,6 +2231,7 @@ int main(int argc, char** argv)
    testCycleTools();
    testMirrorIk();
    testMirrorFromAStride();
+   testMovedRootKeepsKnees();
    testKeyEdits();
    testEngineExport();
    testRigParts();

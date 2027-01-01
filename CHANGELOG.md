@@ -6,6 +6,7 @@
 - New tutorial: [Make your character walk](docs/walk.md), with the four poses every walk has and what to do when it looks off.
 - The Help menu links to all tutorials, and the list of pages in the README is sorted by what you want to do.
 - **Mirror pose** and **Build second half from first half** work for characters drawn with their feet or arms apart, like the ninja. Her arms spread and her legs slid apart in the mirrored step. Both steps are now equally long: each foot lands where the other one did. They also swap limbs named `near` and `far`.
+- Moving the root bone or a joint in Rig mode no longer turns a knee or elbow around in the animations. It happened with limbs drawn nearly straight, like the front leg of the ninja.
 - **New cycle** is now called **New animation**. It suggests a name the character does not have yet; before, it offered "walk" even when there was one already.
 
 ## 1.5.0
