@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "io/json_fields.h"
+#include "io/json_member.h"
 
 namespace
 {
@@ -21,6 +22,27 @@ void writeMix(Json& out, const char* key, double value, double assumed)
    {
       out.erase(key);
    }
+}
+
+// Spine 4.3's list of what drives what, which only such files have.
+std::vector<PropertyMapping> readMappings(const Json& constraint)
+{
+   std::vector<PropertyMapping> mappings;
+   for (const auto& [fromName, from] : memberOrEmptyObject(constraint, "properties").items())
+   {
+      const std::optional<BoneProperty> source = bonePropertyNamed(fromName);
+      for (const auto& [toName, to] : memberOrEmptyObject(from, "to").items())
+      {
+         const std::optional<BoneProperty> driven = bonePropertyNamed(toName);
+         if (source && driven)
+         {
+            mappings.push_back(
+               {*source, numberOr(from, "offset", 0), *driven, numberOr(to, "offset", 0), numberOr(to, "max", 1), numberOr(to, "scale", 1)}
+            );
+         }
+      }
+   }
+   return mappings;
 }
 }  // namespace
 
@@ -68,6 +90,14 @@ void readTransformConstraints(const Json& root, Rig& rig)
       transform.offsetScale = {numberOr(c, "scaleX", 0), numberOr(c, "scaleY", 0)};
       transform.offsetShearY = numberOr(c, "shearY", 0);
       transform.setup = readTransformMix(c);
+      transform.mappings = readMappings(c);
+      if (!transform.mappings.empty())
+      {
+         transform.isLocal = c.value("localTarget", false);
+         transform.isSourceLocal = c.value("localSource", false);
+         transform.isRelative = c.value("additive", false);
+         transform.isClamped = c.value("clamp", false);
+      }
       const bool isValid =
          (transform.target >= 0) && !transform.bones.empty() && std::ranges::none_of(transform.bones, [](int b) { return b < 0; });
       if (isValid)
@@ -95,8 +125,12 @@ void writeTransformConstraints(const Rig& rig, Json& root)
       }
       out["bones"] = bones;
       out["target"] = rig.bones[transform.target].name;
-      writeIfChanged(out, "local", transform.isLocal, false);
-      writeIfChanged(out, "relative", transform.isRelative, false);
+      // The mappings themselves stay as the file has them: nothing in Kinetik changes them.
+      if (transform.mappings.empty())
+      {
+         writeIfChanged(out, "local", transform.isLocal, false);
+         writeIfChanged(out, "relative", transform.isRelative, false);
+      }
       writeIfChanged(out, "rotation", transform.offsetRotation, 0.0);
       writeIfChanged(out, "x", transform.offset.x, 0.0);
       writeIfChanged(out, "y", transform.offset.y, 0.0);

@@ -14,6 +14,7 @@
 #include "core/path_attachments.h"
 #include "io/json_fields.h"
 #include "io/json_member.h"
+#include "io/spine_43.h"
 #include "io/spine_mesh_json.h"
 #include "io/spine_paths.h"
 #include "io/spine_transform_constraints.h"
@@ -420,6 +421,9 @@ constexpr const char* inheritKey = "inherit";
 constexpr const char* transformKey = "transform";
 constexpr const char* firstInheritVersion = "4.2";
 
+// How the width follows a changed length, in the constraints of Spine 4.3.
+constexpr const char* widthKey = "scaleY";
+
 void readBones(const OrderedJson& root, Rig& rig)
 {
    for (const auto& b : root.value("bones", OrderedJson::array()))
@@ -675,7 +679,7 @@ void readIk(const OrderedJson& root, Rig& rig)
       }
       ik.target = rig.findBone(c.value("target", ""));
       ik.setup = readIkValue(c, IkValue{});
-      ik.uniform = c.value("uniform", false);
+      ik.width = widthModeNamed(c.value(widthKey, c.value("uniform", false) ? "uniform" : ""));
       ik.order = c.value("order", static_cast<int>(ordered.size()));
       const bool valid = (ik.target >= 0) && !ik.bones.empty() && std::ranges::none_of(ik.bones, [](int b) { return b < 0; });
       if (valid)
@@ -1229,6 +1233,7 @@ void readPhysics(const OrderedJson& root, Rig& rig)
       physics.shearX = numberOr(c, "shearX", physics.shearX);
       physics.limit = numberOr(c, "limit", physics.limit);
       physics.fps = c.value("fps", physics.fps);
+      physics.width = widthModeNamed(c.value(widthKey, ""));
       physics.order = c.value("order", rig.nextConstraintOrder());
       for (size_t p = 0; p < physicsProperties.size(); ++p)
       {
@@ -1765,6 +1770,19 @@ void writeNumber(OrderedJson& out, const char* key, double value, double neutral
    }
 }
 
+// Spine 4.3's name for a width that follows the length by its volume, or nothing.
+void writeKeptVolume(OrderedJson& out, WidthMode width)
+{
+   if (width == WidthMode::Volume)
+   {
+      out[widthKey] = widthModeName(width);
+   }
+   else
+   {
+      out.erase(widthKey);
+   }
+}
+
 // The rig's IK constraints by name: new ones (e.g. a hand marked in Rig mode) are added,
 // removed ones dropped, and the others keep the fields the editor does not know.
 void writeIkSetup(const Rig& rig, OrderedJson& root)
@@ -1799,7 +1817,9 @@ void writeIkSetup(const Rig& rig, OrderedJson& root)
       writeIfChanged(out, "bendPositive", ik.setup.bendPositive, neutral.bendPositive);
       writeIfChanged(out, "compress", ik.setup.compress, neutral.compress);
       writeIfChanged(out, "stretch", ik.setup.stretch, neutral.stretch);
-      writeIfChanged(out, "uniform", ik.uniform, false);
+      // "uniform" is what Spine 4.2 can say; only 4.3 knows the kept volume.
+      writeIfChanged(out, "uniform", ik.width == WidthMode::Uniform, false);
+      writeKeptVolume(out, ik.width);
       constraints.push_back(out);
    }
    root["ik"] = constraints;
@@ -1829,6 +1849,7 @@ void writePhysicsSetup(const Rig& rig, OrderedJson& root)
       writeIfChanged(out, "shearX", physics.shearX, neutral.shearX);
       writeIfChanged(out, "limit", physics.limit, neutral.limit);
       writeIfChanged(out, "fps", physics.fps, neutral.fps);
+      writeIfChanged(out, widthKey, std::string(widthModeName(physics.width)), std::string(widthModeName(WidthMode::Keep)));
       for (size_t p = 0; p < physicsProperties.size(); ++p)
       {
          const PhysicsProperty& property = physicsProperties[p];
@@ -2521,6 +2542,7 @@ spineDocumentFrom(OrderedJson root, const std::filesystem::path& path, const std
 {
    SpineLoadResult result;
    SpineDocument& doc = result.document;
+   toConstraintLists(root);
    readBones(root, doc.rig);
    readSlots(root, doc.rig);
    readSkins(root, doc.rig);
@@ -2587,6 +2609,10 @@ OrderedJson toSpineJson(const SpineDocument& document)
       animations[animation.name] = writeAnimation(animation, rig, deformLayoutOf(root), original);
    }
    root["animations"] = animations;
+   if (keepsConstraintsInOneList(root["skeleton"].value("spine", "")))
+   {
+      toSingleConstraintList(root);
+   }
    return root;
 }
 

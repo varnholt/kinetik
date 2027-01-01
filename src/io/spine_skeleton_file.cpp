@@ -3,13 +3,17 @@
 #include <optional>
 #include <vector>
 
+#include "core/mesh_binding.h"
 #include "io/file_bytes.h"
 #include "io/file_kinds.h"
+#include "io/json_member.h"
+#include "io/spine_43.h"
 #include "io/spine_binary.h"
 
 namespace
 {
 constexpr const char* binaryExtension = ".skel";
+constexpr const char* binarySpineVersion = "4.2.00";
 
 SpineLoadResult loadSpineBinary(const std::filesystem::path& path, const std::map<std::string, AnimationTiming>& timings)
 {
@@ -28,7 +32,21 @@ SpineLoadResult loadSpineBinary(const std::filesystem::path& path, const std::ma
 
 bool saveSpineBinary(const SpineDocument& document, const std::filesystem::path& path, std::string& error)
 {
-   const auto bytes = spineBinaryFromJson(toSpineJson(document));
+   SpineDocument written = document;
+   // A character made in Kinetik has no file it came from, and so no version.
+   const bool hasFile = written.original.is_object();
+   if (hasFile && keepsConstraintsInOneList(memberOrEmptyObject(written.original, "skeleton").value("spine", "")))
+   {
+      // Kinetik writes binary skeletons of Spine 4.2 only; what that cannot hold must not vanish.
+      written.original["skeleton"]["spine"] = binarySpineVersion;
+      OrderedJson reduced = toSpineJson(written);
+      if (unlinkMeshesOfOtherSlots(written.rig) || !withoutNewerFeatures(reduced).empty())
+      {
+         error = "The character uses features of Spine 4.3, which a binary skeleton of Spine 4.2 cannot hold; save it as Spine JSON";
+         return false;
+      }
+   }
+   const auto bytes = spineBinaryFromJson(toSpineJson(written));
    if (!bytes)
    {
       error = "The character " + bytes.error();

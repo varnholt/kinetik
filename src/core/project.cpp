@@ -9,6 +9,7 @@
 #include "io/json_member.h"
 #include "io/mix_setup_json.h"
 #include "io/sound_file.h"
+#include "io/spine_43.h"
 #include "io/spine_skeleton_file.h"
 #include "io/utf8_path.h"
 
@@ -227,6 +228,12 @@ std::expected<Project, std::string> Project::open(const std::filesystem::path& p
    if (!hasProjectSuffix(path))
    {
       fitCellToAnimations(project);
+      // A skeleton from Spine 4.3 is for a game on that runtime.
+      if (const std::string version = memberOrEmptyObject(project.spine.original, "skeleton").value("spine", "");
+          keepsConstraintsInOneList(version))
+      {
+         project.settings.exports.spineVersion = firstSingleListVersion;
+      }
    }
    return project;
 }

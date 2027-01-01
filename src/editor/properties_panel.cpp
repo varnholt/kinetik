@@ -57,6 +57,40 @@ const char* inheritHelp(TransformMode mode)
    return "Moves, turns, grows and flips with its parent";
 }
 constexpr const char* hiddenLabel = "(hidden)";
+
+// What each width mode does, in the order of the enum.
+struct WidthChoice
+{
+   WidthMode mode;
+   const char* label;
+   const char* help;
+};
+
+constexpr std::array<WidthChoice, 3> widthChoices{{
+   {WidthMode::Keep, "Stays", "Only the length changes"},
+   {WidthMode::Uniform, "Follows the length", "Longer is wider too, the limb keeps its shape"},
+   {WidthMode::Volume, "Keeps the volume", "Longer is thinner, shorter is wider, like rubber. Games need Spine 4.3 for it"},
+}};
+
+// A dropdown of the width modes; gives the one picked.
+std::optional<WidthMode> widthCombo(const char* id, WidthMode current)
+{
+   std::optional<WidthMode> picked;
+   ImGui::SetNextItemWidth(-FLT_MIN);
+   if (ImGui::BeginCombo(id, widthChoices[static_cast<size_t>(current)].label))
+   {
+      for (const WidthChoice& choice : widthChoices)
+      {
+         if (ImGui::Selectable(choice.label, choice.mode == current))
+         {
+            picked = choice.mode;
+         }
+         ui::tooltip(choice.help);
+      }
+      ImGui::EndCombo();
+   }
+   return picked;
+}
 }  // namespace
 
 void PropertiesPanel::draw(Editor& editor)
@@ -402,10 +436,9 @@ void PropertiesPanel::drawIkOptions(Editor& editor, int constraint, IkValue valu
          editor.setIkValue(constraint, value);
       }
    }
-   ui::property("uniform", "Stretch and compress scale the width too (the same for every frame)");
-   bool isUniform = ik.uniform;
-   if (ImGui::Checkbox("##uniform", &isUniform))
+   ui::property("width", "What stretch and compress do to the width (the same for every frame)");
+   if (const auto width = widthCombo("##width", ik.width))
    {
-      editor.setIkUniform(constraint, isUniform);
+      editor.setIkWidth(constraint, *width);
    }
 }

@@ -16,12 +16,17 @@ Spine 4.x JSON, read and written:
   (`rgba`, or `rgb` and `alpha`), draw order, deform, sequence, IK, transform, path, physics, events; stepped and bezier
   curves
 
+Files of Spine 4.3 are read and written in their own layout (one list of constraints). Kinetik plays
+their transform constraints with mapped properties and limits and keeps them as they are; only the mixes change in the
+editor. The draw order keys of a folder become keys of the whole order. A mask that Spine 4.3 turned
+inside out or made convex is kept, but drawn as a plain mask.
+
 Anything else in the file is kept on save. A new character is written as `<name>.json` with its
 images in `<name>_images` next to it.
 
 Spine binary skeletons (`.skel`) of Spine 4.2 are read and written too: Kinetik turns them into
 the same JSON document and back, so they hold everything above. Binary files of other Spine
-versions are refused with a message, because each version lays the file out differently. A mesh
+versions are refused with a message (export JSON for 4.3), because each version lays the file out differently. A mesh
 whose triangles do not cover all its points can only be kept as JSON: the binary format has no
 room for it.
 

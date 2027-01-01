@@ -12,5 +12,27 @@ Affine constrainedWorld(const TransformConstraintData& data, const TransformMix&
 // Local mode: the bone's new local transform from its own and the target's local transforms.
 BoneLocal constrainedLocal(const TransformConstraintData& data, const TransformMix& mix, const BoneLocal& target, const BoneLocal& bone);
 
+// The same for a constraint with property mappings (Spine 4.3). Both transforms of the target are
+// given: `isSourceLocal` says which one is read.
+Affine mappedWorld(
+   const TransformConstraintData& data,
+   const TransformMix& mix,
+   const Affine& target,
+   const BoneLocal& targetLocal,
+   const Affine& bone
+);
+BoneLocal mappedLocal(
+   const TransformConstraintData& data,
+   const TransformMix& mix,
+   const Affine& target,
+   const BoneLocal& targetLocal,
+   const BoneLocal& bone
+);
+
+// The value of one property of a bone, from its world transform or from its local one: degrees,
+// pixels or a scale factor. A shear of 0 is a right angle.
+double propertyValue(BoneProperty property, const Affine& world);
+double propertyValue(BoneProperty property, const BoneLocal& local);
+
 // True if every mix is 0, so the constraint changes nothing.
 bool isOff(const TransformMix& mix);

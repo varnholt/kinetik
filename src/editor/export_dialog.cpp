@@ -374,7 +374,7 @@ void ExportDialog::drawAtlasOptions(ExportSettings& e)
    ImGui::Indent();
    if (ui::beginProperties("spineversion", labelWidth))
    {
-      ui::property("Spine version", "The version of the Spine runtime in your game; it loads no other. Physics needs 4.2");
+      ui::property("Spine version", "The version of the Spine runtime in your game; it loads no other. Physics needs 4.2 or newer");
       if (ImGui::BeginCombo("##spineversion", e.spineVersion.c_str()))
       {
          for (const std::string& version : runtimeSpineVersions())

@@ -3,12 +3,14 @@
 #include <algorithm>
 #include <array>
 #include <fstream>
+#include <iterator>
 #include <set>
 #include <string_view>
 
 #include "core/mesh_binding.h"
 #include "exporters/texture_atlas.h"
 #include "io/file_bytes.h"
+#include "io/spine_43.h"
 #include "io/spine_json.h"
 #include "io/utf8_path.h"
 
@@ -126,16 +128,30 @@ std::string atlasPageFileName(const std::string& name, size_t page)
 
 const std::vector<std::string>& runtimeSpineVersions()
 {
-   static const std::vector<std::string> versions{"4.2", "4.1"};
+   static const std::vector<std::string> versions{"4.3", "4.2", "4.1"};
    return versions;
 }
 
-OrderedJson runtimeSkeleton(const Project& project)
+OrderedJson runtimeSkeleton(const Project& project, std::vector<std::string>* notes)
 {
    // A runtime refuses a skeleton written for another version, so the file says the game's one.
    SpineDocument document = project.spine;
-   document.original["skeleton"]["spine"] = project.settings.exports.spineVersion + versionPatch;
+   const std::string version = project.settings.exports.spineVersion + versionPatch;
+   document.original["skeleton"]["spine"] = version;
+   std::vector<std::string> changes;
+   if (!keepsConstraintsInOneList(version) && unlinkMeshesOfOtherSlots(document.rig))
+   {
+      changes.push_back("Parts that share a mesh of another part got a copy of it: sharing it needs Spine 4.3.");
+   }
    OrderedJson json = toSpineJson(document);
+   if (!keepsConstraintsInOneList(version))
+   {
+      std::ranges::move(withoutNewerFeatures(json), std::back_inserter(changes));
+   }
+   if (notes != nullptr)
+   {
+      *notes = std::move(changes);
+   }
    if (json.contains("animations"))
    {
       for (auto& [name, animation] : json["animations"].items())
@@ -220,7 +236,12 @@ void SpineRuntimeExporter::exportSkin(ExportJob& job) const
       job.addError("The export folder holds the project's own skeleton file; choose another folder so it is not overwritten");
       return;
    }
-   const OrderedJson skeleton = runtimeSkeleton(project);
+   std::vector<std::string> notes;
+   const OrderedJson skeleton = runtimeSkeleton(project, &notes);
+   for (const std::string& note : notes)
+   {
+      job.addNote(note);
+   }
    job.writeJson(skeletonPath, skeleton);
    writeSounds(job, skeleton["skeleton"].value("audio", ""));
    noteIkSkippedByRuntime(job, skeleton["skeleton"].value("spine", ""));

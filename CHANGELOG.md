@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Spine 4.3: **Export > Game runtime** writes files for games on the Spine 4.3 runtime, and Spine JSON files of 4.3 open with all their constraints, play as in Spine and are saved as 4.3. Before, they opened without IK, paths and sway. New in them and supported: one bone property driving another (a dial that lifts a door), limits, and the draw order of a folder's parts. An export for 4.2 or 4.1 says what that version cannot do and leaves it out.
+- A limb that stretches can keep its volume, longer is thinner: **Properties > Inverse kinematics > width**. Games need Spine 4.3 for it.
+- Every build checks the exports of the example characters in the official Spine 4.3 runtime too, as it does for 4.1 and 4.2.
 - Events can have a **sound**. In the event's popup, **Choose a sound** takes a WAV, OGG or MP3 file, with a volume and a balance for each frame. The sound plays during playback and when you move onto the event's frame, its waveform shows in the timeline, and MP4 and WebM exports contain it. A mute button and a volume sit in the timeline's corner. Sounds are kept in a folder next to the character, move along with **Save As**, and are written next to the Spine export for the game. AI agents use `set_event_sound`. The browser page shows sounds but does not play them.
 - New tutorial: [Rig a character step by step](docs/rig-a-character.md), from the ninja's loose pictures to her first pose, with a list of what Spine's tutorials call the same things.
 - The root bone can be moved in Rig mode. Drag its cross, use the arrow keys, or type its **Position** in the Rig tab; the character stays where it is. The root could be picked before, but nothing moved it.

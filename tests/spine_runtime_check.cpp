@@ -28,6 +28,7 @@
 #include "exporters/export_all.h"
 #include "exporters/exporter_registry.h"
 #include "exporters/spine_runtime_exporter.h"
+#include "io/spine_43.h"
 
 namespace spine
 {
@@ -39,6 +40,66 @@ SpineExtension* getDefaultExtension()
 
 namespace
 {
+// The runtimes' interfaces differ between versions: the differences end here. From 4.3 on a skeleton
+// keeps the animated pose and the one the constraints made of it apart; the latter is compared.
+#if KINETIK_SPINE_RUNTIME_MINOR >= 3
+using SlotList = spine::Array<spine::Slot*>;
+
+spine::BonePose& posed(spine::Bone& bone)
+{
+   return bone.getAppliedPose();
+}
+
+spine::SlotPose& posed(spine::Slot& slot)
+{
+   return slot.getAppliedPose();
+}
+
+SlotList& drawOrderOf(spine::Skeleton& skeleton)
+{
+   return skeleton.getDrawOrder().getAppliedPose();
+}
+
+void showAnimation(spine::Skeleton& skeleton, spine::Animation& animation, float time)
+{
+   skeleton.setupPose();
+   animation.apply(skeleton, time, time, false, nullptr, 1.0f, spine::MixFrom_Setup, false, false, false);
+}
+
+void meshPoints(spine::Skeleton& skeleton, spine::Slot& slot, spine::MeshAttachment& mesh, std::vector<float>& points)
+{
+   mesh.computeWorldVertices(skeleton, slot, 0, points.size(), points.data(), 0, 2);
+}
+#else
+using SlotList = spine::Vector<spine::Slot*>;
+
+spine::Bone& posed(spine::Bone& bone)
+{
+   return bone;
+}
+
+spine::Slot& posed(spine::Slot& slot)
+{
+   return slot;
+}
+
+SlotList& drawOrderOf(spine::Skeleton& skeleton)
+{
+   return skeleton.getDrawOrder();
+}
+
+void showAnimation(spine::Skeleton& skeleton, spine::Animation& animation, float time)
+{
+   skeleton.setToSetupPose();
+   animation.apply(skeleton, time, time, false, nullptr, 1.0f, spine::MixBlend_Setup, spine::MixDirection_In);
+}
+
+void meshPoints(spine::Skeleton&, spine::Slot& slot, spine::MeshAttachment& mesh, std::vector<float>& points)
+{
+   mesh.computeWorldVertices(slot, 0, points.size(), points.data(), 0, 2);
+}
+#endif
+
 // The runtimes compute in float and draw bezier easing as 10 straight pieces; Kinetik computes in
 // double and eases exactly. Differences below these are invisible.
 constexpr double positionTolerance = 0.25;  // pixels, plus the share below of the distance from the origin
@@ -194,15 +255,16 @@ void compareBones(const Rig& rig, const WorldPose& world, spine::Skeleton& skele
          continue;
       }
       const Affine& own = world.bones[i];
-      const bool same = isSamePlace(own.tx, bone->getWorldX()) && isSamePlace(own.ty, bone->getWorldY()) &&
-                        isNear(own.a, bone->getA(), axisTolerance) && isNear(own.b, bone->getB(), axisTolerance) &&
-                        isNear(own.c, bone->getC(), axisTolerance) && isNear(own.d, bone->getD(), axisTolerance);
+      auto& placed = posed(*bone);
+      const bool same = isSamePlace(own.tx, placed.getWorldX()) && isSamePlace(own.ty, placed.getWorldY()) &&
+                        isNear(own.a, placed.getA(), axisTolerance) && isNear(own.b, placed.getB(), axisTolerance) &&
+                        isNear(own.c, placed.getC(), axisTolerance) && isNear(own.d, placed.getD(), axisTolerance);
       if (!same)
       {
          differences.add(
             frame,
             "bone " + rig.bones[i].name + " is at " + numbers({own.tx, own.ty, own.a, own.b, own.c, own.d}) + " in Kinetik, " +
-               numbers({bone->getWorldX(), bone->getWorldY(), bone->getA(), bone->getB(), bone->getC(), bone->getD()}) +
+               numbers({placed.getWorldX(), placed.getWorldY(), placed.getA(), placed.getB(), placed.getC(), placed.getD()}) +
                " in the runtime (x y a b c d)"
          );
       }
@@ -215,13 +277,14 @@ void compareMesh(
    const WorldPose& world,
    int slot,
    const std::string& name,
+   spine::Skeleton& skeleton,
    spine::Slot& runtimeSlot,
    int frame,
    Differences& differences
 )
 {
    const RegionAttachment* picture = rig.resolveAttachment(slot, name, defaultSkin);
-   auto* mesh = dynamic_cast<spine::MeshAttachment*>(runtimeSlot.getAttachment());
+   auto* mesh = dynamic_cast<spine::MeshAttachment*>(posed(runtimeSlot).getAttachment());
    if ((picture == nullptr) || !picture->mesh || (mesh == nullptr))
    {
       if ((picture != nullptr) && (picture->mesh.has_value() != (mesh != nullptr)))
@@ -234,7 +297,7 @@ void compareMesh(
    const std::vector<Vec2> own =
       meshWorldPoints(*picture->mesh, world, (offsets != pose.deforms.end()) ? offsets->second : VertexOffsets{});
    std::vector<float> points(mesh->getWorldVerticesLength());
-   mesh->computeWorldVertices(runtimeSlot, 0, points.size(), points.data(), 0, 2);
+   meshPoints(skeleton, runtimeSlot, *mesh, points);
    if (own.size() * 2 != points.size())
    {
       differences.add(
@@ -279,14 +342,14 @@ void compareSlots(
       }
       // The pixel grid marker is an editing aid: the export hides it.
       const std::string own = (slot == project.markerSlot()) ? std::string() : pose.attachments[i].value_or("");
-      const std::string shown = runtimeSlot->getAttachment() ? text(runtimeSlot->getAttachment()->getName()) : std::string();
+      const std::string shown = posed(*runtimeSlot).getAttachment() ? text(posed(*runtimeSlot).getAttachment()->getName()) : std::string();
       if (own != shown)
       {
          differences.add(frame, "part " + rig.slots[i].name + " shows \"" + own + "\" in Kinetik, \"" + shown + "\" in the runtime");
          continue;
       }
       const Color& color = pose.colors[i];
-      const spine::Color& runtimeColor = runtimeSlot->getColor();
+      const spine::Color& runtimeColor = posed(*runtimeSlot).getColor();
       if (!isNear(color.r, runtimeColor.r, colorTolerance) || !isNear(color.g, runtimeColor.g, colorTolerance) ||
           !isNear(color.b, runtimeColor.b, colorTolerance) || !isNear(color.a, runtimeColor.a, colorTolerance))
       {
@@ -298,7 +361,7 @@ void compareSlots(
       }
       if (!own.empty())
       {
-         compareMesh(rig, pose, world, slot, own, *runtimeSlot, frame, differences);
+         compareMesh(rig, pose, world, slot, own, skeleton, *runtimeSlot, frame, differences);
       }
    }
 }
@@ -306,7 +369,7 @@ void compareSlots(
 void compareDrawOrder(const Rig& rig, const Pose& pose, spine::Skeleton& skeleton, int frame, Differences& differences)
 {
    const DrawOrder order = completeDrawOrder(pose.drawOrder, static_cast<int>(rig.slots.size()));
-   spine::Vector<spine::Slot*>& runtimeOrder = skeleton.getDrawOrder();
+   SlotList& runtimeOrder = drawOrderOf(skeleton);
    bool same = runtimeOrder.size() == order.size();
    for (size_t i = 0; same && (i < order.size()); ++i)
    {
@@ -333,13 +396,16 @@ void checkAnimation(
       differences.add(0, "the runtime has no animation " + animation.name);
       return;
    }
+#if KINETIK_SPINE_RUNTIME_MINOR >= 3
+   spine::Skeleton skeleton(data);
+#else
    spine::Skeleton skeleton(&data);
+#endif
    for (int frame = 0; frame < animation.frameCount; ++frame)
    {
       const double at = frame + framePart;
       const float time = static_cast<float>(at * animation.frameMilliseconds / millisecondsPerSecond);
-      skeleton.setToSetupPose();
-      runtimeAnimation->apply(skeleton, time, time, false, nullptr, 1.0f, spine::MixBlend_Setup, spine::MixDirection_In);
+      showAnimation(skeleton, *runtimeAnimation, time);
       updateWorld(skeleton);
 
       const Pose pose = samplePose(project.spine.rig, animation, at);
@@ -383,6 +449,14 @@ void checkCharacter(const std::filesystem::path& projectFile, const std::filesys
       ++counts.failures;
       return;
    }
+   // A character made for a newer Spine loses what the older ones lack; the export tells the artist.
+   const std::string madeFor = project->spine.original["skeleton"].value("spine", "");
+   if (keepsConstraintsInOneList(madeFor) && !keepsConstraintsInOneList(KINETIK_SPINE_RUNTIME_VERSION))
+   {
+      std::printf("  skip %s: made for Spine %s\n", character.c_str(), madeFor.c_str());
+      ++counts.skipped;
+      return;
+   }
    project->moveTo(folder / character / projectFile.filename(), character);
    project->settings.exports.spineVersion = KINETIK_SPINE_RUNTIME_VERSION;
    std::vector<const Animation*> animations;
@@ -421,7 +495,11 @@ void checkCharacter(const std::filesystem::path& projectFile, const std::filesys
       ++counts.failures;
       return;
    }
+#if KINETIK_SPINE_RUNTIME_MINOR >= 3
+   spine::SkeletonJson json(atlas);
+#else
    spine::SkeletonJson json(&atlas);
+#endif
    std::unique_ptr<spine::SkeletonData> data(json.readSkeletonDataFile(skeletonFile.string().c_str()));
    if (!data)
    {
@@ -439,6 +517,9 @@ void checkCharacter(const std::filesystem::path& projectFile, const std::filesys
 
 int main(int argc, char** argv)
 {
+#if KINETIK_SPINE_RUNTIME_MINOR >= 3
+   spine::Bone::setYDown(false);  // as Kinetik and the older runtimes: y points up
+#endif
    if (argc < 2)
    {
       std::puts("usage: spine_runtime_check <folder with characters> [another folder ...]");

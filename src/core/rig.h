@@ -177,6 +177,18 @@ struct Skin
 constexpr int defaultSkin = -1;
 constexpr const char* defaultSkinName = "default";
 
+// How a bone's width follows when a constraint changes its length (Spine 4.3's scaleY modes).
+enum class WidthMode
+{
+   Keep,     // the width stays
+   Uniform,  // as much as the length
+   Volume    // the other way round: longer is thinner, shorter is wider
+};
+
+// Spine's names of the width modes; an unknown name keeps the width.
+const char* widthModeName(WidthMode mode);
+WidthMode widthModeNamed(const std::string& name);
+
 struct IkConstraintData
 {
    friend bool operator==(const IkConstraintData&, const IkConstraintData&) = default;
@@ -190,9 +202,9 @@ struct IkConstraintData
    }
 
    int target = 0;
-   int order = 0;         // when it runs among all constraints (IK, paths, physics), lowest first
-   IkValue setup;         // the values without animation
-   bool uniform = false;  // stretch and compress scale the bone's width too
+   int order = 0;                      // when it runs among all constraints (IK, paths, physics), lowest first
+   IkValue setup;                      // the values without animation
+   WidthMode width = WidthMode::Keep;  // what stretch and compress do to the bone's width
 };
 
 // One constraint in the order the solver runs them.
@@ -210,6 +222,35 @@ struct ConstraintStep
    int index = 0;  // into the rig's list of that kind
 
    friend bool operator==(const ConstraintStep&, const ConstraintStep&) = default;
+};
+
+// A property of a bone a transform constraint can read or change, in Spine's names.
+enum class BoneProperty
+{
+   Rotate,
+   X,
+   Y,
+   ScaleX,
+   ScaleY,
+   ShearY
+};
+
+// Spine's names of the properties ("rotate", "x", ...); an unknown name gives none.
+const char* bonePropertyName(BoneProperty property);
+std::optional<BoneProperty> bonePropertyNamed(const std::string& name);
+
+// One property of the target that drives one property of the constrained bones (Spine 4.3):
+// `fromOffset` of the one gives `toOffset` of the other, from there it grows by `scale`.
+struct PropertyMapping
+{
+   friend bool operator==(const PropertyMapping&, const PropertyMapping&) = default;
+
+   BoneProperty from = BoneProperty::Rotate;
+   double fromOffset = 0;
+   BoneProperty to = BoneProperty::Rotate;
+   double toOffset = 0;
+   double max = 1;  // with isClamped the value stays between toOffset and this
+   double scale = 1;
 };
 
 // Bones that copy another bone's rotation, position, scale and shear, as much as the mixes say
@@ -231,6 +272,12 @@ struct TransformConstraintData
    Vec2 offsetScale;           // added to the target's scale
    double offsetShearY = 0;    // degrees added to the target's shear y
    TransformMix setup;         // the mixes without animation
+
+   // Spine 4.3: any property can drive any other. Empty: each one drives itself, as the fields
+   // above say; else `isLocal` is for the constrained bones and `isSourceLocal` for the target.
+   std::vector<PropertyMapping> mappings;
+   bool isSourceLocal = false;
+   bool isClamped = false;
 };
 
 // A bone that sways behind the movement and settles by itself, like hair, cloth, a tail or ears
@@ -247,10 +294,11 @@ struct PhysicsConstraintData
    double rotate = 0;
    double scaleX = 0;
    double shearX = 0;
-   double limit = 5000;  // the fastest movement the sway follows, in pixels per second
-   int fps = 60;         // how often a second the sway is worked out (Spine's step is 1 / fps)
-   int order = 0;        // when it runs among all constraints, lowest first; new sways run last
-   PhysicsValue setup;   // the values without animation
+   double limit = 5000;                // the fastest movement the sway follows, in pixels per second
+   int fps = 60;                       // how often a second the sway is worked out (Spine's step is 1 / fps)
+   int order = 0;                      // when it runs among all constraints, lowest first; new sways run last
+   WidthMode width = WidthMode::Keep;  // what a sway along the bone does to its width (Spine 4.3)
+   PhysicsValue setup;                 // the values without animation
    // Per setting (as in physicsProperties): the whole skeleton's physics keys change it.
    std::array<bool, physicsProperties.size()> isGlobal{};
 };
