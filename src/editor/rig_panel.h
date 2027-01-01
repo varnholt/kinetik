@@ -44,6 +44,7 @@ private:
    void drawSelection(Editor& editor);
    void drawNameField(Editor& editor, int bone);
    void drawParentChoice(Editor& editor, int bone);
+   void drawRootPosition(Editor& editor, int root);
    void drawLimbSwitch(Editor& editor, int bone);
    void drawBend(Editor& editor);
    void drawDetail(Editor& editor, const Mesh& mesh);
@@ -56,6 +57,7 @@ private:
    void attach(Editor& editor, int bone, int parent);
 
    bool _isRenameRequested = false;
+   bool _isRootHeld = false;       // the root's Position is being dragged or typed
    bool _isDetailHeld = false;     // the Detail slider is being dragged
    bool _isCutAgainAsked = false;  // the Detail slider let go on a hand-made mesh
    std::string _name;

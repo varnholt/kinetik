@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- New tutorial: [Rig a character step by step](docs/rig-a-character.md), from the ninja's loose pictures to her first pose, with a list of what Spine's tutorials call the same things.
+- The root bone can be moved in Rig mode. Drag its cross, use the arrow keys, or type its **Position** in the Rig tab; the character stays where it is. The root could be picked before, but nothing moved it.
+- A bone drawn from the end of the picked bone continues it, also where a picture lies over that spot. It used to hang on the picture's own bone, so a chain drawn along a scarf or tail did not hold together.
+
 ## 1.4.1
 
 - The **storm mage** and the **ninja** have a new walk. They used to walk with bent knees, as if squatting. Now the standing leg is nearly straight, the foot rolls from heel to toe without sliding, the ninja's arms swing less and the heads stay steady. Copying the storm mage's walk to another character gives the better walk too.

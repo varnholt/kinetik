@@ -77,6 +77,7 @@ and it opens Spine JSON files too. Spine binary skeletons (`.skel`) open and sav
 ## Start here
 
 - [Your first animation](docs/first-animation.md): a jump in five steps
+- [Rig a character step by step](docs/rig-a-character.md): from loose pictures to the first pose
 - [Your own character](docs/your-character.md): Rig mode, layered files, auto-rig
 - [Editing keys in the timeline](docs/dopesheet.md)
 - [Shaping motion with curves](docs/curves.md): ease, overshoot and hold between keys

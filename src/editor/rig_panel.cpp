@@ -269,18 +269,25 @@ void RigPanel::drawSelection(Editor& editor)
    {
       drawNameField(editor, bone);
       drawParentChoice(editor, bone);
+      if (rig.bones[bone].parent < 0)
+      {
+         drawRootPosition(editor, bone);
+      }
       ui::endProperties();
    }
-   drawLimbSwitch(editor, bone);
-   if (rig.bones[bone].parent >= 0)
+   if (rig.bones[bone].parent < 0)
    {
-      ImGui::SameLine();
-      if (ImGui::Button(ICON_FA_TRASH "  Delete"))
-      {
-         editor.runCommand("Delete the selected part or bone");
-      }
-      ui::tooltip("Delete it; what hangs on it stays in place", "Delete");
+      ui::hint("Everything hangs on the root. Drag its cross on the stage, or type its place here; the character stays where it is.");
+      ImGui::Spacing();
+      return;
    }
+   drawLimbSwitch(editor, bone);
+   ImGui::SameLine();
+   if (ImGui::Button(ICON_FA_TRASH "  Delete"))
+   {
+      editor.runCommand("Delete the selected part or bone");
+   }
+   ui::tooltip("Delete it; what hangs on it stays in place", "Delete");
    ImGui::Spacing();
    ui::hint("Drag the round dot to the joint it turns around, and the end of the bone to where the next part starts.");
 }
@@ -361,6 +368,29 @@ void RigPanel::drawParentChoice(Editor& editor, int bone)
       }
    }
    ImGui::EndCombo();
+}
+
+// Where the root is, in art pixels from the stage's zero point. One undo step per drag or typed value.
+void RigPanel::drawRootPosition(Editor& editor, int root)
+{
+   const Vec2 current = setupWorldWithoutIk(editor.rig()).origin(root);
+   float position[2] = {static_cast<float>(current.x), static_cast<float>(current.y)};
+   ui::property("Position", "Art pixels from the point the game places the character by; 0, 0 puts the root back on it");
+   ImGui::SetNextItemWidth(-1);
+   if (ImGui::DragFloat2("##root position", position, 1.0f, 0, 0, "%.0f"))
+   {
+      if (!_isRootHeld)
+      {
+         editor.beginEdit("move root");
+         _isRootHeld = true;
+      }
+      Rig& rig = editor.project().spine.rig;
+      editor.changeRig([&] { movePivot(rig, root, {position[0], position[1]}); });
+   }
+   if (!ImGui::IsItemActive())
+   {
+      _isRootHeld = false;
+   }
 }
 
 void RigPanel::drawLimbSwitch(Editor& editor, int bone)
