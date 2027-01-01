@@ -5,6 +5,9 @@
 #include <cstdio>
 #include <fstream>
 #include <map>
+#include <set>
+#include <string>
+#include <utility>
 
 #include "core/bone_transform.h"
 #include "core/mesh_binding.h"
@@ -1998,11 +2001,110 @@ void writeBoundingBoxes(const Rig& rig, OrderedJson& root)
    }
 }
 
+void eraseEmptyMembers(OrderedJson& object)
+{
+   for (auto it = object.begin(); it != object.end();)
+   {
+      it = it->empty() ? object.erase(it) : std::next(it);
+   }
+}
+
+// Removes from a three-level map (skin, slot, attachment) the entries `isReplaced` picks, and
+// whatever is left empty.
+template <typename IsReplaced>
+void removeDeformEntries(OrderedJson& bySkin, bool isNested, IsReplaced&& isReplaced)
+{
+   for (auto& [skin, slots] : bySkin.items())
+   {
+      for (auto& [slot, attachments] : slots.items())
+      {
+         std::vector<std::string> emptied;
+         for (auto& [attachment, timelines] : attachments.items())
+         {
+            if (!isReplaced(skin, slot, attachment))
+            {
+               continue;
+            }
+            if (isNested)
+            {
+               timelines.erase("deform");
+            }
+            if (!isNested || timelines.empty())
+            {
+               emptied.push_back(attachment);
+            }
+         }
+         for (const std::string& attachment : emptied)
+         {
+            attachments.erase(attachment);
+         }
+      }
+      eraseEmptyMembers(slots);
+   }
+}
+
+// Drops the file's masks the rig no longer has. Keys that push the corners of such a mask, or of
+// one with more or fewer corners now, go too: a game would read them past the mask's corners.
+void removeOutdatedClippings(const Rig& rig, OrderedJson& root)
+{
+   std::set<std::pair<std::string, std::string>> outdated;  // slot and mask
+   for (auto& [slotName, entries] : defaultSkinAttachmentsForWriting(root).items())
+   {
+      const int slot = rig.findSlot(slotName);
+      std::vector<std::string> deleted;
+      for (const auto& [name, entry] : entries.items())
+      {
+         if (entry.value("type", "") != "clipping")
+         {
+            continue;
+         }
+         const ClippingAttachment* clipping = rig.findClipping(slot, name);
+         const size_t cornersBefore = entry.value("vertexCount", entry.value("vertices", OrderedJson::array()).size() / 2);
+         if ((clipping == nullptr) || (clipping->points.size() != cornersBefore))
+         {
+            outdated.emplace(slotName, name);
+         }
+         if (clipping == nullptr)
+         {
+            deleted.push_back(name);
+         }
+      }
+      for (const std::string& name : deleted)
+      {
+         entries.erase(name);
+      }
+   }
+   if (outdated.empty() || !root.contains("animations"))
+   {
+      return;
+   }
+   for (auto& [animationName, animation] : root["animations"].items())
+   {
+      for (const char* group : {"attachments", "deform"})
+      {
+         if (animation.contains(group))
+         {
+            removeDeformEntries(
+               animation[group],
+               std::string(group) == "attachments",
+               [&outdated](const std::string& skin, const std::string& slot, const std::string& mask)
+               { return (skin == defaultSkinName) && outdated.contains({slot, mask}); }
+            );
+         }
+      }
+   }
+}
+
 // Writes the rig's masks into the default skin. An entry keeps its other fields (colour), and its
 // numbers as written when its outline did not change.
 void writeClippings(const Rig& rig, OrderedJson& root)
 {
    const bool hasClippings = std::ranges::any_of(rig.slots, [](const SlotData& slot) { return !slot.clippings.empty(); });
+   if (!hasClippings && !root.contains("skins"))
+   {
+      return;
+   }
+   removeOutdatedClippings(rig, root);
    if (!hasClippings)
    {
       return;
@@ -2013,10 +2115,14 @@ void writeClippings(const Rig& rig, OrderedJson& root)
       for (const ClippingAttachment& clipping : slot.clippings)
       {
          OrderedJson& out = skin[slot.name][clipping.name];
+         if (!out.is_object())
+         {
+            out = OrderedJson::object();  // a mask made here
+         }
          const OrderedJson vertices = out.value("vertices", OrderedJson::array());
          const bool isSame = (out.value("type", "") == "clipping") &&
-                             (readInfluences(vertices, clipping.points.size(), slot.bone) == clipping.points) &&
-                             (out.value("vertexCount", vertices.size() / 2) == clipping.points.size());
+                             (out.value("vertexCount", vertices.size() / 2) == clipping.points.size()) &&
+                             (readInfluences(vertices, clipping.points.size(), slot.bone) == clipping.points);
          out["type"] = "clipping";
          if (clipping.endSlot >= 0)
          {
@@ -2258,49 +2364,6 @@ DeformLayout deformLayoutOf(const OrderedJson& root)
    const bool isOld = version.starts_with("3.") || version.starts_with("4.0");
    return isOld ? DeformLayout::Deform : DeformLayout::Attachments;
 }
-
-void eraseEmptyMembers(OrderedJson& object)
-{
-   for (auto it = object.begin(); it != object.end();)
-   {
-      it = it->empty() ? object.erase(it) : std::next(it);
-   }
-}
-
-// Removes from a three-level map (skin, slot, attachment) the entries `isReplaced` picks, and
-// whatever is left empty.
-template <typename IsReplaced>
-void removeDeformEntries(OrderedJson& bySkin, bool isNested, IsReplaced&& isReplaced)
-{
-   for (auto& [skin, slots] : bySkin.items())
-   {
-      for (auto& [slot, attachments] : slots.items())
-      {
-         std::vector<std::string> emptied;
-         for (auto& [attachment, timelines] : attachments.items())
-         {
-            if (!isReplaced(skin, slot, attachment))
-            {
-               continue;
-            }
-            if (isNested)
-            {
-               timelines.erase("deform");
-            }
-            if (!isNested || timelines.empty())
-            {
-               emptied.push_back(attachment);
-            }
-         }
-         for (const std::string& attachment : emptied)
-         {
-            attachments.erase(attachment);
-         }
-      }
-      eraseEmptyMembers(slots);
-   }
-}
-
 // Deform keys of the rig's meshes and paths replace the original ones; timelines of attachments the
 // rig does not hold stay, except those of slots that are gone.
 void writeDeformTimelines(const Animation& animation, const Rig& rig, DeformLayout layout, OrderedJson& a)

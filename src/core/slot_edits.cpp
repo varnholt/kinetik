@@ -117,6 +117,28 @@ void applySlotRemap(Project& project, const SlotRemap& newIndex)
       saved.pose.drawOrder = completeDrawOrder(remapped(saved.pose.drawOrder, newIndex), static_cast<int>(slotCount));
    }
 }
+
+// Before `removed` goes: a mask that ended there ends at the part before it. One that cut nothing
+// else is hidden, or it would cut every part in front of it.
+void keepMasksWithoutTheirEnd(Rig& rig, int removed)
+{
+   for (int slot = 0; slot < removed; ++slot)
+   {
+      for (ClippingAttachment& clipping : rig.slots[slot].clippings)
+      {
+         if (clipping.endSlot != removed)
+         {
+            continue;
+         }
+         const int before = removed - 1;
+         clipping.endSlot = (before > slot) ? before : -1;
+         if ((clipping.endSlot < 0) && (rig.slots[slot].setupAttachment == clipping.name))
+         {
+            rig.slots[slot].setupAttachment.reset();
+         }
+      }
+   }
+}
 }  // namespace
 
 int addSlot(Project& project, const SlotData& slot)
@@ -150,6 +172,7 @@ void removeSlot(Project& project, int slot)
    {
       return;
    }
+   keepMasksWithoutTheirEnd(project.spine.rig, slot);
    SlotRemap newIndex(slots.size());
    for (int s = 0; s < static_cast<int>(slots.size()); ++s)
    {
@@ -179,6 +202,10 @@ std::vector<int> slotsToKeyAttachments(const Rig& rig, int selectedBone)
    std::vector<int> slots;
    for (int slot = 0; slot < static_cast<int>(rig.slots.size()); ++slot)
    {
+      if (!rig.slots[slot].clippings.empty() && rig.slots[slot].attachments.empty())
+      {
+         continue;  // masks are switched on and off in their own section
+      }
       const size_t count = rig.attachmentNames(slot).size();
       if ((count > 1) || ((count == 1) && (rig.slots[slot].bone == selectedBone)))
       {

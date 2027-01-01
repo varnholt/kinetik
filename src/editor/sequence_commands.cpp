@@ -1,7 +1,11 @@
 #include <algorithm>
 
 #include "core/mesh_binding.h"
+#include "core/sequence_building.h"
 #include "editor/editor.h"
+#include "editor/file_dialog.h"
+#include "editor/importers.h"
+#include "editor/viewport_panel.h"
 
 const RegionAttachment* Editor::shownSequence(int slot)
 {
@@ -80,4 +84,88 @@ void Editor::setSequenceKey(int slot, const SequenceKey& key)
          }
       }
    );
+}
+
+bool Editor::makeSequence(int slot, const std::vector<std::string>& pictures)
+{
+   // Tried on a copy first, so pictures that do not fit leave no undo step.
+   Project changed = *_project;
+   if (const auto made = ::makeSequence(changed, slot, pictures); !made)
+   {
+      showError(made.error());
+      return false;
+   }
+   std::string name;
+   editSlots("make sequence", [&] { name = ::makeSequence(*_project, slot, pictures).value_or(""); });
+   showStatus(name + " plays " + std::to_string(pictures.size()) + " images now: choose how under Attachments in Properties");
+   return true;
+}
+
+bool Editor::addSequencePart(const std::vector<std::filesystem::path>& files, Vec2 centre)
+{
+   std::vector<NamedImage> images;
+   for (const std::filesystem::path& file : filesOfKinds(files, partImageKinds()))
+   {
+      if (auto image = loadPng(file))
+      {
+         const std::u8string stem = file.stem().u8string();
+         images.emplace_back(std::string(stem.begin(), stem.end()), std::move(*image));
+      }
+   }
+   if (!hasProject())
+   {
+      newCharacter();
+      centre = stageMiddle();
+   }
+   Project changed = *_project;
+   if (const auto added = ::addSequencePart(changed, images, centre); !added)
+   {
+      showError(added.error());
+      return false;
+   }
+   if (!isRigMode())
+   {
+      toggleRigMode();
+   }
+   int slot = -1;
+   editRig(
+      "add picture sequence",
+      [&]
+      {
+         slot = ::addSequencePart(*_project, images, centre).value_or(-1);
+         _project->loadPalette();
+      }
+   );
+   selectPart(slot);
+   _viewportPanel->requestFit();
+   showStatus("Added a part that plays " + std::to_string(images.size()) + " images: choose how under Attachments in Properties");
+   return true;
+}
+
+void Editor::chooseSequenceImages()
+{
+   if (!hasNativeFileDialog())
+   {
+      _rigPathRequest = RigPathRequest::AddSequence;
+      return;
+   }
+   askForFilesToOpen(
+      FileChoice::PartImages,
+      [this](const std::vector<std::filesystem::path>& files) { addSequencePart(files, _viewportPanel->partDropPoint()); }
+   );
+}
+
+std::optional<SequenceKey> Editor::sequenceStart(int slot)
+{
+   const RegionAttachment* shown = shownSequence(slot);
+   return (shown == nullptr) ? std::nullopt : firstKeyInEveryAnimation(*_project, deformTargetOf(rig(), slot, shown->name, shownSkin()));
+}
+
+void Editor::setSequenceStart(int slot, const SequenceKey& key)
+{
+   if (const RegionAttachment* shown = shownSequence(slot))
+   {
+      const DeformTarget target = deformTargetOf(rig(), slot, shown->name, shownSkin());
+      edit("play images in every animation", [&] { playInEveryAnimation(*_project, target, key); });
+   }
 }

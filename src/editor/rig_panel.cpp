@@ -83,6 +83,11 @@ void RigPanel::drawActions(Editor& editor)
       editor.chooseImagesToAdd();
    }
    ui::tooltip("PNG images of the parts, one image per part. You can also drop them, or a folder of them, onto the stage.");
+   if (ImGui::Button(ICON_FA_FILM "  Add a picture sequence...", {ImGui::GetContentRegionAvail().x, 0}))
+   {
+      editor.chooseSequenceImages();
+   }
+   ui::tooltip("Numbered PNG images, like flame_01 and flame_02, that one part plays one after the other");
    const char* leaveLabel = ICON_FA_CHECK "  Leave Rig mode";
    const float leaveWidth = ImGui::CalcTextSize(leaveLabel).x + (ImGui::GetStyle().FramePadding.x * 2);
    const float autoRigWidth = ImGui::GetContentRegionAvail().x - leaveWidth - ImGui::GetStyle().ItemSpacing.x;
