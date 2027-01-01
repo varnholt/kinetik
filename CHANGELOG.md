@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Spine 4.3: **Export > Game runtime** writes files for games on the Spine 4.3 runtime, and Spine JSON files of 4.3 open with all their constraints, play as in Spine and are saved as 4.3. Before, they opened without IK, paths and sway. New in them and supported: one bone property driving another (a dial that lifts a door), limits, and the draw order of a folder's parts. An export for 4.2 or 4.1 says what that version cannot do and leaves it out.
+- A limb that stretches can keep its volume, longer is thinner: **Properties > Inverse kinematics > width**. Games need Spine 4.3 for it.
+- Every build checks the exports of the example characters in the official Spine 4.3 runtime too, as it does for 4.1 and 4.2.
+
 ## 1.4.1
 
 - The **storm mage** and the **ninja** have a new walk. They used to walk with bent knees, as if squatting. Now the standing leg is nearly straight, the foot rolls from heel to toe without sliding, the ninja's arms swing less and the heads stay steady. Copying the storm mage's walk to another character gives the better walk too.

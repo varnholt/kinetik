@@ -248,7 +248,7 @@ public:
    void setIkValue(int constraint, const IkValue& value);
 
    // Spine's uniform switch belongs to the rig, not to a frame: it is never keyed.
-   void setIkUniform(int constraint, bool isUniform);
+   void setIkWidth(int constraint, WidthMode width);
 
    // What a bone takes from its parent (rotation, scale, mirroring) belongs to the rig: never keyed.
    void setBoneTransformMode(int bone, TransformMode mode);

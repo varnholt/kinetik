@@ -1,0 +1,42 @@
+{
+ "skeleton": {"spine": "4.3.00", "fps": 30, "images": "../parts"},
+ "bones": [
+  {"name": "root"},
+  {"name": "dial", "parent": "root", "x": 100, "y": 40, "rotation": 10, "length": 50},
+  {"name": "lift", "parent": "root", "x": -60, "y": 20, "length": 40},
+  {"name": "lid", "parent": "lift", "x": 40, "rotation": 15, "scaleX": 1.2, "length": 30},
+  {"name": "copy", "parent": "root", "x": 30, "y": -40, "rotation": 20, "length": 30},
+  {"name": "upper", "parent": "root", "x": 0, "y": 200, "rotation": -80, "length": 80},
+  {"name": "lower", "parent": "upper", "x": 80, "rotation": 15, "length": 70},
+  {"name": "rubber", "parent": "root", "x": 200, "y": 100, "length": 60},
+  {"name": "goal", "parent": "root", "x": 30, "y": 60}
+ ],
+ "slots": [
+  {"name": "a", "bone": "dial", "attachment": "plate"},
+  {"name": "b", "bone": "lift"},
+  {"name": "c", "bone": "copy"},
+  {"name": "d", "bone": "upper"}
+ ],
+ "constraints": [
+  {"type": "transform", "name": "gears", "bones": ["lift"], "source": "dial", "localSource": true, "clamp": true,
+   "properties": {"rotate": {"offset": 10, "to": {"y": {"offset": 20, "max": 90, "scale": 2}, "scaleX": {"offset": 1, "max": 1.5, "scale": 0.01}}}}},
+  {"type": "ik", "name": "arm", "bones": ["upper", "lower"], "target": "goal", "stretch": true, "scaleY": "volume"},
+  {"type": "transform", "name": "lid", "bones": ["lid"], "source": "dial", "localTarget": true, "additive": true, "rotation": 5,
+   "properties": {"x": {"offset": 100, "to": {"rotate": {"scale": 0.5}}}, "scaleY": {"to": {"shearY": {"scale": 12}}}}, "mixRotate": 0.7},
+  {"type": "transform", "name": "follow", "bones": ["copy"], "source": "lift", "x": 5,
+   "properties": {"rotate": {"to": {"rotate": {}}}, "x": {"to": {"x": {}}}}, "mixRotate": 0.5},
+  {"type": "ik", "name": "pull", "bones": ["rubber"], "target": "goal", "stretch": true, "compress": true, "scaleY": "uniform"}
+ ],
+ "skins": [{"name": "default", "attachments": {"a": {"plate": {"width": 8, "height": 8}}}}],
+ "animations": {
+  "turn": {
+   "bones": {
+    "dial": {"rotate": [{}, {"time": 0.5, "value": 60}, {"time": 1}], "translate": [{}, {"time": 0.5, "x": 30, "y": 10}, {"time": 1}]},
+    "goal": {"translate": [{}, {"time": 0.5, "x": 160, "y": -180}, {"time": 1}]}
+   },
+   "transform": {"follow": [{"mixRotate": 0.5, "curve": [0.1, 0.5, 0.3, 1, 0.1, 1, 0.3, 0.2]}, {"time": 0.5, "mixX": 0.2}, {"time": 1, "mixRotate": 0.5}]},
+   "drawOrder": [{"time": 0.2, "offsets": [{"slot": "a", "offset": 3}]}],
+   "drawOrderFolder": [{"slots": ["b", "c", "d"], "keys": [{"offsets": [{"slot": "b", "offset": 2}]}, {"time": 0.5}]}]
+  }
+ }
+}

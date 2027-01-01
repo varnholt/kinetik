@@ -454,7 +454,7 @@ void AgentTools::addProjectTools()
            {"animations", stringListProperty("Optional: only these animations")},
            {"skin", stringProperty("Optional: only this skin")},
            {"folder", stringProperty("Optional: the folder to write into, else the project's export folder")},
-           {"spine_version", stringProperty("Optional: the Spine runtime version the game uses for the spine format, 4.2 or 4.1")},
+           {"spine_version", stringProperty("Optional: the Spine runtime version the game uses for the spine format: 4.3, 4.2 or 4.1")},
            {"video_seconds",
             numberProperty("Optional: for the video format, loop each animation until its video lasts this many seconds; 0 plays it once")}}
        )},
@@ -477,7 +477,7 @@ void AgentTools::addProjectTools()
             const std::string version = arguments["spine_version"].get<std::string>();
             if (std::ranges::find(runtimeSpineVersions(), version) == runtimeSpineVersions().end())
             {
-               throw ToolError("no Spine version " + version + "; there are 4.2 and 4.1");
+               throw ToolError("no Spine version " + version + "; there are 4.3, 4.2 and 4.1");
             }
             project.settings.exports.spineVersion = version;
          }

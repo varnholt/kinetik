@@ -227,9 +227,9 @@ void Editor::setIkValue(int constraint, const IkValue& value)
    );
 }
 
-void Editor::setIkUniform(int constraint, bool isUniform)
+void Editor::setIkWidth(int constraint, WidthMode width)
 {
-   edit("change IK", [&] { _project->spine.rig.ikConstraints[constraint].uniform = isUniform; });
+   edit("change IK", [&] { _project->spine.rig.ikConstraints[constraint].width = width; });
 }
 
 void Editor::setBoneTransformMode(int bone, TransformMode mode)

@@ -15,6 +15,27 @@ constexpr float percent = 100.0f;
 constexpr float degreeDragSpeed = 0.5f;
 constexpr float pixelDragSpeed = 1.0f;
 constexpr float scaleDragSpeed = 0.01f;
+
+// A bone property in the words of the Properties panel.
+const char* propertyLabel(BoneProperty property)
+{
+   switch (property)
+   {
+      case BoneProperty::Rotate:
+         return "turn";
+      case BoneProperty::X:
+         return "move x";
+      case BoneProperty::Y:
+         return "move y";
+      case BoneProperty::ScaleX:
+         return "scale x";
+      case BoneProperty::ScaleY:
+         return "scale y";
+      case BoneProperty::ShearY:
+         return "shear";
+   }
+   return "";
+}
 }  // namespace
 
 void TransformProperties::draw(Editor& editor)
@@ -37,11 +58,25 @@ void TransformProperties::draw(Editor& editor)
       drawMixes(editor, constraint);
       ui::endProperties();
    }
-   if (editor.isRigMode())
+   if (!data.mappings.empty())
+   {
+      drawMappings(data);
+   }
+   else if (editor.isRigMode())
    {
       drawSettings(editor, constraint);
    }
    ImGui::Spacing();
+}
+
+// Which property drives which, for a constraint from Spine 4.3 that does more than copy.
+void TransformProperties::drawMappings(const TransformConstraintData& data)
+{
+   for (const PropertyMapping& mapping : data.mappings)
+   {
+      ImGui::BulletText("%s drives %s", propertyLabel(mapping.from), propertyLabel(mapping.to));
+   }
+   ui::hint("Made in Spine 4.3. It plays and is saved as it is; only its strength changes here.");
 }
 
 // Rig mode, a bone that copies nothing yet: pick the bone it copies.

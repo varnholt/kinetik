@@ -68,6 +68,9 @@ void renumberMeshBones(Rig& rig, const std::vector<int>& newIndex);
 // in the bone's new space; mesh points on it stay where they are.
 void keepMeshPointsInPlace(Rig& rig, int bone, const Affine& keepInPlace);
 
+// The slot of the mesh `link` of a part in `slot` shares, or -1 if it is gone.
+int linkedSlot(const Rig& rig, int slot, const MeshLink& link);
+
 // The mesh part `link` (of a part in `slot`) shares, or null when there is none.
 const RegionAttachment* linkedParent(const Rig& rig, int slot, const MeshLink& link);
 
@@ -76,3 +79,7 @@ bool isMeshImage(const Rig& rig, const std::string& imageName);
 
 // Copies every shared mesh into the parts linked to it, after the shared one changed.
 void syncLinkedMeshes(Rig& rig);
+
+// Gives every part that shares a mesh of another slot, which only Spine 4.3 can, a copy of its own.
+// Returns true if there was one.
+bool unlinkMeshesOfOtherSlots(Rig& rig);

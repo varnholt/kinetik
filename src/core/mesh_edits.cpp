@@ -316,7 +316,8 @@ void makeRigid(Project& project, int slot, RegionAttachment& attachment)
    {
       for (SkinAttachment& entry : skin.attachments)
       {
-         if ((entry.slot == slot) && entry.attachment.link && (entry.attachment.link->parent == name))
+         if (entry.attachment.link && (linkedSlot(project.spine.rig, entry.slot, *entry.attachment.link) == slot) &&
+             (entry.attachment.link->parent == name))
          {
             entry.attachment.mesh.reset();
             entry.attachment.link.reset();

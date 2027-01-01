@@ -55,8 +55,9 @@ struct Mesh
 struct MeshLink
 {
    std::string skin;    // the skin the shared mesh is in
-   std::string parent;  // the attachment that owns the mesh, in the same slot
+   std::string parent;  // the attachment that owns the mesh
    bool usesParentDeforms = true;
+   std::string slot;  // the slot the shared mesh is in (Spine 4.3); empty: the same slot
 
    friend bool operator==(const MeshLink&, const MeshLink&) = default;
 };

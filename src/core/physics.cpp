@@ -26,6 +26,7 @@ struct Sway
    Vec2 move;
    double turnRadians = 0;
    double stretch = 1;
+   double widen = 1;  // what the stretch does to the width
 };
 
 double clampToLimit(double value, double limit)
@@ -38,6 +39,25 @@ double wrapRadians(double radians)
 {
    constexpr double fullTurn = 2.0 * std::numbers::pi;
    return radians - std::ceil(radians / fullTurn - 0.5) * fullTurn;
+}
+
+// The width factor of a bone stretched by `stretch`. As in Spine 4.3, a bone that keeps its volume
+// follows a line once it is strongly shortened, so it never gets endlessly wide.
+double widthFactor(WidthMode mode, double stretch)
+{
+   constexpr double strongShortening = 0.7;
+   constexpr double shortenedBase = 4.0;
+   constexpr double shortenedSlope = 3.67347;
+   if (mode == WidthMode::Uniform)
+   {
+      return stretch;
+   }
+   if (mode == WidthMode::Volume)
+   {
+      const double length = std::abs(stretch);
+      return (length >= strongShortening) ? (1.0 / length) : (shortenedBase - shortenedSlope * length);
+   }
+   return 1.0;
 }
 
 double stepSeconds(const PhysicsConstraintData& data)
@@ -57,6 +77,7 @@ Sway currentSway(const PhysicsState& state, const PhysicsConstraintData& data, c
    sway.move = {state.moveOffset.x * value.mix * data.x, state.moveOffset.y * value.mix * data.y};
    sway.turnRadians = state.turnOffset * value.mix * (data.rotate + data.shearX);
    sway.stretch = 1.0 + state.stretchOffset * value.mix * data.scaleX;
+   sway.widen = (data.scaleX > 0) ? widthFactor(data.width, sway.stretch) : 1.0;
    return sway;
 }
 
@@ -239,6 +260,7 @@ void addSway(const Rig& rig, WorldPose& world, int bone, const Sway& sway, Pose&
    local.position = local.position + parentWorld.inverse().applyToDirection(sway.move);
    local.rotation += radiansToDegrees(sway.turnRadians) * (parentWorld.isMirrored() ? -1.0 : 1.0);
    local.scale.x *= sway.stretch;
+   local.scale.y *= sway.widen;
    updateWorldBelow(rig, pose, world, bone);
 }
 

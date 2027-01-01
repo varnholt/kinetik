@@ -11,7 +11,7 @@ namespace
 {
 constexpr std::array regionOnlyFields{"x", "y", "rotation", "scaleX", "scaleY"};
 constexpr std::array meshGeometryFields{"uvs", "triangles", "vertices", "hull", "edges"};
-constexpr std::array linkFields{"parent", "skin", "timelines", "deform"};
+constexpr std::array linkFields{"parent", "skin", "slot", "timelines", "deform"};
 constexpr double largestWrittenInteger = 1e15;  // whole numbers below this are written without ".0"
 
 bool isOfType(const OrderedJson& attachment, const char* type)
@@ -153,6 +153,14 @@ void writeLink(const MeshLink& link, OrderedJson& out)
    {
       out["skin"] = link.skin;
    }
+   if (link.slot.empty())
+   {
+      out.erase("slot");
+   }
+   else
+   {
+      out["slot"] = link.slot;
+   }
    // Spine 4 calls the switch "timelines", Spine 3 "deform"; true is the default.
    const char* deformSwitch = out.contains("deform") ? "deform" : "timelines";
    if (link.usesParentDeforms)
@@ -176,7 +184,8 @@ void readMesh(const OrderedJson& json, int slotBone, RegionAttachment& attachmen
    if (isOfType(json, "linkedmesh"))
    {
       const bool usesParentDeforms = json.value("timelines", json.value("deform", true));
-      attachment.link = MeshLink{json.value("skin", std::string(defaultSkinName)), json.value("parent", ""), usesParentDeforms};
+      attachment.link =
+         MeshLink{json.value("skin", std::string(defaultSkinName)), json.value("parent", ""), usesParentDeforms, json.value("slot", "")};
       return;
    }
    if (!isOfType(json, "mesh"))

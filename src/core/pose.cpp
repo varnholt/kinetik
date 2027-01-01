@@ -13,6 +13,10 @@ namespace
 {
 constexpr double minimumBoneLength = 1e-3;
 constexpr int chainIterations = 32;
+// Spine's width of a bone that keeps its volume: below this length factor it follows a line.
+constexpr double strongShortening = 0.7;
+constexpr double shortenedWidthBase = 0.25;
+constexpr double shortenedWidthSlope = 0.642857;
 // Spine's limit below which the two scales of a bone count as the same.
 constexpr double evenScaleTolerance = 1e-4;
 
@@ -69,18 +73,23 @@ Vec2 leftNormal(Vec2 v)
 }
 
 // Spine's stretch and compress: scales `bone` along its length by the part of `wanted / current`
-// that `mix` allows, and across too when the constraint is uniform.
-void scaleAlongBone(Pose& pose, int bone, double current, double wanted, double mix, bool isUniform)
+// that `mix` allows, and across as `width` says.
+void scaleAlongBone(Pose& pose, int bone, double current, double wanted, double mix, WidthMode width)
 {
    const double factor = ((wanted / current) - 1.0) * mix + 1.0;
    pose.bones[bone].scale.x *= factor;
-   if (isUniform)
+   if (width == WidthMode::Uniform)
    {
       pose.bones[bone].scale.y *= factor;
    }
+   else if (width == WidthMode::Volume)
+   {
+      // As in the runtimes, a strongly shortened bone widens less than its volume asks for.
+      pose.bones[bone].scale.y /= (factor < strongShortening) ? (shortenedWidthBase + shortenedWidthSlope * factor) : factor;
+   }
 }
 
-void applyOneBoneIk(const Rig& rig, Pose& pose, WorldPose& world, int bone, Vec2 target, const IkValue& value, bool isUniform)
+void applyOneBoneIk(const Rig& rig, Pose& pose, WorldPose& world, int bone, Vec2 target, const IkValue& value, WidthMode width)
 {
    const Vec2 origin = world.origin(bone);
    const Vec2 axis = world.bones[bone].applyToDirection({1, 0});
@@ -92,7 +101,7 @@ void applyOneBoneIk(const Rig& rig, Pose& pose, WorldPose& world, int bone, Vec2
    const bool shouldScale = (value.compress && (distance < length)) || (value.stretch && (distance > length));
    if (shouldScale && (length > minimumBoneLength))
    {
-      scaleAlongBone(pose, bone, length, distance, value.mix, isUniform);
+      scaleAlongBone(pose, bone, length, distance, value.mix, width);
       updateWorld(rig, pose, world, bone);
    }
 }
@@ -324,7 +333,7 @@ void applyTwoBoneIk(const Rig& rig, Pose& pose, WorldPose& world, const IkConstr
    const double distance = lengthOf(goal - root);
    if (value.stretch && (distance > first + second))
    {
-      scaleAlongBone(pose, parentBone, first + second, distance, value.mix, ik.uniform);
+      scaleAlongBone(pose, parentBone, first + second, distance, value.mix, ik.width);
       updateWorld(rig, pose, world, parentBone);
    }
 }
@@ -340,7 +349,7 @@ void applyIkConstraint(const Rig& rig, Pose& pose, WorldPose& world, int constra
    const Vec2 target = world.origin(ik.target);
    if (ik.bones.size() == 1)
    {
-      applyOneBoneIk(rig, pose, world, ik.bones[0], target, value, ik.uniform);
+      applyOneBoneIk(rig, pose, world, ik.bones[0], target, value, ik.width);
    }
    else
    {
@@ -414,14 +423,17 @@ void applyTransformConstraint(const Rig& rig, Pose& pose, WorldPose& world, int 
    }
    for (int bone : data.bones)
    {
+      const Affine& target = world.bones[data.target];
       if (data.isLocal)
       {
-         pose.bones[bone] = constrainedLocal(data, mix, pose.bones[data.target], pose.bones[bone]);
+         pose.bones[bone] = data.mappings.empty() ? constrainedLocal(data, mix, pose.bones[data.target], pose.bones[bone])
+                                                  : mappedLocal(data, mix, target, pose.bones[data.target], pose.bones[bone]);
          world.bones[bone] = boneWorld(rig.bones[bone].transform, parentWorld(rig, world, bone), pose.bones[bone]);
       }
       else
       {
-         world.bones[bone] = constrainedWorld(data, mix, world.bones[data.target], world.bones[bone]);
+         world.bones[bone] = data.mappings.empty() ? constrainedWorld(data, mix, target, world.bones[bone])
+                                                   : mappedWorld(data, mix, target, pose.bones[data.target], world.bones[bone]);
          pose.bones[bone] = localFromWorld(rig, world, bone);
       }
    }
