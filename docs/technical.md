@@ -51,6 +51,9 @@ One `Exporter` per format (see [CONTRIBUTING](../CONTRIBUTING.md#extending-kinet
 - A GIF per animation (`gif`); PNG frames, sprite size (`frames`) and large art (`large`)
 - Spine JSON with a packed texture atlas (`.atlas` and its pages) for the Spine runtimes (`spine`)
 - Full-size, anti-aliased PNG sequences (`sequence`)
+- A web page (`web`): one HTML file with the texture pages, every frame's points, colours, masks and
+  draw order, and a small WebGL 2 player of its own (`resources/web_player.html`; the data is described
+  in `src/exporters/web_page_data.h`)
 - Videos (`video`): MP4 or WebM through FFmpeg when it is installed, animated PNG otherwise
 
 Events and hitboxes go into each frame of the sheet JSON: `events` (name and optional value) and

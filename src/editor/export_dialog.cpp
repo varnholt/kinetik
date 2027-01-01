@@ -19,7 +19,7 @@
 
 namespace
 {
-constexpr float dialogWidth = 560.0f;
+constexpr float dialogWidth = 600.0f;
 constexpr float labelWidth = 130.0f;
 constexpr float buttonWidth = 110.0f;
 constexpr std::string_view gifExporterId = "gif";
@@ -52,6 +52,7 @@ const std::vector<ExportPreset>& exportPresets()
        {spineExporterId}},
       {{ICON_FA_FILM "  Video", "A smooth video of each animation"}, {videoExporterId}},
       {{ICON_FA_IMAGES "  PNG frames", "Smooth, full-size PNG frames of each animation, for video editors and engines"}, {"sequence"}},
+      {{ICON_FA_GLOBE "  Web page", "One HTML file that plays the character in any browser, to share or to put on a web site"}, {"web"}},
    };
    return presets;
 }
