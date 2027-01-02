@@ -23,6 +23,17 @@ struct StageView
    Vec2 toRig(ImVec2 screen) const;
 };
 
+// How near the mouse has to be to a picked bone's joint and to its end to grab them, in
+// unscaled pixels. Both shrink with a short bone, so a tiny part such as a hand can still be
+// dragged by its picture between them.
+struct HandleReach
+{
+   float joint = 0;
+   float tip = 0;
+};
+
+HandleReach handleReach(float boneLength);
+
 // The stage in Rig mode: the parts drawn as they are placed, with their joints and bones, and
 // the mouse gestures that build the character. Arrange: drag a part to move it, its dot to
 // place its joint, the end of its bone to turn it; drop a loose part onto the part it hangs

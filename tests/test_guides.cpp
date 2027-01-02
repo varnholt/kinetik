@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <set>
 #include <string>
 #include <thread>
@@ -13,6 +14,7 @@
 #include "core/rig_building.h"
 #include "editor/editor.h"
 #include "editor/guides.h"
+#include "editor/rig_stage.h"
 #include "editor/sway_properties.h"
 #include "exporters/exporter_registry.h"
 
@@ -215,6 +217,41 @@ void testNewCharacterIsNotCutOff(const Check& check)
    check(editor.project().settings.pixel.cell == CellLayout{}, "a character with animations keeps its cell");
 }
 
+// The legs are put together below the torso, so nothing else may lie there yet: new parts are
+// drawn in the order they came, and a leg would hide an arm that is still to be placed.
+void testSampleLeavesRoomForTheLegs(const Check& check)
+{
+   Editor editor(emptyTestFolder("guide_sample"));
+   editor.newCharacter();
+   guides::find("rig")->steps[1].shortcut.run(editor);
+   const WorldPose world = setupWorldWithoutIk(editor.rig());
+   const auto middle = [&](const std::string& part) { return world.origin(editor.rig().findBone(part)); };
+   const auto halfWidth = [&](const std::string& part) { return editor.project().image(part)->width / 2.0; };
+   for (const std::string side : {"_front", "_back"})
+   {
+      for (const std::string part : {"upperarm", "forearm", "hand"})
+      {
+         const std::string arm = part + side;
+         const bool isBelow = middle(arm).y <= middle("torso").y;
+         const bool isBeside = std::abs(middle(arm).x - middle("torso").x) > (halfWidth(arm) + halfWidth("torso"));
+         check(!isBelow || isBeside, arm + " does not lie where the legs go");
+      }
+   }
+   check(middle("head").y > middle("torso").y, "the head starts above the torso");
+}
+
+void testTinyPartsCanBeGrabbed(const Check& check)
+{
+   for (const float length : {18.0f, 35.0f, 60.0f, 200.0f})
+   {
+      const HandleReach reach = handleReach(length);
+      const float free = length - reach.joint - reach.tip;
+      check(free >= (length / 3), "a third of a " + std::to_string(static_cast<int>(length)) + " pixel bone is left to drag the part by");
+   }
+   check(handleReach(200).joint == handleReach(100).joint, "the handles of long bones do not grow further");
+   check(handleReach(0).joint == handleReach(200).joint, "a bone without a length keeps a full size joint");
+}
+
 void testJointGuide(const Check& check)
 {
    Editor editor(emptyTestFolder("guide_joint"));
@@ -329,6 +366,8 @@ void testGuides(const Check& check)
    testFirstAnimationGuide(check);
    testRigGuide(check);
    testNewCharacterIsNotCutOff(check);
+   testSampleLeavesRoomForTheLegs(check);
+   testTinyPartsCanBeGrabbed(check);
    testJointGuide(check);
    testWalkGuide(check);
    testSwayGuide(check);

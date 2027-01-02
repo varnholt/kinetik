@@ -291,23 +291,16 @@ Guide firstAnimation()
 // The pictures of the rigging tutorial: the ninja without the parts that are extra work.
 void addSampleParts(Editor& editor)
 {
+   // In rows of four, as they are laid out: nothing but leg parts lies below the torso, where the
+   // legs are put together. The third column keeps the head clear of the badge in the stage's corner.
+   // clang-format off
    static constexpr std::array names{
-      "head",
-      "scarf",
-      "torso",
-      "upperarm_front",
-      "upperarm_back",
-      "forearm_front",
-      "forearm_back",
-      "hand_front",
-      "hand_back",
-      "thigh_front",
-      "thigh_back",
-      "shin_front",
-      "shin_back",
-      "boot_front",
-      "boot_back"
+      "upperarm_back", "upperarm_front", "head", "scarf",
+      "forearm_front", "forearm_back", "torso", "hand_front",
+      "hand_back", "shin_front", "thigh_front", "thigh_back",
+      "shin_back", "boot_front", "boot_back"
    };
+   // clang-format on
    const Example* example = exampleNamed(editor, ninja);
    if (example == nullptr)
    {
