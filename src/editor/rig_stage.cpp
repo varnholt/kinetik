@@ -21,6 +21,10 @@ namespace
 constexpr uint8_t pickAlpha = 40;  // fainter pixels count as empty when picking a part
 constexpr float boneHitDistance = 7.0f;
 constexpr float handleHitRadius = 10.0f;
+constexpr float smallestJointReach = 6.0f;
+constexpr float smallestTipReach = 4.0f;
+constexpr float jointReachShare = 1.0f / 3.0f;  // of the bone's length on screen
+constexpr float tipReachShare = 1.0f / 5.0f;    // less than the joint, which is dragged far more often
 constexpr float pivotRadius = 7.0f;
 constexpr float pivotCrossSize = 11.0f;
 constexpr float tipRadius = 5.0f;
@@ -49,6 +53,13 @@ float distanceToSegment(ImVec2 p, ImVec2 a, ImVec2 b)
 float distance(ImVec2 a, ImVec2 b)
 {
    return std::hypot(a.x - b.x, a.y - b.y);
+}
+
+HandleReach reachOf(const Rig& rig, const WorldPose& world, const StageView& stage, int bone)
+{
+   const ImVec2 joint = stage.toScreen(world.origin(bone));
+   const ImVec2 tip = stage.toScreen(world.tip(bone, rig.bones[bone].length));
+   return handleReach(distance(joint, tip) / theme::px(1.0f));
 }
 
 // The image a slot of the pose shows in `skin`, or null.
@@ -188,6 +199,18 @@ void blendPicturesAs(const ImDrawList*, const ImDrawCmd* command)
    }
 }
 }  // namespace
+
+HandleReach handleReach(float boneLength)
+{
+   if (boneLength <= 0)
+   {
+      return {handleHitRadius, 0};  // no end to drag, so the joint has the room for itself
+   }
+   return {
+      std::clamp(boneLength * jointReachShare, smallestJointReach, handleHitRadius),
+      std::clamp(boneLength * tipReachShare, smallestTipReach, handleHitRadius)
+   };
+}
 
 ImVec2 StageView::toScreen(Vec2 rigPoint) const
 {
@@ -363,17 +386,20 @@ void RigStage::drawSelectedHandles(Editor& editor, const StageView& stage, ImDra
    const WorldPose world = solveWorld(rig, editor.pose(), editor.shownSkin());
    const ImVec2 pivot = stage.toScreen(world.origin(bone));
    const ImU32 accent = theme::color(theme::colors().accentHovered);
+   const HandleReach reach = reachOf(rig, world, stage, bone);
    if (rig.bones[bone].length > 0)
    {
       const ImVec2 tip = stage.toScreen(world.tip(bone, rig.bones[bone].length));
-      draw->AddCircleFilled(tip, theme::px(tipRadius), theme::color(theme::colors().handleFill));
-      draw->AddCircle(tip, theme::px(tipRadius), theme::color(theme::colors().selection), 0, theme::px(boneWidth));
+      const float tipSize = theme::px(std::min(tipRadius, reach.tip));
+      draw->AddCircleFilled(tip, tipSize, theme::color(theme::colors().handleFill));
+      draw->AddCircle(tip, tipSize, theme::color(theme::colors().selection), 0, theme::px(boneWidth));
    }
-   const float cross = theme::px(pivotCrossSize);
+   const float jointSize = std::min(pivotRadius, reach.joint);
+   const float cross = theme::px(jointSize + pivotCrossSize - pivotRadius);
    draw->AddLine({pivot.x - cross, pivot.y}, {pivot.x + cross, pivot.y}, accent, theme::px(1.5f));
    draw->AddLine({pivot.x, pivot.y - cross}, {pivot.x, pivot.y + cross}, accent, theme::px(1.5f));
-   draw->AddCircleFilled(pivot, theme::px(pivotRadius), theme::color(theme::colors().handleFill));
-   draw->AddCircle(pivot, theme::px(pivotRadius), accent, 0, theme::px(selectedBoneWidth));
+   draw->AddCircleFilled(pivot, theme::px(jointSize), theme::color(theme::colors().handleFill));
+   draw->AddCircle(pivot, theme::px(jointSize), accent, 0, theme::px(selectedBoneWidth));
 }
 
 void RigStage::drawDragHint(Editor& editor, const StageView& stage, ImDrawList* draw)
@@ -579,15 +605,15 @@ void RigStage::startDrag(Editor& editor, const StageView& stage)
    }
    if ((selected >= 0) && !rig.isIkTarget(selected))
    {
-      const float hit = theme::px(handleHitRadius);
+      const HandleReach reach = reachOf(rig, world, stage, selected);
       const bool hasTip = rig.bones[selected].length > 0;
-      if (hasTip && (distance(mouse, stage.toScreen(world.tip(selected, rig.bones[selected].length))) <= hit))
+      if (hasTip && (distance(mouse, stage.toScreen(world.tip(selected, rig.bones[selected].length))) <= theme::px(reach.tip)))
       {
          _drag.kind = DragKind::TurnBone;
          _drag.bone = selected;
          return;
       }
-      if (distance(mouse, stage.toScreen(world.origin(selected))) <= hit)
+      if (distance(mouse, stage.toScreen(world.origin(selected))) <= theme::px(reach.joint))
       {
          _drag.kind = DragKind::MovePivot;
          _drag.bone = selected;

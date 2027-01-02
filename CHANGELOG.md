@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Rig mode: tiny parts, such as a hand, are easier to move. The joint's dot and the end of the bone get smaller on a short bone, so most of the picture is free to drag. Before, dragging there often stretched the bone instead. Zoom in for larger dots.
+- The rigging guide lays out the ninja's pictures with free space below the torso. The legs no longer land on top of an arm that is still to be placed.
+
 ## 1.6.1
 
 - A new character is no longer cut off when you leave Rig mode. The sprite cell, which is all the stage shows outside Rig mode, now grows around the character, with room to pose. Before, the rigging guide ended with only the ninja's legs in view. A cell you chose yourself stays, and so does the cell of a character that already has animations.
