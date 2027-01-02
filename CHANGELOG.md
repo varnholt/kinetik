@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.6.2
 
 - Rig mode: tiny parts, such as a hand, are easier to move. The joint's dot and the end of the bone get smaller on a short bone, so most of the picture is free to drag. Before, dragging there often stretched the bone instead. Zoom in for larger dots.
 - The rigging guide lays out the ninja's pictures with free space below the torso. The legs no longer land on top of an arm that is still to be placed.
